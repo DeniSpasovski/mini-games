@@ -20,6 +20,7 @@ import {
   Vector3,
   type DataTexture,
 } from 'three';
+import { gpuMaterial } from '../../../shared/gpu/switch';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Rng } from '../../../shared/rng';
 import { CAM_PITCH_DEG, SLAB_PAD } from './camera-rig';
@@ -146,7 +147,11 @@ function gearMaterial(
   };
   m.customProgramCacheKey = () =>
     `kaboom-gear-${m.side}-${glow}-${cloth ? 1 : 0}`;
-  return m;
+  return gpuMaterial(m, 'gear', {
+    glow,
+    cloth,
+    sameShader: `${glow}${cloth}`,
+  });
 }
 
 /** Hard hats are drawn this much bigger than the critter models fit them: the team colour reads from across the arena. */
@@ -159,8 +164,9 @@ const VEST_GLOW = 0.1;
  * `aYou` = 1 makes the human's band thicker and slowly pulsing.
  */
 function ringMaterial(time: { value: number }): ShaderMaterial {
-  return new ShaderMaterial({
-    uniforms: { uTime: time },
+  const uniforms = { uTime: time };
+  const m = new ShaderMaterial({
+    uniforms,
     vertexShader: /* glsl */ `
       attribute float aYou;
       varying vec2 vUv;
@@ -192,6 +198,7 @@ function ringMaterial(time: { value: number }): ShaderMaterial {
     polygonOffset: true,
     polygonOffsetFactor: -2,
   });
+  return gpuMaterial(m, 'ring', { uniforms, sameShader: '' });
 }
 
 /** The human's marker: a chunky bevelled arrow pointing down, team colour (`aFill` = 1) inside a white outline. */
@@ -238,8 +245,10 @@ function markerGeometry(): BufferGeometry {
 /** Lambert, but lit from within: the marker stays bright on the shaded side; white outline, team-colour fill. */
 function markerMaterial(): MeshLambertMaterial {
   const m = new MeshLambertMaterial({ color: 0xffffff });
+  const uFill = { value: new Color(0xffffff) };
+  m.userData.fill = uFill.value;
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.uFill = { value: m.userData.fill };
+    shader.uniforms.uFill = uFill;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -263,9 +272,8 @@ function markerMaterial(): MeshLambertMaterial {
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.5;',
       );
   };
-  m.userData.fill = new Color(0xffffff);
   m.customProgramCacheKey = () => 'kaboom-marker';
-  return m;
+  return gpuMaterial(m, 'marker', { uniforms: { uFill }, sameShader: '' });
 }
 
 /** A benched critter is launched into the sky over this long; a returning one drops from `DROP_H` in `DROP_S`. */

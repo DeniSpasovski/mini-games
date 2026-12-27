@@ -10,11 +10,12 @@ import {
   Scene,
   ShaderMaterial,
   Vector3,
+  WebGLRenderer,
   WebGLRenderTarget,
   type BufferGeometry,
   type Texture,
-  type WebGLRenderer,
 } from 'three';
+import { freeContext, glOf, isGpu } from '../engine/gpu/switch';
 import {
   ALPHA_TEST,
   coverageChains,
@@ -182,11 +183,24 @@ function bakeMaterial(p: BakePart): ShaderMaterial {
   });
 }
 
+/**
+ * On a WebGPU page the bake has a small WebGL renderer of its own: the pixels go into the disk cache both renderers read,
+ * so they have to be the same ones (only for variants that are not in it yet).
+ */
+let own: WebGLRenderer | null = null;
+export function endBake(): void {
+  if (!own) return;
+  own.dispose();
+  freeContext(own);
+  own = null;
+}
+
 export function bakeImpostor(
-  renderer: WebGLRenderer,
+  page: WebGLRenderer,
   parts: BakePart[],
   sphere: { cy: number; r: number },
 ): ImpostorPixels {
+  const renderer = isGpu(page) ? (own ??= new WebGLRenderer()) : page;
   const N = IMPOSTOR_FRAMES;
   const F = IMPOSTOR_FRAME_PX;
   const size = N * F;
@@ -294,6 +308,16 @@ export function impostorChains(px: ImpostorPixels): MipLevel[][] {
   return [r.main, r.companions[0], r.companions[1]];
 }
 
+/** Layers a texture array may have on this device (256 is all WebGL 2 and WebGPU promise). */
+export function maxLayers(renderer: WebGLRenderer): number {
+  const gl = glOf(renderer);
+  if (gl) return gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) as number;
+  const { backend } = renderer as unknown as {
+    backend: { device?: GPUDevice };
+  };
+  return backend.device?.limits.maxTextureArrayLayers ?? 256;
+}
+
 /** `ready`: chains made ahead (`impostorChains`) by impostor; the rest are made here. */
 export function impostorArray(
   renderer: WebGLRenderer,
@@ -316,7 +340,11 @@ export function impostorArray(
   t.generateMipmaps = true;
   t.needsUpdate = true;
   renderer.initTexture(t);
-  const gl = renderer.getContext() as WebGL2RenderingContext;
+  const gl = glOf(renderer);
+  if (!gl) {
+    writeLevels(renderer, t, chains);
+    return t;
+  }
   const handle = (
     renderer.properties.get(t) as { __webglTexture?: WebGLTexture }
   ).__webglTexture;
@@ -349,4 +377,34 @@ export function impostorArray(
     (t.image as { data: Uint8Array | null }).data = null;
   }
   return t;
+}
+
+/** The mip levels of `impostorArray` for WebGPU (its WebGL 2 fallback draws no trees). */
+function writeLevels(
+  renderer: WebGLRenderer,
+  t: DataArrayTexture,
+  chains: MipLevel[][][],
+): void {
+  const { backend } = renderer as unknown as {
+    backend: {
+      device?: GPUDevice;
+      get(o: object): { texture: GPUTexture };
+    };
+  };
+  if (!backend.device) return;
+  const { texture } = backend.get(t);
+  chains.forEach((c, i) =>
+    c.forEach((chain, k) =>
+      chain.forEach((m, mipLevel) => {
+        if (!mipLevel) return;
+        backend.device!.queue.writeTexture(
+          { texture, mipLevel, origin: [0, 0, IMPOSTOR_LAYERS * i + k] },
+          m.data as Uint8Array<ArrayBuffer>,
+          { bytesPerRow: m.width * 4 },
+          [m.width, m.height],
+        );
+      }),
+    ),
+  );
+  (t.image as { data: Uint8Array | null }).data = null;
 }

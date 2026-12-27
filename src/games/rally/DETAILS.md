@@ -62,7 +62,7 @@ costly feature (world layers, each tree part, shadows, clouds, fog, IBL, effects
 tree distance, shadow map, tree impostor threshold, near leaf edge smoothing). Remembered in localStorage, applied only while the panel exists.
 
 Console: `__rally.benchmark(240)` (avg / worst ms per frame, works with the tab hidden), `__rally.loadTimings`,
-`__rally.vehicle`, `__rallyProbe()` (what the camera draws; `passes`: draw calls and triangles of a frame by pass, sun shadow included), `__worldShading`, `__mapViewer`, `__carViewer`.
+`__rally.vehicle`, `__rallyProbe()` (what the camera draws; `passes`, WebGL only: draw calls and triangles of a frame by pass, sun shadow included), `__worldShading`, `__mapViewer`, `__carViewer`.
 
 ## Photo mode (`game/photo/`)
 
@@ -194,7 +194,8 @@ Stage times (▶ on a run with a replay, "Replays on this device" list) or by UR
 - **UI** (`replay-ui.ts`, `replay.css`; STYLEGUIDE "Replay"): camera plate, timeline with split marks, transport, speed 0.25-2x, camera picker (a dropdown
   under 1360 px), Save (name; an inactive "Saved" once named, absent for a replay opened from the menu: rename it in Stage times), Clean feed, Export, Exit (back to results, or the menu for a URL replay).
 - **Export** (`export.ts`, `audio-tape.ts`, `RallyGame.exportReplay`): a section (amber handles on the timeline, `I` / `O` at the
-  playhead) at 720p / 1080p / 1440p / 4K, 60 fps, rendered offline frame by frame at exactly that size, so no frame is dropped on a slow machine.
+  playhead) at 720p / 1080p / 1440p / 4K, 60 fps, rendered offline frame by frame at exactly that size, so no frame is dropped on a slow machine; wind, clouds and flags
+  take the frame's step too (`engine/world-clock.ts`).
   MP4 at Standard / High / Maximum quality: WebCodecs H.264 (else HEVC / VP9 / AV1) at a fixed quantizer (else a constant 25 / 50 / 100 Mbps at
   1080p, scaled by pixels), muxed by Mediabunny (loaded on the first export). Chrome / Edge ask where to save first and write while it renders;
   elsewhere the MP4 downloads at the end. The sound is the same synth on an OfflineAudioContext fed what each frame told the live one. Before the section (not in the file) the camera
@@ -223,7 +224,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     disc in the env map: the old one lights the shade from every side). A cloud deck passes a share of the clear day's light.
   - Structure bounce: the v2 concrete, Jerseys and steel (`world/v2/mesh.ts`) carry a daytime bounce glow (emissive) and extra
     sky light; both fade with `Environment.lightNeed` (`setStructureNight`), else walls stay a flat pale grey at night.
-  - Sky light: the env scene as a `LightProbe` (SH9) for every material (Lambert trees, crops, far forest and horizon take
+  - Sky light: the env scene as a `SkyProbe` (SH9, `engine/sky-probe.ts`) for every material (Lambert trees, crops, far forest and horizon take
     no IBL); the env map gives reflections only. At 1.5x the physical sky and 40 % toward grey (`V2.envDiffuse`,
     `V2.fillGrey`): it stands in for the light bounced off sunlit ground and leaves, else shade reads near black and
     navy; the exposure meters against it. Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor
@@ -231,15 +232,16 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     (`SKY_VIS`, `setSkyVis`: canopy cover from a coarse mip, more off flanks and trunks than off crown tops); leaves
     (tree sprites, impostors, far forest) see only part of it past their own crown (`V2.leaves`). In its own crown's
     shade a leaf takes only a share of the sun (`V2.leafSun`), every leaf (near card, impostor, far forest) any sun (`V2.leafLit`, else lit tips
-    seen from below go pale), and a share of the light through the leaves (`V2.leafThru`, else back-lit near cards wash
-    out): all were tuned to the per-map light's weaker sun.
+    seen from below go pale), and a share of the light through the leaves (`V2.leafThru`, else back-lit near cards wash out).
+  - Sky light by place (medium / high, `?skygrid=off`): `world/sky-grid.ts` keeps probes 8 m apart, 1.2 and 14 m over the ground, up to 380 m away. Each holds
+    what hills, woods and buildings change in the `SkyProbe`'s light (`world/sky-bake.ts`: rays in the terrain worker), read per vertex (`SKY_GRID_VERTEX`: no fragment
+    sampler). There it replaces the cuts by hill and stand (`TERRAIN_SKY`, `SKY_VIS`, most of `CANOPY_FLOOR`, `wsSurroundOn.y`); `CROWN_DENSITY` sets how dark a wood gets.
   - Haze: lit by the sky's horizon round the view (`setSkyHaze`), so far land fades into the sky behind it.
   - Exposure: one for the whole day like the per-map light's, scaled by the map's noon light on sunlit ground
     (`noonGroundLight`, `V2.lit`) so a sunlit surface lands where it does in the per-map light. Under trees it opens up
     like an eye, eased (`Environment.adapt`, `canopyLift`, `V2.adaptStops`): driven by the crown cover round the camera
     (`CanopyShadows.coverAt`; none for a camera high above the crowns, `UNDER_TREES_HEIGHT`), never by the frame, so it
-    cannot chase itself; the env map's sunlit ground a car
-    reflects is shaded with it (`V2.shadeGround`, `wsEnvGround`), else glass and rims go beige. Toward dusk it opens up as the sky's
+    cannot chase itself; the env map's sunlit ground a car reflects is shaded with it (`V2.shadeGround`, `wsEnvGround`), else glass and rims go beige. Toward dusk it opens up as the sky's
     light falls (`lowSunLift`, `V2.duskFrom` / `duskStops`), so the shade keeps some light. A camera white balance on
     the scene light (`V2.white`), the map's own tone curve (ACES) and grade.
 - **Shadows:** three layers, each taking over where the one before ends, blended in `engine/world-shading.ts`
@@ -275,7 +277,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   lenses and reflectors are emissive well over its threshold). There is no high / low beam key.
 - **Post effects (High):** `engine/post-fx.ts`, options **Bloom** (off / soft / strong, default off, `BLOOM_MIX` in `game/settings.ts`) and
   **Ambient occlusion** (default off). Bloom: the whole picture, no threshold, mixed back at a few percent, worked on an HDR
-  estimate of the finished picture, so with it off the image is unchanged. AO: GTAO from the depth at half resolution.
+  estimate of the finished picture, so with it off the image is unchanged. AO: GTAO from the depth at half resolution (three's r187 pass, `engine/three-gtao/`: r188 dropped it for WebGL).
   Test links: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`.
 - **Ground occlusion (medium, high):** `engine/ground-ao.ts`, height-field AO: every few metres the shadow casters in a
   64 m box round the car are drawn from straight above and below (tops and undersides) over the ground (non-instanced
@@ -284,8 +286,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   cars and props, and on their lowest 0.6 m. Trees and the player's car are left out (forest floor shade, contact shadow).
   It draws with the shadow materials and the fog off, so it links no program the shadow pass does not. One of the three
   maps a frame, from a scene of its own holding just the picked meshes (all three at once only at the start and after a
-  jump, as a restart).
-  `?groundao=0` off, `?groundao=<k>` strength, `-1` shows it alone.
+  jump, as a restart). `?groundao=0` off, `?groundao=<k>` strength, `-1` shows it alone.
 - **Motion blur (High):** option **Motion blur** (off / low / high, default off; shutter 1/180 and 1/90 s, `MOTION_SHUTTER`
   in `game/settings.ts`), `engine/motion-blur.ts`. Test links: `?mblur=1` (1/90 s) or `?mblur=<n>` (1/n s), `?mblur=0`;
   console `__rally.post.set({ motion: 1 / 60 })`, `__rally.post.motionDebug(true)` shows the velocities. No second scene
@@ -405,7 +406,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   that `scripts/plants/bake-plants.mjs` renders from CC0 Poly Haven plant models (green / dry / spring grass tufts, the weed margin, nettles `tall_weeds`) and
   CC BY Sketchfab models by Nicholas-3D (reed beds and cattails `reeds`; `--sheets reeds` rebakes only that sheet; credits in `THIRD-PARTY.md` and About), and the woods' ferns (`fern`,
   `fern_autumn` = dead bracken toned by `pack.py` `bracken()`) from the CC0 Poly Haven Fern 02.
-  Field ditches (`terrain.ditches`, opt-in per map and channel kind; Ajvatovci's drains and canal): a V ditch (`topWidth` across, a `bedWidth` bed `depth` down, `water` m of water, 0 = dry), its bank line following the land, earth in the bed and grass on the banks (no slope rock, no bare lip strip); on its `track` side a mown strip and a dirt track with two ruts (world/terrain-gen.ts `ditchProfile`). `reedBed`: the reed bed in the ditch (world/reed-bed.ts: crossed reed cards rooted bank to bank in bands of tall and short stems with open gaps, no solid fill, two rows of cards along its sides, ends sloping into the ditch but standing full height against a stage-road bridge, its top never above the ditch lips, gaps by `cover`, only within `reach` of the stage road, the cards faded out by 100 m, where a far bed of five card rows per ditch at twice the step takes over to 360 m); a ditch keeps its own V under a stage-road bridge (no street-clearance pit); scatter rules with `ditchTop` stand reed cards through it with level tops above the bank line, `channelSide` keeps a rule to one side. Ajvatovci `canalGrowth` (`maps/ajvatovci/map.ts`): reeds by season (`reeds` summer, `reeds_dry` the November stand, `reeds_old` + `reeds_young` spring; sheets `reeds-autumn` / `reeds-winter` recoloured per texel by `scripts/plants/bake-seasons.py`), a few cattails, the weedy bank (nettles, `rust_weeds` dead docks in autumn, saplings, bushes, bramble, cut branches), short grass on the track side and a row of `spoil_heap` dredging heaps and branch piles beyond the track. Murky water: `environment.waterMurk` (world/water-mesh.ts; weed rafts, ragged shore, round ends where two channels meet).
+  Field ditches (`terrain.ditches`, opt-in per map and channel kind; Ajvatovci's drains and canal): a V ditch (`topWidth` across, a `bedWidth` bed `depth` down, `water` m of water, 0 = dry), earth in the bed and grass on the banks; on its `track` side a mown strip and a dirt track with two ruts (world/terrain-gen.ts `ditchProfile`). `reedBed`: the reed bed in the ditch (world/reed-bed.ts: crossed reed cards bank to bank with gaps by `cover`, their top never above the ditch lips, within `reach` of the stage road, faded out by 100 m, where a far bed of five card rows takes over to 360 m); scatter rules with `ditchTop` stand reed cards through it with level tops above the bank line, `channelSide` keeps a rule to one side. Ajvatovci `canalGrowth` (`maps/ajvatovci/map.ts`): reeds by season (`reeds`, `reeds_dry` in November, `reeds_old` + `reeds_young` in spring; sheets recoloured by `scripts/plants/bake-seasons.py`), the weedy bank, short grass on the track side and `spoil_heap` dredging heaps beyond the track. Murky water: `environment.waterMurk` (world/water-mesh.ts; weed rafts, ragged shore, round ends where two channels meet).
   `SHEET_GAIN` brings each sheet into the measured colour bands (cards and blade strips alike; a test checks) and `GRASS_CARD_ALPHA` sets the card cut. Keep
   grass at two variants (it draws as a variant set). A stage loads only the sheets its season's assets use (`plantSheetsReady`, `assetIds`); a sheet that
   fails to load is logged and drawn as plain blades.
@@ -691,8 +692,7 @@ asphalt) and the paving's **condition** (age, cracks, patches, edges, wear). `Ne
 sources winning: the template, the OSM lane tags run by run, the map's own road tiles under `stageRibbon` (the stage
 road's `sections`, a side way's tile by class), then `setProps` patches (`{ op: 'setProps', edge, from?, to?, role?,
 material?, condition? }`, `edge: 'stage'` = the stage road). The meshes take every pavement material from the track
-(`mesh-ways.ts` `pavingAt`): a way whose paving changes along it is drawn in one mesh per stretch, the change square across
-at the span's end. Tests: `tests/rally/road-props`.
+(`mesh-ways.ts` `pavingAt`): a way whose paving changes along it is drawn in one mesh per stretch, cut square across. Tests: `tests/rally/road-props`.
 Step 2 (`NetworkDef.throughJunctions`, Vodno and Jackie): **through junctions**. Where two arms of a T are one road
 (`Network.throughPair`: three paved arms, two in line within ~32 deg with matching widths, the third at 45 deg or more,
 judged at the node and 16 m out) that road is not cut back: `joinThrough` bends its two ways into one line, so pavement,
@@ -717,9 +717,7 @@ junction's sidewalk corner standing in it is dropped): the island carries the ke
 pavements' edges (`NetField.channelLevel`: the road surface at its rim carried across) and dips 3 cm under them outside
 the gap; the land is held under both, the field drives them (`top`: asphalt, concrete, grass on a bed) and nothing is
 scattered there (`occupied`). `islands: { except: [[minX, minZ, maxX, maxZ]] }` leaves a place to the map's own drawing:
-Vodno's big hairpin keeps its hand-drawn islands (the rule finds the same gaps there, but the real outer lane is far
-wider than the modelled one). Tests: `tests/rally/road-islands` (the geometry), `tests/rally/road-props` (every network
-map).
+Vodno's big hairpin keeps its hand-drawn islands. Tests: `tests/rally/road-islands`, `tests/rally/road-props`.
 
 Step 4 (`NetworkDef.stageOnNetwork`, Vodno, Ajvatovci): **the network draws the stage road**. The ribbon's edges are the
 network stage way's pavement edges per side (`stageEdges`: a lane added along the road widens its side alone), and its
@@ -955,17 +953,14 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   a template with `lanes[1] > 0` makes the stage two-way. Trails: config `trails` {kinds, corridor} in `network.py` brings
   in footpaths (template `mk_trail`, `footpath`: terrain only with a dirt splat, its profile on the land, never a wall,
   no road level for another way's wall). The map's own barriers break at every side way meeting the stage (`netMouths`).
-- **Junctions on a v1 map moved to v2** (Vodno). Goal: every junction equal to or
-  better than v1. Steps:
-  1. List every side way within ~15 m of the stage road and shoot each junction in v1 (`vodnoBase`) and v2 from the same cameras (air, approach, left, right).
-  2. `network.sideMouths`: a side way that leaves the stage at an angle (not a merge, not a footpath) keeps its node on the stage (`clearNodes` would push it ~6.5 m off, the Jackie rule) and gets a `stageMouth` junction: v1's fillets (radius 1.4 x its width, 4-8 m), its outline 0.4 m under the stage edge, height eased from the stage edge onto the way along the way up to its cut (no step there), drawn as the stage tile wholly in its junction asphalt by world XZ (`roadj:` meshes, jw = 1); a kerbed way gets sidewalk corners. One surface: the stage ribbon blends into exactly that pad (`netJunctions` puts the junction point on the stage edge; `junctionMouths` takes the pad outline, 6 m fade; no edge wear dust there) and the side way fades into it too (`mouthOf`). Side ways take v1's path tiles (`pathTexture`).
-  3. `carvedLand`: side ways keep their grade line within `LAND_HOLD` of the land (no trench up a hillside); a way close beside the stage road rides at its level (`besideStage`, `BESIDE_FULL` / `BESIDE_FADE`).
-  4. Roadside trees and closure rows: trees skip network pavement (`netField.occupied`), closure barriers skip landmark paving (a car park lane).
-  5. Land shapes from v1 (`trenchFills`) fade 25 m past their ends; a fill that ends at a side road or a drop gets `fade: [before, after]` (the big hairpin's rock face stops at its side road: no ridge over the drop).
-  6. Check OSM against the reference photos before dropping a way: Vodno's big hairpin is a channelised junction (outer lanes behind kerbed islands). One-off junctions: redraw lanes with `addEdge` + `holdLine`, a lane template (`mk_vodno_lane`), `plainSide` toward the stage so the gap is paved, then a landmark for the islands, paint and signs (`maps/vodno/landmarks/hairpin-islands.ts`, outlines = the gaps between the pavements) and `sideRoadRails` for rails along the lanes. Where a lane parts from the stage round a painted island, `plainSide` `gore` (m) paves further and at a wider angle. Gaps the ribbons still leave bare: probe `netField.occupied(x, z, 0, true)` on a 0.5 m grid, outline each enclosed hole 0.5 m in under the ribbons (holes that touch = one outline), give it to `network.levelGaps` (`GapSkin`: one surface for land, wheels and asphalt) and draw it from the landmark (`gapAsphalt`; its areas keep trees off); a car park open to its street is `network.pavedLots` (the same, no kerb or sidewalk across it); `integration-tests/rally/road-holes-<map>` fails on a hole or crack. A drop beside the road the 30 m data smooths away: `road.edgeDrops` (a traced edge line, slope, depth; eases back to the land with no trench); a rail along that edge stands on `network.shoulders` (the paving's outer edge line: the land held at its level out to `width`, bare earth drawn on it). Two side ways forking at a sharp angle, one climbing and one falling, meet the pad in a step: `network.levelForks` keeps both on one height line past it. A street cut in right below the stage road's edge: `network.edgeWalls` (a wall up to the asphalt, the rail stays). `sideRoadRails` on a v2 network join into one rail across a node between two ways and follow the land point by point; paint lines are fitted curves with evenly cut dashes, not raw traces.
-  7. Inspect each junction as it is built (`mesh=issues`), then run `road-holes-<map>` and the look fingerprint (Node 24).
-- **Released v1 map on the network** (Ajvatovci; Galichica's one junction by the West start, `NETWORK_ROADS`; profile `overV1`): `stageKept` (ground, surfaces, the stage road's line and solids stay v1's; the network only draws, `coverSink`, its paving draped on that ground, `Network.drape`; with `stageOnNetwork` the stage road too, as wide as v1's; roads not in network.json follow v1's paths: `streets.ts`, cut at the line in `limits.ts`; over a v1 bridge they lie on its deck, `keptDeck`, its body and railings stay) + `pathsKept` (v1's stay where no way covers them: dirt lanes). Vodno keeps only those past its corridor (`farPaths`, `v2/far-paths.ts`). Drive is v1's (`tests/rally/road-kept`): no times bump. Junctions of side roads there and on Vodno (`wornJunctions`, `v2/junction-tracks.ts`): the pad's outline is its roads' own edges with rounded corners, the main road (most in line, same OSM way first) keeps its wheel tracks through it round its own curve, the others fade into plain junction asphalt at its edge. `sweepingCorners`: a junction's wide corner radius, `cornerLines` (template) runs the edge lines round it. `seamMouths` (way ids): an older side road keeps its asphalt to the stage road's edge, the edge line broken across it. `wornLines`: old lines traced in worn paint instead of a way's template lines (both Vodno). `v2/turn-tracks.ts` lays the turning cars' wheel tracks there and in the stage road's mouths, both ways round (a dark film cut from the paving's own triangles); `v2/mud-tracks.ts` the dirt out of unpaved lanes. A v1 road that ran straight on over the stage road (`widenEnd.over`) loses that stretch where the network draws the junction. `wornEdges` (`v2/worn-edges.ts`, Galichica): earth blown onto the side roads' open edges, and about that share of them washed out: the drawn ground drops 13 cm and the asphalt's ragged side and gravel bed show.
-- **Town streets** (Ajvatovci's Ilinden): `areas` in the network config keeps every street of a box however far from the stage, `streetNodes` bakes OSM's zebra crossings and bus stops. `NetworkDef.zebras` paints the mapped crossings instead of the automatic junction ones, `laneMouths` opens the kerb at a v1 dirt lane, `yards` (`v2/yards.ts`): fences and gates per plot (`yard_fence`), parked cars, clear of houses, roads and landmarks. A paved lane left to v1 gets a 10-16 m network stub (`withMouths`, `map.ts`): it meets its street in a junction.
+- **Junctions on a v1 map moved to v2** (Vodno), every junction equal to or better than v1:
+  1. Shoot each side way within ~15 m of the stage road in v1 (`vodnoBase`) and v2 from the same cameras (air, approach, left, right), again as it is built (`mesh=issues`), then run `road-holes-<map>` and the look fingerprint (Node 24).
+  2. `network.sideMouths`: a side way that leaves the stage at an angle (not a merge, not a footpath) keeps its node on the stage and gets a `stageMouth` junction: v1's fillets (radius 1.4 x its width, 4-8 m), its outline 0.4 m under the stage edge, height eased from the stage edge onto the way, drawn as the stage tile wholly in its junction asphalt by world XZ (`roadj:` meshes, jw = 1); a kerbed way gets sidewalk corners. One surface: the stage ribbon blends into exactly that pad (`netJunctions`, `junctionMouths`: 6 m fade, no edge dust there) and the side way fades into it too (`mouthOf`). Side ways take v1's path tiles (`pathTexture`).
+  3. `carvedLand`: side ways keep their grade line within `LAND_HOLD` of the land; a way close beside the stage road rides at its level (`besideStage`).
+  4. Trees skip network pavement (`netField.occupied`), closure barriers skip landmark paving. v1's land shapes (`trenchFills`) fade 25 m past their ends, or by `fade: [before, after]` at a side road or a drop.
+  5. Check OSM against the reference photos before dropping a way: Vodno's big hairpin is a channelised junction. One-off ones: redraw lanes with `addEdge` + `holdLine`, a lane template (`mk_vodno_lane`), `plainSide` toward the stage so the gap is paved, then a landmark (`hairpin-islands.ts`) and `sideRoadRails` for rails along the lanes. Where a lane parts from the stage round a painted island, `plainSide` `gore` (m) paves further and at a wider angle. Gaps the ribbons leave bare: probe `netField.occupied(x, z, 0, true)` on a 0.5 m grid, outline each hole 0.5 m under the ribbons, give it to `network.levelGaps` (`GapSkin`: one surface for land, wheels and asphalt) and draw it from the landmark (`gapAsphalt`; its areas keep trees off); a car park open to its street is `network.pavedLots`; A drop beside the road the 30 m data smooths away: `road.edgeDrops` (a traced edge line, slope, depth); a rail along that edge stands on `network.shoulders` (the land held at the paving's level out to `width`, bare earth on it). Side ways forking at a sharp angle, one climbing and one falling: `network.levelForks` (one height line past the pad). A street cut in right below the stage road's edge: `network.edgeWalls`. `sideRoadRails` on a v2 network join into one rail across a node between two ways and follow the land point by point.
+- **Released v1 map on the network** (Ajvatovci; Galichica's one junction by the West start, `NETWORK_ROADS`; profile `overV1`): `stageKept` (ground, surfaces, the stage road's line and solids stay v1's; the network only draws, `coverSink`, its paving draped on that ground, `Network.drape`; with `stageOnNetwork` the stage road too, as wide as v1's; roads not in network.json follow v1's paths: `streets.ts`, cut at the line in `limits.ts`; over a v1 bridge they lie on its deck, `keptDeck`) + `pathsKept` (v1's stay where no way covers them: dirt lanes). Vodno keeps only those past its corridor (`farPaths`, `v2/far-paths.ts`). Drive is v1's (`tests/rally/road-kept`): no times bump. Junctions of side roads there and on Vodno (`wornJunctions`, `v2/junction-tracks.ts`): the pad's outline is its roads' edges with rounded corners, the main road (most in line, same OSM way first) keeps its wheel tracks through it, the others fade into plain junction asphalt at its edge. `sweepingCorners`: a junction's wide corner radius, `cornerLines` (template) runs the edge lines round it. `seamMouths` (way ids): an older side road keeps its asphalt to the stage road's edge, the edge line broken across it. `wornLines`: old lines traced in worn paint instead of a way's template lines (both Vodno). `v2/turn-tracks.ts` lays the turning cars' wheel tracks there and in the stage road's mouths, both ways round; `v2/mud-tracks.ts` the dirt out of unpaved lanes. A v1 road that ran straight on over the stage road (`widenEnd.over`) loses that stretch where the network draws the junction. `wornEdges` (`v2/worn-edges.ts`, Galichica): earth blown onto the side roads' open edges, and about that share of them washed out: the drawn ground drops 13 cm and the asphalt's ragged side and gravel bed show.
+- **Town streets** (Ajvatovci's Ilinden): `areas` in the network config keeps every street of a box however far from the stage, `streetNodes` bakes OSM's zebra crossings and bus stops. `NetworkDef.zebras` paints the mapped crossings instead of the automatic junction ones, `laneMouths` opens the kerb at a v1 dirt lane, `yards` (`v2/yards.ts`): fences and gates per plot (`yard_fence`), parked cars, clear of houses, roads and landmarks.
 - **Motorway** (the A2 at Ilinden; templates `mk_motorway`, `mk_motorway_link`): 3.5 m lanes, a paved hard shoulder, white lines (`carriagePaint`); `mergeOver` lays a slip road against the driving lane as its exit / acceleration lane, a broken line between. A gained lane lies on the right (`gainRight`), its slip road flush with it (`laneOn`). Asphalt: the baked `road_motorway` tile, laid in metres from the right pavement edge (`METRES`, `engine/road-surface.ts`), so its wheel tracks lie in the lanes. The v1 ground follows the same lines (`maps/ajvatovci/motorway.ts`; `PathDef.levelBeside`: the slip road takes the carriageway's height beside it). Signs: `motorway_sign_mk`, their texts from OSM. Lamps: `twin_lamp` in the median (`motorwayLamps`), west of Ilinden only. A slip road into a street is street asphalt (`setProps`).
 - **Crash cushions** (`dressing.ts` `rigidNoses`, `cushionBarrels`): a rigid nose is where a Jersey, rail, retaining wall
   or deck parapet starts on a motorway / trunk / ramp facing its side's traffic with paving at grade right ahead on its line
@@ -1157,9 +1152,14 @@ tools/        dev-only builders (stage cards)
 pages/        entry points listed in game.json; debug/ = tool page shell
 ```
 
-- **Lost WebGL context** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps,
+- **One-off work mid-stage** (liveries, printed shirts, parked cars): `inSlices` (engine/slices.ts), 2 ms a frame, on in-memory canvases (a GPU canvas compiles shaders).
+- **Lost WebGL context or WebGPU device** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps,
   far shadow, ground occlusion) do not survive one, so the stage stops under a "Graphics reset" notice and reloads once
   the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
+- **WebGPU** (the default; `?renderer=webgl`: WebGL; `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
+  `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): cards a
+  compute pass places up to 135 m away (`grass.ts`), past them the terrain's own shader up to 1 km (`sward.ts`). Trees: `trees/gpu/`
+  (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL.
 
 ## Performance rules (keep these)
 
@@ -1179,8 +1179,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - No garbage in per-frame or per-texel loops: hot loops take plain numbers and typed arrays (`splatEllipse` in
   world/canopy-shadows.ts).
 - Per-instance caches live on the instance (`ScatterInstance.streamed`), never in a `WeakMap` over every scatter
-  instance: one with 300k+ entries made 30-50 ms GC pauses.
-- Big GPU uploads go up in row bands (`copyTextureToTexture`), never whole while driving.
+  instance: one with 300k+ entries made 30-50 ms GC pauses. A chunk's colliders are made when first asked for (a forest has a million).
+- Big GPU uploads go up in row bands (`copyTextureToTexture`), never whole while driving. Pictures first drawn mid-stage: `decodedTexture`.
 - Many small texture updates a frame (the trees' `TreePool.flush`) call `texSubImage2D` with a tight piece of the
   array each: unpacking with skipped rows of a big array is slow in Firefox.
 - Never write into a buffer the GPU drew from last frame: rotate copies (`COPIES` in game/tyre-marks.ts,
@@ -1202,7 +1202,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - A `discard` goes in its own material variant, used only where it is needed: the near terrain's culvert holes
   (`getTerrainMaterial(far, holes)`) draw on the tiles a culvert stands on; warm-up meshes (`TerrainRenderer.warmUp`) compile it and the far variant at load (far tiles come from the terrain worker once it is ready).
 - At most 16 samplers in a shader program (D3D11 / most GPUs; SwiftShader in CI allows more). The stage road, batched, is
-  at 16 at night (the headlights' shadow map): a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does.
+  at 16 at night (the headlights' shadow map): a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does. three counts vertex textures in too: `RallyGame` raises `capabilities.maxTextures` for the sky grid's.
 - Many materials = many draws: use a texture array (`engine/texture-array.ts`). A custom shader scales
   `envMapIntensity`, never replaces it.
 - The car's lamps are compiled into every lit shader at night: `wsLowBeam` returns first where a beam cannot reach, and a spot
@@ -1227,8 +1227,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 
 **GPU**
 
-- The sky is drawn last, at the far plane, so covered pixels skip it. Nothing opaque may count on the sky being under it
-  (the horizon backdrop's `depthPush` in world/horizon.ts).
+- The ground draws after all that stands on it (`GROUND_ORDER`), the sky last, at the far plane: covered pixels skip them. Nothing
+  opaque may count on either being under it (the horizon backdrop's `depthPush` in world/horizon.ts).
 - Trees are about half the GPU frame (crown-proxy shadows, impostors, leaf sprites). How they are drawn, their levels,
   fades and shadows: the tree spec ([ProceduralTrees](../../../.claude/reference/trees/ProceduralTrees.md),
   [Drawing](../../../.claude/reference/trees/Drawing.md), [Performance](../../../.claude/reference/trees/Performance.md)).
@@ -1246,10 +1246,10 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   level by size on screen; `rows` makes the trees behind a tree line's first rows impostors too (not thinned). Stage
   only: free drive keeps every tree (`World` `thinDeep`; its scatter skips the stage cache). Rattler keeps 30 % past
   40 m, the stage's reset distance, and 15 m of rows.
-- Render scale option (Auto / 100 / 85 / 70 / 50 %, `RENDER_SCALE`; Auto goes down to 50). Auto (`adaptScale`) steps down only while the GPU falls
-  behind, stops when a step saved under 5 % and waits longer after each step up that did not hold. A step lands before
-  the frame renders (a resize clears the canvas: after the render it showed a black frame). Not the default: each step is
-  a resize hitch.
+- Render scale option (Auto / 100 / 85 / 70 / 50 %, `RENDER_SCALE`; Auto goes down to 50). Auto (`game/auto-scale.ts`) takes the most
+  that holds 60 fps, in one step, and starts from the last one that did. A lower scale draws a smaller part of the post
+  target (`setRenderScale`), which `engine/gpu/upscale.ts` brings to the screen with sharp edges. WebGL without an effect
+  on resizes the canvas (its post target compiles every shader again), before the frame renders: a resize clears it.
 
 **Streaming and distances**
 
@@ -1292,10 +1292,10 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   is built in ~512 m chunks (`v2/net-chunks.ts`) by the terrain worker when the camera comes near (`world/far-roads.ts`:
   250 m in a race, 1.2 km in free drive), a mesh a frame. The network is solved whole: ground and drive never wait.
 - Every map samples its terrain tiles in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`), with its own `World` of the
-  stage (a second copy in memory): the streamer's 1 m chunks (with their slab cut) and coarse tiles (`terrain-samples.ts`). The
+  stage: the streamer's 1 m chunks (with their slab cut) and coarse tiles (`terrain-samples.ts`). The
   page samples inline until it is ready, for a near tile whose answer is late, and behind a loading screen (`LOADING_MS`) on a
   map without the low-detail ground below. The tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
-  One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It builds the ground ahead of
+  One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It gets two jobs at a time, the WebGPU grass's tiles first, and builds the ground ahead of
   the car first and a tile coarser than the one there last (`TerrainRenderer.plan`), so it keeps up at 280 km/h. Until a
   tile is in, road network (v2) maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
   roads opened as on the coarse tiles, sampled by the worker in strips nearest the start first). A chunk is left out of

@@ -6,6 +6,7 @@ import {
   packObjects,
   unpackObjects,
 } from '../../src/games/rally/world/gen-cache';
+import type { ScatterChunk } from '../../src/games/rally/world/scatter';
 import { TerrainRenderer } from '../../src/games/rally/world/terrain-renderer';
 import { World } from '../../src/games/rally/world/world';
 
@@ -69,6 +70,21 @@ describe('rally gen cache', () => {
     expect(back).toEqual(list);
     expect(Object.is(back[0].y, -0)).toBe(true);
     expect(packObjects([{ f: () => 0 }])).toBeNull();
+  });
+
+  test('a chunk makes its solid shapes when they are first asked for, once', () => {
+    const world = new World(ALL_MAPS.find((m) => m.id === 'test')!);
+    const cs = world.scatter.chunkSize;
+    const { x, z } = world.spawn('start').position;
+    const at = [Math.floor(x / cs), Math.floor(z / cs)] as const;
+    const chunk = world.scatter.chunk(...at) as ScatterChunk & {
+      solid?: unknown;
+    };
+    expect(chunk.instances.length).toBeGreaterThan(0);
+    expect(chunk.solid).toBeUndefined();
+    const shapes = chunk.colliders;
+    expect(shapes.length).toBeGreaterThan(0);
+    expect(world.scatter.chunk(...at).colliders).toBe(shapes);
   });
 
   test('scatter, heightfield and terrain tiles from the cache equal the generated ones', () => {

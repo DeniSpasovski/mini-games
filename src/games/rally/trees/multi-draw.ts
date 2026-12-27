@@ -9,6 +9,7 @@ import {
   type Material,
   type WebGLRenderer,
 } from 'three';
+import { isGpu } from '../engine/gpu/switch';
 import { MULTI_DRAW_EXT, TREE_MULTI_DRAWS, treeUniforms } from './materials';
 
 /**
@@ -120,7 +121,7 @@ export class TreePool {
       spans.push(s.base + from, s.base + to);
     }
     d.length = 0;
-    if (this.whole || !renderer) {
+    if (this.whole || !renderer || isGpu(renderer)) {
       if (this.whole || spans.length) this.texture.needsUpdate = true;
       this.whole = false;
       return;
@@ -433,6 +434,7 @@ export class MultiDraw {
   }
 
   private draw(renderer: WebGLRenderer, tris: number): void {
+    if (isGpu(renderer)) return;
     const n = this.n;
     if (!n) return;
     const gl = renderer.getContext() as WebGL2RenderingContext;

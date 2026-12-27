@@ -16,7 +16,11 @@ import {
   type Material,
   type Mesh,
 } from 'three';
-import { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu';
+import {
+  GPUTimer,
+  MeshStandardNodeMaterial,
+  WebGPURenderer,
+} from 'three/webgpu';
 import { getStage, loadStage } from '../maps';
 import { stageSeason } from '../maps/shared/climate';
 import { mapInSeason } from '../maps/shared/season-map';
@@ -199,7 +203,6 @@ async function main() {
       antialias,
       powerPreference: 'high-performance',
       forceWebGL: mode === 'webgl2',
-      trackTimestamp: timestamps,
     });
     await r.init();
     r.shadowMap.enabled = true;
@@ -325,6 +328,8 @@ async function main() {
     GPU_DISJOINT_EXT: number;
   } | null;
   const queries: WebGLQuery[] = [];
+  const gpuTimer =
+    node && timestamps ? new GPUTimer(renderer as WebGPURenderer) : null;
 
   // Shader compile + first upload before anything is timed.
   const summary = status.textContent;
@@ -397,6 +402,7 @@ async function main() {
       }
     }
     const t0 = performance.now();
+    gpuTimer?.begin();
     if (cpu) cpu.update(camera);
     if (gpu) gpu.update(renderer as WebGPURenderer, camera);
     const cullMs = performance.now() - t0;
@@ -420,15 +426,9 @@ async function main() {
         queries.shift();
       }
     }
-    if (node && timestamps) {
-      const r = renderer as WebGPURenderer;
-      void Promise.all([
-        r.resolveTimestampsAsync('render'),
-        useGpu ? r.resolveTimestampsAsync('compute') : 0,
-      ]).then(([a, b]) => {
-        if (typeof a === 'number') gpuMs = a + (typeof b === 'number' ? b : 0);
-      });
-    }
+    void gpuTimer?.end().then((t) => {
+      if (t) gpuMs = t.delta;
+    });
     const draws = node
       ? (renderer as WebGPURenderer).info.render.drawCalls
       : (renderer as WebGLRenderer).info.render.calls;

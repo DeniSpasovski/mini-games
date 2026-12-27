@@ -10,6 +10,7 @@ import {
   RGBAFormat,
   type IUniform,
 } from 'three';
+import { gpuMaterial } from '../../../shared/gpu/switch';
 import type { V3 } from './sdf-body';
 
 /**
@@ -207,15 +208,15 @@ export function toonMaterial(
   m.userData.blink = blink;
   const marks = marksTexture(paint);
   m.addEventListener('dispose', () => marks.dispose());
-  const base = new Color().setHex(paint.base);
+  const uniforms = {
+    uToonMarks: { value: marks },
+    uToonN: { value: Math.min(TOON_MARKS, paint.marks.length) },
+    uToonBase: { value: new Color().setHex(paint.base) },
+    uToonTex: { value: low ? 0 : (paint.texture ?? 0) },
+    uBlink: blink,
+  };
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, {
-      uToonMarks: { value: marks },
-      uToonN: { value: Math.min(TOON_MARKS, paint.marks.length) },
-      uToonBase: { value: base },
-      uToonTex: { value: low ? 0 : (paint.texture ?? 0) },
-      uBlink: blink,
-    });
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -248,5 +249,5 @@ export function toonMaterial(
       );
   };
   m.customProgramCacheKey = () => 'kaboom-toon';
-  return m;
+  return gpuMaterial(m, 'toon', { uniforms, sameShader: '' });
 }

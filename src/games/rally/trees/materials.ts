@@ -167,7 +167,7 @@ export function setTreeSky(coefficients: Vector3[], intensity: number): void {
 }
 
 /** Ambient boost while the sky SH is not computed yet (the IBL's share of the ambient). */
-const FALLBACK_AMBIENT = 2.4;
+export const FALLBACK_AMBIENT = 2.4;
 
 // --- GLSL ------------------------------------------------------------------------------------------------------
 
@@ -325,18 +325,18 @@ const VERTEX_MAIN = /* glsl */ `
 `;
 
 /** Per-card spread of a leaf sprite's value (0.3 = +-15 %) and hue (turns) round its tree's tint (`SPRITE_PROJECT`). */
-const CARD_VALUE = 0.3;
-const CARD_HUE = 0.025;
+export const CARD_VALUE = 0.3;
+export const CARD_HUE = 0.025;
 /**
  * Leaf to leaf inside a card (`FRAGMENT_COLOR`): hue (turns, +-) and value (+-) spread over a smooth pattern with
  * patches about `LEAF_SPREAD_PX` pixels of a `LEAF_SPREAD_IMAGE` px atlas image across (two or three leaves).
  */
-const LEAF_HUE = 0.018;
-const LEAF_VALUE = 0.07;
-const LEAF_SPREAD_PX = 40;
-const LEAF_SPREAD_IMAGE = 512;
+export const LEAF_HUE = 0.018;
+export const LEAF_VALUE = 0.07;
+export const LEAF_SPREAD_PX = 40;
+export const LEAF_SPREAD_IMAGE = 512;
 /** The least share of its underside a card seen from below shows (`vTreeUnder`): leaves tilt, not all face down. */
-const UNDER_MIN = 0.3;
+export const UNDER_MIN = 0.3;
 
 /**
  * Replaces project_vertex for sprites (every pass): the sprite centre (`transformed`, already swayed) in the world, a
@@ -385,21 +385,21 @@ const SPRITE_PROJECT = /* glsl */ `
  * Light through a sprite's own crown (Beer-Lambert, per metre of crown the sun crosses to reach it): ~0.5 m^2 of
  * leaf per m^3 of crown, half of it facing the sun. A 3 m path keeps ~35 %, the heart of a big crown a few %.
  */
-const CROWN_EXTINCTION = 0.55;
+export const CROWN_EXTINCTION = 0.55;
 /**
  * Near the camera a sprite is either in a sun fleck or in the shade of the leaves above it (a seeded roll against the
  * light that reaches its depth, so the mean stays `exp(-k x path)`): the pack trees' lit and dark cards. It eases into
  * the smooth mean over DAPPLE_FADE metres, as the clump normals do, so the impostor (baked with the mean) still matches.
  */
-const DAPPLE_SHADE = 0.06;
+export const DAPPLE_SHADE = 0.06;
 /**
  * How much of that fleck-or-shade roll a near sprite takes (the rest is the smooth mean): all of it split a sunlit
  * crown into a few full-sun clumps among dark ones, a single limb outside the crown reading far lighter than the rest.
  */
-const DAPPLE_MIX = 0.5;
-const DAPPLE_FADE: [number, number] = [30, 70];
+export const DAPPLE_MIX = 0.5;
+export const DAPPLE_FADE: [number, number] = [30, 70];
 /** The shadow lookup sits this far (m) past the crown's sunward surface: clear of its own shadow proxies. */
-const CROWN_EXIT = 0.6;
+export const CROWN_EXIT = 0.6;
 
 /**
  * Replaces worldpos_vertex for sprites: the shadow lookup point (see injectVertex) and the light through the sprite's
@@ -1108,6 +1108,9 @@ const materials = new Map<
 let foliageA2C = false;
 let nearA2C = false;
 
+/** Alpha to coverage on the leaves past the depth prepass (trees/gpu/). */
+export const farLeafCoverage = (): boolean => foliageA2C;
+
 /**
  * Alpha-to-coverage of a sprite material: the far quads only, unless `setNearSpriteSmoothing`. The near sprites are
  * tight outlines, so MSAA already smooths most of their edges: on them it cost GPU time (in the depth prepass) for no
@@ -1166,7 +1169,7 @@ export function barkMaterial(
 }
 
 /** How far the atlas normal map bends the crown normal. */
-const SPRITE_BEND = 1.3;
+export const SPRITE_BEND = 1.3;
 
 let spritePrepass = true;
 
@@ -1296,14 +1299,14 @@ export function spritePrepassMaterial(style: LeafStyle): MeshLambertMaterial {
 export type TreeDepthKind = 'branch' | 'sprite' | 'proxy';
 
 /** Cells of the proxies' hole texture (a tile of value noise, one random value per texel, wrapped). */
-const PROXY_HOLE_CELLS = 64;
+export const PROXY_HOLE_CELLS = 64;
 /** Holes where the bilinear noise passes this: 13 % of the crown, as the old 3D value noise past 0.72. */
-const PROXY_HOLE_CUT = 0.732;
+export const PROXY_HOLE_CUT = 0.732;
 /** What share of a crown's shadow is open at `tlGaps` 1 (both gap sizes; for the comment). */
 const PROXY_GAP_SHARE = '~6 %';
 
 /** The proxies' hole noise: one R8 texel per 0.6 m cell, bilinear in the shader (deterministic, made once). */
-function proxyHoleTexture(): Texture {
+export function proxyHoleTexture(): Texture {
   let t = textures.get('proxy-holes');
   if (t) return t;
   const n = PROXY_HOLE_CELLS;

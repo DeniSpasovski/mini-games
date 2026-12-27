@@ -13,11 +13,13 @@ import {
   GROUND_PBR,
   GROUND_SCAN,
 } from '../engine/ground-textures';
+import { gpuMaterial } from '../engine/gpu/switch';
 import { addWorldUniforms } from '../engine/world-shading';
 import {
   ROAD_LITTER_DEFINES,
   ROAD_LITTER_GLSL,
   addRoadLitterUniforms,
+  roadLitterData,
 } from './road-litter';
 import { HOLE_BIN_MAX, HOLE_ROW, type RoadRelief } from './v2/relief';
 import type { GravelStone } from './v2/types';
@@ -93,6 +95,39 @@ const TYRE_HASH = Array.from({ length: 10 }, (_, i) => {
 /** Parameters of a gravel road material (as matte as the terrain, which is 0.96). */
 export function gravelBase(): MeshStandardMaterialParameters {
   return { map: WHITE, roughness: 0.96, metalness: 0 };
+}
+
+/** The WebGPU twin of `gravelShader` (engine/gpu/gravel.ts). */
+export function gravelNodes(
+  m: Material,
+  o: {
+    fade: boolean;
+    dust?: boolean;
+    litter: boolean;
+    stone?: GravelStone;
+    holes?: HoleUniforms & { count: number };
+  },
+): void {
+  const { stone, holes, ...rest } = o;
+  gpuMaterial(m, 'gravel', {
+    ...rest,
+    ...roadLitterData(),
+    length: Number(GRAVEL_DEFINES.GR_TEXLEN),
+    tread: 1 / TREAD_HALF,
+    sharp: GRAVEL_SHARP,
+    spec: GRAVEL_SPEC,
+    reliefFade: RELIEF_FADE,
+    trackTone: stone?.tracks ?? Number(GRAVEL_DEFINES.GR_TRACK_TONE),
+    loose: stone?.loose ?? Number(GRAVEL_DEFINES.GR_LOOSE),
+    stone,
+    holes: holes && {
+      table: holes.tHoles,
+      k: holes.uHoleK,
+      count: holes.count,
+      row: HOLE_ROW,
+      most: HOLE_BIN_MAX,
+    },
+  });
 }
 
 /**
@@ -512,6 +547,12 @@ export function setupGravelRibbon(
         gravelShader(shader, true, holes)
     : (shader: WebGLProgramParametersWithUniforms) =>
         gravelShader(shader, true);
+  gravelNodes(m, {
+    fade: true,
+    litter: true,
+    stone: st,
+    holes: holes && { ...holes, count: relief.r.n },
+  });
   m.customProgramCacheKey = () =>
     relief
       ? 'gravel-road-ribbon-holes-lit'

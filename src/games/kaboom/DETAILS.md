@@ -307,6 +307,7 @@ src/games/kaboom/
            bowl.ts crowd.ts card-stunt.ts podium.ts shadows.ts portraits.ts critter-preview.ts items.ts world-view.ts
            sea.ts boats.ts detail.ts environment.ts
            themes/ theme.ts index.ts cache.ts quarry.ts valley.ts sea.ts
+           gpu/ materials.ts toon.ts sea.ts fx.ts (the materials on WebGPU: root `DETAILS.md` "WebGPU")
            fx/ glow-grid.ts puff-atlas.ts particles.ts flames.ts word-burst.ts shake.ts fx.ts
   game/    kaboom-game.ts levels.ts menu.ts hud.ts icons.ts input.ts input-map.ts audio.ts settings.ts storage.ts dom.ts ios.ts
            kaboom.css ui-tokens.css

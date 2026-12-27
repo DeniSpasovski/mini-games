@@ -1,3 +1,4 @@
+import { gpuMaterial } from '../../engine/gpu/switch';
 import {
   Color,
   DataTexture,
@@ -582,6 +583,7 @@ diffuseColor *= texture2D(map, vMapUv, tyreLetterBias);
 function withLod(m: MeshStandardMaterial): MeshStandardMaterial {
   m.userData.tyreLod = { value: new Vector2(0, 2) };
   m.userData.tyreLetterBias = { value: 0 };
+  gpuMaterial(m, 'tyre');
   m.onBeforeCompile = tyreLodCompile;
   return m;
 }

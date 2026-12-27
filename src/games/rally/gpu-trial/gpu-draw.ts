@@ -111,49 +111,41 @@ export class GpuDraw {
     const rowsBuf = storage(
       new StorageBufferAttribute(rows, 4),
       'vec4',
-      N * 4,
     ).toReadOnly();
     const sphereBuf = storage(
       new StorageBufferAttribute(spheres, 4),
       'vec4',
-      N,
     ).toReadOnly();
     const groupBuf = storage(
       new StorageBufferAttribute(instGroup, 1),
       'uint',
-      N,
     ).toReadOnly();
     const lodBuf = storage(
       new StorageBufferAttribute(groupLods, 4),
       'vec4',
-      groups.length,
     ).toReadOnly();
     const slotOfGroup = storage(
       new StorageBufferAttribute(groupSlot, 1),
       'uint',
-      groups.length,
     ).toReadOnly();
     const baseBuf = storage(
       new StorageBufferAttribute(new Uint32Array(slotBase), 1),
       'uint',
-      S,
     ).toReadOnly();
     const keepBuf = storage(
       new StorageBufferAttribute(new Uint32Array(slotKeep), 1),
       'uint',
-      S,
     ).toReadOnly();
     const counters = storage(
       new StorageBufferAttribute(new Uint32Array(S), 1),
       'uint',
-      S,
     ).toAtomic();
     const visibleAttr = new StorageBufferAttribute(
       new Uint32Array(Math.max(1, visible)),
       1,
     );
-    const visibleOut = storage(visibleAttr, 'uint', visible);
-    const visibleIn = storage(visibleAttr, 'uint', visible).toReadOnly();
+    const visibleOut = storage(visibleAttr, 'uint');
+    const visibleIn = storage(visibleAttr, 'uint').toReadOnly();
     const args = new Uint32Array(D * 5);
     const drawSlot = new Uint32Array(D);
     draws.forEach((d, i) => {
@@ -165,11 +157,10 @@ export class GpuDraw {
       drawSlot[i] = d.slot;
     });
     const argsAttr = new IndirectStorageBufferAttribute(args, 5);
-    const argsBuf = storage(argsAttr, 'uint', D * 5);
+    const argsBuf = storage(argsAttr, 'uint');
     const drawSlotBuf = storage(
       new StorageBufferAttribute(drawSlot, 1),
       'uint',
-      D,
     ).toReadOnly();
 
     this.reset = Fn(() => {

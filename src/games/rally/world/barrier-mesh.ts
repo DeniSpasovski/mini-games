@@ -7,6 +7,7 @@ import {
   Mesh,
   MeshStandardMaterial,
 } from 'three';
+import { gpuMaterial } from '../engine/gpu/switch';
 import { WEAR_DEFINES } from '../engine/road-surface';
 import { getTexture } from '../engine/textures';
 import {
@@ -545,6 +546,11 @@ function edgeKerbMaterial(width: number): MeshStandardMaterial {
   if (m) return m;
   const base = bridgeMaterials().concrete;
   const mat = base.clone();
+  gpuMaterial(mat, 'edge kerb', {
+    core: 0.3 * width,
+    loose: 0.9 * width,
+    tile: KERB_TS,
+  });
   mat.onBeforeCompile = (shader, renderer) => {
     Material.prototype.onBeforeCompile.call(mat, shader, renderer);
     shader.uniforms.tGround = (

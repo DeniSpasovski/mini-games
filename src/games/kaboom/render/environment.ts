@@ -1,10 +1,10 @@
 import {
   EquirectangularReflectionMapping,
-  PMREMGenerator,
   type Texture,
   type WebGLRenderer,
 } from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { drawWhole, newPmrem } from '../../../shared/gpu/start';
 import type { LevelId } from '../game/levels';
 
 /**
@@ -30,8 +30,11 @@ export function levelEnvironment(
       .loadAsync(URLS[level])
       .then((hdr) => {
         hdr.mapping = EquirectangularReflectionMapping;
-        const pmrem = new PMREMGenerator(renderer);
-        const env = pmrem.fromEquirectangular(hdr).texture;
+        const pmrem = newPmrem(renderer);
+        let env: Texture | null = null;
+        drawWhole(() => {
+          env = pmrem.fromEquirectangular(hdr).texture;
+        });
         pmrem.dispose();
         hdr.dispose();
         return env;

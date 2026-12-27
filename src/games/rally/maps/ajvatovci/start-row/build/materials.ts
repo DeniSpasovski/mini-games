@@ -6,6 +6,7 @@ import {
   type DataArrayTexture,
   type Material,
 } from 'three';
+import { gpuMaterial } from '../../../../engine/gpu/switch';
 import { getTexture, type TextureId } from '../../../../engine/textures';
 import { textureArray } from '../../../../engine/texture-array';
 import { addWorldUniforms } from '../../../../engine/world-shading';
@@ -419,6 +420,7 @@ export function groupMaterial(
   const maps = plain
     ? undefined
     : { value: ids ? textureArray(ids, LAYER) : lotArray() };
+  gpuMaterial(mat, 'lot', { maps });
   mat.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     if (maps) shader.uniforms.lotMaps = maps;

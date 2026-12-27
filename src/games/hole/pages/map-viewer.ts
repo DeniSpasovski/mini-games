@@ -80,6 +80,7 @@ track('hole', 'select_content', {
   game_content_id: state.map,
 });
 
+await ViewerShell.prepare();
 const shell = new ViewerShell('Map viewer');
 const { scene, panel } = shell;
 shell.ground.visible = false;

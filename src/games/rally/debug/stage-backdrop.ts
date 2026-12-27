@@ -1,4 +1,5 @@
 import {
+  type DirectionalLight,
   Matrix4,
   type PerspectiveCamera,
   type Scene,
@@ -6,13 +7,14 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { SurfaceId } from '../physics/surfaces';
-import type { MapDef, RoadTexture } from '../maps/shared/types';
+import type { MapDef, RoadTexture, StageTemps } from '../maps/shared/types';
+import { TIMES_OF_DAY } from '../game/time-of-day';
 import { buildRoadMesh } from '../world/road-mesh';
 import { World } from '../world/world';
-import { TreeRenderer } from '../trees/draw';
+import { createTrees, type Trees } from '../trees/draw';
 import { TreeLibrary } from '../trees/load';
 import type { QualitySettings } from '../engine/quality';
-import type { Season } from '../season';
+import { SEASONS, type Season } from '../season';
 import { seasonMonth } from '../maps/shared/climate';
 
 /**
@@ -58,6 +60,14 @@ const TREES: [number, number, string][] = [
   [8, -20, 'pine_tree'],
 ];
 
+/** A stage has to have temperatures; nothing here reads them. */
+const MILD = Object.fromEntries(
+  SEASONS.map((s) => [
+    s,
+    Object.fromEntries(TIMES_OF_DAY.map((t) => [t.id, [20, 25]])),
+  ]),
+) as unknown as StageTemps;
+
 /** A flat world with just the road and the trees (`environment`: the viewer's own sky is used). */
 function sceneMap(
   surface: SurfaceId,
@@ -74,7 +84,7 @@ function sceneMap(
         id: 'viewer',
         name: 'Viewer',
         year: 2026,
-        temps: {} as MapDef['stages'][number]['temps'],
+        temps: MILD,
         description: '',
         tyre: surface === 'gravel' ? 'gravel' : 'tarmac',
         timing: { start: 0, finishFromEnd: 0, splits: 0 },
@@ -115,7 +125,7 @@ function sceneMap(
 export class StageBackdrop {
   readonly frame = new Matrix4();
   private constructor(
-    private readonly trees: TreeRenderer,
+    private readonly trees: Trees,
     spot: Vector3,
     heading: number,
   ) {
@@ -147,15 +157,19 @@ export class StageBackdrop {
       ),
       renderer,
     );
-    const trees = new TreeRenderer(world, library, {
-      lodScale: quality.lodScale,
-      maxDistance: 200,
-      shadowDistance: quality.shadowExtent * 2 + 10,
-      rebuildDistance: 15,
-      budgetMs: 8,
-    });
+    const trees = createTrees(
+      world,
+      library,
+      {
+        lodScale: quality.lodScale,
+        maxDistance: 200,
+        shadowDistance: quality.shadowExtent * 2 + 10,
+        rebuildDistance: 15,
+        budgetMs: 8,
+      },
+      renderer,
+    );
     scene.add(trees.group);
-    trees.attachRenderer(renderer);
     return new StageBackdrop(trees, s.position, s.heading);
   }
 
@@ -163,7 +177,8 @@ export class StageBackdrop {
     this.trees.group.visible = on;
   }
 
-  update(camera: PerspectiveCamera): void {
+  update(camera: PerspectiveCamera, sun: DirectionalLight): void {
     this.trees.update(camera);
+    this.trees.place(camera, [sun]);
   }
 }

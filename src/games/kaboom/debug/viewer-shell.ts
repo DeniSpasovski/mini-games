@@ -2,7 +2,7 @@ import { Scene } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { DebugPanel } from '../../../shared/debug-panel';
 import { RELEASE_BUILD } from '../../../shared/release';
-import { StatsOverlay } from '../../../shared/stats-overlay';
+import { drawnBy, StatsOverlay } from '../../../shared/stats-overlay';
 import { toolPanel } from '../../../shared/tool-page';
 import gameManifest from '../game.json';
 import wordmark from '../wordmark.svg';
@@ -13,6 +13,7 @@ import {
   bindCameraAspect,
   createRenderer,
   defaultQuality,
+  startRenderer,
 } from '../render/renderer';
 
 export const TOOL_LINKS = [
@@ -33,12 +34,19 @@ export class ViewerShell {
   readonly rig = new CameraRig();
   readonly renderer;
   readonly stats: StatsOverlay;
+  /** What the last frame drew. */
+  readonly drawn = { calls: 0, triangles: 0 };
   readonly quality = QUALITY[defaultQuality()];
   readonly orbit: OrbitControls;
   /** true = render through the game camera (`rig`), false = the free orbit camera. */
   useGameCamera = true;
   private callbacks: ((dt: number) => void)[] = [];
   private onFit: (() => void) | null = null;
+
+  /** Awaited before `new ViewerShell`: a WebGPU renderer starts asynchronously. */
+  static prepare(): Promise<void> {
+    return startRenderer(QUALITY[defaultQuality()]);
+  }
 
   constructor(title: string) {
     this.panel = toolPanel({
@@ -62,6 +70,7 @@ export class ViewerShell {
       if (!this.useGameCamera) this.orbit.update();
       for (const cb of this.callbacks) cb(dt);
       this.renderer.render(this.scene, this.rig.camera);
+      Object.assign(this.drawn, drawnBy(this.renderer));
       this.stats.end();
     };
     requestAnimationFrame(loop);

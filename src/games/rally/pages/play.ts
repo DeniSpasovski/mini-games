@@ -11,6 +11,11 @@ import { preloadCarModel } from '../cars/shared/car-gltf';
 import { preloadRoadSurfaces } from '../engine/road-surface';
 import { loadQuality } from '../engine/quality';
 import {
+  ASKED_RENDERER,
+  gpuBackend,
+  prepareRenderer,
+} from '../engine/gpu/switch';
+import {
   buildLeaderboard,
   buildOptions,
   buildSectors,
@@ -100,21 +105,27 @@ migrateTimes(); // physics changed -> old stage times are tagged with their vers
 
 /** The stage menu, then the stage (the choice is mirrored in the URL: reload = same stage, link is shareable). */
 function menuThenPlay(): void {
-  void runMenu(root).then((r) => {
-    const { setup, gearing, tod, season, weather, ...rest } = r;
-    const params = { ...DEFAULTS, ...rest, susp: setup, gear: gearing };
-    // `tod` / `season` / `weather` = picked on the stage screen (the game reads them); none = the stage's own / dry.
-    writeUrlState(
-      {
-        ...params,
-        tod: tod ?? '',
-        season: season ?? '',
-        weather: weather ?? '',
-      },
-      { ...KEEP, tod: '', season: '', weather: '' },
-    );
-    void play(params);
-  });
+  // DEV: a page that bakes stage cards (`?bakecard=`) reads them back the way only `WebGLRenderer` can.
+  const bakes =
+    import.meta.env.DEV && (search.has('bakecard') || search.has('bakecards'));
+  const ready = bakes ? Promise.resolve() : prepareRenderer(loadQuality());
+  void ready
+    .then(() => runMenu(root))
+    .then((r) => {
+      const { setup, gearing, tod, season, weather, ...rest } = r;
+      const params = { ...DEFAULTS, ...rest, susp: setup, gear: gearing };
+      // `tod` / `season` / `weather` = picked on the stage screen (the game reads them); none = the stage's own / dry.
+      writeUrlState(
+        {
+          ...params,
+          tod: tod ?? '',
+          season: season ?? '',
+          weather: weather ?? '',
+        },
+        { ...KEEP, tod: '', season: '', weather: '' },
+      );
+      void play(params);
+    });
 }
 
 /**
@@ -162,6 +173,15 @@ function rewriteOldLink(params: URLSearchParams): URLSearchParams {
 }
 
 /**
+ * Opens another page. On WebGPU in place of this one: a page one can go Back to keeps its stage in graphics memory, and a
+ * few of them fill it.
+ */
+function openPage(url: string): void {
+  if (gpuBackend()) location.replace(url);
+  else location.href = url;
+}
+
+/**
  * Leave the stage for another page (fresh page: the stage isn't torn down in place). The browser keeps showing the old
  * page until the new one paints (~2 s after a big stage), which looked like a frozen game: a loading screen goes up
  * first and the page changes once it is on screen.
@@ -181,7 +201,7 @@ function leaveTo(url: string, title: string): void {
     el.querySelector<HTMLElement>('.bar div')!.style.width = '90%';
     void saved.then(() =>
       requestAnimationFrame(() => {
-        location.href = url;
+        openPage(url);
       }),
     );
   });
@@ -192,9 +212,10 @@ const LEAVE_WAIT_MS = 1500;
 /** Runs before the page is left (play: saves the finished run's replay if its tail is still recording). */
 let beforeLeave: () => Promise<unknown> = () => Promise.resolve();
 
-/** Back to the main menu. */
+/** Back to the main menu (it draws with the renderer the address asked for). */
 function mainMenu(): void {
-  leaveTo(location.pathname, 'Loading menu…');
+  const search = ASKED_RENDERER ? `?renderer=${ASKED_RENDERER}` : '';
+  leaveTo(location.pathname + search, 'Loading menu…');
 }
 
 /** To the portal (when the game is hosted there). */
@@ -267,6 +288,8 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
   // Building the world is one synchronous step: show its label first.
   setLoading(0.03, 'Building world');
   await paintNow();
+  const quality = loadQuality();
+  await prepareRenderer(quality);
   const game = new RallyGame(root, {
     map,
     stage,
@@ -276,7 +299,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     setup,
     gearing,
     spawn: params.spawn,
-    quality: loadQuality(),
+    quality,
     settings: loadSettings(),
   });
   beforeLeave = () => game.flushReplay();
@@ -298,14 +321,16 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
   // Dev tool: what the camera draws, by group / asset (`__rallyProbe()` in the console, engine/perf-probe.ts).
   (window as unknown as { __rallyProbe: () => unknown }).__rallyProbe = () => ({
     ...probeScene(game.scene, game.camera, game.renderer),
-    passes: probePasses(
-      game.renderer,
-      [
-        [game.camera, 'main view'],
-        [game.env.sun.shadow.camera, 'sun shadow'],
-      ],
-      () => game.benchmark(1),
-    ),
+    passes: gpuBackend()
+      ? 'only with ?renderer=webgl'
+      : probePasses(
+          game.renderer,
+          [
+            [game.camera, 'main view'],
+            [game.env.sun.shadow.camera, 'sun shadow'],
+          ],
+          () => void game.benchmark(1),
+        ),
   });
 
   const nav = (o: Partial<typeof DEFAULTS>) => {
@@ -355,7 +380,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
         onQuality: () => {
           const u = new URL(location.href);
           u.searchParams.delete('quality');
-          location.href = u.toString();
+          openPage(u.toString());
         },
       }),
     );

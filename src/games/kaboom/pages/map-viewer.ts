@@ -50,6 +50,7 @@ if (!isLevelId(state.level)) state.level = DEFAULTS.level;
 if (!(OVERLAYS as readonly string[]).includes(state.overlay))
   state.overlay = DEFAULTS.overlay;
 
+await ViewerShell.prepare();
 const shell = new ViewerShell('Map viewer');
 let map: MapData;
 let arena: Arena | null = null;

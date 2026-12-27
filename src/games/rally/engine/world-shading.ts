@@ -16,6 +16,7 @@ import {
   LOD_FADE_PARS_VERTEX,
   LOD_FADE_VERTEX,
 } from '../world/lod-fade';
+import { gpuMaterial } from './gpu/switch';
 import { gradeUniforms } from './grade';
 import { PUDDLE_GLSL } from '../puddles';
 import {
@@ -23,6 +24,13 @@ import {
   CAR_SURROUND_PARS,
   carSurroundUniforms,
 } from './car-reflections';
+import {
+  GRID_TILES,
+  PROBE_CELL,
+  PROBE_HIGH,
+  PROBE_LOW,
+  TILE_PROBES,
+} from '../world/sky-bake';
 
 /**
  * World shading shared by every material of the rally pages, installed once when this module is imported
@@ -226,12 +234,124 @@ export const worldUniforms = {
   wsDryA: { value: Array.from({ length: DRY_ZONES }, () => new Vector4()) },
   wsDryB: { value: Array.from({ length: DRY_ZONES }, () => new Vector4()) },
   wsDryN: { value: 0 },
+  // The sky's light probe (`setSkyProbe`).
+  wsProbe: { value: Array.from({ length: 9 }, () => new Vector3()) },
+  /** What hills, woods and buildings change in it, by place (world/sky-grid.ts): centre x, z, base height, reach (m). */
+  wsSkyGrid: { value: null as Texture | null },
+  wsSkyGridAt: { value: new Vector4(0, 0, 0, 0) },
   // Colour grade (engine/grade.ts), declared in the tone-mapping chunk.
   ...gradeUniforms,
 };
 // Dev: tweak live from the console (`__worldShading.wsCloud.value.x = 1`).
 (globalThis as { __worldShading?: typeof worldUniforms }).__worldShading =
   worldUniforms;
+
+/** The sky's light probe (engine/sky-probe.ts): its SH times its intensity. */
+export function setSkyProbe(sh: readonly Vector3[], intensity: number): void {
+  sh.forEach((c, i) =>
+    worldUniforms.wsProbe.value[i].copy(c).multiplyScalar(intensity),
+  );
+}
+
+/** The sky grid's window (world/sky-grid.ts), the camera (x, z) and the heights' base (z), and how far it lights (m, 0 = off). */
+export function setSkyGrid(
+  texture: Texture | null,
+  at: Vector3,
+  reach: number,
+): void {
+  worldUniforms.wsSkyGrid.value = texture;
+  worldUniforms.wsSkyGridAt.value.set(at.x, at.y, at.z, reach);
+}
+
+/**
+ * Compile the sky grid into the lit programs: before the first of them compiles, and only on a page that draws with it
+ * (two more varyings: phones on low keep the plain shaders).
+ */
+export function enableSkyGrid(): void {
+  const chunks = ShaderChunk as Record<string, string>;
+  const on = '#define WS_SKY_GRID_ON\n';
+  if (!chunks.common.startsWith(on)) chunks.common = on + chunks.common;
+}
+
+/** Has `enableSkyGrid` run (engine/gpu/lights.ts asks)? */
+export const skyGridCompiled = (): boolean =>
+  ShaderChunk.common.startsWith('#define WS_SKY_GRID_ON');
+
+/**
+ * The sky grid per vertex (its probes stand 8 m apart: nothing finer to see per pixel). `vWsSkyA`: the change of the
+ * constant term and how much the grid counts here (0: the older cuts by hill and stand apply); `vWsSkyB`: of the
+ * direction, grey, as (y, z, x). Lit materials only: the vertex shaders of three's lit materials define their name.
+ */
+const SKY_GRID_LIT =
+  '( defined( WS_SKY_GRID_ON ) && NUM_LIGHT_PROBE_GRIDS > 0 && ( defined( STANDARD ) || defined( LAMBERT ) || defined( PHONG ) || defined( TOON ) ) )';
+const SKY_GRID_PARS_VERTEX = /* glsl */ `
+#if ${SKY_GRID_LIT}
+uniform highp sampler3D wsSkyGrid;
+uniform vec4 wsSkyGridAt;
+varying vec4 vWsSkyA;
+varying vec3 vWsSkyB;
+#endif
+`;
+const SKY_GRID_VERTEX = /* glsl */ `
+#if ${SKY_GRID_LIT}
+	vWsSkyA = vec4( 0.0 );
+	vWsSkyB = vec3( 0.0 );
+	if ( wsSkyGridAt.w > 0.0 ) {
+		vec3 wsSp = transpose( mat3( viewMatrix ) ) * ( mvPosition.xyz - viewMatrix[ 3 ].xyz );
+		float wsSk = 1.0 - smoothstep( 0.75, 1.0, length( wsSp.xz - wsSkyGridAt.xy ) / wsSkyGridAt.w );
+		if ( wsSk > 0.0 ) {
+			vec2 wsSu = ( wsSp.xz / ${PROBE_CELL}.0 + 0.5 ) / ${GRID_TILES * TILE_PROBES}.0;
+			// (the ground's height is in both layers)
+			float wsSg = wsSkyGridAt.z + textureLod( wsSkyGrid, vec3( wsSu, 0.125 ), 0.0 ).a;
+			float wsSl = clamp( ( wsSp.y - wsSg - ${PROBE_LOW} ) / ${(PROBE_HIGH - PROBE_LOW).toFixed(1)}, 0.0, 1.0 );
+			vec4 wsSb = textureLod( wsSkyGrid, vec3( wsSu, 0.625 + 0.25 * wsSl ), 0.0 );
+			vWsSkyA = vec4( textureLod( wsSkyGrid, vec3( wsSu, 0.125 + 0.25 * wsSl ), 0.0 ).rgb, wsSb.a ) * wsSk;
+			vWsSkyB = wsSb.xyz * wsSk;
+		}
+	}
+#endif
+`;
+
+/** Irradiance of a spherical harmonics sky from direction `normal` (in three's chunks until r187; the trees use it too). */
+const SH_IRRADIANCE = /* glsl */ `
+vec3 shGetIrradianceAt( in vec3 normal, in vec3 sh[ 9 ] ) {
+	float x = normal.x, y = normal.y, z = normal.z;
+	vec3 r = sh[ 0 ] * 0.886227;
+	r += sh[ 1 ] * 2.0 * 0.511664 * y;
+	r += sh[ 2 ] * 2.0 * 0.511664 * z;
+	r += sh[ 3 ] * 2.0 * 0.511664 * x;
+	r += sh[ 4 ] * 2.0 * 0.429043 * x * y;
+	r += sh[ 5 ] * 2.0 * 0.429043 * y * z;
+	r += sh[ 6 ] * ( 0.743125 * z * z - 0.247708 );
+	r += sh[ 7 ] * 2.0 * 0.429043 * x * z;
+	r += sh[ 8 ] * 0.429043 * ( x * x - y * y );
+	return r;
+}
+`;
+/** `SkyProbe` in the scene (it counts as a probe grid): the daylight look, `USE_LIGHT_PROBES`. */
+const SKY_PROBE_PARS = /* glsl */ `
+#if NUM_LIGHT_PROBE_GRIDS > 0
+#define USE_LIGHT_PROBES
+uniform vec3 wsProbe[ 9 ];
+#ifdef WS_SKY_GRID_ON
+varying vec4 vWsSkyA;
+varying vec3 vWsSkyB;
+#define WS_SKY_GRID vWsSkyA.a
+#endif
+vec3 wsProbeIrradiance( const in vec3 normal ) {
+	vec3 n = transformNormalByInverseViewMatrix( normal, viewMatrix );
+	vec3 e = shGetIrradianceAt( n, wsProbe );
+	#ifdef WS_SKY_GRID_ON
+		// (the grid's two bands of it; never black)
+		e = max( e + 0.886227 * vWsSkyA.rgb + 1.023328 * dot( vWsSkyB, n.yzx ), 0.04 * e );
+	#endif
+	return e;
+}
+#endif
+#ifndef WS_SKY_GRID
+#define WS_SKY_GRID 0.0
+#endif
+`;
 
 /** Give a program the world uniforms (for materials that replace `onBeforeCompile`). */
 export function addWorldUniforms(
@@ -258,6 +378,7 @@ export function groundLitCard(
 ): void {
   const lambert = (m as Material & { isMeshLambertMaterial?: boolean })
     .isMeshLambertMaterial;
+  gpuMaterial(m, 'card');
   m.onBeforeCompile = (shader) => {
     addWorldUniforms(shader);
     more?.(shader);
@@ -298,7 +419,7 @@ export function groundLitCard(
         )
         .replace(
           '#include <lights_fragment_maps>',
-          '\tiblIrradiance += vWsCardSky;',
+          '\tirradiance += vWsCardSky;',
         )
         .replace(
           '#include <lights_fragment_end>',
@@ -1025,7 +1146,8 @@ uniform vec3 wsTerrainK;
 /** Baked terrain light at a world position (world/terrain-light.ts): x the sun past the hills at its height, y the sky in view; 1 = clear. */
 vec2 wsTerrainLight( vec3 wp ) {
 	if ( wsTerrainK.x <= 0.0 ) return vec2( 1.0 );
-	vec3 t = texture2D( wsTerrain, ( wp.xz - wsTerrainMap.xy ) * wsTerrainMap.zw ).rgb;
+	// (it has no mips, and a level 0 lookup may sit in a branch)
+	vec3 t = textureLod( wsTerrain, ( wp.xz - wsTerrainMap.xy ) * wsTerrainMap.zw, 0.0 ).rgb;
 	// The sun past the hills at this point's own height (a crown over a shaded slope can stand in the sun).
 	float sun = clamp( ( wp.y - wsTerrainK.z - t.r ) / t.b + 0.5, 0.0, 1.0 );
 	return mix( vec2( 1.0 ), vec2( sun, t.g ), wsTerrainK.xy );
@@ -1214,7 +1336,7 @@ const CARD_SHADOW_FRAGMENT = /* glsl */ `
  * falls off steeply towards the bumper. Up close the light comes from the car's own lit units (bowls, projectors, whole
  * lamps), each through a lens of its shape (`Headlights.sync`), not one point; the cut-off's softness is the car's own. Angles are the ray's sine above the car's horizontal plane (`wsCarUp`).
  */
-const LOW_BEAM = {
+export const LOW_BEAM = {
   cut: -0.01,
   /** No light below / above these sines (smoothstep from, to): a lamp lights the road from a few metres ahead (~-15
    * deg) and nothing far over its own height, so not its own car's bumper or bonnet. */
@@ -1999,13 +2121,15 @@ const WET_LAMBERT = /* glsl */ `
  * Not on road paving that sets `RALLY_NO_FLOOR_SHADE` (a `noCanopyShade` map: no dark pools on the lanes).
  */
 const CANOPY_FLOOR = /* glsl */ `
+// The share of the crowns' cut the sky grid's probes make themselves (they are too far apart for one crown's shade).
+#define SKY_GRID_FLOOR 0.85
 #ifdef RALLY_GROUND
 	#ifdef WS_CARD_LAMBERT
-		reflectedLight.indirectDiffuse *= 1.0 - vWsCardAO;
+		reflectedLight.indirectDiffuse *= 1.0 - vWsCardAO * ( 1.0 - SKY_GRID_FLOOR * WS_SKY_GRID );
 	#elif ! defined( RALLY_NO_FLOOR_SHADE )
 	if ( wsCanopyAO > 0.0 ) {
 		float wsUnder = wsCanopyAO * smoothstep( 0.05, 0.7, wsFloorCover( wsWorldPos( geometryPosition ).xz ) );
-		reflectedLight.indirectDiffuse *= 1.0 - wsUnder;
+		reflectedLight.indirectDiffuse *= 1.0 - wsUnder * ( 1.0 - SKY_GRID_FLOOR * WS_SKY_GRID );
 		reflectedLight.indirectSpecular *= 1.0 - wsUnder;
 	}
 	// Trunk feet: the trunk and the litter piled against it shut out the sky; the soil there stays damp (a little off
@@ -2103,9 +2227,9 @@ const ROOF_SKY = /* glsl */ `
 
 const TERRAIN_SKY = /* glsl */ `
 #if defined( RALLY_GROUND ) && defined( WS_CARD_LAMBERT )
-	reflectedLight.indirectDiffuse *= vWsCard.y;
+	reflectedLight.indirectDiffuse *= mix( vWsCard.y, 1.0, WS_SKY_GRID );
 #elif defined( RALLY_GROUND )
-	reflectedLight.indirectDiffuse *= wsTerrainLight( wsWorldPos( geometryPosition ) ).y;
+	if ( WS_SKY_GRID < 0.999 ) reflectedLight.indirectDiffuse *= mix( wsTerrainLight( wsWorldPos( geometryPosition ) ).y, 1.0, WS_SKY_GRID );
 #endif
 `;
 
@@ -2119,15 +2243,20 @@ const TERRAIN_SKY = /* glsl */ `
 const SKY_VIS = /* glsl */ `
 #if defined( USE_LIGHT_PROBES ) && ! defined( RALLY_GROUND )
 	if ( wsSkyVis.x > 0.0 ) {
-		vec3 wsVp = wsWorldPos( geometryPosition );
-		float wsVis = wsTerrainLight( wsVp ).y;
-		if ( wsCanopyMap.z > 0.0 ) {
-			vec2 wsVu = ( wsVp.xz - wsCanopyMap.xy ) * wsCanopyMap.zw;
-			if ( wsVu.x > 0.0 && wsVu.y > 0.0 && wsVu.x < 1.0 && wsVu.y < 1.0 ) {
-				float wsStand = smoothstep( 0.15, 0.85, textureLod( wsCanopy, wsVu, 3.0 ).g );
-				float wsUp = saturate( inverseTransformDirection( geometryNormal, viewMatrix ).y );
-				wsVis *= 1.0 - wsStand * mix( wsSkyVis.y, wsSkyVis.z, wsUp );
+		float wsVis = 1.0;
+		// (where the sky grid is fully on it has the hills and the woods round this, by direction)
+		if ( WS_SKY_GRID < 0.999 ) {
+			vec3 wsVp = wsWorldPos( geometryPosition );
+			wsVis = wsTerrainLight( wsVp ).y;
+			if ( wsCanopyMap.z > 0.0 ) {
+				vec2 wsVu = ( wsVp.xz - wsCanopyMap.xy ) * wsCanopyMap.zw;
+				if ( wsVu.x > 0.0 && wsVu.y > 0.0 && wsVu.x < 1.0 && wsVu.y < 1.0 ) {
+					float wsStand = smoothstep( 0.15, 0.85, textureLod( wsCanopy, wsVu, 3.0 ).g );
+					float wsUp = saturate( inverseTransformDirection( geometryNormal, viewMatrix ).y );
+					wsVis *= 1.0 - wsStand * mix( wsSkyVis.y, wsSkyVis.z, wsUp );
+				}
 			}
+			wsVis = mix( wsVis, 1.0, WS_SKY_GRID );
 		}
 		#if defined( TREE_SPRITE ) || defined( TREE_IMPOSTOR ) || defined( RALLY_LEAVES )
 			wsVis *= wsSkyVis.w;
@@ -2190,8 +2319,8 @@ function install(): void {
   if (installed) return;
   installed = true;
   const chunks = ShaderChunk as Record<string, string>;
-  chunks.fog_pars_vertex = FOG_PARS_VERTEX;
-  chunks.fog_vertex = FOG_VERTEX;
+  chunks.fog_pars_vertex = FOG_PARS_VERTEX + SKY_GRID_PARS_VERTEX;
+  chunks.fog_vertex = FOG_VERTEX + SKY_GRID_VERTEX;
   chunks.fog_pars_fragment = FOG_PARS_FRAGMENT;
   chunks.fog_fragment = FOG_FRAGMENT;
   chunks.tonemapping_fragment = HAZE_FRAGMENT + chunks.tonemapping_fragment;
@@ -2268,6 +2397,29 @@ function install(): void {
     chunks.lights_fragment_begin.slice(0, spotDirect) +
     'if ( directLight.visible ) ' +
     chunks.lights_fragment_begin.slice(spotDirect);
+  // The probe in place of three's probe grid lookup.
+  chunks.lights_pars_begin =
+    SH_IRRADIANCE + SKY_PROBE_PARS + chunks.lights_pars_begin;
+  chunks.lightprobes_pars_fragment = '';
+  const grid = /#if NUM_LIGHT_PROBE_GRIDS > 0\n[\s\S]*?\n\t#endif/;
+  if (!grid.test(chunks.lights_fragment_begin))
+    throw new Error('world-shading: the probe grid changed (three upgrade?)');
+  chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(
+    grid,
+    '#ifdef USE_LIGHT_PROBES\n\t\tirradiance += wsProbeIrradiance( geometryNormal );\n\t#endif',
+  );
+  // Since r188 the ambient and hemisphere lights also reflect in physical materials: the env map already carries the
+  // sky's reflections here, so that term is left out (the look, and its cost in every pixel).
+  const fill =
+    'vec3 radiance = getAmbientLightIrradiance( ambientLightColor ) * RECIPROCAL_PI;';
+  if (!chunks.lights_pars_begin.includes(fill))
+    throw new Error(
+      'world-shading: getIndirectLightRadiance changed (three upgrade?)',
+    );
+  chunks.lights_pars_begin = chunks.lights_pars_begin.replace(
+    /vec3 getIndirectLightRadiance\([^)]*\) \{[\s\S]*?\n\}/,
+    'vec3 getIndirectLightRadiance( const in vec3 lookupVec, const in vec3 lookupNormal, const in float roughness ) {\n\treturn vec3( 0.0 );\n}',
+  );
   chunks.lights_fragment_end = lightsEnd(false);
   // Car reflections: the specular env lookup at the material's own `envMapIntensity` (see `carEnv`).
   let ibl = chunks.envmap_physical_pars_fragment;
@@ -2328,6 +2480,10 @@ function install(): void {
 const CAR_ENV_DAY = 0.6;
 const CAR_ENV_LOW = 0.3;
 let carEnvRef = CAR_ENV_DAY;
+
+/** How strongly a `carEnv` material reflects, x the scene's env map (`install` spells it out: map fingerprints hash its text). */
+export const carEnvStrength = (m: { envMapIntensity?: number }): number =>
+  (m.envMapIntensity ?? 1) / carEnvRef;
 
 /** Sun elevation (deg) and night flag of the environment -> the car reflection strength (`CAR_ENV_DAY`). */
 export function setCarEnvSun(elevation: number, night: boolean): void {

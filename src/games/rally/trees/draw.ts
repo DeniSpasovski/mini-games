@@ -1,3 +1,4 @@
+import { worldNow } from '../engine/world-clock';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -10,11 +11,14 @@ import {
   Matrix4,
   Quaternion,
   Vector3,
+  type DirectionalLight,
   type Material,
   type Object3D,
   type PerspectiveCamera,
+  type SpotLight,
   type WebGLRenderer,
 } from 'three';
+import { gpuBackend } from '../engine/gpu/switch';
 import { SHADOW_ONLY_LAYER } from '../engine/layers';
 import { worldUniforms } from '../engine/world-shading';
 import type { RoadQuery } from '../world/road';
@@ -260,6 +264,27 @@ export type TreePart =
   | 'proxy'
   | 'impostors'
   | 'farImpostors';
+
+/** A light whose shadow map trees may cast into. */
+export type ShadowLight = DirectionalLight | SpotLight;
+
+/** What draws the trees: `TreeRenderer`, or with WebGPU trees/gpu/forest.ts. */
+export type Trees = Pick<TreeRenderer, keyof TreeRenderer>;
+
+/** The trees of `world` for the page's renderer. */
+export function createTrees(
+  world: World,
+  library: TreeLibrary,
+  opts: TreeRendererOptions,
+  renderer: WebGLRenderer,
+): Trees {
+  const gpu = gpuBackend();
+  if (gpu?.canCompute(renderer))
+    return gpu.gpuTrees(world, library, opts, renderer);
+  const trees = new TreeRenderer(world, library, opts);
+  trees.attachRenderer(renderer);
+  return trees;
+}
 
 export interface TreeRendererOptions {
   /** Divides every threshold (quality preset x draw distance option): higher = finer levels further away. */
@@ -855,7 +880,7 @@ export class TreeRenderer {
    */
   update(camera: PerspectiveCamera, steady: Vector3 = camera.position): void {
     this.endFrameStats();
-    const now = performance.now() / 1000;
+    const now = worldNow() / 1000;
     const dt = this.lastNow < 0 ? 0 : Math.min(0.1, now - this.lastNow);
     this.lastNow = now;
     this.time += dt;
@@ -913,6 +938,10 @@ export class TreeRenderer {
     this.stats = this.current;
     this.current = emptyFrameStats();
   }
+
+  /** Right before the frame is drawn (WebGPU picks what is seen then, trees/gpu/; here `update` has). */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  place(_camera: PerspectiveCamera, _lights?: ShadowLight[]): void {}
 
   /** Build synchronously (loading screens, tools): every tree takes its level at once. */
   updateNow(

@@ -8,6 +8,7 @@ import {
   SRGBColorSpace,
   type Texture,
 } from 'three';
+import { gpuMaterial } from '../../../../shared/gpu/switch';
 import type { TimeUniform } from './particles';
 
 /** The comic words of the atlas, one cell each, in order. The first is the game's name for the big blasts. */
@@ -172,6 +173,10 @@ export class WordBurst {
       fragmentShader: FRAG,
       depthTest: false,
       depthWrite: false,
+    });
+    gpuMaterial(this.material, 'words', {
+      uniforms: this.material.uniforms,
+      sameShader: '',
     });
     this.mesh = new InstancedMesh(geo, this.material, capacity);
     this.mesh.frustumCulled = false;

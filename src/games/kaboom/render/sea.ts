@@ -13,37 +13,38 @@ import {
   type BufferGeometry,
   type Texture,
 } from 'three';
+import { gpuMaterial } from '../../../shared/gpu/switch';
 
 /** Height of the sea surface under the raft (the tiles' tops are at 0). */
 export const WATER_Y = -0.8;
 /** Edge of the water plane: far more than the camera ever sees. */
 const WATER_SIZE = 280;
 /** Splashes the water remembers at once (a ring buffer). */
-const RIPPLES = 12;
+export const RIPPLES = 12;
 /** Seconds a splash ring takes to fade. */
 export const RIPPLE_S = 2.2;
 /** The contact field stores the distance to the nearest hull up to this many metres. */
-const REACH = 4;
+export const REACH = 4;
 /** Texels along the long side of the contact field. */
 const FIELD_RES = 256;
 /** The level's HDRI is brighter than the sky colours it stands in for (High quality reflects it). */
-const ENV_GAIN = 0.32;
+export const ENV_GAIN = 0.32;
 /** The HDRI is read at this roughness (a soft sky: the clouds, no hard edges). */
-const ENV_ROUGHNESS = 0.2;
+export const ENV_ROUGHNESS = 0.2;
 /** Direction the wind blows from (radians in x-z): the swells and the chop run along it, fanned out. */
-const WIND = 0.55;
+export const WIND = 0.55;
 
 /**
  * Directional waves `[wavelength m, height or steepness, angle off the wind, phase]`. Swells move the vertices (height in
  * m); the chop only bends the normals in the fragment shader (steepness = slope). Wavelengths step by an irrational-ish
  * ratio and the directions fan out unevenly, so no two waves line up into a grid.
  */
-const SWELLS: readonly (readonly number[])[] = [
+export const SWELLS: readonly (readonly number[])[] = [
   [16.5, 0.045, 0, 0],
   [10.7, 0.03, -0.55, 1.9],
   [7.3, 0.018, 0.7, 4.1],
 ];
-const CHOP: readonly (readonly number[])[] = [
+export const CHOP: readonly (readonly number[])[] = [
   [3.3, 0.11, 0.25, 0.7],
   [2.35, 0.1, -0.85, 2.6],
   [1.62, 0.085, 1.05, 5.3],
@@ -52,7 +53,7 @@ const CHOP: readonly (readonly number[])[] = [
   [0.56, 0.05, -1.2, 4.7],
 ];
 /** Low tier: the three longest chop waves only. */
-const CHOP_LOW = 3;
+export const CHOP_LOW = 3;
 
 /**
  * One wave term in GLSL: adds its height to `h` (`withHeight`) and its slope to `s`, fading where a pixel is wider than
@@ -228,6 +229,14 @@ const FRAG = /* glsl */ `
     #include <colorspace_fragment>
   }
 `;
+
+/** What the WebGPU sea (gpu/sea.ts) needs to know. */
+export interface SeaData {
+  uniforms: ShaderMaterial['uniforms'];
+  low: boolean;
+  /** The level's environment map, once it has loaded (High). */
+  env: Texture | null;
+}
 
 /** Squared distance transform of one row / column (Felzenszwalb & Huttenlocher), in place. */
 function edt1d(
@@ -405,6 +414,7 @@ export class Sea {
       fragmentShader: FRAG,
       defines: low ? { LOW: '' } : {},
     });
+    this.toGpu(low);
     this.mesh = new Mesh(
       low
         ? new PlaneGeometry(WATER_SIZE, WATER_SIZE, 70, 70).rotateX(
@@ -427,7 +437,13 @@ export class Sea {
       };
       this.material.defines.SEA_ENV = '';
       this.material.needsUpdate = true;
+      this.toGpu(low, env);
     };
+  }
+
+  private toGpu(low: boolean, env: Texture | null = null): void {
+    const { uniforms } = this.material;
+    gpuMaterial(this.material, 'sea', { uniforms, low, env } satisfies SeaData);
   }
 
   update(t: number): void {

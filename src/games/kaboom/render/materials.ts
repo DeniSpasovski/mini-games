@@ -13,6 +13,7 @@ import {
   UnsignedByteType,
 } from 'three';
 import { Noise2D } from '../../../shared/noise';
+import { gpuMaterial } from '../../../shared/gpu/switch';
 import type { DetailUniforms } from './detail';
 import type { GlowUniforms } from './fx/glow-grid';
 import type { Quality } from './renderer';
@@ -121,6 +122,7 @@ export function clayMaterial(
     const glow = opts.glow;
     m.onBeforeCompile = (shader) => addGlow(shader, glow);
     m.customProgramCacheKey = () => 'kaboom-clay-glow';
+    gpuMaterial(m, 'glow', { uniforms: { ...glow }, sameShader: '' });
   }
   return m;
 }
@@ -254,7 +256,16 @@ export function arenaMaterial(
   const vertexColors = opts.vertexColors ?? false;
   const soil = opts.soil ?? false;
   const key = `${glow ? '-glow' : ''}${detail ? '-detail' : ''}${soil ? '-soil' : ''}`;
-  if (quality.name === 'high') {
+  const high = quality.name === 'high';
+  const gpu = {
+    uniforms: { ...glow, ...detail },
+    high,
+    glow: !!glow,
+    detail: !!detail,
+    soil,
+    sameShader: `${high}${key}`,
+  };
+  if (high) {
     const m = new MeshStandardMaterial({
       vertexColors,
       roughness: 1,
@@ -283,7 +294,7 @@ export function arenaMaterial(
       if (detail) addDetail(shader, detail, soil);
     };
     m.customProgramCacheKey = () => `kaboom-arena-high${key}`;
-    return m;
+    return gpuMaterial(m, 'arena', gpu);
   }
   const m = new MeshLambertMaterial({ vertexColors });
   m.onBeforeCompile = (shader) => {
@@ -296,5 +307,5 @@ export function arenaMaterial(
     if (detail) addDetail(shader, detail, soil);
   };
   m.customProgramCacheKey = () => `kaboom-arena-low${key}`;
-  return m;
+  return gpuMaterial(m, 'arena', gpu);
 }
