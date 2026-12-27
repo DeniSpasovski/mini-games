@@ -184,7 +184,7 @@ export function streetCarMaterial(): Material {
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        #ifdef USE_COLOR
+        #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
         diffuseColor.rgb *= mix( vec3( 1.0 ), vColor.rgb, texture2D( tintMask, vMapUv ).r );
         #endif`,
       );

@@ -18,7 +18,7 @@ import {
 } from 'three';
 import { EVENT_COLOR } from '../assets/builders/teams';
 import { merge, paint, planarUV } from '../engine/geo';
-import { getMaterial } from '../engine/materials';
+import { getMaterial, SIGN_FACE } from '../engine/materials';
 import {
   boardTexture,
   clockTexture,
@@ -57,7 +57,7 @@ const matCache = new Map<string, MeshStandardMaterial>();
 function textured(t: Texture): MeshStandardMaterial {
   let m = matCache.get(t.uuid);
   if (!m) {
-    m = new MeshStandardMaterial({ map: t, roughness: 0.7 });
+    m = new MeshStandardMaterial({ map: t, roughness: 0.7, ...SIGN_FACE });
     matCache.set(t.uuid, m);
   }
   return m;

@@ -1,11 +1,11 @@
 import {
+  BatchedMesh,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   Color,
   CylinderGeometry,
   Group,
-  InstancedMesh,
   Matrix4,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
@@ -42,8 +42,8 @@ import { buildRigidBack, type Rigid } from './truck-backs';
 /**
  * The parked vehicles of the lots. Cars and vans are the background models with their own textures
  * (assets/builders/street-car-models.ts, a few per kind, scaled to the layout's footprint, three LODs); the trucks are the
- * baked truck models (truck-models.ts) and the dump trucks. Drawn as instanced meshes, one per part (paint, cab paint,
- * glass, chrome, details; a background model is one mesh per LOD), so a hundred vehicles cost a few dozen draw calls.
+ * baked truck models (truck-models.ts) and the dump trucks. Drawn as batched meshes, one per material (paint, cab paint,
+ * glass, chrome, details, each truck texture, the cars' atlas), so a hundred vehicles cost a dozen draw calls.
  * Models face +x with the origin on the ground under their middle (`centre` shifts the truck models, whose origin is
  * over the rear axle).
  */
@@ -219,7 +219,7 @@ const texturedMaterial = (slot: Slot, vertexColors = false): Material => {
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
-          #ifdef USE_COLOR
+          #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
           float tintK = ${masked ? 'texture2D( tintMask, vMapUv ).r' : '1.0'};
           float tintL = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / tintRef;
           diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb * min( tintL, 1.35 ), tintK );
@@ -681,28 +681,58 @@ function fleetOf(
   return out;
 }
 
+/** Copies of a model's meshes that share a material: one batch. */
+interface Lot {
+  material: Material;
+  castShadow: boolean;
+  /** A geometry and where it stands: `tier` of vehicle `vehicle` shows it, in that paint of the vehicle. */
+  copies: {
+    geometry: BufferGeometry;
+    vehicle: number;
+    tier: number;
+    paint?: 'paint' | 'cab';
+  }[];
+}
+
 /**
- * Every parked vehicle of the layout as instanced meshes: per model one mesh per part (paint,
- * cab paint, glass, chrome, details), instance colours carrying each vehicle's paint.
+ * Every parked vehicle of the layout, one batch per material (paint, cab paint, glass, chrome, details, textures), each
+ * vehicle's paint its instance colour. A batch leaves out what is out of view, vehicle by vehicle.
  *
- * Far LOD: the meshes span the whole row (never culled), so vehicles beyond FLEET_NEAR move to one
- * stand-in mesh per model (`proxyOf`: two boxes, ~20 triangles, no shadow - they are past the shadow
- * box). The split is redone after FLEET_STEP of camera travel, before the frame renders (`userData.beforeRender`, run
- * by the road's `DistanceCull`; tools without one: the meshes' `onBeforeRender`). Empty meshes are hidden.
+ * Far LOD: vehicles beyond FLEET_NEAR show a stand-in (`proxyOf`: two boxes, ~20 triangles, no shadow - they are past
+ * the shadow box). The split is redone after FLEET_STEP of camera travel, before the frame renders (`userData.beforeRender`,
+ * run by the road's `DistanceCull`; tools without one: the batches' `onBeforeRender`). Empty batches are hidden.
  */
 export function buildFleet(b: Build): Group {
   const group = new Group();
   group.name = 'start-row vehicles';
   const mats = materialFor();
   const layout = getLayout();
-  const kinds: {
-    matrices: Matrix4[];
-    paint: Color[];
-    cab: Color[];
-    /** Meshes per distance tier, nearest first: a tier draws the vehicles up to `to` m from the camera. */
-    tiers: { to: number; parts: [Part, InstancedMesh][] }[];
-    proxy: InstancedMesh;
+  const lots = new Map<string, Lot>();
+  const vehicles: {
+    matrix: Matrix4;
+    paint: Color;
+    cab: Color;
+    /** How far each of its tiers shows (m from the camera), nearest first; the last is the stand-in. */
+    to: number[];
+    tier: number;
   }[] = [];
+  const add = (
+    material: Material,
+    castShadow: boolean,
+    geometry: BufferGeometry,
+    first: number,
+    count: number,
+    tier: number,
+    paint?: 'paint' | 'cab',
+  ): void => {
+    // (the geometries of a batch have the same attributes)
+    const layout = Object.keys(geometry.attributes).sort().join(',');
+    const key = `${material.uuid}|${castShadow}|${layout}`;
+    let lot = lots.get(key);
+    if (!lot) lots.set(key, (lot = { material, castShadow, copies: [] }));
+    for (let i = 0; i < count; i++)
+      lot.copies.push({ geometry, vehicle: first + i, tier, paint });
+  };
   const groups = fleetOf(layout).flatMap(([fleet, kind, all]) => {
     if (!all.length) return [];
     const models = MODEL[fleet]();
@@ -740,118 +770,114 @@ export function buildFleet(b: Build): Group {
         .setPosition(x + ORIGIN.x, y, z + ORIGIN.z);
       return m.multiply(new Matrix4().makeTranslation(-model.centre, 0, 0));
     });
-    const paint = placements.map((pl) => new Color(pl.color));
-    const cab = placements.map((pl) => new Color(pl.cabColor ?? pl.color));
-    const tiers: (typeof kinds)[number]['tiers'] = [];
-    if (model.pack) {
+    const first = vehicles.length;
+    const n = placements.length;
+    const to: number[] = [];
+    if (model.pack)
       model.pack.lods.forEach((geometry, lod) => {
-        const mesh = new InstancedMesh(
-          geometry,
-          streetCarMaterial(),
-          placements.length,
-        );
-        matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
-        paint.forEach((c, i) => mesh.setColorAt(i, c));
-        mesh.castShadow = lod < 2;
-        mesh.receiveShadow = true;
-        tiers.push({ to: CAR_LOD_RANGE[lod], parts: [['paint', mesh]] });
-        group.add(mesh);
+        add(streetCarMaterial(), lod < 2, geometry, first, n, lod, 'paint');
+        to.push(CAR_LOD_RANGE[lod]);
       });
-    } else {
-      const parts: [Part, InstancedMesh][] = [];
+    else {
       for (const slot of model.pieces!.slots()) {
         const { part } = slot;
         const geometry = model.pieces!.geometry(slot);
         if (!geometry) continue;
-        const mesh = new InstancedMesh(
-          geometry,
-          slot.tex ? texturedMaterial(slot) : mats[part],
-          placements.length,
-        );
-        matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
-        if (part === 'paint' || part === 'cab')
-          (part === 'cab' ? cab : paint).forEach((c, i) =>
-            mesh.setColorAt(i, c),
-          );
         // Paint + cab carry the shape; glass, chrome and details (wheels, mirrors, lamps) sit inside that shadow.
-        mesh.castShadow = part === 'paint' || part === 'cab';
-        mesh.receiveShadow = true;
-        parts.push([part, mesh]);
-        group.add(mesh);
+        const paint = part === 'paint' || part === 'cab' ? part : undefined;
+        const material = slot.tex ? texturedMaterial(slot) : mats[part];
+        add(material, !!paint, geometry, first, n, 0, paint);
       }
-      tiers.push({ to: FLEET_NEAR, parts });
+      to.push(FLEET_NEAR);
     }
-    const proxy = new InstancedMesh(
-      model.pack ? model.pack.proxy : proxyOf(model.pieces!),
-      mats.detail,
-      placements.length,
+    const proxy = model.pack ? model.pack.proxy : proxyOf(model.pieces!);
+    add(mats.detail, false, proxy, first, n, to.length, 'paint');
+    to.push(Infinity);
+    placements.forEach((pl, i) =>
+      vehicles.push({
+        matrix: matrices[i],
+        paint: new Color(pl.color),
+        cab: new Color(pl.cabColor ?? pl.color),
+        to,
+        tier: -1,
+      }),
     );
-    matrices.forEach((m, i) => proxy.setMatrixAt(i, m));
-    paint.forEach((c, i) => proxy.setColorAt(i, c));
-    proxy.receiveShadow = true;
-    group.add(proxy);
-    kinds.push({ matrices, paint, cab, tiers, proxy });
   }
 
-  const meshesOf = (k: (typeof kinds)[number]) => [
-    k.proxy,
-    ...k.tiers.flatMap((t) => t.parts.map(([, m]) => m)),
-  ];
-  // Bounding spheres (distance culling, world/distance-cull.ts) are taken now, with every instance in every mesh.
-  for (const k of kinds)
-    for (const m of meshesOf(k)) {
-      m.computeBoundingSphere();
-      // The instance counts change with the camera: a cached sphere would be stale.
-      m.frustumCulled = false;
-    }
+  const batches = [...lots.values()].map((lot) => {
+    const mesh = batchOf(lot);
+    lot.copies.forEach((c, id) => {
+      const v = vehicles[c.vehicle];
+      mesh.setMatrixAt(id, v.matrix);
+      // (glass, chrome and a truck's details keep their own colour)
+      if (c.paint) mesh.setColorAt(id, v[c.paint]);
+    });
+    // The sphere the whole batch is distance-culled by (world/distance-cull.ts).
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+    return { mesh, copies: lot.copies };
+  });
+  for (const g of new Set(
+    [...lots.values()].flatMap((l) => l.copies.map((c) => c.geometry)),
+  ))
+    g.dispose();
+
   let lastX = Infinity;
   let lastZ = Infinity;
-  const far: number[] = [];
   const split = (cx: number, cz: number): boolean => {
     if (Math.hypot(cx - lastX, cz - lastZ) < FLEET_STEP) return false;
     lastX = cx;
     lastZ = cz;
-    for (const k of kinds) {
-      const near = k.tiers.map((): number[] => []);
-      far.length = 0;
-      k.matrices.forEach((m, i) => {
-        const e = m.elements;
-        const d = Math.hypot(e[12] - cx, e[14] - cz);
-        const t = k.tiers.findIndex((tier) => d < tier.to);
-        (t < 0 ? far : near[t]).push(i);
+    for (const v of vehicles) {
+      const e = v.matrix.elements;
+      const d = Math.hypot(e[12] - cx, e[14] - cz);
+      v.tier = v.to.findIndex((to) => d < to);
+    }
+    for (const { mesh, copies } of batches) {
+      let shown = 0;
+      copies.forEach((c, id) => {
+        const show = vehicles[c.vehicle].tier === c.tier;
+        mesh.setVisibleAt(id, show);
+        if (show) shown++;
       });
-      k.tiers.forEach((tier, t) => {
-        for (const [part, mesh] of tier.parts) {
-          const colors =
-            part === 'paint' ? k.paint : part === 'cab' ? k.cab : null;
-          near[t].forEach((i, n) => {
-            mesh.setMatrixAt(n, k.matrices[i]);
-            if (colors) mesh.setColorAt(n, colors[i]);
-          });
-          fill(mesh, near[t].length);
-        }
-      });
-      far.forEach((i, n) => {
-        k.proxy.setMatrixAt(n, k.matrices[i]);
-        k.proxy.setColorAt(n, k.paint[i]);
-      });
-      fill(k.proxy, far.length);
+      mesh.userData.empty = !shown;
+      mesh.visible = shown > 0;
     }
     return true;
   };
-  group.userData.beforeRender = split;
-  for (const k of kinds)
-    for (const m of meshesOf(k))
-      m.onBeforeRender = (_r, _s, camera) =>
+  let culled = false;
+  group.userData.beforeRender = (x: number, z: number) => {
+    culled = true;
+    return split(x, z);
+  };
+  // (WebGPU's shadow pass comes here too, with the sun's camera: split by that one, a truck lost its body mid-frame)
+  for (const { mesh } of batches)
+    mesh.onBeforeRender = function (this: BatchedMesh, ...args) {
+      const camera = args[2];
+      if (!culled && 'isPerspectiveCamera' in camera)
         split(camera.position.x, camera.position.z);
+      BatchedMesh.prototype.onBeforeRender.apply(this, args);
+    };
   return group;
 }
 
-function fill(mesh: InstancedMesh, count: number): void {
-  mesh.count = count;
-  mesh.visible = count > 0;
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+/** The batch of a lot, its instances in the order of the lot's copies. */
+function batchOf({ material, castShadow, copies }: Lot): BatchedMesh {
+  const shapes = [...new Set(copies.map((c) => c.geometry))];
+  const vertices = shapes.reduce(
+    (n, g) => n + g.getAttribute('position').count,
+    0,
+  );
+  const mesh = new BatchedMesh(copies.length, vertices, 0, material);
+  mesh.name = 'fleet batch';
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
+  // (each vehicle is culled on its own; opaque, so not sorted)
+  mesh.frustumCulled = false;
+  mesh.sortObjects = false;
+  const ids = new Map(shapes.map((g) => [g, mesh.addGeometry(g)]));
+  for (const c of copies) mesh.addInstance(ids.get(c.geometry)!);
+  return mesh;
 }
 
 /**
