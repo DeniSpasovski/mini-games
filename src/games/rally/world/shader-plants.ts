@@ -1,6 +1,6 @@
 /**
  * Shader plants (WebGPU, with the shader grass, world/shader-grass.ts): the tall grass-like plants - meadow and seeding
- * grass, wheat, reeds and cattails. `PlantField` keeps a 1 m map round the camera of what the map's scatter rules grow where
+ * grass, wheat, reeds and cattails. `PlantField` keeps a map round the camera of what the map's scatter rules grow where
  * (`Scatter.plantAt`), `PlantGround` the height of the drawn ground there; the graphics card places the blades from both
  * (engine/gpu/blades.ts). Weeds, ferns, corn, vines and the ditches' reed beds stay models.
  */
@@ -26,22 +26,36 @@ import { mapSeason } from '../maps/shared/climate';
 import { plantHeight, type PlantKind } from './shader-grass';
 import type { World } from './world';
 
-/** The map's side (texels = m): the plants fade out by FAR, inside half of it. */
-const SIZE = 256;
+/** Wheat fades out between these (m from the camera), over the far wheat (engine/gpu/crop.ts). */
 export const FADE = 85;
 const FAR = 108;
-/** The map follows the camera in steps of this many metres. */
+/** The other plants: further, where they are a few pixels high. The far grass has no strip as narrow as a verge. */
+const WIDE = { fade: 125, far: 180 };
+/** A square map round the camera: texels a side, metres a texel, and how far from the camera it is read (m). */
+export interface Grid {
+  texels: number;
+  texel: number;
+  reach: number;
+}
+/** Metre by metre near the camera, twice as coarse from there on. */
+export const GRIDS: { near: Grid; wide: Grid } = {
+  near: { texels: 128, texel: 1, reach: 56 },
+  wide: { texels: 192, texel: 2, reach: WIDE.far },
+};
+/** The maps follow the camera in steps of this many metres. */
 const STEP = 4;
-/** Texels sampled in one update while driving (a step brings 1024 new ones). */
-const BUDGET = 300;
-/** A move of more metres than this is a jump: ground nearer than `FAR` would be missing until it is all sampled. */
-const JUMP = SIZE / 2 - FAR - STEP;
+/** Texels of each map sampled in one update while driving (a step straight ahead brings 512 and 384 new ones). */
+const BUDGET = 150;
+const wrap = (v: number, n: number) => ((v % n) + n) % n;
 
 /** (the far wheat reads them too, engine/gpu/crop.ts) */
 export const uniforms = {
+  /** What grows (`PlantField`), near and wide (`GRIDS`). */
   tPlants: { value: null as DataTexture | null },
-  /** The drawn ground's height at each whole metre (`PlantGround`; WebGPU), over `uPlBase`. */
+  tPlantsWide: { value: null as DataTexture | null },
+  /** The drawn ground's height at each texel's first corner (`PlantGround`), over `uPlBase`. */
   tPlGround: { value: null as DataTexture | null },
+  tPlGroundWide: { value: null as DataTexture | null },
   uPlBase: { value: 0 },
   uPlCropH: { value: 1 },
   uPlReedH: { value: 1.5 },
@@ -59,74 +73,96 @@ export const uniforms = {
   uPlPlume: { value: new Color() },
 };
 
-/** What the blades (engine/gpu/blades.ts) need: the uniforms, the map's side (m), where the plants fade out. */
+/** What the blades (engine/gpu/blades.ts) need: the uniforms, the maps, where the plants and the wheat fade out. */
 export interface PlantLook {
   uniforms: typeof uniforms;
-  size: number;
+  grids: typeof GRIDS;
   fade: number;
   far: number;
+  crop: { fade: number; far: number };
 }
 
-const LOOK: PlantLook = { uniforms, size: SIZE, fade: FADE, far: FAR };
+const LOOK: PlantLook = {
+  uniforms,
+  grids: GRIDS,
+  ...WIDE,
+  crop: { fade: FADE, far: FAR },
+};
 
-/** Which plants stand on each metre round the camera (r tall grass, g crop, b reeds: cover 0..1; a the tall grass's height / 2 m). */
+/** Which plants stand round the camera (r tall grass, g crop, b reeds: cover 0..1; a the tall grass's height / 2 m), over one `Grid`. */
 class PlantField {
   readonly texture: DataTexture;
-  private data = new Uint8Array(SIZE * SIZE * 4);
-  private ix = new Int32Array(SIZE * SIZE).fill(0x7fffffff);
-  private iz = new Int32Array(SIZE * SIZE).fill(0x7fffffff);
+  private data: Uint8Array;
+  /** Waiting texels: where in the map, and their ground. */
   private queue: number[] = [];
   private cx = Number.NaN;
   private cz = Number.NaN;
   private out = new Float32Array(4);
 
-  constructor(private world: World) {
-    const t = new DataTexture(this.data, SIZE, SIZE, RGBAFormat);
+  constructor(
+    private world: World,
+    private grid: Grid,
+  ) {
+    const n = grid.texels;
+    this.data = new Uint8Array(n * n * 4);
+    const t = new DataTexture(this.data, n, n, RGBAFormat);
     t.wrapS = t.wrapT = RepeatWrapping;
     t.magFilter = t.minFilter = LinearFilter;
     this.texture = t;
   }
 
   /**
-   * Follow the camera: a texel is sampled again once its metre has left the window (it wraps round). What a step brings in
-   * lies past `FAR` until the next one, so it is spread over the frames between them and there by then at any speed.
+   * Follow the camera: what a step brings into the window (it wraps round) lies past the grid's reach until the next step, so
+   * it is spread over the frames between them and there by then at any speed.
    */
   update(focus: Vector3): void {
     const cx = Math.round(focus.x / STEP) * STEP;
     const cz = Math.round(focus.z / STEP) * STEP;
     let budget = BUDGET;
     if (cx !== this.cx || cz !== this.cz) {
-      const moved = Math.max(Math.abs(cx - this.cx), Math.abs(cz - this.cz));
-      // (a start, from NaN, or a jump fills at once)
-      if (moved <= JUMP) this.sample(Infinity);
-      else budget = Infinity;
+      const { texels, texel, reach } = this.grid;
+      const half = (texels * texel) / 2;
+      const dx = cx - this.cx;
+      const dz = cz - this.cz;
+      this.sample(Infinity);
       this.cx = cx;
       this.cz = cz;
-      this.queue.length = 0;
-      const x0 = cx - SIZE / 2;
-      const z0 = cz - SIZE / 2;
-      for (let j = 0; j < SIZE; j++)
-        for (let i = 0; i < SIZE; i++) {
-          const x = x0 + ((((i - x0) % SIZE) + SIZE) % SIZE);
-          const z = z0 + ((((j - z0) % SIZE) + SIZE) % SIZE);
-          const s = j * SIZE + i;
-          if (this.ix[s] !== x || this.iz[s] !== z) this.queue.push(s, x, z);
-        }
+      // (a start, from NaN, or a jump fills at once: ground within reach would be missing until it is all sampled)
+      if (!(Math.max(Math.abs(dx), Math.abs(dz)) <= half - reach - STEP))
+        budget = Infinity;
+      const x0 = cx - half;
+      const z0 = cz - half;
+      const x1 = cx + half;
+      const z1 = cz + half;
+      if (!(Math.abs(dx) < 2 * half && Math.abs(dz) < 2 * half))
+        this.wait(x0, z0, x1, z1);
+      else {
+        if (dx) this.wait(dx > 0 ? x1 - dx : x0, z0, dx > 0 ? x1 : x0 - dx, z1);
+        // (the rest of the rows: the columns above have their ends)
+        const [a, b] = dx > 0 ? [x0, x1 - dx] : [x0 - dx, x1];
+        if (dz) this.wait(a, dz > 0 ? z1 - dz : z0, b, dz > 0 ? z1 : z0 - dz);
+      }
     }
     this.sample(budget);
+  }
+
+  private wait(x0: number, z0: number, x1: number, z1: number): void {
+    const { texels: n, texel } = this.grid;
+    for (let z = z0; z < z1; z += texel)
+      for (let x = x0; x < x1; x += texel)
+        this.queue.push(wrap(z / texel, n) * n + wrap(x / texel, n), x, z);
   }
 
   /** Up to `left` waiting texels; the map goes to the graphics card with the last of them. */
   private sample(left: number): void {
     const q = this.queue;
     if (!q.length) return;
+    const middle = this.grid.texel / 2;
     while (q.length && left-- > 0) {
       const z = q.pop()!;
       const x = q.pop()!;
       const s = q.pop()!;
-      this.ix[s] = x;
-      this.iz[s] = z;
-      this.world.scatter.plantAt(x + 0.5, z + 0.5, this.out);
+      this.world.scatter.plantAt(x + middle, z + middle, this.out);
       const { data } = this;
       const at = s * 4;
       for (let k = 0; k < 4; k++)
@@ -150,20 +186,23 @@ interface GroundTile {
 }
 
 /**
- * The height of the ground tiles as they are drawn, each metre of the plant map's window: every stem stands on it, wherever
+ * The height of the ground tiles as they are drawn, over one `Grid` round the camera: every stem stands on it, wherever
  * the view ray came in.
  */
 export class PlantGround {
   readonly texture: DataTexture;
   base = 0;
-  private data = new Uint16Array(SIZE * SIZE);
-  private height = new Float32Array(SIZE * SIZE);
+  private data: Uint16Array;
+  private height: Float32Array;
   private tiles = new Map<Mesh, GroundTile>();
   private cx = Number.NaN;
   private cz = Number.NaN;
 
-  constructor() {
-    const t = new DataTexture(this.data, SIZE, SIZE, RedFormat, HalfFloatType);
+  constructor(private grid: Grid) {
+    const n = grid.texels;
+    this.data = new Uint16Array(n * n);
+    this.height = new Float32Array(n * n);
+    const t = new DataTexture(this.data, n, n, RedFormat, HalfFloatType);
     t.wrapS = t.wrapT = RepeatWrapping;
     t.magFilter = t.minFilter = LinearFilter;
     this.texture = t;
@@ -200,12 +239,12 @@ export class PlantGround {
       this.texture.needsUpdate = true;
     }
     if (cx === this.cx && cz === this.cz) return;
-    const h = SIZE / 2;
+    const h = (this.grid.texels * this.grid.texel) / 2;
     const [dx, dz] = [cx - this.cx, cz - this.cz];
     this.cx = cx;
     this.cz = cz;
     // (only what the move brought in; all of it at a start, from NaN, or after a jump)
-    const all = !(Math.abs(dx) < SIZE && Math.abs(dz) < SIZE);
+    const all = !(Math.abs(dx) < 2 * h && Math.abs(dz) < 2 * h);
     for (const g of this.tiles.values()) {
       if (all) this.write(g, cx - h, cz - h, cx + h, cz + h);
       if (all) continue;
@@ -228,19 +267,22 @@ export class PlantGround {
     x1: number,
     z1: number,
   ): void {
-    const h = SIZE / 2;
+    const { texels: n, texel } = this.grid;
+    const h = (n * texel) / 2;
     const { pos, step, nx, nz } = g;
-    const ax = Math.max(g.x, x0, this.cx - h);
-    const az = Math.max(g.z, z0, this.cz - h);
+    const first = (v: number) => Math.ceil(v / texel) * texel;
+    const ax = first(Math.max(g.x, x0, this.cx - h));
+    const az = first(Math.max(g.z, z0, this.cz - h));
     const bx = Math.min(g.x + (nx - 1) * step, x1 - 1, this.cx + h - 1);
     const bz = Math.min(g.z + (nz - 1) * step, z1 - 1, this.cz + h - 1);
     if (!(ax <= bx && az <= bz)) return;
-    for (let z = az; z <= bz; z++) {
-      const j = Math.floor((z - g.z) / step);
+    for (let z = az; z <= bz; z += texel) {
+      // (the last row and column: from the cell before them)
+      const j = Math.min(nz - 2, Math.floor((z - g.z) / step));
       const fz = (z - g.z) / step - j;
-      const row = (((z % SIZE) + SIZE) % SIZE) * SIZE;
-      for (let x = ax; x <= bx; x++) {
-        const i = Math.floor((x - g.x) / step);
+      const row = wrap(z / texel, n) * n;
+      for (let x = ax; x <= bx; x += texel) {
+        const i = Math.min(nx - 2, Math.floor((x - g.x) / step));
         const fx = (x - g.x) / step - i;
         const v = (j * nx + i) * 3 + 1;
         let y = pos[v];
@@ -252,7 +294,7 @@ export class PlantGround {
             (pos[v] * (1 - fx) + pos[v + r] * fx) * (1 - fz) +
             (pos[v + d] * (1 - fx) + pos[v + d + r] * fx) * fz;
         }
-        const at = row + (((x % SIZE) + SIZE) % SIZE);
+        const at = row + wrap(x / texel, n);
         this.height[at] = y;
         this.data[at] = DataUtils.toHalfFloat(this.over(y));
       }
@@ -264,17 +306,23 @@ export class PlantGround {
 export class ShaderPlants {
   /** Its group is to be added to the scene. */
   readonly blades?: PlantBlades;
-  private field?: PlantField;
-  private ground?: PlantGround;
+  private fields: PlantField[] = [];
+  private near?: PlantGround;
+  private wide?: PlantGround;
 
   constructor(private world: World) {
     const rules = world.scatter.plantRules;
     if (!rules.length) return;
-    this.field = new PlantField(world);
-    uniforms.tPlants.value = this.field.texture;
+    const near = new PlantField(world, GRIDS.near);
+    const wide = new PlantField(world, GRIDS.wide);
+    this.fields.push(near, wide);
+    uniforms.tPlants.value = near.texture;
+    uniforms.tPlantsWide.value = wide.texture;
     this.setLook(rules);
-    this.ground = new PlantGround();
-    uniforms.tPlGround.value = this.ground.texture;
+    this.near = new PlantGround(GRIDS.near);
+    this.wide = new PlantGround(GRIDS.wide);
+    uniforms.tPlGround.value = this.near.texture;
+    uniforms.tPlGroundWide.value = this.wide.texture;
     this.blades = gpuBackend()?.plantBlades(LOOK);
   }
 
@@ -339,34 +387,38 @@ export class ShaderPlants {
     if (!green) c.lerp(new Color(0.3, 0.25, 0.16), mix?.straw ?? 0);
   }
 
-  /** A ground tile is drawn with a new geometry: the plants stand on it, but on none as coarse as `lod` > 1. */
+  /** A ground tile is drawn with a new geometry: the plants stand on it, but near the camera on none as coarse as `lod` > 1. */
   attach(tile: Mesh, lod: number): void {
-    if (!this.field) return;
-    if (lod > 1) this.forget(tile);
-    else this.ground?.put(tile);
+    this.wide?.put(tile);
+    if (lod > 1) this.near?.drop(tile);
+    else this.near?.put(tile);
   }
 
   update(focus: Vector3): void {
-    if (!this.field) return;
-    this.field.update(focus);
-    if (this.ground) {
-      this.ground.follow(
+    const { near, wide } = this;
+    if (!near || !wide) return;
+    for (const f of this.fields) f.update(focus);
+    // (not the focus' own height: the map viewer's is not the camera's)
+    const y = this.world.heightfield.height(focus.x, focus.z);
+    for (const g of [near, wide])
+      g.follow(
         Math.round(focus.x / STEP) * STEP,
         Math.round(focus.z / STEP) * STEP,
-        // (not the focus' own height: the map viewer's is not the camera's)
-        this.world.heightfield.height(focus.x, focus.z),
+        y,
       );
-      uniforms.uPlBase.value = this.ground.base;
-    }
+    // (both follow the same height: one base)
+    uniforms.uPlBase.value = near.base;
   }
 
   dispose(): void {
     this.blades?.dispose();
-    this.field?.texture.dispose();
-    this.ground?.texture.dispose();
+    for (const f of this.fields) f.texture.dispose();
+    this.near?.texture.dispose();
+    this.wide?.texture.dispose();
   }
 
   forget(tile: Mesh): void {
-    this.ground?.drop(tile);
+    this.near?.drop(tile);
+    this.wide?.drop(tile);
   }
 }

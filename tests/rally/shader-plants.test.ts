@@ -7,17 +7,18 @@ import {
   Vector3,
 } from 'three';
 import {
+  GRIDS,
   PlantGround,
   ShaderPlants,
   uniforms,
 } from '../../src/games/rally/world/shader-plants';
+import type { Grid } from '../../src/games/rally/world/shader-plants';
 import type { World } from '../../src/games/rally/world/world';
 
-/** The map's side and how far from the camera plants are drawn (m). */
-const SIZE = 256;
-const FAR = 108;
+const KINDS = ['near', 'wide'] as const;
+const wrap = (v: number, n: number) => ((v % n) + n) % n;
 
-/** Ground whose tall grass tells its own place (no multiple of the map's side: the same texel must differ a side further). */
+/** Ground whose tall grass tells its own place (no multiple of a map's side: the same texel must differ a side further). */
 const cover = (x: number, z: number) =>
   (((Math.floor(x) * 73856093) ^ (Math.floor(z) * 19349663)) >>> 0) % 251;
 
@@ -47,11 +48,12 @@ function camera() {
     heightfield: { height: () => 0 },
   };
   const plants = new ShaderPlants(world as unknown as World);
-  const map = uniforms.tPlants.value!;
-  const shown = new Uint8Array(SIZE * SIZE * 4);
+  const maps = [uniforms.tPlants.value!, uniforms.tPlantsWide.value!];
+  const shown = maps.map(
+    (m) => new Uint8Array((m.image.data as Uint8Array).length),
+  );
   const at = new Vector3(1000, 0, 1000);
-  let version = -1;
-  const wrap = (v: number) => ((v % SIZE) + SIZE) % SIZE;
+  const version = [-1, -1];
   return {
     /** One frame after the camera moved; the texels it sampled. */
     frame(dx = 0, dz = 0): number {
@@ -59,20 +61,28 @@ function camera() {
       at.z += dz;
       sampled = 0;
       plants.update(at);
-      if (map.version !== version) shown.set(map.image.data as Uint8Array);
-      version = map.version;
+      maps.forEach((m, i) => {
+        if (m.version !== version[i]) shown[i].set(m.image.data as Uint8Array);
+        version[i] = m.version;
+      });
       return sampled;
     },
-    /** Square metres where the plants drawn are another place's. */
+    /** Texels in reach where the plants drawn are another place's. */
     wrong(): number {
       let n = 0;
-      for (let z = Math.ceil(at.z - FAR); z < at.z + FAR; z++)
-        for (let x = Math.ceil(at.x - FAR); x < at.x + FAR; x++)
-          if (
-            Math.hypot(x - at.x, z - at.z) <= FAR &&
-            shown[(wrap(z) * SIZE + wrap(x)) * 4] !== cover(x, z)
-          )
-            n++;
+      KINDS.forEach((kind, i) => {
+        const { texels, texel, reach } = GRIDS[kind];
+        const first = (v: number) => Math.ceil((v - reach) / texel) * texel;
+        for (let z = first(at.z); z < at.z + reach; z += texel)
+          for (let x = first(at.x); x < at.x + reach; x += texel)
+            if (
+              Math.hypot(x - at.x, z - at.z) <= reach &&
+              shown[i][
+                (wrap(z / texel, texels) * texels + wrap(x / texel, texels)) * 4
+              ] !== cover(x + texel / 2, z + texel / 2)
+            )
+              n++;
+      });
       return n;
     },
   };
@@ -103,7 +113,10 @@ describe('the map of the shader plants', () => {
         if (i % 5 === 0) expect(c.wrong()).toBe(0);
       }
       // One frame never samples more than the ground of two steps.
-      expect(most).toBeLessThanOrEqual(2 * 2 * 4 * SIZE);
+      const { near, wide } = GRIDS;
+      expect(most).toBeLessThanOrEqual(
+        2 * 2 * (4 * near.texels + (4 / wide.texel) * wide.texels),
+      );
     },
   );
 
@@ -138,34 +151,44 @@ describe('the ground under the shader plants', () => {
     m.position.set(x0, 0, z0);
     return m;
   };
-  const read = (g: PlantGround, x: number, z: number) => {
-    const wrap = (v: number) => ((v % SIZE) + SIZE) % SIZE;
+  const read = (
+    g: PlantGround,
+    { texels: n, texel }: Grid,
+    x: number,
+    z: number,
+  ) => {
     const d = g.texture.image.data as Uint16Array;
-    return DataUtils.fromHalfFloat(d[wrap(z) * SIZE + wrap(x)]) + g.base;
+    const at = wrap(z / texel, n) * n + wrap(x / texel, n);
+    return DataUtils.fromHalfFloat(d[at]) + g.base;
   };
 
-  test('is the drawn tiles, near and coarse, wherever the camera has gone', () => {
-    const g = new PlantGround();
-    // (tiles that come before and after the first frame)
-    for (let z = -256; z < 256; z += 64)
-      for (let x = -256; x < 0; x += 64) g.put(tile(x, z, 64, 1));
-    g.follow(0, 0, 402);
-    for (let z = -256; z < 256; z += 128)
-      for (let x = 0; x < 512; x += 128) g.put(tile(x, z, 128, 2));
-    for (const [cx, cz, y] of [
-      [0, 0, 402],
-      [4, 0, 410],
-      [8, -4, 440],
-      [120, 40, 380],
-      [-60, -44, 400],
-    ]) {
-      g.follow(cx, cz, y);
-      let worst = 0;
-      for (let z = cz - FAR; z < cz + FAR; z += 3)
-        for (let x = cx - FAR; x < cx + FAR; x += 3)
-          worst = Math.max(worst, Math.abs(read(g, x, z) - land(x, z)));
-      // (half floats are exact to 3 cm up to 64 m from the base, and a coarse tile has 2 m between its vertices)
-      expect(worst, `at ${cx}, ${cz}`).toBeLessThan(0.1);
-    }
-  });
+  test.each(KINDS)(
+    'is the drawn tiles, near and coarse, wherever the camera has gone (%s)',
+    (kind) => {
+      const grid = GRIDS[kind];
+      const { reach } = grid;
+      const g = new PlantGround(grid);
+      // (tiles that come before and after the first frame)
+      for (let z = -256; z < 256; z += 64)
+        for (let x = -256; x < 0; x += 64) g.put(tile(x, z, 64, 1));
+      g.follow(0, 0, 402);
+      for (let z = -256; z < 256; z += 128)
+        for (let x = 0; x < 512; x += 128) g.put(tile(x, z, 128, 2));
+      for (const [cx, cz, y] of [
+        [0, 0, 402],
+        [4, 0, 410],
+        [8, -4, 440],
+        [120, 40, 380],
+        [-60, -44, 400],
+      ]) {
+        g.follow(cx, cz, y);
+        let worst = 0;
+        for (let z = cz - reach; z < cz + reach; z += 2)
+          for (let x = cx - reach; x < cx + reach; x += 2)
+            worst = Math.max(worst, Math.abs(read(g, grid, x, z) - land(x, z)));
+        // (half floats are exact to 3 cm up to 64 m from the base, and a coarse tile has 2 m between its vertices)
+        expect(worst, `at ${cx}, ${cz}`).toBeLessThan(0.1);
+      }
+    },
+  );
 });

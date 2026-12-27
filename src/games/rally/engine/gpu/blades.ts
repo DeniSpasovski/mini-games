@@ -91,9 +91,9 @@ const GREEN_LIGHT = vec3(1.75, 1.48, 1.85);
 
 /** Side (m) of a stem's cell near the camera; a map's mix may have finer ones (`uPlFine`). */
 const CELL = 0.058;
-/** Up to `STEP_AT` m every stem is drawn, up to twice that far one in 4, then one in 16 and in 64, each time wider. */
+/** Up to `STEP_AT` m every stem is drawn, up to twice that far one in 4, then one in 16 and so on, each time wider. */
 const STEP_AT = 12 * Math.SQRT2;
-const LEVELS = 4;
+const LEVELS = 5;
 /** The leaves of a tuft against its seed stalks: their height, how far they fall open, how broad they are. */
 const LEAF_HIGH = 0.78;
 const LEAF_OPEN = 1.5;
@@ -277,17 +277,35 @@ export class PlantBlades {
     const step = 2 ** level;
     const size = one * step;
     const to = Math.min(STEP_AT * step, look.far);
+    const from = level ? (STEP_AT * step) / 2 : 0;
     const last = level === LEVELS - 1;
     // (whole blocks of 8 x 8 cells go to the next level together: one that begins before `to` may end past it)
     const side = 2 * Math.ceil((to + size * 8) / size) + 2;
-    const map = mapOf(look.uniforms.tPlants);
-    const heights = mapOf(look.uniforms.tPlGround);
+    // The fine maps near the camera, the coarse ones further out; the level both lie in goes from one to the other.
+    const { near, wide } = look.grids;
+    const u = look.uniforms;
+    const both = to > near.reach && from < near.reach;
+    const read = (which: 'grown' | 'height', p: V2): V4 => {
+      const of = (g: typeof near, map: ReturnType<typeof mapOf>) =>
+        map
+          .sample(
+            p.add(which === 'height' ? g.texel / 2 : 0).div(g.texels * g.texel),
+          )
+          .level(float(0)) as unknown as V4;
+      const fine = () =>
+        of(near, mapOf(which === 'height' ? u.tPlGround : u.tPlants));
+      const coarse = () =>
+        of(wide, mapOf(which === 'height' ? u.tPlGroundWide : u.tPlantsWide));
+      if (!both) return to > near.reach ? coarse() : fine();
+      const over = smoothstep(
+        near.reach - 14,
+        near.reach - 2,
+        length(p.sub(this.eye.xz)),
+      );
+      return mix(fine(), coarse(), over) as unknown as V4;
+    };
     const ground = (p: V2): F =>
-      (
-        heights
-          .sample(p.add(0.5).div(look.size))
-          .level(float(0)) as unknown as V4
-      ).x.add(this.base) as unknown as F;
+      read('height', p).x.add(this.base) as unknown as F;
     /** How far the middle of the block of `n` x `n` cells round `cell` is. */
     const blockAway = (cell: V2, n: number): F =>
       length(
@@ -312,9 +330,7 @@ export class PlantBlades {
             : blockAway(cell, 8).lessThan(STEP_AT * step),
         );
       If(
-        level
-          ? mine.and(blockAway(cell, 4).greaterThanEqual((STEP_AT * step) / 2))
-          : mine,
+        level ? mine.and(blockAway(cell, 4).greaterThanEqual(from)) : mine,
         () => {
           const stem = cell.toVar() as unknown as V2;
           for (let k = 0; k < level; k++)
@@ -322,15 +338,10 @@ export class PlantBlades {
               stem.mul(2).add(heir(stem)),
             );
           const place = stem.add(0.5).mul(one).toVar() as unknown as V2;
-          const m = (
-            map.sample(place.div(look.size)).level(float(0)) as unknown as V4
-          ).toVar();
+          const m = read('grown', place).toVar();
           If(max(max(m.x, m.y), m.z).greaterThan(0.01), () => {
             const y = ground(place).toVar();
             const away = distance(vec3(place.x, y, place.y), this.eye).toVar();
-            const left = float(1)
-              .sub(smoothstep(look.fade, look.far, away))
-              .toVar();
             // Grass grows in tufts: the stems of 4 x 4 cells share a height, and where it is thin whole tufts are missing.
             const tuft = (
               four(
@@ -342,6 +353,14 @@ export class PlantBlades {
             const crop = smoothstep(0.3, 0.7, m.y);
             const reed = r2.x.lessThan(m.z.mul(0.34 * sparse)).toVar();
             const wheat = r2.x.lessThan(crop.mul(0.95 * sparse)).toVar();
+            const left = float(1)
+              .sub(
+                wheat.select(
+                  smoothstep(look.crop.fade, look.crop.far, away),
+                  smoothstep(look.fade, look.far, away),
+                ),
+              )
+              .toVar();
             const grass = tuft.x
               .lessThan(m.x.mul(1.9))
               // (a tuft is full, however few of them stand there)
