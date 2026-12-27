@@ -65,11 +65,10 @@ export function readableCanvas() {
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
     const encoder = device.createCommandEncoder();
-    encoder.copyTextureToBuffer(
-      { texture },
-      { buffer, bytesPerRow: row },
-      [w, h],
-    );
+    encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: row }, [
+      w,
+      h,
+    ]);
     device.queue.submit([encoder.finish()]);
     await buffer.mapAsync(GPUMapMode.READ);
     const src = new Uint8Array(buffer.getMappedRange());

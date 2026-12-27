@@ -12,8 +12,9 @@
  * `--manifest <file>` takes another list (scripts/rally/verify.mjs uses it), `--report <file.json>` writes per picture the console errors, draw calls and
  * triangles of one frame and the stage load time.
  * Options: `--settle <s>` (seconds to let trees stream in before each picture, default 60), `--base <url>` (dev server), `--out <dir>` (write the pictures there under their names instead of over the
- * repo's files, for a trial), `--quality high|medium|low`. Headless Chromium with the software GPU, WebGPU as players get it
- * (webgpu-canvas.mjs; a stage takes about 10 minutes to load and draw its first frame); `PLAYWRIGHT_MODULE` / `CHROMIUM_PATH` as in scripts/asphalt/bake.mjs.
+ * repo's files, for a trial), `--quality high|medium|low`, `--renderer webgpu|webgl` (default `webgpu`, as players get it).
+ * Headless Chromium with the software GPU (webgpu-canvas.mjs): with WebGPU a stage takes 5-30 minutes to load and draw its
+ * first frame, with WebGL 1-2 minutes. `PLAYWRIGHT_MODULE` / `CHROMIUM_PATH` as in scripts/asphalt/bake.mjs.
  * Entries with the same stage, car, season, time and weather share one page load. Each play picture is the game canvas
  * (no HUD) rendered at 1536x864 after the streaming has settled; the car is dropped on the road at `spawn` (free drive,
  * no clock) and the camera is the game's chase camera unless `cam` says otherwise:
@@ -42,6 +43,7 @@ const opt = (name, def) => {
 const base = opt('base', 'http://localhost:3000').replace(/\/$/, '');
 const outDir = opt('out');
 const quality = opt('quality', 'high');
+const renderer = opt('renderer', 'webgpu');
 // Seconds of real time to let trees and terrain stream in before each picture (a short wait left the Petralica forest out).
 const settleSeconds = Number(opt('settle', '60'));
 const only = opt('only')?.split(',');
@@ -91,8 +93,8 @@ const playUrl = (e) => {
     car: e.car ?? 'skoda_rally',
     mute: '1',
     quality,
-    // The software GPU is a "fallback adapter": the game takes it only when the address asks.
-    renderer: 'webgpu',
+    // Always named: the software GPU is a "fallback adapter", which the game takes only when the address asks.
+    renderer,
   });
   if (e.livery != null) p.set('livery', e.livery);
   if (e.season) p.set('season', e.season);
@@ -132,6 +134,7 @@ async function playGroup(group) {
     timeout: 1500000,
     polling: 1000,
   });
+  console.log(`  loaded ${group[0].stage}`);
   for (const e of group) {
     console.log(`${e.id}`);
     const data = await page.evaluate(
@@ -182,13 +185,17 @@ async function playGroup(group) {
         const noRender = (fn) => {
           const r0 = g.renderer.render;
           const p0 = g.post && g.post.render;
+          const c0 = g.renderer.compute;
           g.renderer.render = () => {};
           if (g.post) g.post.render = () => {};
+          // (WebGPU's tree culling: seconds a frame on the software GPU, and only a drawn frame needs it)
+          if (c0) g.renderer.compute = () => {};
           try {
             fn();
           } finally {
             g.renderer.render = r0;
             if (g.post) g.post.render = p0;
+            if (c0) g.renderer.compute = c0;
           }
         };
         const rig = g.rig;
@@ -307,10 +314,13 @@ async function stageSelect(e) {
     deviceScaleFactor: 1,
   });
   await page.addInitScript(readableCanvas);
-  await page.goto(`${base}/games/rally/?mute=1&quality=${quality}&renderer=webgpu`, {
-    waitUntil: 'load',
-    timeout: 120000,
-  });
+  await page.goto(
+    `${base}/games/rally/?mute=1&quality=${quality}&renderer=${renderer}`,
+    {
+      waitUntil: 'load',
+      timeout: 120000,
+    },
+  );
   await page.click('.menu-btn[data-a="start"]', { timeout: 120000 });
   await page.waitForSelector('text=Select stage', { timeout: 60000 });
   await sleep(e.settle ?? 20000);
