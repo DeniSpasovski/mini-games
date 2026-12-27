@@ -201,7 +201,7 @@ export function asphaltMesh(
       polygonOffsetUnits: -1,
     }),
   );
-  m.material.defines = { RALLY_GROUND: 1 };
+  m.material.defines = { RALLY_GROUND: 1, RALLY_WET: 0.2, RALLY_PUDDLES: 1 };
   applyRoadSurface(m.material, texture);
   m.name = name;
   m.receiveShadow = true;

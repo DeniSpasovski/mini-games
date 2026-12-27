@@ -322,6 +322,7 @@ export class WetMirror {
 
   /** Before a frame is drawn: how far the car has come since the kept one. */
   aim(on: boolean, car: Vector3 | null): void {
+    if (!on) this.started = false;
     u.on.value = on && this.started ? 1 : 0;
     if (!car) return;
     u.moved.value.subVectors(car, this.was);

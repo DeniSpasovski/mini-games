@@ -76,7 +76,7 @@ import { own, ScreenPass } from './pass';
 import { upscaled } from './upscale';
 import { SCREEN, screenFormat } from './output';
 import { AmbientOcclusion, DepthView } from './post-ao';
-import { mirrors, WetMirror } from './wet-mirror';
+import { mirrors as mirrorKept, WetMirror } from './wet-mirror';
 import { wetStage } from './wet';
 import { GpuMotionBlur, mapFor } from './post-motion';
 import type { F, V2, V3 } from './world';
@@ -238,7 +238,7 @@ export class GpuPostFx implements PostEffects {
     const kept = mapFor(this.a.texture);
     this.kept = kept;
     this.mirror =
-      wetStage() && !mirrors()
+      wetStage() && !mirrorKept()
         ? new WetMirror(
             this.r,
             (uv) => kept.sample(uv).level(0).rgb as unknown as V3,
@@ -662,6 +662,8 @@ export class GpuPostFx implements PostEffects {
 
   set(o: Partial<PostFxOptions>): void {
     Object.assign(this.opts, o);
+    // (without effects no frame is kept, and an old one must not stay in the puddles)
+    if (!this.effects) this.mirror?.aim(false, null);
   }
 
   private readonly onResize = (): void => this.resize();
@@ -784,7 +786,8 @@ export class GpuPostFx implements PostEffects {
     const autoClear = r.autoClear;
     const many = !!shutter && shutter.samples > 1;
     const car = this.rigid?.getWorldPosition(this.carAt) ?? null;
-    this.mirror?.aim(!!o.wetMirror, car);
+    const mirrors = !!o.wetMirror && this.effects;
+    this.mirror?.aim(mirrors, car);
     if (many) this.renderShutter(shutter, autoClear);
     else this.drawScene(autoClear);
     // (a finished shutter draws no scene: the passes below still add to each other)
@@ -811,7 +814,7 @@ export class GpuPostFx implements PostEffects {
       p.shutterOut.render(r, this.a);
     } else {
       p.first.render(r, this.a);
-      if (o.wetMirror && this.mirror) {
+      if (mirrors && this.mirror) {
         this.kept.value = this.a.texture;
         this.mirror.keep(this.camera, car);
       }
