@@ -77,6 +77,7 @@ export const vodnoInfo: MapInfo = {
   environment: {
     // (oak, locust and hornbeam woods: a few small sun flecks (the dark asphalt shows them strongly); dark feet round the trunks)
     canopyGaps: 0.7,
+    plantColour: 1.2,
     trunkShade: 0.9,
     sunElevation: 30,
     // Morning sun from the south-east (azimuth from +Z towards +X; +Z = south).

@@ -43,6 +43,7 @@ import {
   mix,
   modelViewMatrix,
   normalize,
+  normalView,
   normalViewGeometry,
   normalWorldGeometry,
   positionGeometry,
@@ -90,7 +91,7 @@ import {
   plainColour,
 } from '../../../../shared/gpu/hooks';
 import { liveTexture } from '../../../../shared/gpu/shell';
-import { definesOf, lightEnd } from './lights';
+import { definesOf, lampHooks, lightEnd } from './lights';
 import { dye, faceView, wetMore, wrapNormal } from './wet';
 import {
   fogScene,
@@ -976,16 +977,17 @@ const headLists = uniformArray(headList, 'vec4').setGroup(renderGroup);
 headLists.onRenderUpdate(() => {
   const units = u.wsHeadUnit.value as Vector3[];
   const lenses = u.wsHeadUnitLens.value as Vector3[];
-  const [inv, top, join] = [u.wsHeadInv, u.wsHeadTop, u.wsHeadJoin].map(
+  const [inv, join] = [u.wsHeadInv, u.wsHeadJoin].map(
     (n) => n.value as number[],
   );
+  const top = u.wsHeadTop.value;
   for (let i = 0; i < HEAD_UNITS; i++) {
     const [a, b] = [units[i], lenses[i]];
     headList[i].set(a.x, a.y, a.z, 0);
     headList[HEAD_UNITS + i].set(b.x, b.y, b.z, 0);
   }
   for (let i = 0; i < HEAD_WALL_RAYS; i++)
-    headList[HEAD_UNITS * 2 + i].set(inv[i], top[i], join[i] ?? 0, 0);
+    headList[HEAD_UNITS * 2 + i].set(inv[i], join[i] ?? 0, top[i].x, top[i].y);
 });
 const headAt = (i: Node<'int'>) => headLists.element(i) as unknown as V4;
 
@@ -1005,8 +1007,8 @@ const head = {
   r: uniformOf(u.wsHeadR, 'vec3'),
   unit: (i: Node<'int'>) => headAt(i).xyz,
   unitLens: (i: Node<'int'>) => headAt(i.add(HEAD_UNITS) as never).xyz,
-  /** Per ray: 1 / distance of the wall, its top, joined to the next. */
-  ray: (i: Node<'int'>) => headAt(i.add(HEAD_UNITS * 2) as never).xyz,
+  /** Per ray: 1 / distance of the wall, joined to the next, its top and lower edge. */
+  ray: (i: Node<'int'>) => headAt(i.add(HEAD_UNITS * 2) as never),
 };
 const L = LOW_BEAM;
 
@@ -1152,7 +1154,7 @@ const lowBeam = Fn(
           ).toVar();
           const i = min(floor(th), HEAD_WALL_RAYS - 2).toVar();
           const k = int(i).toVar();
-          const joined = head.ray(k).z.greaterThan(0.5);
+          const joined = head.ray(k).y.greaterThan(0.5);
           If(al.greaterThan(0).and(joined), () => {
             const a0 = i.sub(mid).mul(HEAD_WALL_STEP).toVar();
             const a1 = a0.add(HEAD_WALL_STEP);
@@ -1168,11 +1170,16 @@ const lowBeam = Fn(
               -1,
             ).toVar();
             If(hit.greaterThan(0), () => {
-              const top = mix(
-                head.ray(k).y,
-                head.ray(k.add(1)).y,
-                clamp(th.sub(i), 0, 1),
+              const edge = mix(
+                head.ray(k).zw,
+                head.ray(k.add(1)).zw,
+                clamp(
+                  dot(P.mul(hit).div(dist).sub(h0), e).div(dot(e, e)),
+                  0,
+                  1,
+                ),
               ).toVar();
+              const at = rel.y.mul(hit).div(dist).toVar();
               const n = normalize(vec2(e.y, e.x.negate())).toVar();
               n.mulAssign(sign(dot(n, h0).add(1e-6)));
               const past = dot(P.sub(h0), n);
@@ -1180,15 +1187,11 @@ const lowBeam = Fn(
               const behind = smoothstep(bow.add(0.3), bow.add(0.65), past);
               w.mulAssign(
                 inv(
-                  behind.mul(
-                    inv(
-                      smoothstep(
-                        top.sub(0.05),
-                        top.add(0.05),
-                        rel.y.mul(hit).div(dist),
-                      ),
+                  behind
+                    .mul(smoothstep(edge.y.sub(0.05), edge.y.add(0.05), at))
+                    .mul(
+                      inv(smoothstep(edge.x.sub(0.05), edge.x.add(0.05), at)),
                     ),
-                  ),
                 ),
               );
             });
@@ -1233,9 +1236,10 @@ export class RallySpotLightNode extends SpotLightNode {
     };
     const at = lightPosition(self.light);
     const dir = normalize(at.sub(lightTargetPosition(self.light)));
+    const hooks = b.material && lampHooks.get(b.material);
     const beam = self.colorNode.mul(
       lowBeam(
-        positionWorld,
+        hooks?.at ?? positionWorld,
         at,
         dir,
         vec2(self.coneCosNode, self.penumbraCosNode),
@@ -1243,13 +1247,23 @@ export class RallySpotLightNode extends SpotLightNode {
         self.decayExponentNode,
       ),
     );
+    let to = plain.lightDirection;
+    if (hooks) {
+      // Turned towards or away from the normal, until that gets the light the material asks for.
+      const l = to.toVar() as unknown as V3;
+      const n = normalView as unknown as V3;
+      const k = hooks.light(l, at as unknown as V3).toVar();
+      const t = l.sub(n.mul(dot(n, l))).toVar();
+      to = n
+        .mul(k)
+        .add(
+          t.mul(sqrt(max(inv(k.mul(k)), 0).div(max(dot(t, t), 1e-6)))),
+        ) as unknown as V3;
+    }
+    const tail = self.cutoffDistanceNode.lessThan(20);
     return {
-      lightDirection: plain.lightDirection,
-      lightColor: select(
-        self.cutoffDistanceNode.lessThan(20),
-        plain.lightColor,
-        beam,
-      ),
+      lightDirection: select(tail, plain.lightDirection, to),
+      lightColor: select(tail, plain.lightColor, beam),
     };
   }
 }

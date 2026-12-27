@@ -5,6 +5,7 @@ import type { GearingId } from '../../physics/types';
 import type { SurfaceId } from '../../physics/surfaces';
 import type { TyreId } from '../../physics/tyres';
 import type { Season } from '../../season';
+import type { PavingId } from '../../engine/paving';
 import type { NetworkDef } from '../../world/v2/types';
 
 /**
@@ -1177,6 +1178,11 @@ export interface RoadDef {
    */
   noCanopyShade?: boolean;
   /**
+   * Paving scans in place of the drawn street / parkway asphalt, sidewalk, road paint and crossings, with repair
+   * patches, manholes and potholes on the network's roads (engine/paving.ts). Default: the drawn tiles.
+   */
+  paving?: PavingId;
+  /**
    * Fallen litter on the paved and gravel roads under the crowns (world/road-litter.ts): `amount` scales it (default
    * 1; past 2.5 it is also gathered from the woods ~25 m round); `climb` ramps it to `climb.amount` over `rise` metres
    * above the stage start (a road climbing out of a town into the forest). (`litter` is the verge's earth band.)
@@ -2184,6 +2190,16 @@ export interface EnvironmentDef {
    * flecks (engine/world-shading.ts `wsCanopyDark`).
    */
   canopyGaps?: number;
+  /**
+   * Plant colour (engine/world-shading.ts `setPlants`): how much brighter plants in the shade are drawn (default 1).
+   * A dense broadleaf forest is lit through its leaves; without it, its shade reads grey once the greens are true.
+   */
+  plantLight?: number;
+  /**
+   * Plant colour: how strong the greens are, x the usual (default 1). More where a hazy, cool light already
+   * takes colour off the trees.
+   */
+  plantColour?: number;
   /**
    * Trunk feet (world/trunk-shade.ts), 0..1 (default 0 = off): the ground darkens in a ring round each tree's trunk
    * (less sky light, damper soil and litter), baked around the camera.

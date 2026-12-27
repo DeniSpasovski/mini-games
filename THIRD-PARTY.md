@@ -152,7 +152,7 @@ into one atlas, windows opaque. The source file is not in the repository.
 
 ### Ground textures (baked into `src/games/rally/engine/ground/`)
 
-CC0 scans from Poly Haven (colour, normal and roughness maps), resized to 512 px tiles by `scripts/ground/bake.py`: Forest Ground 01 (Rob Tuytel), Grass Ground (Charlotte Baglioni), Leafy Grass (Charlotte Baglioni), Brown Mud Dry (Rob Tuytel), Rocky Trail (Amal Kumar), Rock Boulder Dry (Dimitrios Savva, Rico Cilliers), Forest Leaves 04 (Rob Tuytel), Leaves Forest Ground (Dimitrios Savva, Dario Barresi), Withered Grass (Charlotte Baglioni), Forest Ground 03 (Rob Tuytel; the pine-needle floor), Rocks Ground 09 (Rob Tuytel; the rubble at the foot of cut banks). No credit is required.
+CC0 scans from Poly Haven (colour, normal and roughness maps), baked to 512 and 1024 px tiles by `scripts/ground/bake.py`: Forest Ground 01 (Rob Tuytel), Grass Ground (Charlotte Baglioni), Leafy Grass (Charlotte Baglioni), Brown Mud Dry (Rob Tuytel), Rocky Trail (Amal Kumar), Rock Boulder Dry (Dimitrios Savva, Rico Cilliers), Forest Leaves 04 (Rob Tuytel), Leaves Forest Ground (Dimitrios Savva, Dario Barresi), Withered Grass (Charlotte Baglioni), Forest Ground 03 (Rob Tuytel; the pine-needle floor), Rocks Ground 09 (Rob Tuytel; the rubble at the foot of cut banks). No credit is required.
 
 ### Rocks (baked into `src/games/rally/assets/builders/rock-models.data.ts` and `src/games/rally/engine/props/`)
 
@@ -395,6 +395,11 @@ The car liveries, parts, physics, door plates and every other asset are original
 | `road_tarmac.*.webp`, `road_tarmac_kerbed.*.webp`, `road_tarmac_junction.*.webp` | [Asphalt 04](https://polyhaven.com/a/asphalt_04) by Sergej Majboroda and Jenelle van Heerden (Poly Haven; colour, height and roughness maps resampled, with cracks and tyre marks painted on by `scripts/asphalt/gen.js`) | CC0     |
 
 The other asphalt textures are painted procedurally by the same script. The scan itself is not committed (`sources/textures/`).
+
+The Jackie's paving (`src/games/rally/engine/paving/nyc/`): CC0 textures from ambientCG, baked by
+`scripts/asphalt/bake-ambientcg.py` (resampled, toned and combined; the maker's lettering removed from the round manhole cover):
+Asphalt023L, Asphalt033, Road009B, Road009C, AsphaltDamageSet001, AsphaltDamageSet002, RoadLines007, ManholeCover007,
+ManholeCover009, Concrete047A. No credit is required. The downloads are not committed (`sources/textures/ambientcg/`).
 
 ## Music
 

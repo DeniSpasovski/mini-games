@@ -964,8 +964,10 @@ export class RallyGame {
         ),
       );
     this.post?.setMotionRigid(this.model.root, this.model.motionSpin);
+    this.post?.setSun?.(this.env.sun);
     if (q.name !== 'low' && GLARE)
       this.glare = new SunGlare(this.renderer, this.scene, this.camera);
+    if (this.post) this.post.overlay = this.glare?.overlay ?? null;
     // Street lamps light up at dusk / night, not for a rainy / foggy day (their pools would draw orange smears on the road).
     const streetLamps = lights.day ? 0 : this.env.lightNeed;
     setLampGlow(streetLamps);
@@ -1923,6 +1925,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
           night: this.env.lightNeed >= LIGHTS_MIN_NEED ? this.env.lightNeed : 0,
         },
       );
+    if (this.photoPost) this.photoPost.overlay = this.glare?.overlay ?? null;
     this.photoScale = this.renderScale;
     this.setRenderScale(1);
     this.env.heldTime = this.env.time;
@@ -2975,8 +2978,11 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     } else {
       this.photoView.length = 0;
       if (post) post.dt = dt;
-      if (post?.active) whole = post.render();
-      else this.renderer.render(this.scene, this.camera);
+      if (post?.active) {
+        whole = post.render();
+        // (a picture at a new size starts with one sample a pixel)
+        if (this.photoShot && post.settled === false) whole = false;
+      } else this.renderer.render(this.scene, this.camera);
     }
     if (this.photoShot)
       this.photoProgress = blur > 0 && post ? post.shutterProgress : 1;
