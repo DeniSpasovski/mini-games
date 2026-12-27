@@ -560,7 +560,7 @@ export class PostFx {
    * night glow's threshold is in real scene brightness); fog then sits before the tone mapping, as approved for night.
    */
   private readonly display: boolean;
-  /** `LINEAR_DAY` by day: the aerial perspective runs in the scene's programs (`wsLinearOut`). */
+  /** `LINEAR_DAY` by day. */
   private readonly linearDay: boolean;
   /** Sun shafts (`?shafts=1`, linear day chain only) and the sun they need (`setSun`). */
   private readonly shafts: LightShafts | null;
@@ -780,9 +780,12 @@ export class PostFx {
     this.quad.render(this.renderer);
   }
 
-  /** The world into the bound target; by day in linear HDR its programs do the aerial perspective themselves. */
+  /**
+   * The world into the bound target; as scene light its programs do the aerial perspective themselves (dusk and rain with
+   * the lamps on too: the plain fog's colour is the finished picture's, and the exposure would turn far land white).
+   */
   private drawScene(): void {
-    worldUniforms.wsLinearOut.value = this.linearDay ? 1 : 0;
+    worldUniforms.wsLinearOut.value = this.display ? 0 : 1;
     this.renderer.render(this.world, this.camera);
     worldUniforms.wsLinearOut.value = 0;
   }

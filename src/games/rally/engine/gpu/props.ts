@@ -41,11 +41,14 @@ import {
   vec3,
   vertexColor,
 } from 'three/tsl';
-import { asphaltEdge } from './asphalt';
+import { asphaltEdge, grain, grainFooting, grainNear } from './asphalt';
 import {
+  camDistance,
   footing,
   groundMaterial,
+  layGround,
   luma,
+  scanOf,
   shared,
   type Assignable,
 } from './ground';
@@ -96,9 +99,12 @@ function paintOf(node: NodeMaterial, b: NodeBuilder): V3 | null {
     node.vertexColors && b.geometry!.hasAttribute('color')
       ? (vertexColor().rgb as unknown as V3)
       : null;
-  const inst = (b.object as { instanceColor?: unknown }).instanceColor
+  const o = b.object as { instanceColor?: unknown; _colorsTexture?: unknown };
+  const inst = o.instanceColor
     ? (varyingProperty('vec3', 'vInstanceColor') as unknown as V3)
-    : null;
+    : o._colorsTexture
+      ? (varyingProperty('vec4', 'vBatchColor').rgb as unknown as V3)
+      : null;
   return own && inst ? (own.mul(inst) as unknown as V3) : (own ?? inst);
 }
 
@@ -467,18 +473,28 @@ export function steel(node: NodeMaterial, d: { rusty: boolean }): void {
   });
 }
 
-/** Bare earth behind a parkway's kerb, ragged into the grass (`vergeDirtMaterial`); vertex red = the way across. */
-export function verge(node: NodeMaterial, d: { tint: number[] }): void {
+/** The terrain's uniforms the verge reads, and where its relief starts to fade (share of the detail distance). */
+export interface VergeData {
+  uniforms: Record<string, Value>;
+  reliefFade: number;
+}
+/**
+ * Bare earth and old litter behind a parkway's kerb, ragged into the grass (`vergeDirtMaterial`): the terrain's scans where
+ * the terrain has them. Vertex red = the way across, green = the way in from the strip's end.
+ */
+export function verge(node: NodeMaterial, d: VergeData): void {
   node.vertexColors = false;
-  after(node, 'setupDiffuseColor', () => {
-    const across = vertexColor().r;
+  const num = (k: string): F => uniformOf(d.uniforms[k], 'float');
+  groundMaterial(node, () => {
+    const at = vertexColor().toVar();
+    const across = at.r;
     const q = positionWorld.xz.toVar() as unknown as V2;
     const edge = clouds(q.mul(0.6).add(3) as V2)
       .mul(0.45)
       .add(0.55)
       .add(spots(q.mul(2.5)).sub(0.5).mul(0.22))
       .toVar();
-    const a = inv(smoothstep(edge.sub(0.22), edge, across))
+    const alpha = inv(smoothstep(edge.sub(0.22), edge, across))
       .mul(smoothstep(0.22, 0.4, clouds(q.mul(0.12).add(9) as V2)))
       .mul(
         inv(
@@ -486,28 +502,77 @@ export function verge(node: NodeMaterial, d: { tint: number[] }): void {
             .mul(smoothstep(0.2, 0.7, across))
             .mul(0.6),
         ),
-      );
-    const c = colour.rgb;
-    const grey = vec3(dot(c, vec3(0.3, 0.55, 0.15)));
-    colour.rgb.assign(
-      mix(c, grey, 0.6)
-        .mul(vec3(...(d.tint as [number, number, number])))
-        .mul(
-          clouds(q.mul(1.3) as V2)
-            .mul(0.3)
-            .add(0.85),
+      )
+      // (its ends break up into patches)
+      .mul(
+        smoothstep(
+          0,
+          0.25,
+          at.g.mul(1.3).sub(clouds(q.mul(1.4).add(17) as V2)),
         ),
+      );
+    const away = camDistance().toVar();
+    const detail = num('uDetail');
+    const within = (from: number) =>
+      detail
+        .greaterThan(0)
+        .select(inv(smoothstep(detail.mul(from), detail, away)), 0)
+        .toVar() as unknown as F;
+    const g = footing(q, within(0.8));
+    // Old leaves and stalks in drifts on the earth.
+    const lie = smoothstep(0.35, 0.65, clouds(q.mul(0.8).add(23) as V2))
+      .mul(0.6)
+      .add(0.1)
+      .toVar() as unknown as F;
+    const laid = layGround(
+      [
+        { scan: scanOf('soil'), weight: inv(lie), relief: 0.35 },
+        { scan: scanOf('litter'), weight: lie, relief: 0.4 },
+      ],
+      g,
     );
-    (colour.a as Assignable<F>).mulAssign(a);
+    const shown = within(d.reliefFade);
+    return {
+      colour: laid.colour,
+      rough: mix(0.96, laid.rough, shown) as unknown as F,
+      relief: {
+        slope: laid.slope.mul(num('uScanRelief')) as unknown as V2,
+        height: laid.height,
+        amount: shown.mul(num('uRelief')) as unknown as F,
+        g,
+      },
+      alpha: alpha as unknown as F,
+    };
   });
 }
 
 /** Paving of the road network with the leaves that lie on it (`pavingLitter`, world/v2/mesh-base.ts). */
 export function paving(
   node: NodeMaterial,
-  d: LitterData & { amount: number },
+  d: LitterData & { amount: number; asphalt?: number },
 ): void {
+  const { map } = node as unknown as { map: Texture | null };
   groundMaterial(node, () => {
+    const ground = float(
+      (node as unknown as { roughness: number }).roughness,
+    ).toVar();
+    if (map && d.asphalt) {
+      const at = uv().mul(d.asphalt).toVar() as unknown as V2;
+      const near = grainNear(at).toVar() as unknown as F;
+      const grainAt = grainFooting(at);
+      If(near.greaterThan(0), () => {
+        const tile = texture(map);
+        const t = uv().mul(vec2(map.repeat.x, map.repeat.y));
+        const close = grain(
+          near,
+          grainAt,
+          tile.sample(t).level(float(0)).rgb.toVar() as unknown as V3,
+          (level) => tile.sample(t).level(level).rgb as unknown as V3,
+        );
+        colour.rgb.mulAssign(close.tone);
+        ground.mulAssign(close.rough);
+      });
+    }
     const g = footing(positionWorld.xz as unknown as V2, null);
     const l = litterOn(
       d,
@@ -519,12 +584,31 @@ export function paving(
     colour.rgb.assign(mix(colour.rgb, l.colour, l.cover));
     return {
       colour: vec3(1) as unknown as V3,
-      rough: mix(
-        (node as unknown as { roughness: number }).roughness,
-        0.96,
-        l.cover,
-      ) as unknown as F,
+      rough: mix(ground, 0.96, l.cover) as unknown as F,
     };
+  });
+}
+
+/**
+ * A country road's patches, potholes and cracks (`mats.wear`, world/v2/mesh-base.ts): close up, the same scanned stones
+ * as the asphalt under them (`grain`, ./asphalt.ts), or they lie smooth over it.
+ */
+export function wear(node: NodeMaterial): void {
+  groundMaterial(node, () => {
+    const rough = float(
+      (node as unknown as { roughness: number }).roughness,
+    ).toVar();
+    const at = positionWorld.xz as unknown as V2;
+    const near = grainNear(at).toVar() as unknown as F;
+    const grainAt = grainFooting(at);
+    If(near.greaterThan(0), () => {
+      // (a level grey in: only the scan's stones, none of the flattening - the atlas's clear texels would darken a blur)
+      const flat = vec3(0.1) as unknown as V3;
+      const close = grain(near, grainAt, flat, () => flat);
+      colour.rgb.mulAssign(close.tone);
+      rough.mulAssign(close.rough);
+    });
+    return { colour: vec3(1) as unknown as V3, rough };
   });
 }
 

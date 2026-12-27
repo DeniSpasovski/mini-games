@@ -28,7 +28,10 @@ import {
 
 /** Name of a target that holds the picture as the canvas does; any other target gets the scene's light. */
 export const SCREEN = 'screen';
-/** Name of a target that takes the day's light with its haze, for the effects to tone map (`?raw=1`, post.ts). */
+/**
+ * Name of a target that takes the scene's light with its haze, for the effects to tone map (post.ts): by day with `?raw=1`,
+ * and whenever the lamps are on (dusk and rain have the day's haze; at night its weight is 0).
+ */
 export const LIGHT = 'light';
 type Target = { texture?: { name?: string } | null } | null;
 export const isScreen = (r: { getRenderTarget(): unknown }): boolean => {
@@ -138,7 +141,7 @@ export function finish(node: NodeMaterial, fog?: Fogged): void {
     };
     if (fog?.first) lay();
     if (hazed) {
-      if (fog?.plant === 'tree') set(applyTreeLook(rgb()));
+      if (fog?.plant === 'tree') set(applyTreeLook(rgb(), !screen));
       else if (fog?.plant) set(applyPlants(rgb(), fog.plant === 'land'));
       if (on) set(applyHaze(rgb(), at, depth, fog.additive));
     }

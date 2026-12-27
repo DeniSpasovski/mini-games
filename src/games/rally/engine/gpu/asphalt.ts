@@ -14,6 +14,7 @@ import {
   floor,
   fwidth,
   If,
+  length,
   max,
   min,
   mix,
@@ -21,6 +22,7 @@ import {
   normalViewGeometry,
   positionView,
   positionWorld,
+  pow,
   smoothstep,
   sqrt,
   step,
@@ -38,6 +40,7 @@ import {
   mapped,
   scanOf,
   tap,
+  type Assignable,
   type Footing,
   type GroundLook,
 } from './ground';
@@ -91,6 +94,61 @@ const line = (d: F, half: N, pix: F): F => {
     .mul(half)
     .div(w) as unknown as F;
 };
+
+/** The baked tile has 7 to 12 mm a pixel: from this many metres a pixel down to that, stones of the road's own grain take over. */
+const GRAIN_FROM = 0.016;
+const GRAIN_FULL = 0.005;
+
+/** How far the scan's stones stand out in tone and how deep they are. */
+const GRAIN_TONE = 1.5;
+const GRAIN_RELIEF = 0.7;
+/** How much of the tile's bright and dark spots goes: little of the dark, for a thin crack is as dark and narrow as a stone. */
+const GRAIN_BRIGHT = 0.5;
+const GRAIN_DARK = 0.25;
+
+/** 1 where a road's tile is stretched so far that its stones are blurs, 0 past that; `at` = metres on the road. */
+export const grainNear = (at: V2): F =>
+  inv(
+    smoothstep(GRAIN_FULL, GRAIN_FROM, max(length(dFdx(at)), length(dFdy(at)))),
+  );
+
+export const grainFooting = (at: V2): Footing => footing(at, null);
+
+/**
+ * Close up (`near`): the tile's stones, stretched into blurs there, flattened somewhat, and a scan's real ones laid
+ * over them. What is dark in the tile stays (its cracks), and its paint. `raw` = the tile, `blurred` = it at a mip
+ * level, `g` = the footing of `grainFooting` (made outside the branch this is in). Gives the factor on the colour and on
+ * the roughness, and the lean of the stones' normal.
+ */
+export function grain(
+  near: F,
+  g: Footing,
+  raw: V3,
+  blurred: (level: F) => V3,
+): { tone: F; rough: F; lean: V2 } {
+  const s = scanOf('asphalt');
+  const scan = tap(s, g);
+  const here = max(luma(raw), 1e-3).toVar();
+  const round = max(luma(blurred(float(3) as unknown as F)), 1e-3).toVar();
+  const paint = smoothstep(0.3, 0.42, max(here, round)).toVar();
+  const stones = near.mul(inv(paint)).toVar();
+  const off = round.div(here).toVar();
+  const even = pow(clamp(off, 0.4, 1), GRAIN_BRIGHT).mul(
+    pow(clamp(off, 1, 2.5), GRAIN_DARK),
+  );
+  const stone = pow(luma(scan.rgb as unknown as V3).div(s.mean), GRAIN_TONE);
+  return {
+    tone: mix(1, even, stones).mul(
+      mix(1, stone, stones.add(near.mul(paint).mul(0.3))),
+    ) as unknown as F,
+    rough: mix(1, scan.a.div(0.94), stones) as unknown as F,
+    lean: tap(s, g, 1, 'normals')
+      .xy.mul(2)
+      .sub(1)
+      .mul(stones)
+      .mul(GRAIN_RELIEF) as unknown as V2,
+  };
+}
 
 /** The verge's own earth, 1 on average. */
 const earth = (g: Footing): V3 => {
@@ -162,8 +220,35 @@ export function asphalt(node: NodeMaterial, d: AsphaltData): void {
     const p = positionWorld.xz.toVar() as unknown as V2;
     /** Metres across and along the road. */
     const at = t.mul(vec2(d.width, d.length)).toVar() as unknown as V2;
-    const c = diffuseColor.rgb.mul(tile.sample(t).rgb).toVar();
+    const raw = tile.sample(t).rgb.toVar() as unknown as V3;
+    const c = diffuseColor.rgb.mul(raw).toVar();
     const fine = (relief.sample(t) as unknown as V4).toVar();
+    const near = grainNear(at).toVar() as unknown as F;
+    const grainAt = grainFooting(at);
+    /** The grain laid on an asphalt's colour and relief: on each of the two by its own stones, before they are mixed. */
+    const lay = (
+      colour: Assignable<V3>,
+      bumps: Assignable<V4>,
+      own: V3,
+      blurred: (level: F) => V3,
+    ) =>
+      If(near.greaterThan(0), () => {
+        const close = grain(near, grainAt, own, blurred);
+        colour.mulAssign(close.tone);
+        bumps.assign(
+          vec4(
+            bumps.xy.add(close.lean.mul(0.5)),
+            bumps.z,
+            bumps.a.mul(close.rough),
+          ),
+        );
+      });
+    lay(
+      c as never,
+      fine as never,
+      raw,
+      (level) => tile.sample(t).level(level).rgb as unknown as V3,
+    );
 
     // Blotches (9 m, 3 m) and streaks along the road that never repeat, so the tile does not show down a straight.
     const blotch = (q: V2) =>
@@ -189,9 +274,21 @@ export function asphalt(node: NodeMaterial, d: AsphaltData): void {
           .depth(i as never)
           .grad(...(steps as [never, never])) as unknown as V4;
       If(share.greaterThan(0), () => {
-        const other = sRGBTransferEOTF(layer(0).rgb as never) as unknown as V3;
+        const linear = (v: V4) =>
+          sRGBTransferEOTF(v.rgb as never) as unknown as V3;
+        const own = linear(layer(0)).toVar() as unknown as V3;
+        const other = vec3(own).toVar();
+        const bumps = vec4(layer(1)).toVar();
+        lay(other as never, bumps as never, own, (level) =>
+          linear(
+            set
+              .sample(q)
+              .depth(0 as never)
+              .level(level as never) as unknown as V4,
+          ),
+        );
         c.assign(mix(c, other, share));
-        fine.assign(mix(fine, layer(1), share));
+        fine.assign(mix(fine, bumps, share));
         tone.assign(mix(tone, blotch(p), share));
       });
     }
