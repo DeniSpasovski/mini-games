@@ -8,9 +8,7 @@ import {
   FENCE,
   fencePillars,
   FLOWER_BEDS,
-  FORECOURT,
   gateLeaves,
-  PARKING,
   TENTS,
   WALL,
   wallPieces,
@@ -34,29 +32,27 @@ export function buildYard(
   const cz = COURTYARD.reduce((s, p) => s + p[1], 0) / COURTYARD.length;
   // World-aligned frame at the courtyard's centre, y absolute.
   const l = new Local(bucket, 'yard', { x: cx, z: cz, yaw: 0 }, 0);
-  // Gravel car park outside the gate, the asphalt apron in front of the gate on top of it.
-  for (const [key, poly, color] of [
-    ['gravel', PARKING, '#d9d2c4'],
-    ['patchAsphalt', FORECOURT, '#b8b6b0'],
-  ] as const)
-    l.frame.polygon(
-      key,
-      poly.map(([x, z]) => new Vector2(x - cx, z - cz)),
-      0.04,
-      color,
-      { lift: (sx, sz) => ground(sx + cx, sz + cz), step: 1.5 },
-    );
+  // The gravel car park is painted on the ground itself (../yard.ts HILLTOP_PADS); the asphalt up to the gate
+  // is the stage road's own, carried on past its end (`RoadDef.pavedTo`, ../../map.ts).
   // The lawn is the terrain's own grass (a decal of the darker lot grass texture looked like a dark
   // carpet); the grass tufts are fixed instances (../index.ts). Paved drive draped along its centre line.
+  // (cut fine: a chord over the drop just inside the gate would sink under the ground)
+  const drive = drivePoints().map(([x, z]) => new Vector2(x - cx, z - cz));
+  const fine = drive.slice(1).flatMap((to, i) => {
+    const n = Math.ceil(to.distanceTo(drive[i]) / 0.35);
+    return Array.from({ length: n }, (_, k) =>
+      drive[i].clone().lerp(to, (k + 1) / n),
+    );
+  });
   l.frame.sweep(
     'patchPavers',
-    drivePoints().map(([x, z]) => new Vector2(x - cx, z - cz)),
-    [
-      [-DRIVE_WIDTH / 2, 0.05],
-      [DRIVE_WIDTH / 2, 0.05],
-    ],
+    [drive[0], ...fine],
+    [-2, -1, 0, 1, 2].map((i): [number, number] => [
+      (i * DRIVE_WIDTH) / 4,
+      0.05,
+    ]),
     '#d4d0c8',
-    { lift: (sx, sz) => ground(sx + cx, sz + cz) },
+    { lift: (sx, sz) => ground(sx + cx, sz + cz), drape: true },
   );
 
   const at = (x: number, z: number, angle: number) =>

@@ -341,6 +341,8 @@ export interface PadDef {
   polygon: number[];
   /** Max blend distance back to the land (m); steeper cuts / fills get less. */
   blend: number;
+  /** Metres of bank per metre of cut / fill, up to `blend` (default 1.6). 3 = a soft grassy slope that shows no rock. */
+  bank?: number;
   /** Frontage points next to the stage road, flat [x0, z0, x1, z1, ...] (at least two, west to east). Not needed with `level`. */
   frontage?: number[];
   /**
@@ -1100,6 +1102,12 @@ export interface RoadDef {
    * every sample up to the old end stays exactly where it was (world/road.ts; `Road.runoutFrom`).
    */
   runout?: [number, number][];
+  /**
+   * The stage road's asphalt carries on past its last point to `to` (a gate the road ends a few metres short of),
+   * ending along `across` (the gate's line, pointing left of travel). Drawn only: no driving line, length or physics
+   * (a landmark says the paving is tarmac). Ignored by a stage that does not end within 10 m of `to`.
+   */
+  pavedTo?: { to: [number, number]; across: [number, number] };
   /** Default road width (m). */
   width: number;
   /** Loose gravel verge each side (m). */

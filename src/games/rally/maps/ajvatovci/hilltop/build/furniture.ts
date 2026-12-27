@@ -1,9 +1,5 @@
-import {
-  CircleGeometry,
-  CylinderGeometry,
-  IcosahedronGeometry,
-  Matrix4,
-} from 'three';
+import { ConeGeometry, Matrix4 } from 'three';
+import { Rng } from '../../../../../../shared/rng';
 import { TENT_HALF } from '../yard';
 import type { Local, V3 } from './shapes';
 
@@ -141,35 +137,136 @@ export function buildTent(l: Local): void {
   tableSet(l, 1.15);
 }
 
-/** Round flower bed: a ring of stones (0.7 m), soil, a mound of flowers in a few colours. */
+/** What a bed is planted with: two or three colours in drifts (red salvia, petunias, marigolds, white alyssum). */
+const BEDS = [
+  ['#c8262c', '#f1efe8', '#c8262c'],
+  ['#d9478c', '#7a3fa8', '#f1efe8'],
+  ['#f0a316', '#f2cf2a', '#c8262c'],
+];
+const LEAVES = ['#3c6428', '#4d7a2e', '#628c38', '#35561f'];
+
+/**
+ * A blossom: five rounded petals round a small eye, a flat rosette tipped by (`tx`, `tz`) off level,
+ * `r` m across its petals, centred at (x, y, z).
+ */
+function blossom(
+  l: Local,
+  [x, y, z]: V3,
+  r: number,
+  turn: number,
+  [tx, tz]: [number, number],
+  color: string,
+): void {
+  const ring = (n: number, radius: (i: number) => number, up: number): V3[] =>
+    Array.from({ length: n }, (_, i) => {
+      const a = turn + (i / n) * Math.PI * 2;
+      const dx = Math.cos(a) * radius(i);
+      const dz = Math.sin(a) * radius(i);
+      return [x + dx, y + up + dx * tx + dz * tz, z + dz];
+    });
+  const want: V3 = [-tx, 1, -tz];
+  l.fan(
+    'leaf',
+    ring(10, (i) => (i % 2 ? r * 0.55 : r), 0),
+    color,
+    want,
+    () => [0, 0],
+  );
+  l.fan(
+    'leaf',
+    ring(5, () => r * 0.28, 0.004),
+    color === '#f2cf2a' ? '#8a5a12' : '#f2c52a',
+    want,
+    () => [0, 0],
+  );
+}
+
+/**
+ * Round flower bed (1.5 m): a kerb of rough stones, mounded soil, a cushion of small leaves and many small
+ * blossoms in drifts of colour, a taller clump in the middle.
+ */
 export function buildBed(l: Local, seed: number): void {
-  const ring = new CylinderGeometry(0.72, 0.75, 0.3, 14, 1, true);
-  l.add('paint', ring, '#a79f92', new Matrix4().makeTranslation(0, 0.1, 0));
-  const top = new CylinderGeometry(0.72, 0.72, 0.04, 14, 1, true);
-  l.add('paint', top, '#bdb6aa', new Matrix4().makeTranslation(0, 0.25, 0));
-  const soil = new CircleGeometry(0.7, 14);
+  const rng = new Rng(5200 + seed);
+  // Kerb stones, each a little different.
+  const stones = 17;
+  for (let i = 0; i < stones; i++) {
+    const a = (i / stones) * Math.PI * 2 + rng.range(-0.04, 0.04);
+    const half = rng.range(0.105, 0.135);
+    const top = rng.range(0.12, 0.18);
+    l.box(
+      'ashlar',
+      [-half, -0.15, -0.07],
+      [half, top, 0.07],
+      rng.chance(0.5) ? '#b9b2a4' : '#a59d8f',
+      new Matrix4()
+        .makeTranslation(Math.cos(a) * 0.72, 0, Math.sin(a) * 0.72)
+        .multiply(new Matrix4().makeRotationY(Math.PI / 2 - a)),
+    );
+  }
   l.add(
     'leaf',
-    soil,
-    '#5a4330',
-    new Matrix4()
-      .makeTranslation(0, 0.2, 0)
-      .multiply(new Matrix4().makeRotationX(-Math.PI / 2)),
+    new ConeGeometry(0.69, 0.14, 16, 1, true),
+    '#5d4330',
+    new Matrix4().makeTranslation(0, 0.12, 0),
   );
-  const colors = ['#d8407a', '#f0f0f0', '#e8c23a', '#b04ad0', '#e85a3a'];
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + seed;
-    const r = i === 0 ? 0 : 0.42;
-    const blob = new IcosahedronGeometry(i === 0 ? 0.3 : 0.2, 0);
-    l.add(
-      'leaf',
-      blob,
-      i % 3 === 0 ? '#4c7a2e' : colors[(i + seed) % colors.length],
-      new Matrix4().makeTranslation(
-        Math.cos(a) * r,
-        0.3 + (i === 0 ? 0.12 : 0),
-        Math.sin(a) * r,
-      ),
+  // The plants' height over the bed: a low dome, highest in the middle.
+  const dome = (r: number) => 0.2 + 0.18 * (1 - (r / 0.66) ** 2);
+  const spot = (r1: number): [number, number, number] => {
+    const r = Math.sqrt(rng.next()) * r1;
+    const a = rng.range(0, Math.PI * 2);
+    return [Math.cos(a) * r, Math.sin(a) * r, r];
+  };
+  for (let i = 0; i < 520; i++) {
+    const [x, z, r] = spot(0.64);
+    const y = dome(r) - rng.range(0.03, 0.14);
+    const a = rng.range(0, Math.PI * 2);
+    const len = rng.range(0.055, 0.095);
+    const [ux, uz] = [Math.cos(a) * len, Math.sin(a) * len];
+    const lift = rng.range(0.01, 0.06);
+    const pts: V3[] = [
+      [x - ux, y, z - uz],
+      [x - uz * 0.55, y + lift * 0.5, z + ux * 0.55],
+      [x + ux, y + lift, z + uz],
+      [x + uz * 0.55, y + lift * 0.5, z - ux * 0.55],
+    ];
+    l.fan('leaf', pts, rng.pick(LEAVES), [0, 1, 0], () => [0, 0]);
+  }
+  const colors = BEDS[seed % BEDS.length];
+  for (let i = 0; i < 230; i++) {
+    const [x, z, r] = spot(0.62);
+    // Drifts: the outer ring one colour, the inside split between the others.
+    const color = colors[r > 0.45 ? 1 : Math.atan2(z, x) > 0 ? 0 : 2];
+    blossom(
+      l,
+      [x, dome(r) + rng.range(-0.015, 0.035), z],
+      rng.range(0.03, 0.045),
+      rng.range(0, Math.PI),
+      [rng.range(-0.35, 0.35), rng.range(-0.35, 0.35)],
+      color,
     );
+  }
+  // The clump in the middle: upright spikes of small blooms (salvia / canna).
+  for (let i = 0; i < 16; i++) {
+    const [x, z] = spot(0.17);
+    const h = rng.range(0.45, 0.58);
+    l.box(
+      'leaf',
+      [x - 0.004, 0.2, z - 0.004],
+      [x + 0.004, h, z + 0.004],
+      LEAVES[1],
+    );
+    for (let k = 0; k < 7; k++)
+      blossom(
+        l,
+        [
+          x + rng.range(-0.012, 0.012),
+          h - k * 0.022,
+          z + rng.range(-0.012, 0.012),
+        ],
+        0.018 + k * 0.003,
+        rng.range(0, Math.PI),
+        [rng.range(-0.4, 0.4), rng.range(-0.4, 0.4)],
+        colors[0],
+      );
   }
 }
