@@ -35,8 +35,8 @@ test('a grass tile waits for the job in hand, not for the ground tiles before it
 
   const done: string[] = [];
   for (let i = 0; i < 6; i++) jobs.chunk(i, 0, () => done.push('chunk'));
-  jobs.grass(0, 0, 'near', () => done.push('grass'));
-  jobs.grass(1, 0, 'near', () => done.push('grass'));
+  jobs.grass(0, 0, () => done.push('grass'));
+  jobs.grass(1, 0, () => done.push('grass'));
   for (let i = 0; i < 8; i++) answer();
 
   expect(sent.map((s) => s.kind)).toEqual([

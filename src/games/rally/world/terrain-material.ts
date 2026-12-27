@@ -11,14 +11,8 @@ import {
   Vector3,
   Vector4,
 } from 'three';
-import {
-  SHADER_GRASS_PARS,
-  SHADER_GRASS_SHADE,
-  shaderGrass,
-} from './shader-grass';
 import type { EnvironmentDef, TurfDef } from '../maps/shared/types';
 import { getTexture } from '../engine/textures';
-import { urlParam } from '../engine/url-param';
 import {
   GROUND_LAYER,
   GROUND_MEAN,
@@ -201,10 +195,6 @@ export function getTerrainMaterial(
     tMacro: { value: getTexture('macro') },
     uDebugSplat: { value: 0 },
     uTintGrass: { value: new Color(1, 1, 1) },
-    /** Trial (`?pom=1`): parallax relief of the grass blades, 0 = off (see the grass block of the fragment shader). */
-    /** Far ground (past the grass cards): grass mottle strength 0..1 (`?farmottle=0` = off). */
-    uFarMottle: { value: Number(urlParam('farmottle') ?? 1) },
-    uPom: { value: Number(urlParam('pom') ?? 0) || 0 },
     uTintAmount: { value: 0 },
     uTintCrop: { value: new Color(DEFAULT_CROP) },
     tMoist: { value: NEUTRAL_MOISTURE },
@@ -258,7 +248,6 @@ export function getTerrainMaterial(
     // (its green follows the plants' colour: engine/world-shading.ts `setPlants`)
     RALLY_TURF: 1,
     ...(far ? { TERRAIN_FAR: 1 } : {}),
-    ...(shaderGrass() && !far ? { SHADER_GRASS: 1 } : {}),
     ...(holes && !far ? { TERRAIN_HOLES: 1 } : {}),
     ...(far ? {} : { WS_LOW_WATER: 1, WS_LAMP_RELIEF: 1 }),
     ...(GROUND_PBR ? { GROUND_PBR: 1 } : {}),
@@ -324,7 +313,6 @@ export function getTerrainMaterial(
       .replace(
         '#include <common>',
         `#include <common>
-        ${SHADER_GRASS_PARS}
         uniform sampler2D tMacro;
         uniform mediump sampler2DArray tGround;
         uniform mediump sampler2DArray tGroundN;
@@ -333,8 +321,6 @@ export function getTerrainMaterial(
         uniform float uDetail;
         uniform float uDebugSplat;
         uniform vec3 uTintGrass;
-        uniform float uPom;
-        uniform float uFarMottle;
         // \`c\` turned towards \`t\`, as bright as \`lum\`: a tone of the ground's own colour.
         vec3 farTone(vec3 c, vec3 t, float lum) { c *= t; return c * lum / max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4); }
         uniform float uTintAmount;
@@ -669,37 +655,14 @@ export function getTerrainMaterial(
           // scan's own light and dark is faded to the mean level (the hue stays) and the mottle below carries the variety.
           float fflat = smoothstep(50.0, 160.0, length(vWPos - cameraPosition));
           float meanLum = mix(GM_GRASS, dot(uTintGrass, LUMA), uTintAmount);
-          cGrass = mix(cGrass, cGrass / max(dot(cGrass, LUMA), 1e-4) * meanLum, fflat * 0.8 * uFarMottle);
+          cGrass = mix(cGrass, cGrass / max(dot(cGrass, LUMA), 1e-4) * meanLum, fflat * 0.8);
           #ifndef TERRAIN_FAR
           // Clumps: a metre-scale drift between green and straw, and lighter tips over darker roots between them.
           float clump = texture2D(tMacro, wp * 0.43 + 0.13).r;
           float tuft = texture2D(tMacro, wp * 1.9 + 0.71).r;
-          // Parallax relief of the blades (\`uPom\`, 15 - 120 m): a short steep march through a blade-height field, so the
-          // turf shifts with the view (depth under the tips) instead of lying flat; roots darker, tips lighter.
-          float popDepth = 0.0;
-          float popAmt = 0.0;
-          if (uPom > 0.0) {
-            vec3 pvec = cameraPosition - vWPos;
-            float pdist = length(pvec);
-            float pfade = uPom * smoothstep(8.0, 15.0, pdist) * (1.0 - smoothstep(60.0, 120.0, pdist));
-            if (pfade > 0.0) {
-              vec2 pdir = -pvec.xz / max(pvec.y, 0.1 * pdist) * 0.14;
-              float pd = 1.0;
-              for (int i = 0; i < 4; i++) {
-                float di = (float(i) + 0.5) * 0.25;
-                vec2 pp = wp + pdir * di;
-                float pb = smoothstep(0.3, 0.7, texture2D(tMacro, pp * 13.0 + 0.19).r * 0.6 + texture2D(tMacro, pp * 31.0 + 0.57).r * 0.4);
-                if (di >= 1.0 - pb) { pd = di; break; }
-              }
-              tuft = mix(tuft, texture2D(tMacro, (wp + pdir * pd) * 1.9 + 0.71).r, pfade);
-              popDepth = pd;
-              popAmt = pfade;
-            }
-          }
           // (\`straw\`: more of the sward gone to straw, and a harder light and dark mottle from tuft to tuft)
           cGrass = mix(cGrass, dot(cGrass, LUMA) * vec3(1.6, 1.32, 0.62), smoothstep(0.52 - 0.14 * uStraw, 0.85, clump) * (0.4 + 0.35 * uStraw));
           cGrass *= 0.74 - 0.14 * uStraw + (0.52 + 0.3 * uStraw) * tuft;
-          cGrass *= 1.0 + popAmt * (0.15 - 0.6 * popDepth);
           #endif
           vec3 cPatch = mix(cGrass * vec3(0.55, 0.8, 0.45), cGrass * vec3(1.35, 1.2, 0.6), smoothstep(0.38, 0.62, pv));
           cGrass = mix(cGrass, cPatch, uVariety);
@@ -808,7 +771,7 @@ export function getTerrainMaterial(
         // From afar open ground is a patchwork, not one sheet: greener and browner patches (~50 m), drifts and mats in
         // them, on grass and soil, near and far tiles alike. Tones of the ground's own colour (\`farTone\`): with colours of
         // their own a yellow hillside turned pale with distance, a change of colour that ran ahead of the car.
-        float fp = smoothstep(60.0, 180.0, length(vWPos - cameraPosition)) * min(1.0, wb.x + wb.y) * uFarMottle * (1.0 - plough);
+        float fp = smoothstep(60.0, 180.0, length(vWPos - cameraPosition)) * min(1.0, wb.x + wb.y) * (1.0 - plough);
         if (fp > 0.0) {
           float pA = texture2D(tMacro, wp * 0.0047 + 0.47).r;
           float pB = texture2D(tMacro, wp * 0.021 + 0.19).r;
@@ -835,15 +798,12 @@ export function getTerrainMaterial(
         col *= 1.0 - 0.35 * bankAO;
         // Debug: the blended weights, grass green, dirt red, rock blue, gravel white, litter orange, crop yellow.
         if (uDebugSplat > 0.5) col = vec3(0.0, 0.6, 0.0) * wb.x + vec3(0.6, 0.05, 0.0) * wb.y + vec3(0.0, 0.1, 0.8) * wb.z + vec3(0.7) * wb.w + vec3(0.8, 0.3, 0.0) * wbL + vec3(0.8, 0.7, 0.0) * wbC + vec3(0.8, 0.0, 0.8) * wbB;
-        ${SHADER_GRASS_SHADE}
         diffuseColor.rgb *= col;
         #ifndef TERRAIN_FAR
         // Height for the relief: the coarse scan tap per layer (smooth), by the splat weights (not the per-pixel height blend), rock / gravel bumpiest, grass nearly flat.
         // Centred on each layer's scale (rX - its default): the scales differ per layer, so their vertex-weighted sum is a slope
         // across every splat transition that changes with each triangle: a one-pixel line along the triangle edges (at the road side).
         vec2 terrainSlope = (sG * wb.x + sD * wb.y + sR * wb.z + sV * wb.w + sL * wbL + sC * wbC + sB * wbB) * near;
-        // (the blades are their own relief)
-        terrainSlope *= 1.0 - 0.8 * sgAmt;
         float terrainRough = kG * wb.x + kD * wb.y + kR * wb.z + kV * wb.w + kL * wbL + kC * wbC + kB * wbB;
         float terrainH = ((rG - 0.12) * w.x + (rD - 0.35) * w.y + (rR - 0.5) * w.z + (rV - 0.5) * w.w + (rL - 0.4) * lit + (rC - 0.1) * crop + (rB - 0.5) * rub) * 4.0;
         terrainH += dK * dSoft * dCav * 2.4 + plHeight;
@@ -954,14 +914,6 @@ export function setPlough(angle: number | undefined): void {
 
 /** The map's short shader grass (`MapDef.grassCover.turf`). */
 export function setTurfLook(turf: TurfDef | undefined): void {
-  // (the menu makes the material too, and the stage after it may get the other renderer)
-  const on = shaderGrass();
-  for (const m of [shared, sharedHoles]) {
-    if (!m || 'SHADER_GRASS' in m.defines! === on) continue;
-    if (on) m.defines!.SHADER_GRASS = 1;
-    else delete m.defines!.SHADER_GRASS;
-    m.needsUpdate = true;
-  }
   const u = getTerrainMaterial().userData.uniforms;
   const { height = 0.2, cover = 1, tufts = 0, shade = 0, high } = turf ?? {};
   u.uTurf.value.set(height, cover, tufts, shade);

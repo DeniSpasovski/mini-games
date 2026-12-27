@@ -150,8 +150,8 @@ function palette(kind: GrassKind): Palette {
 }
 
 /**
- * The turf shells' root and tip colours (linear) for a mix of grass kinds (shares by weight): the blade palette's root
- * and the mean of its tips (world/turf-shells.ts).
+ * Root and tip colours (linear) of a mix of grass kinds (shares by weight): the blade palette's root and the mean of its
+ * tips.
  */
 export function turfColours(weights: Partial<Record<GrassKind, number>>): {
   root: RGB;

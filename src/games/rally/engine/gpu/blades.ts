@@ -201,14 +201,15 @@ export class PlantBlades {
     this.one = look.uniforms.uPlFine.value * CELL;
     this.counts = new StorageBufferAttribute(new Uint32Array(2), 1);
     const count = storage(this.counts, 'uint').toAtomic();
+    const lists = ROOM.map(
+      (n) => new StorageBufferAttribute(new Float32Array(n * SIZE * 4), 4),
+    );
+    this.freed(this.counts, ...lists);
     this.passes.push(
       Fn(() => {
         atomicStore(count.element(uint(0)), uint(0));
         atomicStore(count.element(uint(1)), uint(0));
       })().compute(1),
-    );
-    const lists = ROOM.map(
-      (n) => new StorageBufferAttribute(new Float32Array(n * SIZE * 4), 4),
     );
     for (let level = 0; level < LEVELS; level++) {
       const far = level ? 1 : 0;
@@ -232,6 +233,7 @@ export class PlantBlades {
         5,
       );
       geometry.setIndirect(args);
+      this.freed(args);
       const argsOut = storage(args, 'uint');
       this.passes.push(
         Fn(() => {
@@ -262,6 +264,11 @@ export class PlantBlades {
       this.made.push(geometry, m);
     });
     all.add(this);
+  }
+
+  /** Buffers three frees with neither a geometry nor a pass. */
+  private freed(...buffers: unknown[]): void {
+    this.made.push(...(buffers as { dispose(): void }[]));
   }
 
   /** The pass over the cells of one level: its stems in view onto the list. */
@@ -379,7 +386,7 @@ export class PlantBlades {
                   .and(r2.w.lessThan(0.7));
                 const leaf = seeding.not().and(forb.not()).toVar();
                 const uneven = mix(1, clump.y.mul(0.75).add(0.5), this.mix.w);
-                const high = pick(
+                const full = pick(
                   this.reedH.mul(r.z.mul(0.42).add(0.7)),
                   this.cropH.mul(r.z.mul(0.18).add(0.86)),
                   m.w
@@ -387,10 +394,9 @@ export class PlantBlades {
                     .mul(tuft.y.mul(0.35).add(r.z.mul(0.3)).add(0.5))
                     .mul(uneven)
                     .mul(leaf.select(LEAF_HIGH, 1)),
-                )
-                  .mul(left)
-                  .max(0.05)
-                  .toVar();
+                ).toVar();
+                // (it sinks into the ground on its way out)
+                const high = full.mul(left).max(0.05).toVar();
                 // How far the tip hangs over the root: a tuft falls apart to all sides, and each stem its own way.
                 const lean = r2.yz
                   .sub(0.5)
@@ -410,12 +416,11 @@ export class PlantBlades {
                   )
                   // (and a clump a little one way)
                   .add(clump.xz.sub(0.5).mul(0.16))
-                  .mul(high)
                   .toVar();
                 const root = stem
                   .add(r.xy.mul(0.6).add(0.2))
                   .mul(one)
-                  .sub(lean.div(left).mul(0.5))
+                  .sub(lean.mul(full).mul(0.5))
                   .toVar() as unknown as V2;
                 const thin = exp2(float(level).add(leaving).mul(0.88)).mul(
                   0.006,
@@ -461,7 +466,7 @@ export class PlantBlades {
                   add([
                     vec4(root.x, foot.sub(ROOT), root.y, high) as unknown as V4,
                     vec4(
-                      lean,
+                      lean.mul(high),
                       thick,
                       float(kind)
                         .add(packed.x.mul(4))

@@ -1,4 +1,3 @@
-import type { GrassWindow } from './gpu-grass-field';
 import { WorkerPool } from '../../../shared/worker-pool';
 import type { Season } from '../season';
 import type { HeightArrays } from './heightfield';
@@ -19,7 +18,7 @@ export interface TerrainScope {
 export type TerrainJob = { id: number; scope: TerrainScope } & (
   | { kind: 'warm' }
   | { kind: 'chunk'; cx: number; cz: number }
-  | { kind: 'grass'; tx: number; tz: number; window: GrassWindow }
+  | { kind: 'grass'; tx: number; tz: number }
   /** The paving of a chunk of the road network (v2/net-chunks.ts). */
   | { kind: 'roads'; chunk: number }
   | {
@@ -139,10 +138,9 @@ export class TerrainJobs {
   grass(
     tx: number,
     tz: number,
-    window: GrassWindow,
     done: (r: TerrainAnswer | null) => void,
   ): boolean {
-    return this.send({ kind: 'grass', tx, tz, window }, done, true);
+    return this.send({ kind: 'grass', tx, tz }, done, true);
   }
 
   roads(chunk: number, done: (r: TerrainAnswer | null) => void): boolean {

@@ -56,7 +56,6 @@ import {
 } from '../../../../shared/gpu/instancing';
 import * as cars from './cars';
 import * as effects from './effects';
-import { grassCards } from './grass';
 import * as props from './props';
 import { plantBlades, type BladeData } from './blades';
 import { water } from './water';
@@ -119,7 +118,6 @@ export const RECIPES: Record<string, Recipe> = {
   masked: applied(props.masked),
   'pack tint': applied(props.packTint),
   water: applied(water),
-  'gpu grass': applied(grassCards),
   'plant blades': applied<BladeData>(plantBlades),
   unlit: applied(cars.unlit),
   bulbs: applied(cars.bulbs),

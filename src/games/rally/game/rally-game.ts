@@ -94,8 +94,6 @@ import { buildRoadMeshSliced } from '../world/road-mesh';
 import { SkyGrid } from '../world/sky-grid';
 import { TerrainJobs } from '../world/terrain-jobs';
 import { TerrainRenderer } from '../world/terrain-renderer';
-import { GRASS_RING_RADIUS, GrassRing } from '../world/grass-ring';
-import { mapSeason } from '../maps/shared/climate';
 import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import type { GpuGrass } from '../engine/gpu/grass';
 import { GrassField } from '../world/gpu-grass-field';
@@ -337,8 +335,6 @@ export class RallyGame {
   model!: CarModel;
   env!: Environment;
   terrain!: TerrainRenderer;
-  /** Trial: the camera-centred grass carpet (`?ring=`, world/grass-ring.ts). */
-  private grassRing?: GrassRing;
   /** Terrain samples built in a worker (its own World of the stage, built while this load runs). */
   private terrainJobs?: TerrainJobs;
   /** WebGPU: the grass, placed and culled on the GPU (engine/gpu/grass.ts). */
@@ -685,10 +681,6 @@ export class RallyGame {
     });
     this.terrain.cache = this.genCache;
     this.scene.add(this.terrain.group);
-    if (GRASS_RING_RADIUS > 0) {
-      this.grassRing = new GrassRing(this.world, mapSeason(map.environment));
-      this.scene.add(this.grassRing.mesh);
-    }
     // Far land beyond the streamed terrain (real maps): a backdrop drawn behind everything, ~2 draws.
     if (map.horizon) {
       const horizon = new Horizon(this.world, map.horizon);
@@ -736,7 +728,6 @@ export class RallyGame {
         this.world.scatter.springGrass(),
         this.terrainJobs,
       );
-      this.scene.add(this.grass.group);
     }
     await this.streamer.updateSliced(spawn.position, frame);
     // The map may end its trees sooner (MapDef.forestDistance: a flat closed forest); the far forest follows.
@@ -1239,7 +1230,6 @@ export class RallyGame {
 
   /** WebGPU lists the grass and trees `camera` and the shadow maps see right before a frame is drawn. */
   private placePlants(camera: PerspectiveCamera, trees = true): void {
-    this.grass?.place(camera);
     if (!trees) return;
     this.trees.place(camera, [
       this.env.sun,
@@ -2709,7 +2699,6 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const tCamera = performance.now();
     this.slack = this.frameSlack(dt);
     this.terrain.update(camPos, Math.min(2.5, this.slack));
-    this.grassRing?.update(camPos);
     this.farRoads.update(camPos, Math.min(2, this.slack));
     this.roadCull.update(camPos);
     const tTerrain = performance.now();

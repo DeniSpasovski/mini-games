@@ -1,21 +1,16 @@
 /**
- * Shader plants (with the shader grass, world/shader-grass.ts): the tall grass-like plants - meadow and seeding grass,
- * wheat, reeds and cattails. `PlantField` keeps a 1 m map round the camera of what the map's scatter rules grow where
- * (`Scatter.plantAt`), `PlantGround` the height of the drawn ground there. On WebGPU the graphics card places the blades
- * from both (engine/gpu/blades.ts). WebGL (`?shadergrass=1` only) has no compute step: each near ground tile is drawn a
- * second time, lifted to the top of the plants, and its fragment shader walks the view ray down through cells of one stem
- * each, writes the depth of the stem it meets and discards the pixel when it meets none. Weeds, ferns, corn, vines and the
- * ditches' reed beds stay models.
+ * Shader plants (WebGPU, with the shader grass, world/shader-grass.ts): the tall grass-like plants - meadow and seeding
+ * grass, wheat, reeds and cattails. `PlantField` keeps a 1 m map round the camera of what the map's scatter rules grow where
+ * (`Scatter.plantAt`), `PlantGround` the height of the drawn ground there; the graphics card places the blades from both
+ * (engine/gpu/blades.ts). Weeds, ferns, corn, vines and the ditches' reed beds stay models.
  */
 import {
-  type BufferGeometry,
   Color,
   DataTexture,
   DataUtils,
   HalfFloatType,
   LinearFilter,
-  Mesh,
-  MeshLambertMaterial,
+  type Mesh,
   RedFormat,
   RepeatWrapping,
   RGBAFormat,
@@ -27,7 +22,6 @@ import type { ScatterRule } from '../maps/shared/types';
 import { turfColours } from '../engine/grass';
 import { gpuBackend } from '../engine/gpu/switch';
 import type { PlantBlades } from '../engine/gpu/blades';
-import { groundLitCard } from '../engine/world-shading';
 import { mapSeason } from '../maps/shared/climate';
 import { plantHeight, type PlantKind } from './shader-grass';
 import type { World } from './world';
@@ -75,10 +69,6 @@ export interface PlantLook {
 
 const LOOK: PlantLook = { uniforms, size: SIZE, fade: FADE, far: FAR };
 
-/** Side (m) of the blocks `PlantField.any` knows. */
-const BLOCK = 16;
-const BLOCKS = SIZE / BLOCK;
-
 /** Which plants stand on each metre round the camera (r tall grass, g crop, b reeds: cover 0..1; a the tall grass's height / 2 m). */
 class PlantField {
   readonly texture: DataTexture;
@@ -89,26 +79,12 @@ class PlantField {
   private cx = Number.NaN;
   private cz = Number.NaN;
   private out = new Float32Array(4);
-  /** Planted texels in each block of the window. */
-  private planted = new Uint16Array(BLOCKS * BLOCKS);
 
   constructor(private world: World) {
     const t = new DataTexture(this.data, SIZE, SIZE, RGBAFormat);
     t.wrapS = t.wrapT = RepeatWrapping;
     t.magFilter = t.minFilter = LinearFilter;
     this.texture = t;
-  }
-
-  /** Does anything grow within `r` m of (x, z)? (It may say yes for a block of the window's far side.) */
-  any(x: number, z: number, r: number): boolean {
-    const n = Math.min(BLOCKS, Math.ceil((2 * r) / BLOCK) + 1);
-    const bx = Math.floor((x - r) / BLOCK);
-    const bz = Math.floor((z - r) / BLOCK);
-    const wrap = (v: number) => ((v % BLOCKS) + BLOCKS) % BLOCKS;
-    for (let j = 0; j < n; j++)
-      for (let i = 0; i < n; i++)
-        if (this.planted[wrap(bz + j) * BLOCKS + wrap(bx + i)]) return true;
-    return false;
   }
 
   /**
@@ -153,14 +129,8 @@ class PlantField {
       this.world.scatter.plantAt(x + 0.5, z + 0.5, this.out);
       const { data } = this;
       const at = s * 4;
-      const had = data[at] + data[at + 1] + data[at + 2] > 0;
       for (let k = 0; k < 4; k++)
         data[at + k] = Math.round(Math.min(1, this.out[k]) * 255);
-      const has = data[at] + data[at + 1] + data[at + 2] > 0;
-      if (has !== had)
-        this.planted[
-          Math.floor(s / SIZE / BLOCK) * BLOCKS + Math.floor((s % SIZE) / BLOCK)
-        ] += has ? 1 : -1;
     }
     if (!q.length) this.texture.needsUpdate = true;
   }
@@ -291,221 +261,11 @@ export class PlantGround {
   }
 }
 
-const VERTEX_PARS = /* glsl */ `#include <common>
-uniform sampler2D tPlants;
-uniform float uPlCropH;
-uniform float uPlReedH;
-varying vec3 vPlW;
-varying float vPlLift;
-varying vec2 vPlGrad;
-varying float vPlFade;
-float plTop(vec2 p) {
-  vec4 m = textureLod(tPlants, p / ${SIZE.toFixed(1)}, 0.0);
-  float h = m.r > 0.01 ? m.a * 2.0 * 1.15 : 0.0;
-  if (m.g > 0.01) h = max(h, uPlCropH * 1.1);
-  if (m.b > 0.01) h = max(h, uPlReedH * 1.15);
-  return h;
-}`;
-
-const VERTEX = /* glsl */ `#include <begin_vertex>
-{
-  vec3 w = (modelMatrix * vec4(position, 1.0)).xyz;
-  float d = distance(w, cameraPosition);
-  vPlFade = 1.0 - smoothstep(${FADE.toFixed(1)}, ${FAR.toFixed(1)}, d);
-  float top = 0.0;
-  if (vPlFade > 0.0) {
-    // (the highest plant within a cell of the vertex, so no stem at a field's edge is cut off by the slope of the lift)
-    for (int j = -1; j <= 1; j++)
-      for (int i = -1; i <= 1; i++) top = max(top, plTop(w.xz + vec2(i, j) * 1.2));
-  }
-  vPlLift = top > 0.0 ? top * vPlFade : -0.4;
-  transformed.y += vPlLift;
-  vPlW = vec3(w.x, w.y + vPlLift, w.z);
-  // (a hummock's slope does not go on under the plants behind it)
-  vPlGrad = -normal.xz / max(normal.y, 0.2);
-  vPlGrad *= min(1.0, 0.35 / max(length(vPlGrad), 1e-3));
-}`;
-
-const FRAGMENT_PARS = /* glsl */ `#include <common>
-uniform mat4 projectionMatrix;
-uniform sampler2D tPlants;
-uniform float uPlCropH;
-uniform float uPlReedH;
-uniform vec2 uPlShare;
-uniform vec3 uPlTall;
-uniform vec3 uPlSeed;
-uniform vec3 uPlCrop;
-uniform vec3 uPlEar;
-uniform vec3 uPlReed;
-uniform vec3 uPlPlume;
-varying vec3 vPlW;
-varying float vPlLift;
-varying vec2 vPlGrad;
-varying float vPlFade;
-vec3 plHash(vec2 c) {
-  vec3 p = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973));
-  p += dot(p, p.yxz + 33.33);
-  return fract((p.xxy + p.yzz) * p.zyx);
-}`;
-
-const FRAGMENT = /* glsl */ `#include <color_fragment>
-{
-  vec3 V = vPlW - cameraPosition;
-  float dist = length(V);
-  V /= dist;
-  float pixel = dist * max(length(dFdx(V)), length(dFdy(V)));
-  if (vPlLift < 0.02 || vPlFade <= 0.0) discard;
-  // Height over the ground along the ray: vPlLift + u * k (the ground as a plane through the point below).
-  float k = V.y - dot(vPlGrad, V.xz);
-  float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  float level = floor(clamp(log2(dist / 12.0) + dither, 0.0, 3.0));
-  float cell = 0.058 * exp2(level);
-  float hw = clamp(pixel * 0.75, 0.006 * exp2(level * 0.8), cell * 0.3);
-  float crop = 0.0;
-  float uEnd = min(k < -1e-4 ? -vPlLift / k : 1e4, 30.0);
-  // Wind and a slow lean: the plants bend together (m sideways per m of height), so the ray is bent back instead and the
-  // stems stay straight.
-  float ph = wsTime * wsWind.w + dot(vPlW.xz, vec2(0.35, 0.27));
-  float gust = 0.65 + 0.35 * sin(wsTime * 0.31 + dot(vPlW.xz, vec2(0.05, 0.03)));
-  vec2 bend = vec2(sin(ph) + 0.35 * sin(ph * 2.7 + 1.3), 0.6 * cos(ph * 0.83 + 0.4)) * 0.09 * wsWind.z * gust;
-  bend += 0.09 * vec2(sin(vPlW.x * 0.83 + vPlW.z * 0.31), sin(vPlW.z * 0.71 - vPlW.x * 0.47 + 1.7));
-  vec2 q0 = vPlW.xz - bend * vPlLift;
-  vec2 dq = V.xz - bend * k;
-  dq += vec2(equal(dq, vec2(0.0))) * 1e-5;
-  vec2 c = floor(q0 / cell);
-  vec2 stp = sign(dq);
-  vec2 tDelta = abs(cell / dq);
-  vec2 tMax = (c * cell + step(vec2(0.0), dq) * cell - q0) / dq;
-  float u = 0.0;
-  float hitU = -1.0;
-  vec3 hitCol = vec3(0.0);
-  for (int i = 0; i < 64; i++) {
-    vec2 id = mod(c, 2048.0);
-    vec3 r = plHash(id);
-    vec3 r2 = plHash(id + 37.0);
-    vec4 m = textureLod(tPlants, (c + 0.5) * cell / ${SIZE.toFixed(1)}, 0.0);
-    // Over the tops of what stands here (or on bare ground): on to where the ray comes down to them, half a metre at most.
-    float top = max(max(m.r > 0.01 ? m.a * 2.3 : 0.0, m.g > 0.01 ? uPlCropH * 1.05 : 0.0), m.b > 0.01 ? uPlReedH * 1.12 : 0.0) * vPlFade;
-    float over = vPlLift + u * k - top;
-    if (over > 0.0) {
-      u += clamp(k < 0.0 ? -over / k : 1e4, cell, 0.5 / max(length(dq), 0.2)) + 1e-3;
-      if (u > uEnd) break;
-      c = floor((q0 + dq * u) / cell);
-      tMax = (c * cell + step(vec2(0.0), dq) * cell - q0) / dq;
-      continue;
-    }
-    // One stem to a cell: a reed, else wheat, else grass. (reeds stand apart: a third of the cells)
-    // Grass grows in tufts: the stems of 4 x 4 cells share a height, and where it is thin whole tufts are missing.
-    float tuft = plHash(mod(floor(c * 0.25), 2048.0) + 71.0).x;
-    crop = smoothstep(0.3, 0.7, m.g);
-    int kind = r2.x < m.b * 0.34 ? 3 : r2.x < crop * 0.95 ? 2 : tuft < m.r * 1.15 && r2.x < 0.45 + 0.5 * m.r ? 1 : 0;
-    if (kind > 0) {
-      float bh;
-      float lean;
-      if (kind == 1) {
-        bh = m.a * 2.0 * (0.5 + 0.35 * fract(tuft * 7.3) + 0.3 * r.z);
-        lean = 1.7;
-      } else if (kind == 2) {
-        bh = uPlCropH * (0.86 + 0.18 * r.z);
-        lean = 0.45;
-      } else {
-        bh = uPlReedH * (0.7 + 0.42 * r.z);
-        lean = 1.4;
-      }
-      bh *= vPlFade;
-      vec2 root = (c + 0.2 + 0.6 * r.xy) * cell;
-      vec2 L = (r2.yz - 0.5) * cell * lean / max(bh, 0.05);
-      vec2 a = q0 - root - L * vPlLift;
-      vec2 b = dq - L * k;
-      // The ray's nearest point to the stem, no higher than its tip.
-      float un = -dot(a, b) / max(dot(b, b), 1e-6);
-      if (vPlLift + un * k > bh && k < 0.0) un = (bh - vPlLift) / k;
-      un = min(un, uEnd);
-      float s = (vPlLift + un * k) / max(bh, 0.05);
-      if (un > 0.0 && s >= 0.0 && s <= 1.0) {
-        float w = 1.0 - 0.65 * s;
-        vec3 col;
-        float shade = 0.2 + 0.85 * s;
-        if (kind == 1) {
-          bool seed = r.x < uPlShare.x;
-          float head = seed ? 1.0 - abs(s - 0.86) / 0.14 : 0.0;
-          if (head > 0.0) w = 0.35 + 0.85 * head * (0.6 + 0.8 * fract(s * 23.0 + r.x * 9.0));
-          col = mix(uPlTall * mix(vec3(0.6, 0.85, 0.55), vec3(1.2, 1.05, 0.7), r2.y), uPlSeed, seed ? smoothstep(0.35, 0.8, s) : 0.12 * r2.z);
-        } else if (kind == 2) {
-          float ear = 1.0 - abs(s - 0.91) / 0.09;
-          w = 0.75 + 0.7 * fract(s * 3.0 + r.x * 5.0);
-          if (ear > 0.0) w = 0.6 + 1.0 * sqrt(ear);
-          col = mix(uPlCrop, uPlEar, smoothstep(0.7, 0.88, s)) * mix(vec3(0.72, 0.68, 0.6), vec3(1.16, 1.12, 1.05), r2.y);
-          shade = 0.2 + 0.8 * s * s;
-        } else {
-          // (leaves along the stem: its width comes and goes)
-          w = 0.9 + 1.5 * fract(s * 4.0 + r.x * 7.0) * (1.0 - s);
-          col = uPlReed * mix(vec3(0.85, 1.0, 0.8), vec3(1.3, 1.1, 0.8), r2.y);
-          bool tail = r.x < uPlShare.y;
-          float plume = tail ? 1.0 - abs(s - 0.86) / 0.08 : (s - 0.8) / 0.2;
-          if (plume > 0.0) {
-            w = tail ? 1.7 : 2.4 * (1.05 - plume) * (0.45 + 0.9 * fract(s * 19.0 + r.x * 9.0));
-            col = tail ? vec3(0.075, 0.034, 0.016) : uPlPlume;
-          }
-        }
-        float off = length(a + b * un) / (hw * w);
-        if (off < 1.0) {
-          hitU = un;
-          // (round: darker towards its edges)
-          hitCol = col * shade * (0.8 + 0.4 * r.z) * (1.1 - 0.4 * off * off);
-          break;
-        }
-      }
-    }
-    if (tMax.x < tMax.y) {
-      u = tMax.x;
-      tMax.x += tDelta.x;
-      c.x += stp.x;
-    } else {
-      u = tMax.y;
-      tMax.y += tDelta.y;
-      c.y += stp.y;
-    }
-    if (u > uEnd) break;
-    // Deep in a standing crop: nothing but shaded stalks from here down.
-    if (crop > 0.95 && vPlLift + u * k < 0.4 * uPlCropH * vPlFade) {
-      hitU = u;
-      hitCol = uPlCrop * 0.3;
-      break;
-    }
-  }
-  if (hitU < 0.0) discard;
-  diffuseColor.rgb = hitCol;
-  vec4 clip = projectionMatrix * viewMatrix * vec4(vPlW + V * hitU, 1.0);
-  gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
-}`;
-
-let material: MeshLambertMaterial | undefined;
-
-function plantMaterial(): MeshLambertMaterial {
-  if (material) return material;
-  const m = new MeshLambertMaterial({ color: 0xffffff });
-  m.defines = { RALLY_GROUND: 1, RALLY_FOLIAGE: 0.12 };
-  groundLitCard(m, 'shader-plants', (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', VERTEX_PARS)
-      .replace('#include <begin_vertex>', VERTEX);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', FRAGMENT_PARS)
-      .replace('#include <color_fragment>', FRAGMENT);
-  });
-  m.name = 'shader plants';
-  material = m;
-  return m;
-}
-
 export class ShaderPlants {
-  /** Its group is to be added to the scene (WebGPU only). */
+  /** Its group is to be added to the scene. */
   readonly blades?: PlantBlades;
   private field?: PlantField;
   private ground?: PlantGround;
-  private hulls = new Map<Mesh, Mesh>();
 
   constructor(private world: World) {
     const rules = world.scatter.plantRules;
@@ -513,11 +273,9 @@ export class ShaderPlants {
     this.field = new PlantField(world);
     uniforms.tPlants.value = this.field.texture;
     this.setLook(rules);
-    const gpu = gpuBackend();
-    if (!gpu) return;
     this.ground = new PlantGround();
     uniforms.tPlGround.value = this.ground.texture;
-    this.blades = gpu.plantBlades(LOOK);
+    this.blades = gpuBackend()?.plantBlades(LOOK);
   }
 
   /** Heights and colours of the plants, from the rules of the map's season. */
@@ -581,26 +339,11 @@ export class ShaderPlants {
     if (!green) c.lerp(new Color(0.3, 0.25, 0.16), mix?.straw ?? 0);
   }
 
-  /** Give a ground tile its plant surface, or take it off a tile too coarse to have any, after its geometry changed. */
+  /** A ground tile is drawn with a new geometry: the plants stand on it, but on none as coarse as `lod` > 1. */
   attach(tile: Mesh, lod: number): void {
     if (!this.field) return;
-    const had = this.hulls.get(tile);
-    if (lod > 1) {
-      if (had) tile.remove(had);
-      this.forget(tile);
-      return;
-    }
-    this.ground?.put(tile);
-    if (this.blades) return;
-    if (had) {
-      had.geometry = tile.geometry as BufferGeometry;
-      return;
-    }
-    const hull = new Mesh(tile.geometry, plantMaterial());
-    hull.receiveShadow = true;
-    hull.name = 'shader plants';
-    tile.add(hull);
-    this.hulls.set(tile, hull);
+    if (lod > 1) this.forget(tile);
+    else this.ground?.put(tile);
   }
 
   update(focus: Vector3): void {
@@ -610,18 +353,10 @@ export class ShaderPlants {
       this.ground.follow(
         Math.round(focus.x / STEP) * STEP,
         Math.round(focus.z / STEP) * STEP,
-        focus.y,
+        // (not the focus' own height: the map viewer's is not the camera's)
+        this.world.heightfield.height(focus.x, focus.z),
       );
       uniforms.uPlBase.value = this.ground.base;
-    }
-    for (const [tile, hull] of this.hulls) {
-      const g = tile.geometry.boundingSphere;
-      if (!g) continue;
-      const x = tile.position.x + g.center.x;
-      const z = tile.position.z + g.center.z;
-      hull.visible =
-        Math.hypot(x - focus.x, z - focus.z) < g.radius + FAR &&
-        this.field.any(x, z, g.radius + 2);
     }
   }
 
@@ -632,7 +367,6 @@ export class ShaderPlants {
   }
 
   forget(tile: Mesh): void {
-    this.hulls.delete(tile);
     this.ground?.drop(tile);
   }
 }

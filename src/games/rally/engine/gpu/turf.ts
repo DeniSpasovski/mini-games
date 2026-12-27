@@ -34,8 +34,7 @@ import { ORIGIN } from './sward';
 import type { F, V2, V3, V4 } from './world';
 
 /**
- * The short grass near the camera without a polygon (WebGPU): `SHADER_GRASS_SHADE` of
- * world/shader-grass.ts for the terrain's recipe. The view ray is followed through cells of one blade each in a thin
+ * The short grass near the camera without a polygon (WebGPU), in the terrain's own shader. The view ray is followed through cells of one blade each in a thin
  * layer over the ground. Past `TURF.to` the same ground draws its grass by sward.ts.
  */
 
@@ -96,21 +95,6 @@ export function cells(from: V2, along: V2, size: F) {
         edge.y.addAssign(each.y);
         cell.y.addAssign(ahead.y);
       });
-    },
-    /** Where the ray leaves the block of `n` x `n` cells it is in. */
-    leaves(n: number | F): F {
-      const side = floor(cell.div(n))
-        .add(step(vec2(0), d))
-        .mul(n)
-        .mul(size);
-      const out = side.sub(from).div(d).toVar();
-      return min(out.x, out.y) as unknown as F;
-    },
-    /** On to `to` along the ray, over the cells between. */
-    jump(to: F) {
-      t.assign(to);
-      cell.assign(floor(from.add(d.mul(to)).div(size)));
-      aim();
     },
   };
 }

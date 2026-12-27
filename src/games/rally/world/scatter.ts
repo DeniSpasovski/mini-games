@@ -18,7 +18,6 @@ import {
   type TreePose,
 } from '../trees/placement';
 import { speciesOfType, variantCount } from '../trees/species';
-import { urlParam } from '../engine/url-param';
 import {
   plantHeight,
   plantKind,
@@ -43,11 +42,6 @@ import { outcropRow } from './outcrops';
 import { splitRuns, tapeRun } from './tape';
 import { inPolygon } from './v2/alignment';
 
-/**
- * Trial (grass carpet): the boosted detail grass is placed by a low-discrepancy sequence (even cover, no clumps and holes of white
- * noise); `?carpet=0` = the old random placement, `?grassx=<n>` multiplies the grass density.
- */
-const CARPET = urlParam('carpet') !== '0';
 /** Noise level above which the carpet has a bald spot (~9 % of the ground, patches ~5 m across). */
 const BALD_THRESHOLD = 0.45;
 /** The grass assets the carpet placement applies to (not the wheat, which shares `nearBoost`). */
@@ -60,12 +54,6 @@ const CARPET_GRASS = new Set([
 /** The R2 sequence's steps (1 / plastic number, 1 / plastic number squared). */
 const R2_A = 0.7548776662466927;
 const R2_B = 0.5698402909980532;
-const GRASS_X = Number(urlParam('grassx') ?? 1) || 1;
-/** `?grassx` above 1 holds only this near the road (m): further out the extra cards cost the most fill and show least. */
-const GRASS_X_REACH = 20;
-/** Trial colour multiplier on the grass cards, `?grasstone=r,g,b` (linear; on top of the rule's own tint). */
-const GRASS_TONE = urlParam('grasstone')?.split(',').map(Number);
-
 /** Real-world map data the scatter respects (land cover classes, other roads, canals). */
 export interface ScatterContext {
   landcover?: Landcover;
@@ -476,7 +464,7 @@ export class ScatterField {
       return;
     }
     // (the carpet's bald spots and the map's own thinning, as the scattered grass has them)
-    if (CARPET && this.baldAt(x, z)) return;
+    if (this.baldAt(x, z)) return;
     const thin = this.thinning.density ?? 1;
     let green = 0;
     let dry = 0;
@@ -743,7 +731,7 @@ export class ScatterField {
     return smoothstep(0, 1, Math.max(0, (n / 16 - 0.5) * 2 + fray));
   }
 
-  /** A bald spot of the grass carpet at (x, z): no grass there (also the grass ring's, world/grass-ring.ts). */
+  /** A bald spot of the grass carpet at (x, z): no grass there. */
   baldAt(x: number, z: number): boolean {
     const level = this.thinning.bald ?? BALD_THRESHOLD;
     return this.maskNoise.fbm(x / 5 + 733, z / 5 - 311, 2) > level;
@@ -1352,14 +1340,14 @@ export class ScatterField {
         ? pts.length / 2
         : Math.round(
             (rule.density *
-              (grassy ? GRASS_X * (this.thinning.density ?? 1) : 1) *
+              (grassy ? (this.thinning.density ?? 1) : 1) *
               area) /
               1000 +
               rng.gauss() * 0.5,
           );
       // Even cover: the points of a low-discrepancy sequence (R2) from a random start, so no clumps and holes of white
       // noise and no rows of a grid either (a lattice shows from afar).
-      const carpet = grassy && CARPET && count > 0;
+      const carpet = grassy && count > 0;
       const r2x = carpet ? rng.next() : 0;
       const r2z = carpet ? rng.next() : 0;
       const solid = assetSolid(rule.asset);
@@ -1459,16 +1447,6 @@ export class ScatterField {
           continue;
         if (!rule.detail && q.found && this.onOpenGround(x, z)) continue;
         if (rule.maxRoadDist !== undefined && rd > rule.maxRoadDist) continue;
-        // (a hash, not a draw from `rng`: the plants that stay are the same at any `?grassx`)
-        if (
-          grassy &&
-          GRASS_X > 1 &&
-          rd > GRASS_X_REACH &&
-          hash3(Math.floor(x * 16), Math.floor(z * 16), ri, this.seed) /
-            4294967296 >=
-            1 / GRASS_X
-        )
-          continue;
         // Behind the first rows (`deep.rows`): marked `deep` (an impostor). Deep in the woods (`deep.from`): a hashed
         // share kept, no draw from `rng` (the kept ones stay as they were), each standing in for the dropped ones in
         // the canopy maps (`weight`).
@@ -1628,17 +1606,7 @@ export class ScatterField {
           scale: fit,
           tiltX,
           tiltZ,
-          ...(grassy && GRASS_TONE?.length === 3
-            ? {
-                tint: GRASS_TONE.map((c, k) => c * (rule.tint?.[k] ?? 1)) as [
-                  number,
-                  number,
-                  number,
-                ],
-              }
-            : rule.tint
-              ? { tint: rule.tint }
-              : {}),
+          ...(rule.tint ? { tint: rule.tint } : {}),
           ...(weight !== 1 ? { weight } : {}),
           ...(deep ? { deep } : {}),
         };

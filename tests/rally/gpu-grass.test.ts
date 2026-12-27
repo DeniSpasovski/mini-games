@@ -2,15 +2,11 @@ import { afterAll, expect, test } from '@rstest/core';
 import { ajvatovciMap } from '../../src/games/rally/maps/ajvatovci/map';
 import { mapInSeason } from '../../src/games/rally/maps/shared/season-map';
 import {
-  CLEAR_STEPS,
   GrassField,
-  NEAR_TEXEL,
   packLooks,
   SIZE_STEPS,
-  TALL_SHARE,
-  TEXEL,
   TILE,
-  tileFloats,
+  TILE_FLOATS,
   TINT_STEPS,
   WIDE_TEXEL,
 } from '../../src/games/rally/world/gpu-grass-field';
@@ -114,32 +110,6 @@ test('packed looks come back within a step', () => {
   }
 });
 
-test('a tile holds the ground height and the cover of each texel, a row a step', () => {
-  const p = beside(2000, 20);
-  const tx = Math.floor(p.x / (TILE * TEXEL));
-  const tz = Math.floor(p.z / (TILE * TEXEL));
-  const out = new Float32Array(tileFloats('mid'));
-  const steps = new GrassField(world.scatter, world.gen).tile(tx, tz, out);
-  let n = 0;
-  while (!steps.next().done) n++;
-  expect(n).toBe(TILE + 1 + TILE);
-  for (const [i, j] of [
-    [0, 0],
-    [7, 19],
-    [TILE - 1, TILE - 1],
-  ]) {
-    const x = (tx * TILE + i + 0.5) * TEXEL;
-    const z = (tz * TILE + j + 0.5) * TEXEL;
-    const k = (j * TILE + i) * 4;
-    expect(out[k]).toBeCloseTo(world.gen.height(x, z), 3);
-    const s = at(x, z);
-    expect(Math.floor(out[k + 3])).toBe(Math.floor(s.clearance * CLEAR_STEPS));
-    expect((out[k + 3] % 1) / TALL_SHARE).toBeCloseTo(s.tall, 2);
-    // straw per m², never more than all the grass there
-    expect(out[k + 2]).toBeLessThanOrEqual(out[k + 1] + 1e-6);
-  }
-});
-
 test('seeding straw stands by the road, not out in the meadow', () => {
   let verge = 0;
   let meadow = 0;
@@ -156,18 +126,15 @@ test('seeding straw stands by the road, not out in the meadow', () => {
   expect(meadow).toBe(1);
 });
 
-test('the wide window holds the same cover, coarser', () => {
+test('a tile holds the cover of each texel, a row a step', () => {
   const p = beside(2000, 20);
   const tx = Math.floor(p.x / (TILE * WIDE_TEXEL));
   const tz = Math.floor(p.z / (TILE * WIDE_TEXEL));
-  const out = new Float32Array(tileFloats('mid'));
-  const steps = new GrassField(world.scatter, world.gen).fill(
-    'wide',
-    tx,
-    tz,
-    out,
-  );
-  while (!steps.next().done);
+  const out = new Float32Array(TILE_FLOATS);
+  const steps = new GrassField(world.scatter, world.gen).tile(tx, tz, out);
+  let n = 0;
+  while (!steps.next().done) n++;
+  expect(n).toBe(TILE + 1 + TILE);
   let grown = 0;
   for (let i = 0; i < TILE * TILE; i++) {
     const [tall, all, straw] = out.subarray(i * 4, i * 4 + 3);
@@ -196,22 +163,6 @@ test('the depth in a crop is above 0 where wheat stands, and its edge lies where
   expect(same / all).toBeGreaterThan(0.98);
 });
 
-test('a near tile holds 1 m ground heights', () => {
-  const p = beside(2000, 6);
-  const tx = Math.floor(p.x / (TILE * NEAR_TEXEL));
-  const tz = Math.floor(p.z / (TILE * NEAR_TEXEL));
-  const out = new Float32Array(TILE * TILE);
-  const steps = new GrassField(world.scatter, world.gen).nearTile(tx, tz, out);
-  while (!steps.next().done);
-  expect(out[5 * TILE + 3]).toBeCloseTo(
-    world.gen.height(
-      (tx * TILE + 3.5) * NEAR_TEXEL,
-      (tz * TILE + 5.5) * NEAR_TEXEL,
-    ),
-    3,
-  );
-});
-
 test('a narrow verge beside a steep drop keeps the grass its rules allow', () => {
   // Level up to x = 1, then falling away at 45 degrees: the first texel's step runs over the edge.
   const ground = { height: (x: number) => (x < 1 ? 0 : 1 - x) };
@@ -222,7 +173,7 @@ test('a narrow verge beside a steep drop keeps the grass its rules allow', () =>
       Object.assign(out, { density: 3, dry: 1, tall: 1, clearance: 1 });
     },
   };
-  const out = new Float32Array(tileFloats('mid'));
+  const out = new Float32Array(TILE_FLOATS);
   const field = new GrassField(
     scatter as unknown as typeof world.scatter,
     ground as unknown as typeof world.gen,
