@@ -2135,6 +2135,16 @@ export interface EnvironmentDef {
    */
   canopyGaps?: number;
   /**
+   * Plant colour (engine/world-shading.ts `setPlants`): how much brighter plants in the shade are drawn (default 1).
+   * A dense broadleaf forest is lit through its leaves; without it, its shade reads grey once the greens are true.
+   */
+  plantLight?: number;
+  /**
+   * Plant colour: how strong the greens are, x the usual (default 1). More where a hazy, cool light already
+   * takes colour off the trees.
+   */
+  plantColour?: number;
+  /**
    * Trunk feet (world/trunk-shade.ts), 0..1 (default 0 = off): the ground darkens in a ring round each tree's trunk
    * (less sky light, damper soil and litter), baked around the camera.
    */
