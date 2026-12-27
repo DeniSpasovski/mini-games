@@ -12,8 +12,8 @@
  * `--manifest <file>` takes another list (scripts/rally/verify.mjs uses it), `--report <file.json>` writes per picture the console errors, draw calls and
  * triangles of one frame and the stage load time.
  * Options: `--settle <s>` (seconds to let trees stream in before each picture, default 60), `--base <url>` (dev server), `--out <dir>` (write the pictures there under their names instead of over the
- * repo's files, for a trial), `--quality high|medium|low`. Headless Chromium with the software GPU (a stage loads in
- * 1-2 minutes, a picture takes seconds); `PLAYWRIGHT_MODULE` / `CHROMIUM_PATH` as in scripts/asphalt/bake.mjs.
+ * repo's files, for a trial), `--quality high|medium|low`. Headless Chromium with the software GPU, WebGPU as players get it
+ * (webgpu-canvas.mjs; a stage takes about 10 minutes to load and draw its first frame); `PLAYWRIGHT_MODULE` / `CHROMIUM_PATH` as in scripts/asphalt/bake.mjs.
  * Entries with the same stage, car, season, time and weather share one page load. Each play picture is the game canvas
  * (no HUD) rendered at 1536x864 after the streaming has settled; the car is dropped on the road at `spawn` (free drive,
  * no clock) and the camera is the game's chase camera unless `cam` says otherwise:
@@ -28,6 +28,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GPU_ARGS, readableCanvas } from './webgpu-canvas.mjs';
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -81,12 +82,7 @@ const playwright = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
 const chromium = playwright.chromium ?? playwright.default.chromium;
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
-  args: [
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
-    '--ignore-gpu-blocklist',
-    '--mute-audio',
-  ],
+  args: GPU_ARGS,
 });
 
 const playUrl = (e) => {
@@ -95,6 +91,8 @@ const playUrl = (e) => {
     car: e.car ?? 'skoda_rally',
     mute: '1',
     quality,
+    // The software GPU is a "fallback adapter": the game takes it only when the address asks.
+    renderer: 'webgpu',
   });
   if (e.livery != null) p.set('livery', e.livery);
   if (e.season) p.set('season', e.season);
@@ -121,6 +119,7 @@ async function playGroup(group) {
     deviceScaleFactor: 1,
   });
   const errors = [];
+  await page.addInitScript(readableCanvas);
   page.on('pageerror', (err) => {
     console.log('  pageerror', String(err).slice(0, 200));
     errors.push(`pageerror: ${String(err).slice(0, 200)}`);
@@ -254,10 +253,11 @@ async function playGroup(group) {
           triangles: info.render?.triangles ?? null,
         };
         info.autoReset = true;
+        const shot = await window.__frame(g.renderer.domElement);
         const out = {
           cost,
           loadMs: g.loadMs,
-          full: g.renderer.domElement.toDataURL('image/jpeg', 0.9),
+          full: shot.toDataURL('image/jpeg', 0.9),
         };
         if (view.kind === 'thumbnail') {
           // As src/shared/thumbnail.ts (F9): the 16:9 centre of the canvas at 1280 and 640 px.
@@ -267,11 +267,11 @@ async function playGroup(group) {
             c.width = w;
             c.height = h;
             c.getContext('2d').drawImage(
-              g.renderer.domElement,
+              shot,
               0,
               0,
-              g.renderer.domElement.width,
-              g.renderer.domElement.height,
+              shot.width,
+              shot.height,
               0,
               0,
               w,
@@ -306,13 +306,23 @@ async function stageSelect(e) {
     viewport: { width: 1280, height: 720 },
     deviceScaleFactor: 1,
   });
-  await page.goto(`${base}/games/rally/?mute=1&quality=${quality}`, {
+  await page.addInitScript(readableCanvas);
+  await page.goto(`${base}/games/rally/?mute=1&quality=${quality}&renderer=webgpu`, {
     waitUntil: 'load',
     timeout: 120000,
   });
   await page.click('.menu-btn[data-a="start"]', { timeout: 120000 });
   await page.waitForSelector('text=Select stage', { timeout: 60000 });
   await sleep(e.settle ?? 20000);
+  await page.evaluate(async () => {
+    for (const canvas of document.querySelectorAll('canvas')) {
+      const shot = await window.__frame(canvas);
+      if (shot === canvas) continue;
+      shot.style.cssText = canvas.style.cssText;
+      shot.className = canvas.className;
+      canvas.replaceWith(shot);
+    }
+  });
   const png = await page.screenshot({
     type: 'jpeg',
     quality: 90,
