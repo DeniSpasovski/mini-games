@@ -212,6 +212,7 @@ export function* drawNetwork(
       net.worn.draw(tiles, of, (o) => wornRim(world, o));
       if (++n % 20 === 0) yield;
     }
+  if (mapPaving()) streetWear(net, tiles, has);
   if (!rest) return;
   zebras(world, net, field, tiles);
   wornLines(net, field, tiles);
@@ -242,7 +243,23 @@ export function* drawNetwork(
   paintedGores(net, field, tiles);
   kerbedIslands(net, field, tiles);
   for (const sh of net.shoulders) shoulderDirt(field, sh, tiles);
-  if (mapPaving()) streetWear(net, tiles);
+}
+
+/** The network's meshes; `first`: only those the stage loads with (`NetworkDef.loadFirst`). */
+export function* netMeshJob(
+  world: World,
+  capture?: { key: number; pts: StreetSpacePoints }[],
+  first = false,
+): Generator<void, Group | undefined> {
+  const net = world.gen.net;
+  const field = world.gen.netField;
+  if (!net || !field) return undefined;
+  const group = new Group();
+  group.name = 'net';
+  const tiles = new Tiles();
+  const parts = new Parts();
+  const part = first ? netChunks(net)?.first : undefined;
+  yield* drawNetwork(world, net, field, tiles, parts, part, capture);
   tiles.build(group, net.drape);
   parts.build(group);
   // each caster's own shadow-pass material (three's shared one switches program by draw order: the double-sided

@@ -799,37 +799,7 @@ export class Tiles {
       const mesh = acc.build();
       if (mesh) group.add(mesh);
     }
-    for (const [k, acc] of this.map) {
-      const id = k.slice(0, k.indexOf('|')) as MatId;
-      const [tex, jtex] = id.slice(id.indexOf(':') + 1).split('>');
-      const mesh = id.startsWith('roadj:')
-        ? acc.build(
-            getRoadMaterial(tex as RoadTexture, 1, jtex as RoadSurfaceId),
-            true,
-          )
-        : acc.build(
-            id.startsWith('road:')
-              ? getRoadMaterial(tex as RoadTexture, 1)
-              : id === 'motorway' || id === 'junctionMw'
-                ? bakedMaterial(id)
-                : m[id as NetMatId],
-          );
-      if (!mesh) continue;
-      // (a face, not paving)
-      if (ground && id !== 'brokenEdge') lightAsGround(mesh.geometry, ground);
-      mesh.name = `net:${id}`;
-      // (the wear lies under the paint)
-      if (id === 'wear') mesh.renderOrder = -0.2;
-      // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
-      if (
-        id === 'paint' ||
-        id === 'paintFresh' ||
-        id === 'kerbDirt' ||
-        id === 'vergeDirt'
-      )
-        mesh.renderOrder = -0.1;
-      group.add(mesh);
-    }
+    for (const [id, g] of this.geometries(ground)) group.add(tileMesh(id, g));
   }
 }
 
@@ -849,6 +819,8 @@ export function tileMesh(id: MatId, g: BufferGeometry): Mesh {
   mesh.receiveShadow = true;
   mesh.matrixAutoUpdate = false;
   mesh.name = `net:${id}`;
+  // (the wear lies under the paint)
+  if (id === 'wear') mesh.renderOrder = -0.2;
   // (the paint lies on the road: drawn before the other see-through things over it, batched or not)
   if (
     id === 'paint' ||
