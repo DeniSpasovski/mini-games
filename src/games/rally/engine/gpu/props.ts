@@ -99,9 +99,12 @@ function paintOf(node: NodeMaterial, b: NodeBuilder): V3 | null {
     node.vertexColors && b.geometry!.hasAttribute('color')
       ? (vertexColor().rgb as unknown as V3)
       : null;
-  const inst = (b.object as { instanceColor?: unknown }).instanceColor
+  const o = b.object as { instanceColor?: unknown; _colorsTexture?: unknown };
+  const inst = o.instanceColor
     ? (varyingProperty('vec3', 'vInstanceColor') as unknown as V3)
-    : null;
+    : o._colorsTexture
+      ? (varyingProperty('vec4', 'vBatchColor').rgb as unknown as V3)
+      : null;
   return own && inst ? (own.mul(inst) as unknown as V3) : (own ?? inst);
 }
 

@@ -14,15 +14,20 @@ const STATIC_ROAD_GROUPS = [
   // Jackie: the v2 road network's tiles (world/v2/mesh.ts) and the Kew buildings
   'net',
   'kew-buildings',
+  // Ajvatovci's lots at the start
+  'start-row',
 ];
 /** Groups whose see-through meshes are batched too: paint lying on the road, drawn before the other see-through things. */
 const PAINT_GROUPS = new Set(['net', 'markings']);
+/** Tyre marks and carried mud (world/v2/turn-tracks.ts, mud-tracks.ts): thin films of one colour, their order does not show. */
+const FILMS = new Set(['turnTracks', 'mudTracks']);
 /** Groups whose triangle-soup (non-indexed) meshes are batched too (the building kit's soups). */
-const SOUP_GROUPS = new Set(['kew-buildings']);
+const SOUP_GROUPS = new Set(['kew-buildings', 'start-row']);
 
 /** The road's whole-map static meshes and those of its STATIC_ROAD_GROUPS, batched (the game and the map viewer). */
 export function batchRoad(road: Object3D): void {
   batchStatic(road);
+  batchStatic(road, { transparent: true, only: (m) => FILMS.has(m.name) });
   for (const name of STATIC_ROAD_GROUPS) {
     const g = road.getObjectByName(name);
     if (g)
@@ -47,12 +52,17 @@ export function batchRoad(road: Object3D): void {
  * the main-thread cost (DETAILS.md "Performance rules"); a whole-map tile set (paths, buildings) was ~160 of them.
  * Transparent (unless `transparent`: a set whose draw order among its tiles does not show), multi-material,
  * non-indexed (unless `unindexed`: batched apart from the indexed ones) and hooked meshes stay as they are, and so does a
- * mesh alone in its set (unless `single`: it draws with the shader the batched ones have compiled). Returns the batches
- * made.
+ * mesh alone in its set (unless `single`: it draws with the shader the batched ones have compiled). `only`: just these.
+ * Returns the batches made.
  */
 export function batchStatic(
   group: Object3D,
-  { transparent = false, unindexed = false, single = false } = {},
+  {
+    transparent = false,
+    unindexed = false,
+    single = false,
+    only = (_: Mesh): boolean => true,
+  } = {},
 ): BatchedMesh[] {
   group.updateMatrixWorld(true);
   const sets = new Map<string, Mesh[]>();
@@ -60,6 +70,7 @@ export function batchStatic(
     const m = o as Mesh;
     if (
       !m.isMesh ||
+      !only(m) ||
       (m as Partial<BatchedMesh>).isBatchedMesh ||
       'isInstancedMesh' in m ||
       Array.isArray(m.material) ||
@@ -102,8 +113,9 @@ export function batchStatic(
     b.customDepthMaterial = first.customDepthMaterial;
     // The far shadow pass picks its casters by layer (world/far-shadow.ts `farShadowCaster`).
     b.layers.mask = first.layers.mask;
-    // Per-tile culling does it; the batch's own sphere would cover the map. No per-frame sort (opaque, spread out).
-    b.frustumCulled = false;
+    // Per-tile culling does it; the batch's own sphere would cover the map (one tile's does not: it is left out whole). No
+    // per-frame sort (opaque, spread out).
+    b.frustumCulled = set.length === 1;
     b.sortObjects = false;
     b.matrixAutoUpdate = false;
     for (const m of set) {
