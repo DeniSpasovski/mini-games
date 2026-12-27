@@ -192,6 +192,7 @@ export class TerrainRenderer {
     if (shaderGrass()) {
       this.plants = new ShaderPlants(this.world);
       if (this.plants.inside) this.group.add(this.plants.inside);
+      if (this.plants.blades) this.group.add(this.plants.blades.group);
     }
     setGroundMoisture(opts.deferMoisture ? null : world.moisture);
     setBankShade(

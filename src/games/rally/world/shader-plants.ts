@@ -32,6 +32,7 @@ import {
 import type { ScatterRule } from '../maps/shared/types';
 import { turfColours } from '../engine/grass';
 import { gpuAlso, gpuBackend, gpuMaterial } from '../engine/gpu/switch';
+import type { PlantBlades } from '../engine/gpu/blades';
 import type { PlantStems } from '../engine/gpu/plants';
 import { groundLitCard } from '../engine/world-shading';
 import { mapSeason } from '../maps/shared/climate';
@@ -610,6 +611,7 @@ export class ShaderPlants {
   private field?: PlantField;
   private ground?: PlantGround;
   private hulls = new Map<Mesh, Mesh>();
+  readonly blades?: PlantBlades;
   private stems?: PlantStems;
   /** Each hull's twin in `stems`. */
   private finders = new Map<Mesh, Mesh>();
@@ -621,9 +623,13 @@ export class ShaderPlants {
     uniforms.tPlants.value = this.field.texture;
     this.setLook(rules);
     if (!gpuBackend()) return;
-    this.inside = new Inside(this.field, world);
     this.ground = new PlantGround();
     uniforms.tPlGround.value = this.ground.texture;
+    if (!/rays/.test(location.search)) {
+      this.blades = gpuBackend()!.plantBlades(LOOK);
+      return;
+    }
+    this.inside = new Inside(this.field, world);
     this.stems = gpuBackend()!.plantStems(this.inside, uniforms);
     this.stems.scene.add(this.inside.finder);
   }
@@ -699,6 +705,7 @@ export class ShaderPlants {
       return;
     }
     this.ground?.put(tile);
+    if (this.blades) return;
     if (had) {
       had.geometry = tile.geometry as BufferGeometry;
       const f = this.finders.get(tile);
@@ -746,6 +753,7 @@ export class ShaderPlants {
   }
 
   dispose(): void {
+    this.blades?.dispose();
     this.stems?.dispose();
     this.inside?.dispose();
     this.field?.texture.dispose();
