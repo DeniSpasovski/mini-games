@@ -23,7 +23,9 @@
  *   cam.lookWorld       target as world [x, z] + `cam.lookUp` metres above the ground (the car frame `at` stays)
  *   cam.fov             vertical field of view (deg)
  * `kind`: `play` (default), `stage-select` (the stage screen of the menu, 1280x720), `thumbnail` (the portal cover:
- * thumbnail.jpg 1280x720 + thumbnail-640.jpg of a play view) and `og` (public/og-image.jpg from the portal page).
+ * thumbnail.jpg 1280x720 + thumbnail-640.jpg of a play view), `og` (public/og-image.jpg from the portal page) and `car`
+ * (a car's README pictures, 1280x720: the car viewer's short road, gravel or tarmac as the car's `pictureRoad` says, one
+ * file per name in `views` under `file`; `fov` overrides a view's field of view).
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -322,6 +324,78 @@ async function stageSelect(e) {
   await page.close();
 }
 
+/** The car viewer's README views, in the car's own space: camera, target and field of view. */
+const CAR_VIEWS = {
+  'front-34': { cam: [4.2, 1.5, 5.2], look: [0, 0.55, 0], fov: 28 },
+  'rear-34': { cam: [-4.6, 1.5, -5], look: [0, 0.55, 0], fov: 28 },
+  side: { cam: [6.8, 0.9, 0], look: [0, 0.55, 0], fov: 33 },
+  cockpit: { cam: [2.3, 2.35, 2.2], look: [0, 0.85, 0], fov: 36 },
+};
+
+/** One car's pictures, parked on its road in the car viewer. */
+async function carViews(e) {
+  console.log(`${e.id}`);
+  const dir = path.basename(path.dirname(e.file));
+  const road = readFileSync(
+    path.join(root, `src/games/rally/cars/${dir}/${dir}.ts`),
+    'utf8',
+  ).match(/pictureRoad: '(\w+)'/)[1];
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 720 },
+    deviceScaleFactor: 1,
+  });
+  page.on('pageerror', (err) =>
+    console.log('  pageerror', String(err).slice(0, 200)),
+  );
+  const query = new URLSearchParams({
+    car: e.car,
+    backdrop: road,
+    clean: '1',
+    mute: '1',
+    quality,
+  });
+  await page.goto(`${base}/games/rally/car-viewer.html?${query}`, {
+    waitUntil: 'load',
+    timeout: 120000,
+  });
+  await page.waitForFunction(
+    () => window.__carViewer?.model && window.__carViewer.backdrop,
+    null,
+    { timeout: 1500000, polling: 1000 },
+  );
+  await sleep(settleSeconds * 1000);
+  for (const name of e.views) {
+    const view = {
+      ...CAR_VIEWS[name],
+      fov: e.fov?.[name] ?? CAR_VIEWS[name].fov,
+    };
+    const data = await page.evaluate(async ({ cam, look, fov }) => {
+      const s = window.__carViewer.shell;
+      const frames = () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r)),
+        );
+      s.controls.enableDamping = false;
+      s.camera.position.set(...cam).applyMatrix4(s.frame);
+      s.controls.target.set(...look).applyMatrix4(s.frame);
+      s.controls.update();
+      s.camera.fov = fov;
+      s.camera.updateProjectionMatrix();
+      // the trees are placed for the camera over the next frames
+      await new Promise((r) => setTimeout(r, 4000));
+      await frames();
+      // a WebGL canvas is only readable in the task that drew it
+      s.paused = true;
+      s.renderer.render(s.scene, s.camera);
+      const url = s.renderer.domElement.toDataURL('image/jpeg', 0.88);
+      s.paused = false;
+      return url;
+    }, view);
+    save(`${e.file}/${name}.jpg`, data);
+  }
+  await page.close();
+}
+
 const groups = new Map();
 for (const e of entries.filter(
   (x) => (x.kind ?? 'play') === 'play' || x.kind === 'thumbnail',
@@ -353,5 +427,6 @@ for (const e of entries.filter((x) => x.kind === 'og')) {
   save(e.file, `data:image/jpeg;base64,${jpg.toString('base64')}`);
   await page.close();
 }
+for (const e of entries.filter((x) => x.kind === 'car')) await carViews(e);
 await browser.close();
 if (reportFile) writeFileSync(reportFile, JSON.stringify(report, null, 2));
