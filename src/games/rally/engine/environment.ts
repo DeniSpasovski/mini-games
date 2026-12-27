@@ -236,8 +236,6 @@ const LOOKS: Record<string, Partial<EnvironmentDef>> = {
  */
 /** `?haze=off`: the fog mixed in after tone mapping (the look before the aerial perspective). */
 const HAZE_OFF = urlString('haze') === 'off';
-/** `?skyhue=1`: the sky's colour corrected toward photographed clear skies (engine/atmosphere.ts `SKY_HUE`). */
-const SKY_HUE = urlString('skyhue') === '1';
 /** How far past ~1 / density the haze keeps growing only linearly (`setAerial`): lower = clearer far ridges. */
 const HAZE_TAIL = 1.2;
 setAerial(HAZE_TAIL);
@@ -589,7 +587,7 @@ const SKY_V2: Record<string, string> = {
     'vec3 skyInscatter = Lin * 0.04 + vec3( 0.0, 0.0003, 0.00075 );',
   ),
   'vec3 texColor = skyInscatter + L0 * 0.04 + sundiscColor;': v2Or(
-    // Capped: the disc is past what a linear HDR target holds (`?hdr=1`: post-fx's SANITIZE left a black dot).
+    // Capped: the disc is past what a linear HDR target holds.
     'vec3 texColor = min( skyInscatter + sundisc * skySunE * 1.4e4, vec3( 5000.0 ) );',
     'vec3 texColor = skyInscatter + L0 * 0.04 + sundiscColor;',
   ),
@@ -1157,7 +1155,7 @@ export class Environment {
       mie: mieFromTurbidity(def.turbidity) * V2.mieScale,
       altitude: V2.altitude,
       albedo: V2.albedo,
-      hue: SKY_HUE,
+      hue: true,
     });
     this.daylight = day;
     const w = this.weatherLook;
@@ -1246,7 +1244,7 @@ export class Environment {
         mie,
         altitude: V2.altitude,
         albedo: V2.albedo,
-        hue: SKY_HUE,
+        hue: true,
       };
       e = {
         ground: noonGroundLight(opts),
