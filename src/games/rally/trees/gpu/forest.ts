@@ -224,8 +224,12 @@ function grouped(
   return out;
 }
 
-/** Its far sprites are as many (and as large) as the plain shape's: a fine one has more, smaller ones. */
-const farShareOf = (v: LoadedVariant): number => v.info.farShare ?? 1;
+/**
+ * Its far sprites are as many (and as large) as the plain shape's: a fine one has more, smaller ones. Never under half of
+ * them: a fine pine has ten times the cards, and a crown of 30 huge ones is blobs.
+ */
+const farShareOf = (v: LoadedVariant): number =>
+  Math.max(0.5, v.info.farShare ?? 1);
 /** A fine crown shows every leaf it has near by. */
 const nearShareOf = (v: LoadedVariant): number =>
   v.def.fine ? 1 : NEAR_SPRITES;
@@ -648,6 +652,9 @@ export class GpuTrees implements Trees {
 
   // --- streaming -------------------------------------------------------------------------------------------------
 
+  /** The way the camera goes over the ground (length 1, or 0 after a jump). */
+  private readonly heading = new Vector3();
+
   /** The first row along the road, and trees nobody sees but through others (trees/draw.ts `reachOf`, `hidden`). */
   private flags(inst: ScatterInstance): number {
     const q = this.world.road.query(inst.x, inst.z, _rq);
@@ -711,7 +718,10 @@ export class GpuTrees implements Trees {
     for (const a of this.perRoom) a.dispose();
   }
 
-  /** Brings the chunks round `focus` in, nearest first, and lets the ones left behind go. */
+  /**
+   * Brings the chunks round `focus` in, nearest first and those ahead before those behind, and lets the ones left behind
+   * go.
+   */
   private *stream(focus: Vector3): Generator<void, void> {
     const { scatter, map } = this.world;
     const cs = scatter.chunkSize;
@@ -738,7 +748,15 @@ export class GpuTrees implements Trees {
         todo.push({ cx, cz, d });
       }
     this.lastJob = { cells: todo.length, occluded: 0 };
-    todo.sort((a, b) => a.d - b.d);
+    const { x: hx, z: hz } = this.heading;
+    // (a chunk behind the car counts as far again as it lies behind)
+    const rank = ({ cx, cz, d }: (typeof todo)[number]): number =>
+      d +
+      Math.max(
+        0,
+        -((cx + 0.5) * cs - focus.x) * hx - ((cz + 0.5) * cs - focus.z) * hz,
+      );
+    todo.sort((a, b) => rank(a) - rank(b));
     for (const { cx, cz, d } of todo) {
       // (generated out to maxD, past the last trees: the canopy map paints the far forest from the chunks)
       const chunk = scatter.chunk(cx, cz);
@@ -764,6 +782,10 @@ export class GpuTrees implements Trees {
     }
     if (!this.job && (this.look || moved >= (this.opts.rebuildDistance ?? 5))) {
       this.look = false;
+      // (a jump has no direction)
+      if (moved > CUT_DISTANCE) this.heading.set(0, 0, 0);
+      else if (moved > 0.1)
+        this.heading.subVectors(steady, this.focus).setY(0).normalize();
       this.focus.copy(steady);
       this.job = this.stream(this.focus.clone());
     }
