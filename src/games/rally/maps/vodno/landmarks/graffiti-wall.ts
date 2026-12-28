@@ -315,7 +315,7 @@ const ATLAS_M = 12;
 
 let texture: CanvasTexture | undefined;
 
-/** The atlas texture: drawn now without the wordmark, again once it has loaded. */
+/** The atlas texture: drawn once the wordmark has loaded, well before the first frame (without it if it is missing). */
 function graffitiTexture(): CanvasTexture {
   if (texture) return texture;
   const c = document.createElement('canvas');
@@ -323,15 +323,16 @@ function graffitiTexture(): CanvasTexture {
   c.height = ATLAS_H;
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
   const LOGO_ASPECT = 5237 / 1020; // wordmark.svg viewBox
-  drawGraffiti(ctx, null, LOGO_ASPECT);
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
   const img = new Image();
-  img.onload = () => {
-    drawGraffiti(ctx, img, LOGO_ASPECT);
+  const draw = (logo: HTMLImageElement | null) => {
+    drawGraffiti(ctx, logo, LOGO_ASPECT);
     t.needsUpdate = true;
   };
+  img.onload = () => draw(img);
+  img.onerror = () => draw(null);
   img.src = wordmarkUrl;
   texture = t;
   return t;

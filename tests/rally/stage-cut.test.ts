@@ -11,6 +11,7 @@ import { World } from '../../src/games/rally/world/world';
 /**
  * Stage cut detection: corner cuts within CUT_WARN are fine; past it the car
  * must be heading back, or after CUT_GRACE s it's put back where it left the road.
+ * The reset spot must let the run carry on.
  */
 const world = new World(testMap);
 const DT = 1 / 240;
@@ -94,6 +95,41 @@ describe('stage cut detection', () => {
     expect(events.some((e) => e.type === 'cut')).toBe(false);
     expect(timer.cutWarning).toBe(false);
   });
+
+  // Just past the 40 m progress window (41, 43, 45 m) the reset used to land out of reach of the progress and
+  // repeat for ever.
+  for (const skip of [41, 43, 45, 60]) {
+    test(`rejoining ${skip} m ahead: one penalty, then the run carries on`, () => {
+      const { timer, events } = running();
+      drive(timer, start - 9, start + 100, () => 0);
+      const left = timer.progress;
+      // Back on the road `skip` m further on, driving until the reset.
+      for (
+        let a = left + skip;
+        a < left + skip + 200 && !events.some((e) => e.type === 'cut');
+        a += 20 * DT
+      )
+        at(timer, a, 0, DT);
+      const cut = events.find((e) => e.type === 'cut')!;
+      expect(cut.along!).toBeLessThanOrEqual(left);
+      // Carry on from where the game puts the car back.
+      drive(timer, cut.along!, left + 200, () => 0);
+      expect(events.filter((e) => e.type === 'cut').length).toBe(1);
+      expect(timer.progress).toBeGreaterThan(left + 199);
+    });
+
+    test(`manual reset ${skip} m ahead: the run carries on`, () => {
+      const { timer, events } = running();
+      drive(timer, start - 9, start + 100, () => 0);
+      const left = timer.progress;
+      const s = world.road.at(left + skip);
+      const along = timer.resetAlong(s.x, s.z);
+      timer.rejoin(along);
+      drive(timer, along, left + 200, () => 0);
+      expect(events.some((e) => e.type === 'cut')).toBe(false);
+      expect(timer.progress).toBeGreaterThan(left + 199);
+    });
+  }
 
   test('far off the road resets at once', () => {
     const { timer, events } = running();

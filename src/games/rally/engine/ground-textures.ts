@@ -167,6 +167,17 @@ const drawn = (urls: string[]): string[] =>
 
 let array: DataArrayTexture | undefined;
 let normals: DataArrayTexture | undefined;
+const decoding: Promise<unknown>[] = [];
+
+/**
+ * Both arrays once their images are in. WebGPU does not upload them again for an object already on screen: whoever
+ * draws the ground before this has to `initTexture` them after it.
+ */
+export async function groundDecoded(): Promise<DataArrayTexture[]> {
+  const both = [groundArray(), groundNormalArray()];
+  await Promise.all(decoding);
+  return both;
+}
 /**
  * The array; layers fill in as their images decode (mid grey until then, and in headless tests). Alpha = the scan's
  * roughness (scripts/ground/bake.py `ROUGH`), 0.96 until it decodes.
@@ -221,7 +232,7 @@ function loadArray(
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx || typeof Image === 'undefined') return tex;
   // One upload once every layer has decoded.
-  Promise.all(
+  const loaded = Promise.all(
     urls.map((url) => {
       const img = new Image();
       img.src = url;
@@ -255,6 +266,7 @@ function loadArray(
     },
     () => undefined,
   );
+  decoding.push(loaded);
   return tex;
 }
 

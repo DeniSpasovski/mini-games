@@ -589,10 +589,9 @@ viewers share `debug/viewer-shell.ts`: renderer, lights and the stencil-cut grou
   too big, labelled with the item's hole level.
 - Console: `__hole.benchmark(240)` (average and worst ms per frame incl. GPU, works with the tab hidden),
   `__hole.advance(seconds)` (steps without animation frames), `__hole.sim`, `__hole.setLevel(n)`.
-- **Screenshots** (README, menu cards): open `quality=high&mute=1`, pose with `__hole.setLevel(n)`, `__hole.sim.hole.x / z`
-  and `__hole.game.rig.snap()`, grab `__hole.game.captureCanvas()`, draw it into a 1280 × 720 (menu cards 640 × 360)
-  canvas and POST the JPEG data URL to `/__dev/thumbnail?game=hole` (the `F9` endpoint; it writes
-  `src/games/hole/thumbnail.jpg`, so move the file into `screenshots/` and restore the portal thumbnail).
+- **Screenshots** (README, menu cards, portal cover): `node scripts/hole/screenshots.mjs` (dev server running) retakes them
+  from the spots in `scripts/hole/screenshots.json` (seed 1, hole x / z / level, camera zoom / turn). `F9` still shoots the
+  portal cover by hand.
 
 ### Tests – `tests/hole/` (rstest, node)
 

@@ -1,11 +1,7 @@
 /** The network mesh's tunnels: earth cover, roofs, halls, portals and their plates. */
 import { type DryZone } from '../../engine/world-shading';
 import { type Row } from '../bridge-mesh';
-import {
-  clearancePlateTexture,
-  feetInches,
-  namePlateTexture,
-} from '../../engine/structure-textures';
+import { feetInches } from '../../engine/structure-textures';
 import { type Projection } from './alignment';
 import { inPolygon } from './alignment';
 import { type NetField, SLAB_REACH } from './field';
@@ -944,16 +940,7 @@ function portalPlates(
     : [[-1.7, clearance]];
   for (const [t, text] of plates) {
     const [cx, cz] = side(t);
-    parts.plates.add(
-      clearancePlateTexture(text),
-      cx,
-      py,
-      cz,
-      nx,
-      nz,
-      0.96,
-      0.6,
-    );
+    parts.plates.add(`clearance:${text}`, cx, py, cz, nx, nz, 0.96, 0.6);
   }
   if (name) {
     let [ax, az] = side(1.9);
@@ -965,6 +952,6 @@ function portalPlates(
       ax = lx + ((lx - rx) / d) * NAME_BESIDE;
       az = lz + ((lz - rz) / d) * NAME_BESIDE;
     }
-    parts.plates.add(namePlateTexture(name), ax, py, az, nx, nz, 2.2, 0.55);
+    parts.plates.add(`name:${name}`, ax, py, az, nx, nz, 2.2, 0.55);
   }
 }

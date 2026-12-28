@@ -137,6 +137,7 @@ export const WET: Readonly<
   gravel: { mu: 0.76, slide: 1, dust: 0.25, soft: 1 },
   gravel_loose: { mu: 0.74, slide: 1, dust: 0.3, soft: 1 },
   dirt: { mu: 0.68, slide: 0.94, dust: 0.15, soft: 1 },
+  plough: { mu: 0.68, slide: 0.94, dust: 0.15, soft: 1 },
   grass: { mu: 0.62, slide: 0.9, dust: 0.2 },
   mud: { mu: 0.95, slide: 1, dust: 1 },
   snow: { mu: 0.95, slide: 1, dust: 1 },

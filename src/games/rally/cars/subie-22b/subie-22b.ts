@@ -72,6 +72,7 @@ export const subie22b: CarDef = {
   id: 'subie_22b',
   name: 'Subaru WRX STI 22B',
   className: 'Group A · AWD',
+  pictureRoad: 'gravel',
   description:
     'Wide-arched 90s turbo coupe: flat-four boxer rumble, grippy AWD, a little heavy on the nose.',
   sources: [
@@ -94,6 +95,7 @@ export const subie22b: CarDef = {
     penumbra: 0.5,
     spill: 0.2,
   },
+  cameras: { hood: [1.1, 0.8], bumper: [0.55, 2.02] },
   // 2.2 l boxer four with a turbo and a free-flowing exhaust: lumpy, unequal-length headers.
   sound: {
     layout: 'flat4',

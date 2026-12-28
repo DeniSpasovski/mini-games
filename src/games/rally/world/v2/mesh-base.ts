@@ -8,7 +8,6 @@ import {
   ClampToEdgeWrapping,
   Color,
   DoubleSide,
-  Group,
   Material,
   Matrix4,
   Mesh,
@@ -42,6 +41,7 @@ import {
   bridgeMaterials,
   Builder,
   Plates,
+  structureMesh,
   type RGB,
   type Row,
 } from '../bridge-mesh';
@@ -875,12 +875,12 @@ export class Tiles {
       yield [id, g];
     }
   }
-  build(group: Group, ground?: (x: number, z: number) => number): void {
+  /** The gravel pieces' geometries, each with its look. */
+  *gravelGeometries(): Generator<[GravelLook, BufferGeometry]> {
     for (const acc of this.gravels.values()) {
-      const mesh = acc.build();
-      if (mesh) group.add(mesh);
+      const g = acc.geometry();
+      if (g) yield [acc, g];
     }
-    for (const [id, g] of this.geometries(ground)) group.add(tileMesh(id, g));
   }
 }
 
@@ -1293,22 +1293,12 @@ const PIECE_CELL = 512;
  * (Glasbach: rails on both sides of 5 km) tested against the view once a pass, 1 ms a frame.
  */
 class Pieces {
-  private models = new Map<string, BufferGeometry>();
+  readonly models = new Map<string, BufferGeometry>();
   /** By `<material>:<cell>`. */
-  private placed = new Map<
-    string,
-    {
-      mat: 'jersey' | 'rail';
-      list: { model: string; at: Matrix4; tint?: RGB }[];
-    }
-  >();
+  readonly placed = new Map<string, PieceSet>();
   /** Model `key` (made by `make` the first time: a builder in the piece's own frame, +X along, +Y up). */
   model(key: string, make: () => Builder): string {
-    if (!this.models.has(key)) {
-      const b = make();
-      const m = b.build(jerseyMaterial());
-      this.models.set(key, m.geometry);
-    }
+    if (!this.models.has(key)) this.models.set(key, make().geometry());
     return key;
   }
   /**
@@ -1329,7 +1319,7 @@ class Pieces {
     const tx = dx / L;
     const tz = dz / L;
     const k = 1 / len;
-    const at = new Matrix4().set(
+    const at = PIECE_AT.set(
       dx * k,
       0,
       -tz,
@@ -1349,45 +1339,60 @@ class Pieces {
     );
     const cell = `${mat}:${Math.floor(p0[0] / PIECE_CELL)}:${Math.floor(p0[2] / PIECE_CELL)}`;
     let set = this.placed.get(cell);
-    if (!set) this.placed.set(cell, (set = { mat, list: [] }));
-    set.list.push({ model: key, at, tint });
+    if (!set)
+      this.placed.set(cell, (set = { mat, models: [], at: [], tints: [] }));
+    at.toArray(set.at, set.models.length * 16);
+    set.models.push(key);
+    set.tints.push(tint);
   }
-  build(group: Group): void {
-    for (const { mat, list } of this.placed.values()) {
-      let vertices = 0;
-      let indices = 0;
-      for (const key of new Set(list.map((p) => p.model))) {
-        const g = this.models.get(key)!;
-        vertices += g.attributes.position.count;
-        indices += g.index!.count;
-      }
-      const b = new BatchedMesh(
-        list.length,
-        vertices,
-        indices,
-        mat === 'jersey' ? jerseyMaterial() : (railMat ??= guardRailMaterial()),
-      );
-      b.name = `net:part:${mat}-pieces`;
-      b.castShadow = true;
-      b.receiveShadow = true;
-      farShadowCaster(b);
-      // (no per-frame sort: opaque, spread out)
-      b.sortObjects = false;
-      b.matrixAutoUpdate = false;
-      const ids = new Map<string, number>();
-      const c = new Color();
-      for (const { model, at, tint } of list) {
-        let g = ids.get(model);
-        if (g === undefined)
-          ids.set(model, (g = b.addGeometry(this.models.get(model)!)));
-        const id = b.addInstance(g);
-        b.setMatrixAt(id, at);
-        if (tint) b.setColorAt(id, c.setRGB(tint[0], tint[1], tint[2]));
-      }
-      b.computeBoundingSphere();
-      group.add(b);
-    }
+}
+const PIECE_AT = new Matrix4();
+/** The pieces of one batch: each one's model, matrix (16 numbers) and tint. */
+export interface PieceSet {
+  mat: 'jersey' | 'rail';
+  models: string[];
+  at: number[];
+  tints: (RGB | undefined)[];
+}
+
+/** The batch of a set of pieces. */
+export function pieceMesh(
+  { mat, models: list, at, tints }: PieceSet,
+  models: ReadonlyMap<string, BufferGeometry>,
+): BatchedMesh {
+  let vertices = 0;
+  let indices = 0;
+  for (const key of new Set(list)) {
+    const g = models.get(key)!;
+    vertices += g.attributes.position.count;
+    indices += g.index!.count;
   }
+  const b = new BatchedMesh(
+    list.length,
+    vertices,
+    indices,
+    mat === 'jersey' ? jerseyMaterial() : (railMat ??= guardRailMaterial()),
+  );
+  b.name = `net:part:${mat}-pieces`;
+  b.castShadow = true;
+  b.receiveShadow = true;
+  farShadowCaster(b);
+  // (no per-frame sort: opaque, spread out)
+  b.sortObjects = false;
+  b.matrixAutoUpdate = false;
+  const ids = new Map<string, number>();
+  const c = new Color();
+  list.forEach((model, i) => {
+    let g = ids.get(model);
+    if (g === undefined)
+      ids.set(model, (g = b.addGeometry(models.get(model)!)));
+    const id = b.addInstance(g);
+    b.setMatrixAt(id, PIECE_AT.fromArray(at, i * 16));
+    const tint = tints[i];
+    if (tint) b.setColorAt(id, c.setRGB(tint[0], tint[1], tint[2]));
+  });
+  b.computeBoundingSphere();
+  return b;
 }
 
 export class Parts {
@@ -1451,61 +1456,69 @@ export class Parts {
     const s = 2 * TILE;
     return this.at(Math.floor(x / s) * s, Math.floor(z / s) * s);
   }
-  build(group: Group): void {
-    const m = {
-      // (the bridges' cast concrete: no formwork joints, unlike the structures')
-      agedConcrete: bridgeMaterials().concrete,
-      ...bridgeMaterials(),
-      ...structureMaterials(),
-    };
-    const glow = new MeshStandardMaterial({
+  /** The builders' geometries, each with its part's name. */
+  *geometries(): Generator<[PartId, BufferGeometry]> {
+    for (const p of this.map.values())
+      for (const id of PART_IDS)
+        if (!p[id].empty()) yield [id, p[id].geometry()];
+  }
+}
+
+/** The parts in the order they are added to the scene. */
+const PART_IDS = [
+  'stone',
+  'conc',
+  'rubble',
+  'block',
+  'aged',
+  'jersey',
+  'metal',
+  'rail',
+  'paint',
+  'light',
+  'ceil',
+  'girder',
+  'fence',
+  'mfence',
+  'gfence',
+  'sfence',
+] as const;
+export type PartId = (typeof PART_IDS)[number];
+
+const PART_MATERIALS: Record<PartId, () => MeshStandardMaterial> = {
+  stone: () => structureMaterials().stone,
+  conc: () => structureMaterials().concrete,
+  rubble: () => masonryMaterial('rubble'),
+  block: () => masonryMaterial('block'),
+  // (the bridges' cast concrete: no formwork joints, unlike the structures')
+  aged: () => bridgeMaterials().concrete,
+  jersey: () => jerseyMaterial(),
+  metal: () => bridgeMaterials().metal,
+  rail: () => (railMat ??= guardRailMaterial()),
+  paint: () => paintedSteel(),
+  light: () =>
+    (glowMat ??= new MeshStandardMaterial({
       vertexColors: true,
       emissive: 0xfff2d0,
       emissiveIntensity: 1.6,
       roughness: 0.6,
-    });
-    const add = (o: Mesh, k: string) => {
-      o.name = `net:part:${k}`;
-      group.add(o);
-    };
-    for (const p of this.map.values()) {
-      if (!p.stone.empty()) add(p.stone.build(m.stone), 'stone');
-      if (!p.conc.empty()) add(p.conc.build(m.concrete), 'conc');
-      if (!p.rubble.empty())
-        add(p.rubble.build(masonryMaterial('rubble')), 'rubble');
-      if (!p.block.empty())
-        add(p.block.build(masonryMaterial('block')), 'block');
-      if (!p.aged.empty()) add(p.aged.build(m.agedConcrete), 'aged');
-      if (!p.jersey.empty()) add(p.jersey.build(jerseyMaterial()), 'jersey');
-      if (!p.metal.empty()) add(p.metal.build(m.metal), 'metal');
-      if (!p.rail.empty())
-        add(p.rail.build((railMat ??= guardRailMaterial())), 'rail');
-      if (!p.paint.empty()) add(p.paint.build(paintedSteel()), 'paint');
-      if (!p.light.empty()) add(p.light.build(glow), 'light');
-      if (!p.ceil.empty())
-        add(p.ceil.build(ceilingMaterials().concrete), 'ceil');
-      if (!p.girder.empty())
-        add(p.girder.build(ceilingMaterials().steel), 'girder');
-      if (!p.fence.empty()) {
-        const f = p.fence.build(chainLinkMaterial());
-        f.castShadow = false;
-        add(f, 'fence');
-      }
-      if (!p.mfence.empty()) {
-        const f = p.mfence.build(medianFenceMaterial());
-        f.castShadow = false;
-        add(f, 'mfence');
-      }
-      if (!p.gfence.empty()) {
-        const f = p.gfence.build(greenFenceMaterial());
-        f.castShadow = false;
-        add(f, 'gfence');
-      }
-      if (!p.sfence.empty()) add(p.sfence.build(slatFenceMaterial()), 'sfence');
-    }
-    this.plates.flush(group);
-    this.pieces.build(group);
-  }
+    })),
+  ceil: () => ceilingMaterials().concrete,
+  girder: () => ceilingMaterials().steel,
+  fence: () => chainLinkMaterial(),
+  mfence: () => medianFenceMaterial(),
+  gfence: () => greenFenceMaterial(),
+  sfence: () => slatFenceMaterial(),
+};
+let glowMat: MeshStandardMaterial | undefined;
+
+/** The mesh of a part's geometry. */
+export function partMesh(id: PartId, g: BufferGeometry): Mesh {
+  const m = structureMesh(g, PART_MATERIALS[id]());
+  m.name = `net:part:${id}`;
+  if (id === 'fence' || id === 'mfence' || id === 'gfence')
+    m.castShadow = false;
+  return m;
 }
 
 /** A dark green coated chain-link (`roadFences` green) and teal privacy slats (`slatted`). */
@@ -1646,12 +1659,22 @@ export function thinRows(
   const outL = sec.paveL + sec.left.reduce((a, e) => a + e.w, 0);
   const outR = sec.paveR + sec.right.reduce((a, e) => a + e.w, 0);
   const ts = [-outR - 2, -outR, -sec.paveR, 0, sec.paveL, outL, outL + 2];
-  const rows = ss.map((s) => {
-    const fr = frameAt(w, s);
-    const pts = ts.map((t) => {
+  // (a row's place is cheap to ask for, what stands beside it is not: most rows drop out on the first)
+  const frames = ss.map((s) => frameAt(w, s));
+  const once = <T>(of: (k: number) => T) => {
+    const known: (T | undefined)[] = [];
+    return (k: number): T => (known[k] ??= of(k));
+  };
+  const pts = once((k) =>
+    ts.map((t) => {
+      const fr = frames[k];
       const [x, z] = lat(fr, t);
       return [x, net.surfaceAt(w, fr.i, fr.f, t), z];
-    });
+    }),
+  );
+  const quiet = once((k) => {
+    const fr = frames[k];
+    if (!farFromStage(net, fr.x, fr.z)) return false;
     // (as waySurface's `clear` per kerb / sidewalk, at each pavement edge's skirt toe and beyond the section)
     const probes: number[] = [ts[0], ts[ts.length - 1], 0];
     for (const [sg, els, pave] of [
@@ -1665,20 +1688,20 @@ export function thinRows(
         u += el.w;
       }
     }
-    const quiet =
-      farFromStage(net, fr.x, fr.z) &&
-      probes.every((t) => {
-        const [x, z] = lat(fr, t);
-        const h = net.surfaceAt(w, fr.i, fr.f, t);
-        return (
-          !field.pavedByOther(x, z, h, w, 0.2, 1.5) &&
-          field.plazaDrawn(x, z, 0) === undefined
-        );
-      });
-    // (what else a row decides: its pavement, each side's skirt open or not, a wall or deck there; and no face down
-    // to lower land beside it - `slabSkirt`, `kerbFace` - whose foot follows the land row by row)
+    return probes.every((t) => {
+      const [x, z] = lat(fr, t);
+      const h = net.surfaceAt(w, fr.i, fr.f, t);
+      return (
+        !field.pavedByOther(x, z, h, w, 0.2, 1.5) &&
+        field.plazaDrawn(x, z, 0) === undefined
+      );
+    });
+  });
+  // (what else a row decides: its pavement, each side's skirt open or not, a wall or deck there; '' where a face runs
+  // down to lower land beside it - `slabSkirt`, `kerbFace` - whose foot follows the land row by row)
+  const look = once((row) => {
+    const fr = frames[row];
     let mat = net.pavementAt(w, fr.i) === 'concrete' ? '1' : '0';
-    let faced = false;
     const k = fr.f < 0.5 ? fr.i : Math.min(w.al.n - 1, fr.i + 1);
     for (const left of [true, false]) {
       const sg = left ? 1 : -1;
@@ -1691,52 +1714,53 @@ export function thinRows(
         t = sg * (pave + els[0].w);
         top = net.surfaceAt(w, fr.i, fr.f, t);
       } else {
-        const row = skirtRow(net, field, w, s, left);
-        mat += row.open ? 'o' : 'c';
-        if (!row.open) continue;
+        const skirt = skirtRow(net, field, w, ss[row], left);
+        mat += skirt.open ? 'o' : 'c';
+        if (!skirt.open) continue;
         t = sg * (pave + SKIRT_W);
-        top = row.toe[1];
+        top = skirt.toe[1];
       }
       const [x, z] = lat(fr, t);
       const land = faceLand(field, fr, x, z, sg);
       if (top - Math.max(top - FACE_MAX, Math.min(top, land - 0.05)) > 0.1)
-        faced = true;
+        return '';
     }
-    return { s, pts, quiet: quiet && !faced, mat };
+    return mat;
   });
   const out = [ss[0]];
   let a = 0;
-  while (a < rows.length - 1) {
+  while (a < ss.length - 1) {
     // (the furthest row c from a with every row between quiet and on the line a-c)
     let c = a + 1;
-    for (let n = a + 2; n < rows.length; n++) {
-      if (rows[n].s - rows[a].s > FAR_ROW_MAX) break;
-      // (every row of the span quiet, its ends too: a junction mouth, a taper or a skipped piece ends a span)
-      const b = n - 1;
-      if (
-        !rows[a].quiet ||
-        !rows[n].quiet ||
-        !rows[b].quiet ||
-        rows[b].mat !== rows[a].mat ||
-        rows[n].mat !== rows[a].mat
-      )
-        break;
+    for (let n = a + 2; n < ss.length; n++) {
+      if (ss[n] - ss[a] > FAR_ROW_MAX) break;
       let ok = true;
       for (let m = a + 1; m < n && ok; m++) {
-        const f = (rows[m].s - rows[a].s) / (rows[n].s - rows[a].s);
+        const f = (ss[m] - ss[a]) / (ss[n] - ss[a]);
         for (let q = 0; q < ts.length && ok; q++) {
-          const [ax, ay, az] = rows[a].pts[q];
-          const [nx, ny, nz] = rows[n].pts[q];
-          const [mx, my, mz] = rows[m].pts[q];
+          const [ax, ay, az] = pts(a)[q];
+          const [nx, ny, nz] = pts(n)[q];
+          const [mx, my, mz] = pts(m)[q];
           ok =
             Math.hypot(ax + (nx - ax) * f - mx, az + (nz - az) * f - mz) <=
               FAR_ROW_PLAN && Math.abs(ay + (ny - ay) * f - my) <= FAR_ROW_RISE;
         }
       }
       if (!ok) break;
+      // (every row of the span quiet, its ends too: a junction mouth, a taper or a skipped piece ends a span)
+      const b = n - 1;
+      if (
+        !quiet(a) ||
+        !quiet(n) ||
+        !quiet(b) ||
+        !look(a) ||
+        look(b) !== look(a) ||
+        look(n) !== look(a)
+      )
+        break;
       c = n;
     }
-    out.push(rows[c].s);
+    out.push(ss[c]);
     a = c;
   }
   return out;
@@ -1783,8 +1807,8 @@ export function rowOf(fr: Frame, y: number, shift = 0, hw = 0): Row {
 /** A gravel ribbon piece: position, uv and the wheel-track frame `grX` (gravel-road.ts) per vertex. */
 export class GravelAcc {
   constructor(
-    private relief?: GravelRelief,
-    private stone?: GravelStone,
+    readonly relief?: GravelRelief,
+    readonly stone?: GravelStone,
   ) {}
   pos: number[] = [];
   uv: number[] = [];
@@ -1815,7 +1839,7 @@ export class GravelAcc {
     if (cross < 0) this.idx.push(a, b, c);
     else this.idx.push(a, c, b);
   }
-  build(): Mesh | undefined {
+  geometry(): BufferGeometry | undefined {
     if (!this.idx.length) return undefined;
     const g = new BufferGeometry();
     g.setAttribute(
@@ -1827,17 +1851,31 @@ export class GravelAcc {
     g.setIndex(this.idx);
     g.computeVertexNormals();
     g.computeBoundingSphere();
-    const m = new Mesh(
-      g,
-      this.stone ? sideGravelMaterial(this.stone) : gravelMaterial(this.relief),
-    );
-    m.receiveShadow = true;
-    m.matrixAutoUpdate = false;
-    // before the terrain (0): its fragments under the road fail the depth test and are never shaded (v1's ribbon)
-    m.renderOrder = -0.2;
-    m.name = 'net:gravel';
-    return m;
+    return g;
   }
+}
+
+/** What a gravel ribbon is made of: a surveyed stage's relief, its map's side roads' stone, or neither (v1's gravel). */
+export interface GravelLook {
+  relief?: GravelRelief;
+  stone?: GravelStone;
+}
+
+/** The mesh of a gravel ribbon piece. */
+export function gravelMesh(
+  { relief, stone }: GravelLook,
+  g: BufferGeometry,
+): Mesh {
+  const m = new Mesh(
+    g,
+    stone ? sideGravelMaterial(stone) : gravelMaterial(relief),
+  );
+  m.receiveShadow = true;
+  m.matrixAutoUpdate = false;
+  // before the terrain (0): its fragments under the road fail the depth test and are never shaded (v1's ribbon)
+  m.renderOrder = -0.2;
+  m.name = 'net:gravel';
+  return m;
 }
 
 /** A surveyed stage's relief (Way.relief): its holes go in its ribbon's shader. */

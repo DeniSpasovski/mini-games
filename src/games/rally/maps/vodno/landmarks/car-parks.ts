@@ -1092,21 +1092,30 @@ function lotApron(lot: Lot): V2[][] {
   }
   return quads;
 }
-const aprons = new Map<Lot, V2[][]>();
+/** Each lot's aprons, and the box they lie in (local x, z). */
+const aprons = new Map<Lot, { quads: V2[][]; box: number[] }>();
 
 /** On a lot's asphalt: its slab, the apron from its road side on to the road's edge (`lotApron`) or its mouth. */
 export function onLotPaving(lot: Lot, x: number, z: number): boolean {
   if (onLot(lot, x, z)) return true;
-  let q = aprons.get(lot);
-  if (!q) {
-    q = lotApron(lot);
+  let a = aprons.get(lot);
+  if (!a) {
     const m = lot.mouth ? mouthQuad(lot, 0) : undefined;
-    if (m) q = [...q, m];
-    aprons.set(lot, q);
+    const quads = m ? [...lotApron(lot), m] : lotApron(lot);
+    const xs = quads.flatMap((q) => q.map((p) => p[0]));
+    const zs = quads.flatMap((q) => q.map((p) => p[1]));
+    const box = [
+      Math.min(...xs),
+      Math.max(...xs),
+      Math.min(...zs),
+      Math.max(...zs),
+    ];
+    aprons.set(lot, (a = { quads, box }));
   }
-  if (!q.length) return false;
   const [lx, lz] = toLocal(lot.site, x, z);
-  return q.some((p) => inPolygon(p, lx, lz));
+  const [x0, x1, z0, z1] = a.box;
+  if (lx < x0 || lx > x1 || lz < z0 || lz > z1) return false;
+  return a.quads.some((p) => inPolygon(p, lx, lz));
 }
 
 export function onLot(lot: Lot, x: number, z: number): boolean {

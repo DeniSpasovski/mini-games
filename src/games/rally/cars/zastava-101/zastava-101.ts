@@ -67,6 +67,7 @@ export const zastava101: CarDef = {
   id: 'zastava_101',
   name: 'Zastava 101',
   className: 'Historic · FWD',
+  pictureRoad: 'gravel',
   description:
     '70s "Stojadin": light FWD hatch with a tuned 1.3. Carry speed, use the handbrake.',
   sources: [
@@ -84,6 +85,7 @@ export const zastava101: CarDef = {
     penumbra: 0.9,
     spill: 0.32,
   },
+  cameras: { hood: [1.09, 0.66], bumper: [0.55, 1.63] },
   // Carburettor 1.3 four on a road silencer, no turbo: weak, thin and buzzy - mostly intake honk and a rough idle,
   // the odd carb backfire on a lift, soft road gearbox.
   sound: {

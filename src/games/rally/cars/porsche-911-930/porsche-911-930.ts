@@ -81,6 +81,7 @@ export const porsche911930: CarDef = {
   id: 'porsche_911_930',
   name: 'Porsche 911 (930)',
   className: 'GT · RWD Turbo',
+  pictureRoad: 'tarmac',
   description:
     'The 1975 911 Turbo: a 3.0 litre turbocharged flat-six hanging behind the rear axle, four gears and period road tyres. Light at the front, so it points in fast and punishes a lift.',
   sources: [
@@ -103,6 +104,7 @@ export const porsche911930: CarDef = {
     penumbra: 0.8,
     spill: 0.26,
   },
+  cameras: { hood: [1.05, 0.96], bumper: [0.51, 2.33] },
   // 3.0 l turbo flat-six (an inline six fires the same even pattern), road silencer, manual box.
   sound: {
     layout: 'i6',

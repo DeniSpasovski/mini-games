@@ -11,10 +11,9 @@ import {
   type Texture,
 } from 'three';
 import {
-  advisoryPlateTexture,
-  clearancePlateTexture,
   feetInches,
-  namePlateTexture,
+  type Plate,
+  plateTexture,
 } from '../engine/structure-textures';
 import ashlarUrl from '../engine/facades/ashlar.webp';
 import { imageTexture } from '../engine/image-texture';
@@ -345,7 +344,7 @@ export class Builder {
     return this.idx.length === 0;
   }
 
-  build(mat: Material): Mesh {
+  geometry(): BufferGeometry {
     const g = new BufferGeometry();
     g.setAttribute(
       'position',
@@ -356,13 +355,22 @@ export class Builder {
     g.setIndex(this.idx);
     g.computeVertexNormals();
     g.computeBoundingSphere();
-    const m = new Mesh(g, mat);
-    m.castShadow = true;
-    farShadowCaster(m);
-    m.receiveShadow = true;
-    m.matrixAutoUpdate = false;
-    return m;
+    return g;
   }
+
+  build(mat: Material): Mesh {
+    return structureMesh(this.geometry(), mat);
+  }
+}
+
+/** The mesh of a builder's geometry. */
+export function structureMesh(g: BufferGeometry, mat: Material): Mesh {
+  const m = new Mesh(g, mat);
+  m.castShadow = true;
+  farShadowCaster(m);
+  m.receiveShadow = true;
+  m.matrixAutoUpdate = false;
+  return m;
 }
 
 /** Round ceiling lamp: radius, depth of the housing (m), colours. */
@@ -390,17 +398,32 @@ export class Parts {
   }
 }
 
-/** Textured plates (signs on a headwall): one mesh per texture. */
+/** The mesh of one text's plates. */
+export function plateMesh(plate: Plate, g: BufferGeometry): Mesh {
+  const m = new Mesh(
+    g,
+    new MeshStandardMaterial({
+      map: plateTexture(plate),
+      roughness: 0.6,
+      side: DoubleSide,
+    }),
+  );
+  m.matrixAutoUpdate = false;
+  m.receiveShadow = true;
+  return m;
+}
+
+/** Textured plates (signs on a headwall): one mesh per text. */
 export class Plates {
   private geo = new Map<
-    Texture,
+    Plate,
     { pos: number[]; uv: number[]; idx: number[] }
   >();
   /**
    * A `w` x `h` plate centred at (x, y, z) facing unit direction (nx, nz) (horizontal), readable from that side.
    */
   add(
-    tex: Texture,
+    plate: Plate,
     x: number,
     y: number,
     z: number,
@@ -409,8 +432,8 @@ export class Plates {
     w: number,
     h: number,
   ): void {
-    let g = this.geo.get(tex);
-    if (!g) this.geo.set(tex, (g = { pos: [], uv: [], idx: [] }));
+    let g = this.geo.get(plate);
+    if (!g) this.geo.set(plate, (g = { pos: [], uv: [], idx: [] }));
     // Right of the viewer facing the plate (looking along -n) = (nz, -nx): the plate's left (its u = 0) is at the
     // viewer's left (it was (-nz, nx): every plate read mirrored).
     const rx = nz;
@@ -429,8 +452,8 @@ export class Plates {
     // Wound counter-clockwise seen from the viewer's side (the face normal points at them).
     g.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
   }
-  flush(group: Group): void {
-    for (const [tex, g] of this.geo) {
+  *geometries(): Generator<[Plate, BufferGeometry]> {
+    for (const [plate, g] of this.geo) {
       const geo = new BufferGeometry();
       geo.setAttribute(
         'position',
@@ -440,17 +463,7 @@ export class Plates {
       geo.setIndex(g.idx);
       geo.computeVertexNormals();
       geo.computeBoundingSphere();
-      const m = new Mesh(
-        geo,
-        new MeshStandardMaterial({
-          map: tex,
-          roughness: 0.6,
-          side: DoubleSide,
-        }),
-      );
-      m.matrixAutoUpdate = false;
-      m.receiveShadow = true;
-      group.add(m);
+      yield [plate, geo];
     }
   }
 }
@@ -1635,7 +1648,7 @@ function portalStructures(
       // Yellow advisory speed plate on the headwall right of the stage road's lane (drivers approaching it only).
       if (out < 0 && srcRow.latR + 1.2 < -3.4)
         plates.add(
-          advisoryPlateTexture(35),
+          'advisory:35',
           srcRow.x + srcRow.tz * -3.4 + nx * 0.06,
           plateY - 0.05,
           srcRow.z - srcRow.tx * -3.4 + nz * 0.06,
@@ -1648,7 +1661,7 @@ function portalStructures(
         const px = srcRow.x + srcRow.tz * lat + nx * 0.06;
         const pz = srcRow.z - srcRow.tx * lat + nz * 0.06;
         plates.add(
-          clearancePlateTexture(clearance),
+          `clearance:${clearance}`,
           px + srcRow.tz * -1.3,
           plateY,
           pz - srcRow.tx * -1.3,
@@ -1659,7 +1672,7 @@ function portalStructures(
         );
         if (k === 0 && portal.name)
           plates.add(
-            namePlateTexture(portal.name),
+            `name:${portal.name}`,
             px + srcRow.tz * 1.3,
             plateY,
             pz - srcRow.tx * 1.3,
@@ -1773,7 +1786,7 @@ export function* bridgeMeshJob(
   const lights = new Builder(1);
   portalStructures(world, (x, z) => tiles.of(x, z), plates, lights);
   underpassLamps(world, lights);
-  plates.flush(group);
+  for (const p of plates.geometries()) group.add(plateMesh(...p));
   if (!lights.empty()) {
     // Lit fittings: unaffected by the (dark) shade under the slab.
     const m = lights.build(

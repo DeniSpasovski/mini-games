@@ -98,6 +98,10 @@ const DROP_TAPER = 0.3;
 /** ... and past its line's ends over this (m, `EdgeDrop.endEase`). */
 const DROP_END = 4;
 
+/** An edge drop's cut has eased out this far from its line (m). */
+const dropTo = (dr: EdgeDrop): number =>
+  Math.max(dr.reach, dr.reach * 0.6 + dr.depth / DROP_TAPER);
+
 /** The smaller of a and b, rounded over k where they meet (never above either). */
 function softMin(a: number, b: number, k: number): number {
   const h = Math.max(0, k - Math.abs(a - b)) / k;
@@ -228,12 +232,26 @@ export class Portals {
   private readonly drops: EdgeDrop[];
   /** Each drop's top: the road's height at each point of its line (`dropTops`). */
   private dropTop?: number[][];
+  /** Each drop's box [minX, maxX, minZ, maxZ]: past it no land falls. */
+  private readonly dropBox: [number, number, number, number][];
   constructor(
     readonly list: Portal[],
     private readonly road: Road,
   ) {
     this.fills = road.def.trenchFills ?? [];
     this.drops = road.def.edgeDrops ?? [];
+    this.dropBox = this.drops.map((dr) => {
+      const xs = dr.line.filter((_, i) => i % 2 === 0);
+      const zs = dr.line.filter((_, i) => i % 2 === 1);
+      const r =
+        dropTo(dr) + Math.max(...(dr.endEase ?? [DROP_END, DROP_END])) + 1;
+      return [
+        Math.min(...xs) - r,
+        Math.max(...xs) + r,
+        Math.min(...zs) - r,
+        Math.max(...zs) + r,
+      ];
+    });
   }
 
   /**
@@ -270,6 +288,8 @@ export class Portals {
   dropLower(x: number, z: number, h: number): number {
     const tops = this.drops.length ? this.dropTops() : [];
     for (let di = 0; di < this.drops.length; di++) {
+      const box = this.dropBox[di];
+      if (x < box[0] || x > box[1] || z < box[2] || z > box[3]) continue;
       const dr = this.drops[di];
       const L = dr.line;
       let best = Infinity;
@@ -305,7 +325,7 @@ export class Portals {
       // (the cut eases out from 0.6 reach, rising at most DROP_TAPER m per m: over the reach alone it climbed back 4.5 m
       // in 6 m, a trench along the foot of the drop)
       const from = dr.reach * 0.6;
-      const to = Math.max(dr.reach, from + dr.depth / DROP_TAPER);
+      const to = dropTo(dr);
       if (d <= 0 || d > to || endOut > ends) continue;
       const target = top - (dr.lip ?? 0.3) - dr.slope * d;
       // (into the full depth on a curve, not a corner: the slope's foot rounded)

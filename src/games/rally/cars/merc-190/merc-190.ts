@@ -78,6 +78,7 @@ export const merc190: CarDef = {
   id: 'merc_190',
   name: 'Mercedes 190E',
   className: 'Group A · RWD saloon',
+  pictureRoad: 'tarmac',
   description:
     'Compact 1980s saloon in its 2.5-16 Evolution form: a 2.5 litre sixteen-valve four up front, a five-speed box and rear-wheel drive, with the wide arches and low stance of the touring-car racer.',
   sources: [
@@ -101,6 +102,7 @@ export const merc190: CarDef = {
     penumbra: 0.75,
     spill: 0.26,
   },
+  cameras: { hood: [1.09, 0.8], bumper: [0.55, 2.01] },
   // 2.5 l sixteen-valve four, sports exhaust, five-speed dog-leg box.
   sound: {
     layout: 'i4',
