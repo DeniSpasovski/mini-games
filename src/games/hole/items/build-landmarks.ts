@@ -1,6 +1,7 @@
 import type { Builder } from './build-small';
 import { castle } from './build-toys';
-import { plushBuilder } from './build-plush';
+import { plushToy } from './build-plush';
+import type { Mesher, Vec3 } from './kit';
 import { humanoid } from './build-toyveh';
 import { F, STOCK, T, studs, type Frac } from './kit-toy';
 
@@ -28,6 +29,24 @@ function layers(
       color(i),
     );
   }
+}
+
+/** A flat five-pointed star facing +Z. */
+function star(
+  m: Mesher,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  color: number,
+): void {
+  const at = (i: number): Vec3 => {
+    const a = (i / 10) * Math.PI * 2;
+    const k = i % 2 ? r * 0.45 : r;
+    return [x + Math.sin(a) * k, y + Math.cos(a) * k, z];
+  };
+  for (let i = 0; i < 10; i++)
+    m.tri([x, y, z], at(i), at(i + 1), color, [0, 0, 1]);
 }
 
 export const LANDMARK_BUILDERS: Record<string, Builder> = {
@@ -103,14 +122,39 @@ export const LANDMARK_BUILDERS: Record<string, Builder> = {
   }),
   landmark_big_ted: (m, _v, w, d, h) => {
     const f = F(m, w, d, h);
-    // a stack of colour blocks with Big Ted sitting on top
-    f.box(0, 0, 0, 1, 0.14, 1, T.red);
-    f.box(0, 0.14, 0, 0.84, 0.12, 0.84, T.blue);
-    f.box(0, 0.26, 0, 0.7, 0.1, 0.7, T.yellow);
+    // a stack of toy blocks with stars on their faces, Big Ted sitting on top
+    const blocks: [number, number, number, number][] = [
+      [0, 0.14, 1, T.red],
+      [0.14, 0.12, 0.86, T.blue],
+      [0.26, 0.1, 0.72, T.yellow],
+    ];
+    for (const [y, bh, k, c] of blocks) {
+      f.box(0, y, 0, k, bh, k, c);
+      for (let i = -2; i <= 2; i++) {
+        const x = (i / 5) * k;
+        const col = c === T.yellow ? T.red : T.yellow;
+        star(m, x * w, (y + bh / 2) * h, (k / 2) * d + 0.05, bh * h * 0.3, col);
+      }
+    }
     const baseH = 0.36 * h;
-    m.xf(0, baseH, 0, () =>
-      plushBuilder('brown_bear')(m, 0, w * 0.8, d * 0.8, h - baseH),
+    m.xf(0, baseH, -0.02 * d, () =>
+      plushToy(m, 'brown_bear', w * 0.82, d * 0.82, h - baseH, 3),
     );
-    f.box(0.0, 0.04, 0.5 + 0.01 / d, 0.4, 0.06, 0.03, T.white);
+    // a golden medal with a star on the ribbon
+    m.cyl(
+      0,
+      baseH + 0.215 * h,
+      0.385 * d,
+      0.055 * w,
+      0.055 * w,
+      0.02 * d,
+      14,
+      T.gold,
+      {
+        axis: 'z',
+        mat: 'metal',
+      },
+    );
+    star(m, 0, baseH + 0.245 * h, 0.32 * d, 0.038 * w, T.white);
   },
 };

@@ -1,4 +1,4 @@
-import type { BoxOpts, CylOpts, Mesher } from './kit';
+import type { BoxOpts, CylOpts, Mat, Mesher, Vec3 } from './kit';
 import { PAL } from './kit';
 
 /**
@@ -206,4 +206,280 @@ export function glass(
   bd: number,
 ): void {
   f.box(cx, y0, cz, bw, bh, bd, T.glassDark);
+}
+
+// ---------------------------------------------------------------- round parts
+/** An ellipsoid (or egg) with its own turn, in the Mesher's metres; `decal`s lie on it. */
+export interface Blob {
+  c: Vec3;
+  r: Vec3;
+  /** 0..~0.4: the top narrows. */
+  taper: number;
+  /** Turn: yaw, pitch, roll. */
+  rot: Vec3;
+}
+
+export interface EllOpts {
+  /** Facets around at full detail (simple detail: 8). */
+  seg?: number;
+  /** Rows pole to pole at full detail. */
+  rings?: number;
+  taper?: number;
+  ry?: number;
+  rx?: number;
+  rz?: number;
+  paint?: boolean;
+  mat?: Mat;
+}
+
+/** Ellipsoid with exactly the facets asked for (`Mesher.ball` adds its own at full detail). */
+export function ell(
+  m: Mesher,
+  cx: number,
+  cy: number,
+  cz: number,
+  ax: number,
+  ay: number,
+  az: number,
+  color: number,
+  o: EllOpts = {},
+): Blob {
+  const blob: Blob = {
+    c: [cx, cy, cz],
+    r: [ax, ay, az],
+    taper: o.taper ?? 0,
+    rot: [o.ry ?? 0, o.rx ?? 0, o.rz ?? 0],
+  };
+  if (m.lod === 1) {
+    // the simple mesh: a coarse ball of 24 or 48 triangles
+    const big = Math.max(ax, ay, az) > 0.22;
+    m.xf(
+      cx,
+      cy,
+      cz,
+      () =>
+        m.ball(0, 0, 0, ax, ay, az, color, {
+          seg: big ? 8 : 6,
+          rings: big ? 4 : 3,
+          taper: blob.taper,
+          paint: o.paint,
+          mat: o.mat,
+        }),
+      ...blob.rot,
+    );
+    return blob;
+  }
+  const n = o.rings ?? 7;
+  const sections = Array.from({ length: n + 1 }, (_, k) => {
+    const phi = (k / n) * Math.PI;
+    const s = k === 0 || k === n ? 0 : Math.sin(phi);
+    const y = -Math.cos(phi);
+    const f = 1 - blob.taper * (y * 0.5 + 0.5);
+    return { at: y * ay, w: 2 * ax * s * f, h: 2 * az * s * f };
+  });
+  m.xf(
+    cx,
+    cy,
+    cz,
+    () =>
+      m.loft(sections, color, {
+        axis: 'y',
+        seg: o.seg ?? 12,
+        paint: o.paint,
+        mat: o.mat,
+        caps: false,
+      }),
+    ...blob.rot,
+  );
+  return blob;
+}
+
+const norm = (v: Vec3): Vec3 => {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+const cross = (a: Vec3, b: Vec3): Vec3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+
+/** Point and normal of `b` in the direction `d` (unit, before the blob's turn), lifted by `lift` of the radius. */
+function onBlob(b: Blob, d: Vec3, lift: number): [Vec3, Vec3] {
+  const f = 1 - b.taper * (d[1] * 0.5 + 0.5);
+  const k = 1 + lift;
+  return [
+    [d[0] * b.r[0] * f * k, d[1] * b.r[1] * k, d[2] * b.r[2] * f * k],
+    norm([d[0] / b.r[0], d[1] / b.r[1], d[2] / b.r[2]]),
+  ];
+}
+
+/**
+ * A flat patch that follows a blob's surface (belly, eye patch, pad, highlight): an ellipse of angular
+ * radii `au` x `av` around the direction `dir`. Takes the material of the Mesher's default.
+ */
+export function decal(
+  m: Mesher,
+  b: Blob,
+  dir: Vec3,
+  au: number,
+  av: number,
+  color: number,
+  lift = 0.012,
+  seg = 12,
+): void {
+  if (m.lod === 1 && Math.max(au, av) < 0.2) return;
+  const d = norm(dir);
+  const t1 = norm(cross(Math.abs(d[1]) > 0.98 ? [0, 0, -1] : [0, 1, 0], d));
+  const t2 = cross(d, t1);
+  const n = m.lod === 0 ? seg : 6;
+  const rows = m.lod === 0 && Math.max(au, av) > 0.3 ? 2 : 1;
+  const at = (i: number, k: number): [Vec3, Vec3] => {
+    const th = (i / n) * Math.PI * 2;
+    const u = Math.cos(th) * au * (k / rows);
+    const v = Math.sin(th) * av * (k / rows);
+    const a = Math.hypot(u, v);
+    const s = a > 1e-6 ? Math.sin(a) / a : 1;
+    const p: Vec3 = [0, 1, 2].map(
+      (j) => d[j] * Math.cos(a) + (t1[j] * u + t2[j] * v) * s,
+    ) as Vec3;
+    return onBlob(b, p, lift);
+  };
+  m.xf(
+    b.c[0],
+    b.c[1],
+    b.c[2],
+    () => {
+      for (let k = 0; k < rows; k++)
+        for (let i = 0; i < n; i++) {
+          const p = [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)];
+          const face = (x: number, y: number, z: number): void =>
+            m.tri(p[x][0], p[y][0], p[z][0], color, p[z][1], false, undefined, [
+              p[x][1],
+              p[y][1],
+              p[z][1],
+            ]);
+          if (k > 0) face(0, 1, 2);
+          face(0, 2, 3);
+        }
+    },
+    ...b.rot,
+  );
+}
+
+/** A stitched seam: dashes along the great circle from `from` to `to` over a blob (full detail only). */
+export function stitches(
+  m: Mesher,
+  b: Blob,
+  from: Vec3,
+  to: Vec3,
+  count: number,
+  color: number,
+  width = 0.035,
+  lift = 0.022,
+): void {
+  if (m.lod !== 0) return;
+  const a = norm(from);
+  const z = norm(to);
+  const ang = Math.acos(
+    Math.max(-1, Math.min(1, a[0] * z[0] + a[1] * z[1] + a[2] * z[2])),
+  );
+  if (ang < 1e-3) return;
+  const side = norm(cross(a, z));
+  const dirAt = (t: number, w: number): Vec3 =>
+    norm(
+      [0, 1, 2].map(
+        (j) =>
+          (a[j] * Math.sin((1 - t) * ang) + z[j] * Math.sin(t * ang)) /
+            Math.sin(ang) +
+          side[j] * w,
+      ) as Vec3,
+    );
+  m.xf(
+    b.c[0],
+    b.c[1],
+    b.c[2],
+    () => {
+      for (let i = 0; i < count; i++) {
+        const t0 = i / count;
+        const t1 = (i + 0.62) / count;
+        const p = [
+          onBlob(b, dirAt(t0, -width / 2), lift),
+          onBlob(b, dirAt(t1, -width / 2), lift),
+          onBlob(b, dirAt(t1, width / 2), lift),
+          onBlob(b, dirAt(t0, width / 2), lift),
+        ];
+        const n = p[0][1];
+        m.quad(p[0][0], p[1][0], p[2][0], p[3][0], color, n, false, undefined, [
+          n,
+          p[1][1],
+          p[2][1],
+          p[3][1],
+        ]);
+      }
+    },
+    ...b.rot,
+  );
+}
+
+/** A soft tube along `path` with a radius per point (tails, trunks, tentacles, necks); ends close to a point if 0. */
+export function tube(
+  m: Mesher,
+  path: Vec3[],
+  radii: number[],
+  color: number,
+  seg = 8,
+  paint = false,
+): void {
+  const n = m.lod === 0 ? seg : 4;
+  const pts =
+    m.lod === 0 || path.length < 5
+      ? path.map((p, i): [Vec3, number] => [p, radii[i]])
+      : path
+          .map((p, i): [Vec3, number] => [p, radii[i]])
+          .filter((_, i) => i % 2 === 0 || i === path.length - 1);
+  let up: Vec3 = [0, 0, 1];
+  const rings = pts.map(([p, r], i) => {
+    const a = pts[Math.max(0, i - 1)][0];
+    const b = pts[Math.min(pts.length - 1, i + 1)][0];
+    const t = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+    let s = cross(t, up);
+    if (Math.hypot(...s) < 1e-3) s = cross(t, [1, 0, 0]);
+    s = norm(s);
+    up = cross(s, t);
+    const u = up;
+    return Array.from({ length: n }, (_, k): [Vec3, Vec3] => {
+      const th = (k / n) * Math.PI * 2;
+      const nr: Vec3 = [0, 1, 2].map(
+        (j) => s[j] * Math.cos(th) + u[j] * Math.sin(th),
+      ) as Vec3;
+      return [
+        [p[0] + nr[0] * r, p[1] + nr[1] * r, p[2] + nr[2] * r],
+        r > 0 ? nr : t,
+      ];
+    });
+  });
+  for (let i = 0; i + 1 < rings.length; i++)
+    for (let k = 0; k < n; k++) {
+      const l = (k + 1) % n;
+      const q = [rings[i][k], rings[i][l], rings[i + 1][l], rings[i + 1][k]];
+      const hint: Vec3 = [0, 1, 2].map(
+        (j) => q[0][1][j] + q[1][1][j] + q[2][1][j] + q[3][1][j],
+      ) as Vec3;
+      const face = (x: number, y: number, z: number): void =>
+        m.tri(q[x][0], q[y][0], q[z][0], color, hint, paint, undefined, [
+          q[x][1],
+          q[y][1],
+          q[z][1],
+        ]);
+      if (pts[i][1] > 0) face(0, 1, 2);
+      if (pts[i + 1][1] > 0) face(0, 2, 3);
+    }
+}
+
+/** A darker (k < 1) or lighter shade of a colour. */
+export function shade(color: number, k: number): number {
+  const c = (s: number) =>
+    Math.max(0, Math.min(255, Math.round(((color >> s) & 255) * k)));
+  return (c(16) << 16) | (c(8) << 8) | c(0);
 }
