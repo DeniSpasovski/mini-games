@@ -948,15 +948,15 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
   })();
   n.normalNode = normalize(cameraViewMatrix.mul(vec4(upright, 0)).xyz);
   // (round: darker towards its edges)
+  // (a pixel that only one corner of a thin blade covers reads past the blade's edge: far wheat was full of black specks)
+  const side = clamp(shown.w, -1, 1);
   // An ear: two rows of grains, one half a step above the other, dark between them, as long as they are a few pixels long.
   const row = eared.mul(GRAINS);
   const gap = smoothstep(
     0.05,
     0.55,
     wave(
-      row
-        .sub(abs(shown.w).mul(0.6))
-        .add(step(0, shown.w).mul(0.5)) as unknown as F,
+      row.sub(abs(side).mul(0.6)).add(step(0, side).mul(0.5)) as unknown as F,
     ),
   );
   const close = float(1)
@@ -965,7 +965,7 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
     .mul(float(1).sub(step(1, eared)));
   // The bristles over it: fine lines side by side, not one leaf.
   const lines = step(1, eared).mul(
-    float(1).sub(smoothstep(0.3, 0.9, fwidth(shown.w).mul(2.5))),
+    float(1).sub(smoothstep(0.3, 0.9, fwidth(side).mul(2.5))),
   );
   const grains = mix(
     vec3(1),
@@ -974,14 +974,14 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
   ).mul(
     mix(
       1,
-      wave(shown.w.mul(2.5) as unknown as F)
+      wave(side.mul(2.5) as unknown as F)
         .mul(0.5)
         .add(0.62),
       lines,
     ),
   );
   n.colorNode = vec4(
-    shown.xyz.mul(float(1.1).sub(shown.w.mul(shown.w).mul(0.4))).mul(grains),
+    shown.xyz.mul(float(1.1).sub(side.mul(side).mul(0.4))).mul(grains),
     1,
   );
   after(node, 'setupDiffuseColor', (b) => {
