@@ -1124,9 +1124,9 @@ export function buildZastavaBody(rally = false): {
       [0.535, 0.535],
       [0.695, 0.695],
     );
-    // Thin chrome bezel round the cluster, a little proud of the lenses.
+    // Thin black surround (the car's trim is black), a little proud of the lenses.
     const rim = (at: typeof cluster, y0: number[], y1: number[], rows = 1) =>
-      skinLens(chrome, s, at, y0, y1, 0.0026, 0.017, rows, 0);
+      skinLens(trim, s, at, y0, y1, 0.0026, 0.017, rows, 0);
     rim(
       gasket,
       gt.map((t) => 0.528 + t),
