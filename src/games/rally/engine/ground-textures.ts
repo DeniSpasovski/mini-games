@@ -17,6 +17,8 @@ import grassSummerUrl from './ground/grass_summer.webp';
 import grassAutumnUrl from './ground/grass_autumn.webp';
 import soilUrl from './ground/soil.webp';
 import gravelUrl from './ground/gravel.webp';
+// (128 px, a few KB: built into the code, so it is there with no download)
+import gravelTiny from './ground/gravel.tiny.webp?inline';
 import rockUrl from './ground/rock.webp';
 import litterUrl from './ground/litter.webp';
 import leavesUrl from './ground/leaves.webp';
@@ -178,7 +180,7 @@ const FIRST_FILL = [121, 101, 77];
 
 /**
  * For a page that draws one scan only (the menu's gravel pad), before anything makes the arrays: only that layer is
- * fetched, at 512 px first and then at the quality's size, and the rest wait for `groundRest`. `onChange` runs after
+ * loaded (the gravel's built-in tiny copy, then 512 px, then the quality's size), and the rest wait for `groundRest`. `onChange` runs after
  * every upload-worthy change (WebGPU needs an `initTexture` for a texture already on screen).
  */
 export function groundFirst(
@@ -219,6 +221,7 @@ export function groundArray(): DataArrayTexture {
     4,
     8,
     drawn(URLS),
+    only === 'gravel' ? gravelTiny : undefined,
   ));
 }
 
@@ -247,8 +250,9 @@ function loadArray(
   colorSpace: string,
   channels: 2 | 4 = 4,
   anisotropy = 8,
-  /** Smaller copies of `urls`, shown first for a `groundFirst` layer. */
+  /** Smaller copies of `urls`, shown first for a `groundFirst` layer, and `tiny` of it before those. */
   small = urls,
+  tiny?: string,
 ): DataArrayTexture {
   const data = new Uint8Array(size * size * channels * urls.length).fill(fill);
   if (channels === 4) {
@@ -316,10 +320,15 @@ function loadArray(
   if (only === undefined) decoding.push(load(all));
   else {
     const first = GROUND_LAYER[only];
+    const steps: string[][] = [];
+    if (tiny) steps.push(urls.map((url, i) => (i === first ? tiny : url)));
+    if (small[first] !== urls[first]) steps.push(small);
+    steps.push(urls);
     decoding.push(
-      small[first] === urls[first]
-        ? load([first])
-        : load([first], small).then(() => load([first])),
+      steps.reduce<Promise<unknown>>(
+        (done, from) => done.then(() => load([first], from)),
+        Promise.resolve(),
+      ),
     );
     held.push(() => decoding.push(load(all.filter((i) => i !== first))));
   }
