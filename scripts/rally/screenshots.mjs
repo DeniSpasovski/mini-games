@@ -12,8 +12,11 @@
  * `--manifest <file>` takes another list (scripts/rally/verify.mjs uses it), `--report <file.json>` writes per picture the console errors, draw calls and
  * triangles of one frame and the stage load time.
  * Options: `--settle <s>` (seconds to let trees stream in before each picture, default 60), `--base <url>` (dev server), `--out <dir>` (write the pictures there under their names instead of over the
- * repo's files, for a trial), `--quality high|medium|low`. Headless Chromium with the software GPU (a stage loads in
- * 1-2 minutes, a picture takes seconds); `PLAYWRIGHT_MODULE` / `CHROMIUM_PATH` as in scripts/asphalt/bake.mjs.
+ * repo's files, for a trial), `--quality high|medium|low` (an entry's own `quality` wins: night ones are `medium`, the software
+ * GPU cannot draw the ground at night on high), `--renderer webgl|webgpu` (default `webgpu`, what players get; `webgl` with
+ * `--manifest`). Headless Chromium with the software GPU (webgpu-canvas.mjs): with WebGPU a stage loads in about 5 minutes and a
+ * picture takes 1-8 (the first of a page longest); keep the dev server up for hours. Car pictures are WebGL.
+ * `PLAYWRIGHT_MODULE` / `CHROMIUM_PATH` as in scripts/asphalt/bake.mjs.
  * Entries with the same stage, car, season, time and weather share one page load. Each play picture is the game canvas
  * (no HUD) rendered at 1536x864 after the streaming has settled; the car is dropped on the road at `spawn` (free drive,
  * no clock) and the camera is the game's chase camera unless `cam` says otherwise:
@@ -30,6 +33,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GPU_ARGS, readableCanvas } from './webgpu-canvas.mjs';
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -43,6 +47,11 @@ const opt = (name, def) => {
 const base = opt('base', 'http://localhost:3000').replace(/\/$/, '');
 const outDir = opt('out');
 const quality = opt('quality', 'high');
+// The repo's pictures are what players get (WebGPU); another list (verify.mjs) wants quick WebGL ones.
+const renderer = opt(
+  'renderer',
+  args.includes('--manifest') ? 'webgl' : 'webgpu',
+);
 // Seconds of real time to let trees and terrain stream in before each picture (a short wait left the Petralica forest out).
 const settleSeconds = Number(opt('settle', '60'));
 const only = opt('only')?.split(',');
@@ -83,12 +92,7 @@ const playwright = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
 const chromium = playwright.chromium ?? playwright.default.chromium;
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
-  args: [
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
-    '--ignore-gpu-blocklist',
-    '--mute-audio',
-  ],
+  args: GPU_ARGS,
 });
 
 const playUrl = (e) => {
@@ -96,7 +100,9 @@ const playUrl = (e) => {
     stage: e.stage,
     car: e.car ?? 'skoda_rally',
     mute: '1',
-    quality,
+    quality: e.quality ?? quality,
+    // Always named: the software GPU is a "fallback adapter", which the game takes only when the address asks.
+    renderer,
   });
   if (e.livery != null) p.set('livery', e.livery);
   if (e.season) p.set('season', e.season);
@@ -123,6 +129,7 @@ async function playGroup(group) {
     deviceScaleFactor: 1,
   });
   const errors = [];
+  await page.addInitScript(readableCanvas);
   page.on('pageerror', (err) => {
     console.log('  pageerror', String(err).slice(0, 200));
     errors.push(`pageerror: ${String(err).slice(0, 200)}`);
@@ -135,12 +142,14 @@ async function playGroup(group) {
     timeout: 1500000,
     polling: 1000,
   });
+  console.log(`  loaded ${group[0].stage}`);
   for (const e of group) {
     console.log(`${e.id}`);
     const data = await page.evaluate(
-      async ({ view, settle }) => {
+      async ({ view, settle, count }) => {
         const g = window.__rally;
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        g.stop(); // the game's own frame loop would render nonstop on the software GPU: step the frames here
         if (view.spawn !== 'start') {
           if (!g.freeDrive) {
             g.freeDrive = true;
@@ -181,17 +190,20 @@ async function playGroup(group) {
           }
           g.streamer.updateNow(p);
         }
-        g.stop(); // the game's own frame loop would render nonstop on the software GPU: step the frames here
         const noRender = (fn) => {
           const r0 = g.renderer.render;
           const p0 = g.post && g.post.render;
+          const c0 = g.renderer.compute;
           g.renderer.render = () => {};
           if (g.post) g.post.render = () => {};
+          // (WebGPU's tree culling: seconds a frame on the software GPU, and only a drawn frame needs it)
+          if (c0) g.renderer.compute = () => {};
           try {
             fn();
           } finally {
             g.renderer.render = r0;
             if (g.post) g.post.render = p0;
+            if (c0) g.renderer.compute = c0;
           }
         };
         const rig = g.rig;
@@ -241,25 +253,32 @@ async function playGroup(group) {
           });
           await wait(700);
         }
-        g.frame(0.05);
+        // (a second each: a tree picked in one frame has faded in by the next, or the picture keeps its dither)
+        g.frame(1);
         await wait(1500);
-        g.frame(0.05);
+        g.frame(1);
         await wait(500);
         // One frame's cost: count over every pass of it (the renderer resets its counters on each render call).
-        const info = g.renderer.info;
-        info.autoReset = false;
-        info.reset();
-        g.frame(0);
-        const cost = {
-          // (WebGPU counts `calls` since the page's start, a picture's in `drawCalls`)
-          calls: info.render?.drawCalls ?? info.render?.calls ?? null,
-          triangles: info.render?.triangles ?? null,
-        };
-        info.autoReset = true;
+        // A WebGL canvas is also only readable in the task that drew it, so this frame is its picture; WebGPU is read back
+        // from a texture and skips it without --report (a frame takes minutes on the software GPU).
+        let cost = null;
+        if (count || !g.renderer.isWebGPURenderer) {
+          const info = g.renderer.info;
+          info.autoReset = false;
+          info.reset();
+          g.frame(0);
+          cost = {
+            // (WebGPU counts `calls` since the page's start, a picture's in `drawCalls`)
+            calls: info.render?.drawCalls ?? info.render?.calls ?? null,
+            triangles: info.render?.triangles ?? null,
+          };
+          info.autoReset = true;
+        }
+        const shot = await window.__frame(g.renderer.domElement);
         const out = {
           cost,
           loadMs: g.loadMs,
-          full: g.renderer.domElement.toDataURL('image/jpeg', 0.9),
+          full: shot.toDataURL('image/jpeg', 0.9),
         };
         if (view.kind === 'thumbnail') {
           // As src/shared/thumbnail.ts (F9): the 16:9 centre of the canvas at 1280 and 640 px.
@@ -269,11 +288,11 @@ async function playGroup(group) {
             c.width = w;
             c.height = h;
             c.getContext('2d').drawImage(
-              g.renderer.domElement,
+              shot,
               0,
               0,
-              g.renderer.domElement.width,
-              g.renderer.domElement.height,
+              shot.width,
+              shot.height,
               0,
               0,
               w,
@@ -286,7 +305,7 @@ async function playGroup(group) {
         }
         return out;
       },
-      { view: e, settle: settleSeconds },
+      { view: e, settle: settleSeconds, count: !!reportFile },
     );
     save(e.file, data.full);
     report.push({
@@ -308,13 +327,26 @@ async function stageSelect(e) {
     viewport: { width: 1280, height: 720 },
     deviceScaleFactor: 1,
   });
-  await page.goto(`${base}/games/rally/?mute=1&quality=${quality}`, {
-    waitUntil: 'load',
-    timeout: 120000,
-  });
+  await page.addInitScript(readableCanvas);
+  await page.goto(
+    `${base}/games/rally/?mute=1&quality=${quality}&renderer=${renderer}`,
+    {
+      waitUntil: 'load',
+      timeout: 120000,
+    },
+  );
   await page.click('.menu-btn[data-a="start"]', { timeout: 120000 });
   await page.waitForSelector('text=Select stage', { timeout: 60000 });
   await sleep(e.settle ?? 20000);
+  await page.evaluate(async () => {
+    for (const canvas of document.querySelectorAll('canvas')) {
+      const shot = await window.__frame(canvas);
+      if (shot === canvas) continue;
+      shot.style.cssText = canvas.style.cssText;
+      shot.className = canvas.className;
+      canvas.replaceWith(shot);
+    }
+  });
   const png = await page.screenshot({
     type: 'jpeg',
     quality: 90,

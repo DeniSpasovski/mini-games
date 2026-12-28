@@ -1348,7 +1348,7 @@ colder at the top. Select stage shows "At the top" for climbs of 50 m or more (`
 ## Screenshots
 
 README / map / car / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some, `--settle <s>`
-for the wait that lets trees stream in, default 60; ids and every setting in `scripts/rally/screenshots.json`). Cars stand on their `pictureRoad`; a stage one is the game canvas at 1536x864 (no HUD), `quality=high`, car on
+for the wait that lets trees stream in, default 60; ids and every setting in `scripts/rally/screenshots.json`). Cars stand on their `pictureRoad`; a stage one is the WebGPU game canvas at 1536x864 (no HUD), `quality=high` (night `medium`), car on
 the road at `?spawn=<m>` (`start` = the stage start) in free drive, chase camera, dry, default livery, the stage's
 own season and hour unless the row says otherwise. The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
