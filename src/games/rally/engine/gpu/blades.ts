@@ -37,6 +37,7 @@ import {
   floor,
   Fn,
   fract,
+  fwidth,
   If,
   instanceIndex,
   int,
@@ -51,6 +52,7 @@ import {
   sin,
   smoothstep,
   sqrt,
+  step,
   storage,
   uint,
   uniform,
@@ -65,7 +67,7 @@ import {
 import { after } from '../../../../shared/gpu/hooks';
 import type { PlantLook } from '../../world/shader-plants';
 import { lampHooks, plantLamp } from './lights';
-import { patchAt, toneAt } from './sward';
+import { noise, patchAt, toneAt } from './sward';
 import { coordinatesOf, gpuMaterial } from './switch';
 import { four } from './turf';
 import {
@@ -101,12 +103,26 @@ const LEVELS = 4;
 const LEAF_HIGH = 0.78;
 const LEAF_OPEN = 1.5;
 const LEAF_WIDE = 1.35;
-/** Blades from one foot: the stem of a cell and leaves beside it. */
+/** Blades from one foot: the stem of a cell and leaves beside it (wheat: a dry leaf and a second stem). */
 const BLADES = 3;
+/**
+ * Ripe wheat (m; winter wheat stands 0.8 - 1 m with 400 - 600 ears to the m2): half a stem's width, half an ear's, how far
+ * and how low a ripe ear nods, how long the dry leaves are. The ear starts at `EAR` of the stem's height, its bristles
+ * go on from `AWNS` to a point.
+ */
+const WHEAT = { stem: 0.0021, ear: 0.0068, nod: 0.085, sink: 0.04, leaf: 0.27 };
+const EAR = 0.86;
+/** Share of the cells of a field with a plant: two ears each, some 420 to the m2. */
+const WHEAT_STANDS = 0.7;
+/** Wheat plants lose their leaf and second stem between these (m), each at its own: there one stem is as wide as a pixel. */
+const WHEAT_ALONE = [12, 24];
+const AWNS = 0.955;
+/** Grains one above the other on each side of an ear. */
+const GRAINS = 8;
 /** Roots stand this deep in the drawn ground (m), which hides their ends: no foot shows over it. */
 const ROOT = 0.03;
 /** Stems the two lists hold: near, and all further ones. */
-const ROOM = [90_000, 160_000];
+const ROOM = [130_000, 160_000];
 /** Vec4s of a listed stem. */
 const SIZE = 3;
 
@@ -348,9 +364,12 @@ export class PlantBlades {
             ).toVar();
             const { r, r2, clump } = numbers(stem, one);
             const sparse = (one / CELL) ** 2;
-            const crop = smoothstep(0.3, 0.7, m.y);
+            // (a field's margin is thin and low: the map goes from none to full within a metre there)
+            const crop = smoothstep(0.22, 0.9, m.y);
             const reed = r2.x.lessThan(m.z.mul(0.34 * sparse)).toVar();
-            const wheat = r2.x.lessThan(crop.mul(0.95 * sparse)).toVar();
+            const wheat = r2.x
+              .lessThan(crop.mul(WHEAT_STANDS * sparse))
+              .toVar();
             const left = float(1)
               .sub(
                 wheat.select(
@@ -401,7 +420,9 @@ export class PlantBlades {
                 const uneven = mix(1, clump.y.mul(0.75).add(0.5), this.mix.w);
                 const full = pick(
                   this.reedH.mul(r.z.mul(0.42).add(0.7)),
-                  this.cropH.mul(r.z.mul(0.18).add(0.86)),
+                  this.cropH
+                    .mul(r.z.mul(0.2).add(0.84))
+                    .mul(smoothstep(0.1, 1, m.y).mul(0.24).add(0.76)),
                   m.w
                     .mul(2)
                     .mul(tuft.y.mul(0.35).add(r.z.mul(0.3)).add(0.5))
@@ -442,9 +463,11 @@ export class PlantBlades {
                 const thick = clamp(
                   away.mul(this.pixel).mul(0.75),
                   thin.mul(
-                    wheat
-                      .or(reed)
-                      .select(1, clamp(high.div(0.8), 0.45, 1) as never),
+                    pick(
+                      1,
+                      WHEAT.stem / 0.006,
+                      clamp(high.div(0.8), 0.45, 1) as never,
+                    ),
                   ),
                   size * 0.3,
                 ).mul(stays);
@@ -485,7 +508,7 @@ export class PlantBlades {
                         .add(packed.x.mul(4))
                         .add(packed.y.mul(4 * SLOPE.steps)),
                     ) as unknown as V4,
-                    vec4(stem, m.x, 0) as unknown as V4,
+                    vec4(stem, wheat.select(m.y, m.x), 0) as unknown as V4,
                   ]);
                 });
               },
@@ -580,6 +603,8 @@ function bladeGeometry(
 
 /** Colour, and how far to the side of its blade a point is (-1..1). */
 const shown = varyingProperty('vec4', 'vBlade');
+/** How far up the ear of wheat (0..1, over 1 in its bristles), under 0 on everything else. */
+const eared = varyingProperty('float', 'vBladeEar');
 /** The ground's normal: a stand is lit like the ground it hides. */
 const upright = varyingProperty('vec3', 'vBladeUp');
 
@@ -607,7 +632,7 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
     const b = at(1).toVar();
     const c = at(2).toVar();
     const side = positionGeometry.x;
-    const s = positionGeometry.y;
+    const s = positionGeometry.y.toVar();
     const blade = positionGeometry.z;
     const { r, r2, clump } = numbers(c.xy as unknown as V2, d.one);
     const packed = floor(b.w.add(0.5)).toVar();
@@ -633,15 +658,27 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
     );
     // A leaf from the same foot, shorter, falling its own way.
     const own = fract(r.yzw.mul(blade.mul(7.31)).add(r2.xyz)).toVar();
+    // (wheat: the dry leaf hangs from the stem itself, the second stem is a little lower)
+    const dry = wheat.and(blade.equal(1)).toVar();
+    // (green wheat in spring is half as high, and all leaves)
+    const ripe = smoothstep(0.55, 0.8, uniformOf(u.uPlCropH, 'float')).toVar();
     const high = a.w
-      .mul(beside.select(own.z.mul(0.4).add(0.5), 1) as F)
+      .mul(
+        beside.select(
+          wheat.select(
+            dry.select(1, own.z.mul(0.2).add(0.76)),
+            own.z.mul(0.4).add(0.5),
+          ) as F,
+          1,
+        ) as F,
+      )
       .toVar();
     const lean = b.xy
       .div(a.w)
       .add(
         own.xy
           .sub(0.5)
-          .mul(1.25)
+          .mul(wheat.select(dry.select(0, 0.3) as F, 1.25) as unknown as never)
           .mul(beside.select(1, 0) as never),
       )
       .mul(high)
@@ -661,6 +698,30 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
       .mul(ws.wind.z.mul(0.09))
       .mul(gust)
       .mul(high);
+    // Wheat has its rows of vertices where the ear is: one right under it, where it starts all at once.
+    If(wheat.and(dry.not()), () => {
+      s.assign(
+        beside.select(
+          s
+            .lessThan(0.6)
+            .select(
+              s.mul((EAR - 0.004) / 0.35).min(EAR + 0.02),
+              s.lessThan(0.8).select(EAR + 0.025, s) as unknown as F,
+            ),
+          s
+            .lessThan(0.75)
+            .select(
+              s.mul(1.11),
+              s
+                .lessThan(0.83)
+                .select(
+                  EAR - 0.004,
+                  s.lessThan(0.88).select(EAR + 0.01, s),
+                ) as unknown as F,
+            ) as unknown as F,
+        ) as unknown as F,
+      );
+    });
     // Bent: at half its height a stem has a quarter of its lean, not half.
     const over = lean.mul(s).add(bend).mul(s);
     const p = vec3(
@@ -668,12 +729,53 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
       a.y.add(s.mul(high)),
       a.z.add(over.y),
     ).toVar();
-    const along = lean.mul(s).mul(2).add(bend).toVar();
+    const slant = lean.mul(s).mul(2).add(bend).toVar();
+    /** The way the blade runs at this point. */
+    const run = vec3(slant.x, high, slant.y).toVar();
+    If(wheat, () => {
+      // Ripe ears nod, most of them the same way over a few metres; green ones stand up.
+      const turn = noise(a.xz.div(6) as unknown as V2)
+        .mul(2)
+        .add(own.x.sub(0.5).mul(3.6))
+        .toVar();
+      const way = vec2(cos(turn), sin(turn)).toVar();
+      const t = clamp(s.sub(0.8).div(0.2), 0, 1).toVar();
+      const nods = ripe.mul(own.y.mul(1.1).add(0.25)).toVar();
+      const far = nods.mul(WHEAT.nod);
+      const low = nods.mul(nods).mul(WHEAT.sink);
+      p.addAssign(
+        vec3(way.x.mul(far), low.negate(), way.y.mul(far)).mul(t.mul(t)),
+      );
+      run.addAssign(
+        vec3(way.x.mul(far), low.negate(), way.y.mul(far)).mul(t.mul(8)),
+      );
+      If(dry, () => {
+        // A withered leaf: out and up from its place on the stem, over, and down.
+        const from = own.z.mul(0.42).add(0.3).toVar();
+        const spin = own.x.mul(6.283).toVar();
+        const long = own.y.mul(0.5).add(0.7).mul(WHEAT.leaf).toVar();
+        const out = vec2(cos(spin), sin(spin)).toVar();
+        const bow = lean.mul(from).add(bend).mul(from);
+        p.assign(
+          vec3(a.x.add(bow.x), a.y.add(from.mul(high)), a.z.add(bow.y)).add(
+            vec3(
+              out.x.mul(s).mul(0.75),
+              s.mul(0.85).sub(s.mul(s).mul(ripe.mul(0.7).add(0.45))),
+              out.y.mul(s).mul(0.75),
+            ).mul(long),
+          ),
+        );
+        run.assign(
+          vec3(
+            out.x.mul(0.75),
+            float(0.85).sub(s.mul(ripe.mul(1.4).add(0.9))),
+            out.y.mul(0.75),
+          ),
+        );
+      });
+    });
     const across = normalize(
-      cross(
-        vec3(along.x, high, along.y),
-        cameraPosition.sub(p),
-      ) as unknown as V3,
+      cross(run, cameraPosition.sub(p)) as unknown as V3,
     );
 
     /** Half its width, in `thick`. */
@@ -701,15 +803,25 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
       );
     })
       .ElseIf(wheat, () => {
-        const ear = float(1)
-          .sub(abs(s.sub(0.91)).div(0.09))
-          .toVar();
+        // (in stems' widths: far off, where a stem is as wide as a pixel, an ear is hardly wider)
+        const ear = max(float(WHEAT.ear).div(b.z), 1.3).toVar();
         wide.assign(
-          ear.greaterThan(0).select(
-            sqrt(max(ear, 0)).add(0.6),
-            wave(s.mul(3).add(r.x.mul(5)) as unknown as F)
-              .mul(0.7)
-              .add(0.75),
+          dry.or(ripe.lessThan(0.5)).select(
+            // (narrow where it leaves the stem, then broad, then to a point)
+            sqrt(max(float(1).sub(s), 0))
+              .mul(s.mul(4).add(0.4).min(1))
+              .mul(ear.mul(0.85)),
+            s.greaterThan(EAR - 0.004).select(
+              s.lessThan(AWNS - 0.003).select(
+                ear,
+                ear.mul(0.7).mul(
+                  float(1)
+                    .sub(s)
+                    .div(1 - AWNS),
+                ),
+              ),
+              1,
+            ) as unknown as F,
           ),
         );
       })
@@ -747,8 +859,13 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
           ),
         );
       });
-    // (one blade to a reed or an ear of wheat)
-    wide.mulAssign(beside.and(kind.greaterThan(0.5)).select(0, 1));
+    // (one blade to a reed)
+    wide.mulAssign(beside.and(reed).select(0, 1));
+    If(beside.and(wheat), () => {
+      const gone = mix(WHEAT_ALONE[0] + 3, WHEAT_ALONE[1], r.w).toVar();
+      const away = length(cameraPosition.xz.sub(a.xz));
+      wide.mulAssign(smoothstep(gone.sub(3), gone, away).oneMinus());
+    });
     p.addAssign(across.mul(side.mul(b.z).mul(wide)));
 
     const rgb = vec3(0).toVar();
@@ -772,14 +889,26 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
       );
     })
       .ElseIf(wheat, () => {
+        const straw = col('uPlCrop').mul(CROP_LIGHT).toVar();
+        const gold = col('uPlEar').mul(CROP_LIGHT).toVar();
         rgb.assign(
-          mix(
-            col('uPlCrop').mul(CROP_LIGHT),
-            col('uPlEar').mul(CROP_LIGHT),
-            smoothstep(0.7, 0.88, s),
-          ).mul(mix(vec3(0.72, 0.68, 0.6), vec3(1.16, 1.12, 1.05), r2.y)),
+          dry
+            .select(
+              // (bleached, and greyer than the stems)
+              mix(straw, gold, 0.55).mul(vec3(1, 1.03, 1.12)),
+              // (the bristles are paler than the grain)
+              mix(
+                mix(straw, gold, smoothstep(0.35, 0.85, s).mul(0.8)),
+                gold.mul(mix(vec3(0.9, 0.84, 0.76), vec3(1.12), own.z)),
+                smoothstep(EAR - 0.01, EAR + 0.03, s),
+              ).mul(smoothstep(AWNS, 1, s).mul(0.18).add(1)),
+            )
+            .mul(mix(vec3(0.78, 0.75, 0.68), vec3(1.14, 1.12, 1.07), own.x)),
         );
-        shade.assign(s.mul(s).mul(0.62).add(0.38));
+        // How deep in the crop: light comes in from the side at a field's edge, and all the way down into green leaves.
+        const up = clamp(p.y.sub(a.y).div(a.w), 0, 1).toVar();
+        const deep = mix(0.62, mix(0.58, 0.34, ripe), smoothstep(0.35, 1, c.z));
+        shade.assign(mix(deep, mix(1.15, 1, ripe), up.mul(mix(1, up, ripe))));
       })
       .Else(() => {
         rgb.assign(
@@ -810,6 +939,12 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
         const where = a.xz as unknown as V2;
         rgb.mulAssign(toneAt(where, patchAt(where), share.x));
       });
+    eared.assign(
+      wheat
+        .and(dry.not())
+        .and(ripe.greaterThan(0.5))
+        .select(s.sub(EAR).div(AWNS - EAR), -1),
+    );
     shown.assign(vec4(rgb.mul(shade).mul(r.z.mul(0.4).add(0.8)), side));
     const slope = vec2(
       floor(packed.div(4)).mod(SLOPE.steps),
@@ -824,8 +959,40 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
   })();
   n.normalNode = normalize(cameraViewMatrix.mul(vec4(upright, 0)).xyz);
   // (round: darker towards its edges)
+  // (a pixel that only one corner of a thin blade covers reads past the blade's edge: far wheat was full of black specks)
+  const side = clamp(shown.w, -1, 1);
+  // An ear: two rows of grains, one half a step above the other, dark between them, as long as they are a few pixels long.
+  const row = eared.mul(GRAINS);
+  const gap = smoothstep(
+    0.05,
+    0.55,
+    wave(
+      row.sub(abs(side).mul(0.6)).add(step(0, side).mul(0.5)) as unknown as F,
+    ),
+  );
+  const close = float(1)
+    .sub(smoothstep(0.2, 0.6, fwidth(row)))
+    .mul(step(0, eared))
+    .mul(float(1).sub(step(1, eared)));
+  // The bristles over it: fine lines side by side, not one leaf.
+  const lines = step(1, eared).mul(
+    float(1).sub(smoothstep(0.3, 0.9, fwidth(side).mul(2.5))),
+  );
+  const grains = mix(
+    vec3(1),
+    mix(vec3(0.58, 0.5, 0.42), vec3(1.1), gap),
+    close,
+  ).mul(
+    mix(
+      1,
+      wave(side.mul(2.5) as unknown as F)
+        .mul(0.5)
+        .add(0.62),
+      lines,
+    ),
+  );
   n.colorNode = vec4(
-    shown.xyz.mul(float(1.1).sub(shown.w.mul(shown.w).mul(0.4))),
+    shown.xyz.mul(float(1.1).sub(side.mul(side).mul(0.4))).mul(grains),
     1,
   );
   after(node, 'setupDiffuseColor', (b) => {
