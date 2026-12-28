@@ -484,7 +484,7 @@ function canopy(l: Local, w: number, d: number, h: number): void {
 }
 
 /** Bleached by the sun like the old roads round it: the lots' asphalt texture is that of a new one. */
-const OLD_ASPHALT = new Color(1.6, 1.53, 1.42);
+const OLD_ASPHALT = new Color(2.2, 2.1, 1.94);
 
 /** The iron railing round the green, open at its corners and where a path comes in. */
 function greenRail(j: Frame, lift: Lift): void {
