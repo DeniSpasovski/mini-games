@@ -50,11 +50,11 @@ tests/                 rstest tests (per game sub-folder)
 ## WebGPU (`src/shared/gpu/`)
 
 Rally draws with three's `WebGPURenderer`, the other games with `WebGLRenderer`; `?renderer=webgpu` / `webgl` on any game or tool page
-picks one, `?renderer=webgl2` the first one's WebGL 2 fallback. The WebGPU code loads only when a page draws with it.
+picks one, `?renderer=webgl2` (not rally) the first one's WebGL 2 fallback. The WebGPU code loads only when a page draws with it.
 
 - **Rally without WebGPU** gets `WebGLRenderer` (`prepareRenderer` in `engine/gpu/switch.ts`; the console says why): no WebGPU in the
   browser (or a page over plain `http` that is not localhost), only a software adapter, a device that does not start, or one lost before
-  in this tab. The trees need compute passes, so the `webgl2` fallback (a test mode there) has none. `gpuBackend()` = what a page draws with.
+  in this tab. The trees need compute passes, so three's own WebGL 2 fallback is never used there. `gpuBackend()` = what a page draws with.
 - **The other games** get the WebGL 2 fallback by themselves when `?renderer=webgpu` finds no WebGPU.
 - **Leaving a page**: one the browser keeps for Back gives its device back (`leaving.ts`), or a few stages fill the graphics memory.
 
@@ -63,7 +63,7 @@ picks one, `?renderer=webgl2` the first one's WebGL 2 fallback. The WebGPU code 
   converted one, `{ make(src, data) }` stands for a `ShaderMaterial`. Rally: `engine/gpu/materials.ts`; the other games:
   `render/gpu/materials.ts` with `picture.ts`. A look changed in GLSL is changed in its recipe in the same change.
 - **A hook without a recipe** draws plain, a `ShaderMaterial` without one draws nothing; both are named in `__gpuUnported`
-  (console, dev server). It must stay empty (but for the trees in rally's `webgl2`).
+  (console, dev server). It must stay empty.
 - **Files**: `start.ts` (renderer for a page: `prepareRenderer`, `newRenderer`), `picture.ts` (tone mapping, sRGB, backgrounds,
   shadows as WebGL has them), `renderer.ts` (three's habits that make a drive stutter, undone), `instancing.ts` (instances and
   the limit of 8 vertex buffers), `shell.ts` (`ShaderMaterial` counterparts, live uniforms and textures), `hooks.ts`.
