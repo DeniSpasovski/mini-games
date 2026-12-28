@@ -822,6 +822,8 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
     m.defines = { ...m.defines, RALLY_WET: 0.15, RALLY_PUDDLES: 1 };
   mats.wear.defines = mats.asphalt.defines;
   mats.sidewalk.color.setRGB(0.92, 0.91, 0.88);
+  // (grass soaks less dark than soil: engine/world-shading.ts)
+  mats.lawn.defines = { ...mats.lawn.defines, WS_PLANTS: '1.0' };
   gpuMaterial(mats.lawn, 'lawn', LAWN);
   mats.island.color.copy(mats.sidewalk.color);
   mats.underWalk.color.copy(mats.sidewalk.color);

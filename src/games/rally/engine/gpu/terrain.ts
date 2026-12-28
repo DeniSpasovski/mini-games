@@ -645,6 +645,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
     if (wetStage())
       plantShare.assign(
         max(laid.shares[0], laid.shares[5])
+          .add(laid.shares[4].mul(min(1, mat.mul(1.3))))
           .mul(uncovered)
           .add(uncovered.oneMinus()),
       );
