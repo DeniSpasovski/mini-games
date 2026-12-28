@@ -80,6 +80,7 @@ export const normaM20Fc: CarDef = {
   id: 'norma_m20_fc',
   name: 'Norma M20 FC',
   className: 'E2-SC prototype · RWD',
+  pictureRoad: 'tarmac',
   description:
     'Open carbon sports prototype in hill-climb trim: a Honda race V8 with about 750 hp behind the driver, a six-speed paddle-shift sequential box, ultra-soft slicks and a high-downforce wing package on 600 kg. More than 1,200 hp per tonne: feed the power in.',
   // Night headlights: one projector under a clear cover in each front wing.

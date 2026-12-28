@@ -92,6 +92,7 @@ export const fiesta: CarDef = {
   id: 'fiesta',
   name: 'Fiesta WRC',
   className: 'WRC · AWD turbo',
+  pictureRoad: 'gravel',
   description:
     'World Rally Car of the 2017 rules: 1.6 turbo, 6-speed sequential, active diffs, wide arches, big wing. Short and wide, it turns in like nothing else.',
   sources: [

@@ -173,6 +173,8 @@ export class StageBackdrop {
       renderer,
     );
     scene.add(trees.group);
+    // the road is drawn this far above the ground: stand the tyres on it, not in it
+    s.position.y += 0.03;
     return new StageBackdrop(trees, s.position, s.heading);
   }
 

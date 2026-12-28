@@ -1,0 +1,177 @@
+[
+  {
+    "id": "city-early",
+    "map": "city",
+    "x": 84.8,
+    "z": -66.8,
+    "level": 4
+  },
+  {
+    "id": "city-late",
+    "map": "city",
+    "x": 99.9,
+    "z": 30,
+    "level": 15
+  },
+  {
+    "id": "toy-early",
+    "map": "toy",
+    "x": 70,
+    "z": 13.1,
+    "level": 3
+  },
+  {
+    "id": "toy-late",
+    "map": "toy",
+    "x": -55,
+    "z": 31,
+    "level": 11,
+    "zoom": 0.85
+  },
+  {
+    "id": "animal-early",
+    "map": "animal",
+    "x": -133,
+    "z": 21,
+    "level": 2,
+    "zoom": 0.9
+  },
+  {
+    "id": "animal-late",
+    "map": "animal",
+    "x": 12,
+    "z": 88,
+    "level": 11,
+    "zoom": 0.9
+  },
+  {
+    "id": "construction-early",
+    "map": "construction",
+    "x": -39,
+    "z": 150,
+    "level": 1,
+    "hud": {
+      "score": 0,
+      "pct": 0,
+      "time": 118
+    }
+  },
+  {
+    "id": "construction-late",
+    "map": "construction",
+    "x": 103.9,
+    "z": -81.7,
+    "level": 14,
+    "zoom": 1.5,
+    "yaw": 35,
+    "hud": {
+      "score": 0,
+      "pct": 0,
+      "time": 120
+    }
+  },
+  {
+    "id": "menu-city",
+    "map": "city",
+    "x": -118.1,
+    "z": -171.7,
+    "level": 7,
+    "size": [640, 360]
+  },
+  {
+    "id": "menu-toy",
+    "map": "toy",
+    "x": -80,
+    "z": 34,
+    "level": 9,
+    "zoom": 0.8,
+    "size": [640, 360]
+  },
+  {
+    "id": "menu-animal",
+    "map": "animal",
+    "x": 20.1,
+    "z": 112.8,
+    "level": 10,
+    "size": [640, 360]
+  },
+  {
+    "id": "menu-construction",
+    "map": "construction",
+    "x": 103.9,
+    "z": -81.7,
+    "level": 14,
+    "zoom": 1.5,
+    "yaw": 35,
+    "hud": {
+      "score": 0,
+      "pct": 0,
+      "time": 120
+    },
+    "size": [640, 360]
+  },
+  {
+    "id": "thumbnail",
+    "map": "city",
+    "x": 99.9,
+    "z": 30,
+    "level": 15,
+    "thumbnail": true
+  },
+  {
+    "id": "ui-hud",
+    "map": "city",
+    "x": -108.1,
+    "z": 112,
+    "level": 2,
+    "zoom": 0.85,
+    "hud": {
+      "score": 46,
+      "pct": 0.01,
+      "time": 223
+    }
+  },
+  {
+    "id": "ui-banner",
+    "map": "city",
+    "x": -108.1,
+    "z": 112,
+    "level": 2,
+    "zoom": 0.85,
+    "hud": {
+      "score": 46,
+      "pct": 0.01,
+      "time": 223
+    },
+    "banner": true
+  },
+  {
+    "id": "ui-results",
+    "map": "city",
+    "x": -108.1,
+    "z": 112,
+    "level": 2,
+    "results": {
+      "score": 8505,
+      "level": 18,
+      "eaten": 2173,
+      "pct": 0.95
+    },
+    "zoom": 0.85
+  },
+  {
+    "id": "ui-welcome",
+    "screen": "welcome",
+    "angle": 0.6
+  },
+  {
+    "id": "ui-maps",
+    "screen": "maps",
+    "angle": 0.6
+  },
+  {
+    "id": "ui-time",
+    "screen": "time",
+    "angle": 0.6
+  }
+]

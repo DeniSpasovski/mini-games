@@ -19,6 +19,8 @@ export interface CarDef {
   /** e.g. "Group N AWD", shown in menus. */
   className: string;
   description: string;
+  /** The short road its README pictures are taken on (car viewer backdrop, `scripts/rally/screenshots.mjs`). */
+  pictureRoad: 'gravel' | 'tarmac';
   /** External resources used (models, references; shown on the About screen). Keep public/models/CREDITS.md in sync. */
   sources?: SourceLink[];
   physics: CarPhysicsDef;

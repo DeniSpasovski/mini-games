@@ -77,6 +77,7 @@ export const audiRs6: CarDef = {
   id: 'audi_rs6',
   name: 'Audi RS6',
   className: 'Performance estate · AWD V8',
+  pictureRoad: 'tarmac',
   description:
     'A 600 hp estate: twin-turbo 4.0 litre V8, eight-speed automatic and permanent four-wheel drive. Very quick in a straight line, heavy to turn: brake early and let the quattro pull you out.',
   sources: [
