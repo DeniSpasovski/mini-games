@@ -326,7 +326,7 @@ secret laboratory. Hills are edible items; rivers and ponds are water the hole c
 **Exactly 21 000 points per seed** (enough for level 25 near a full clear). Items keep `3 + 0.15 × size` m from the coast
 so the biggest hole can reach them. Catalog: `items/catalog-animal.ts` (183 own types + the 9 City greenery items in
 `SHARED_CITY_IDS`), animals as baked models (`items/models/animal.bin`, see ANIMAL-ISLAND.md 6.3), builders
-`build-nature.ts`, `build-zoo.ts`. They run in
+`build-nature.ts`, `build-mounds.ts`, `build-zoo.ts`. They run in
 `Mesher.fitted(w, d, h, ...)`: designed by proportion and scaled so the built size equals the catalog size. Very small
 animals have fewer details (parts under ~4 mm cannot be clip-free).
 
