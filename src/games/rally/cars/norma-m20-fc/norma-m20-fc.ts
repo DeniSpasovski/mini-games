@@ -91,6 +91,7 @@ export const normaM20Fc: CarDef = {
     penumbra: 0.4,
     spill: 0.18,
   },
+  cameras: { hood: [0.9, 0.98], bumper: [0.35, 2.57] },
   // Flat-plane race V8 on an open exhaust, sequential race box.
   sound: {
     layout: 'v8flat',

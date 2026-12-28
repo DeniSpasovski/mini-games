@@ -97,6 +97,7 @@ export const peugeot206: CarDef = {
     penumbra: 0.65,
     spill: 0.22,
   },
+  cameras: { hood: [1.12, 0.85], bumper: [0.55, 1.75] },
   // 2.0 litre 16V four on a sports exhaust, naturally aspirated, 5-speed manual.
   sound: {
     layout: 'i4',

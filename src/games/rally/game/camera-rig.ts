@@ -1,4 +1,5 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import type { CarDef } from '../cars/shared/types';
 import type { Vehicle } from '../physics/vehicle';
 
 /**
@@ -18,6 +19,14 @@ export const CAMERA_MODES: CameraMode[] = [
 const LOOK_FOLLOW = 12;
 const LOOK_RETURN = 8;
 
+/** The car the in-car cameras sit on. */
+export type CameraCar = Pick<CarDef, 'cameras' | 'physics'>;
+export type InCarMode = 'hood' | 'bumper';
+/** How far each in-car camera's aim, 10 m ahead, is lifted (m). */
+const AIM = { hood: -0.3, bumper: 0.1 };
+/** In-car field of view at rest (deg); it widens with speed. */
+export const IN_CAR_FOV = 68;
+
 /** Right stick, dead zone removed: (0, 0) = released. */
 export interface LookInput {
   /** + = stick right. */
@@ -27,11 +36,22 @@ export interface LookInput {
 }
 const NO_LOOK: LookInput = { x: 0, y: 0 };
 
+/** An in-car camera on `car`: the eye in the body's frame (m, from the centre of mass) and the lift of its aim. */
+export function inCarView(
+  car: CameraCar,
+  mode: InCarMode,
+): { eye: [number, number, number]; aim: number } {
+  const { cameras, physics } = car;
+  const [y, z] = cameras[mode];
+  const eye: [number, number, number] = [0, y - physics.comHeight, z];
+  return { eye, aim: AIM[mode] };
+}
+
 /**
  * Nearest thing drawn (m): in the car, and behind it, where nothing comes as close. Depth tells two surfaces apart by this
  * much more: at 0.1 m a sign's face and its board (5 mm) ran into each other from 80 m on.
  */
-const NEAR = { car: 0.1, chase: 0.4 };
+export const NEAR = { car: 0.1, chase: 0.4 };
 
 const _v = new Vector3();
 const _t = new Vector3();
@@ -57,6 +77,7 @@ export class CameraRig {
   constructor(
     readonly camera: PerspectiveCamera,
     private groundHeight: (x: number, z: number) => number,
+    private car: CameraCar,
   ) {}
 
   next(): void {
@@ -104,27 +125,23 @@ export class CameraRig {
     );
 
     if (this.mode === 'hood' || this.mode === 'bumper') {
-      const local =
-        this.mode === 'hood' ? _v.set(0, 0.62, 0.15) : _v.set(0, 0.05, 2.05);
+      const view = inCarView(this.car, this.mode);
+      const local = _v.set(...view.eye);
       cam.position.copy(local.applyQuaternion(v.quaternion)).add(carPos);
       // Steady: the same point without the body's pitch / roll.
-      if (this.mode === 'hood') this.steady.set(0, 0.62, 0.15);
-      else this.steady.set(0, 0.05, 2.05);
       this.steady
+        .set(...view.eye)
         .applyAxisAngle(_up, Math.atan2(forward.x, forward.z))
         .add(carPos);
       cam.up.copy(up);
       // Looking around from the seat: turn the view about the car's up axis.
       _t.copy(forward).applyAxisAngle(up, -this.lookYaw);
       cam.lookAt(
-        _t
-          .multiplyScalar(10)
-          .add(cam.position)
-          .addScaledVector(up, this.mode === 'hood' ? -0.3 : 0.1),
+        _t.multiplyScalar(10).add(cam.position).addScaledVector(up, view.aim),
       );
       cam.fov = MathUtils.lerp(
         cam.fov,
-        68 + speed * 0.12,
+        IN_CAR_FOV + speed * 0.12,
         1 - Math.exp(-dt * 3),
       );
       cam.near = NEAR.car;
