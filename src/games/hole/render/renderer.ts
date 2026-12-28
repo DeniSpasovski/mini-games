@@ -19,7 +19,7 @@ import {
   type WebGLRendererParameters,
 } from 'three';
 import { newRenderer, prepareRenderer } from '../../../shared/gpu/start';
-import { SKY } from './materials';
+import { holeSky, setItemDetail, SKY } from './materials';
 
 export type QualityName = 'low' | 'high';
 
@@ -70,6 +70,7 @@ export function createRenderer(
   container: HTMLElement,
   quality: Quality,
 ): WebGLRenderer {
+  setItemDetail(quality.name !== 'low');
   const renderer = newRenderer(options(quality));
   renderer.setPixelRatio(
     Math.min(window.devicePixelRatio, quality.maxPixelRatio),
@@ -112,8 +113,8 @@ export function bindCameraAspect(
 
 /** Sun, sky light, fog. The shadow box follows the focus point and grows with the camera distance. */
 export class Environment {
-  readonly sun = new DirectionalLight(0xfff1d6, 2.4);
-  readonly hemi = new HemisphereLight(0xdff1ff, 0x7e9b6a, 1.5);
+  readonly sun = new DirectionalLight(0xfff1d6, 2.6);
+  readonly hemi = new HemisphereLight(0xdff1ff, 0x7e9b6a, 1.45);
   /** Gradient sky (horizon colour = fog colour, up to `skyTop`); hidden for maps without a sky colour (indoors). */
   readonly dome: Mesh;
   private domeGeo = new SphereGeometry(1, 24, 12);
@@ -129,7 +130,6 @@ export class Environment {
     this.sun.castShadow = quality.shadows;
     this.sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
     this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.05;
     this.domeGeo.setAttribute(
       'color',
       new Float32BufferAttribute(this.domeGeo.attributes.position.count * 3, 3),
@@ -185,6 +185,8 @@ export class Environment {
     }
     // snap to the shadow texel grid so shadows don't shimmer while moving
     const texel = (2 * e) / this.sun.shadow.mapSize.x;
+    // items receive shadows too: look them up a texel and a half out, or they shade themselves in stripes
+    this.sun.shadow.normalBias = Math.max(0.03, texel * 1.5);
     const fx = Math.round(focus.x / texel) * texel;
     const fz = Math.round(focus.z / texel) * texel;
     this.sun.target.position.set(fx, 0, fz);
@@ -207,6 +209,8 @@ export class Environment {
     this.hemi.color.setHex(m.hemiSky);
     this.hemi.groundColor.setHex(m.hemiGround);
     this.sun.color.setHex(m.sun);
+    holeSky.uSkyLight.value.setHex(m.hemiSky);
+    holeSky.uGroundLight.value.setHex(m.hemiGround);
   }
 
   setFog(near: number, far: number, scene: Scene): void {

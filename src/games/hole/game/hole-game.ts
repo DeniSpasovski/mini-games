@@ -19,6 +19,7 @@ import { clearHoleFade, updateHoleFade } from '../render/hole-fade';
 import { ItemInstances } from '../render/item-instances';
 import { LeftoverRings } from '../render/leftover-rings';
 import { Puffs } from '../render/puffs';
+import { drawnBy } from '../../../shared/stats-overlay';
 import {
   Environment,
   QUALITY,
@@ -41,11 +42,13 @@ import {
 } from '../sim/progression';
 import { Sim } from '../sim/sim';
 import { Sfx } from './audio';
+import { Bench, type BenchStep } from './bench';
 import { el } from './dom';
 import { Hud } from './hud';
 import { Controls } from './input';
 import { onBackground } from './ios';
 import { Menu, type MenuApi } from './menu';
+import { loadModels } from '../items/models';
 import {
   bestScore,
   loadScores,
@@ -83,14 +86,18 @@ function qualityOf(params: URLSearchParams, settings: HoleSettings): Quality {
   return ownValue(QUALITY, name) ?? QUALITY.high;
 }
 
-/** Awaited before `new HoleGame`: the WebGPU renderer starts asynchronously. */
-export const prepareGame = (): Promise<void> =>
-  startRenderer(
-    qualityOf(
-      new URLSearchParams(location.search),
-      loadSettings(defaultStorage()),
+/** Awaited before `new HoleGame`: the WebGPU renderer starts asynchronously, the modelled items load. */
+export const prepareGame = async (): Promise<void> => {
+  await Promise.all([
+    startRenderer(
+      qualityOf(
+        new URLSearchParams(location.search),
+        loadSettings(defaultStorage()),
+      ),
     ),
-  );
+    loadModels(),
+  ]);
+};
 
 /**
  * The play page: menu <-> run loop. Fixed-step sim (60 Hz) + render
@@ -106,6 +113,7 @@ export class HoleGame {
   readonly store = defaultStorage();
   readonly settings: HoleSettings;
   private renderer;
+  private quality!: Quality;
   private env: Environment;
   private ground: Object3D | null = null;
   private holeMesh: HoleMesh;
@@ -119,6 +127,8 @@ export class HoleGame {
   private controls: Controls;
   private sfx = new Sfx();
   private bot: Bot | null = null;
+  /** `?bench=1`: the speed test drives the game. */
+  private bench: Bench | null = null;
   private difficulty: Difficulty = DIFFICULTIES[1];
   private seconds = 250;
   private acc = 0;
@@ -153,7 +163,7 @@ export class HoleGame {
     const colorParam = this.params.get('color');
     if (colorParam && HOLE_COLORS.some((c) => c.id === colorParam))
       this.settings.color = colorParam;
-    const quality = qualityOf(this.params, this.settings);
+    const quality = (this.quality = qualityOf(this.params, this.settings));
 
     root.classList.add('hg-root');
     root.append(this.stage);
@@ -167,7 +177,7 @@ export class HoleGame {
     this.holeMesh = new HoleMesh(holeColorById(this.settings.color));
     this.scene.add(this.holeMesh.group, this.puffs.group, this.rings.object);
     this.sim = new Sim(this.map, { seconds: 1e9 });
-    this.instances = new ItemInstances(this.sim.world);
+    this.instances = this.newInstances(this.sim);
     this.scene.add(this.instances.group);
     this.leftovers = new LeftoverRings(this.sim.world);
     this.scene.add(this.leftovers.mesh);
@@ -190,7 +200,9 @@ export class HoleGame {
 
     // dev deep link: ?difficulty=hard skips the menu
     const diff = this.params.get('difficulty');
-    if (diff) {
+    if (this.params.get('bench') === '1') {
+      this.startBench();
+    } else if (diff) {
       this.startRun(difficultyById(diff));
     } else {
       this.menu.welcome();
@@ -260,7 +272,7 @@ export class HoleGame {
     // ?seed= (dev links) wins over the menu choice
     this.map = def.generate(
       paramInt(this.params.get('seed'), -1e9, 1e9, null) ??
-        (def.seeded ? this.settings.seed : 1),
+        (def.seeded && !this.params.has('bench') ? this.settings.seed : 1),
     );
     if (this.ground) {
       this.scene.remove(this.ground);
@@ -288,13 +300,18 @@ export class HoleGame {
     this.scene.remove(this.instances.group);
     this.disposeInstances();
     (this as { sim: Sim }).sim = sim;
-    this.instances = new ItemInstances(sim.world);
+    this.instances = this.newInstances(sim);
     this.scene.add(this.instances.group);
     this.scene.remove(this.leftovers.mesh);
     this.leftovers.dispose();
     this.leftovers = new LeftoverRings(sim.world);
     this.scene.add(this.leftovers.mesh);
     return sim;
+  }
+
+  /** Item meshes of a world; `low` quality only builds the simple ones. */
+  private newInstances(sim: Sim): ItemInstances {
+    return new ItemInstances(sim.world, undefined, this.quality.name !== 'low');
   }
 
   private startPos(): { x: number; z: number } | undefined {
@@ -316,6 +333,55 @@ export class HoleGame {
     this.holeMesh.group.visible = true;
     this.syncHole(1);
     this.hud.show(false);
+  }
+
+  // ------------------------------------------------------------------ speed test
+  private startBench(): void {
+    const only = this.params.get('map');
+    this.bench = new Bench(
+      this.root,
+      MAPS.filter((m) => !only || m.id === getMapDef(only).id).map((m) => m.id),
+      (step) => this.benchStep(step),
+      () => {
+        const c = this.renderer.domElement;
+        return `${this.quality.name} quality, ${c.width} x ${c.height} px, version ${gameManifest.version}`;
+      },
+    );
+    this.sfx.volume = 0;
+    this.renderer.info.autoReset = false; // count the shadow pass too
+    this.bench.begin();
+  }
+
+  /** A run of one level from the map's start, the bot at the stick, no timer and no resolution scaling. */
+  private benchStep({ map, level }: BenchStep): void {
+    this.menu.hide();
+    if (map !== this.mapDef.id) this.setMap(map);
+    this.startLevel = level;
+    const sim = this.newSim(1e9);
+    this.bot = new Bot(sim, BOT_SKILLS.good, 7);
+    this.holeMesh.setColor(holeColorById(this.settings.color));
+    this.hud.show(false);
+    this.prev = { x: sim.hole.x, z: sim.hole.z, d: sim.hole.diameter };
+    this.syncHole(1);
+    this.rig.snap();
+    this.updateRig(0);
+    this.acc = 0;
+    this.state = 'playing';
+    this.controls.enabled = false;
+  }
+
+  private benchFrame(ms: number): void {
+    const info = this.renderer.info;
+    info.reset();
+    const t0 = performance.now();
+    this.tick(STEP, true); // one sim step per frame: the same path on every device
+    const workMs = performance.now() - t0;
+    const { calls, triangles } = drawnBy(this.renderer);
+    this.bench!.frame({ frameMs: ms, workMs, calls, triangles });
+    if (this.bench!.done) {
+      this.state = 'paused';
+      this.bench = null;
+    }
   }
 
   private startRun(d: Difficulty): void {
@@ -378,6 +444,7 @@ export class HoleGame {
   /** Dev runs (custom time / start level / bot) are not ranked and not tracked. */
   private ranked(): boolean {
     return (
+      this.params.get('bench') === null &&
       this.params.get('time') === null &&
       this.params.get('level') === null &&
       this.params.get('bot') !== '1'
@@ -540,6 +607,7 @@ export class HoleGame {
     if (idle && this.state !== 'ending' && ms < IDLE_FRAME_MS - 4) return;
     const dt = Math.min(0.1, ms / 1000);
     this.lastFrame = now;
+    if (this.bench && this.state === 'playing') return this.benchFrame(ms);
     this.adaptResolution(ms, now);
     this.tick(dt, true);
   }

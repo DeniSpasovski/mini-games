@@ -11,8 +11,8 @@
 
 1. **Fits in your hand.** iPad and phones first: one finger steers, every menu works by touch. Keyboard, mouse and
    gamepad work too (the gamepad drives the menus as well).
-2. **Blocky but polished.** Box-built models, a small palette, soft sun shadows and good motion (falling, tipping, a
-   pulse on level-up).
+2. **Well-made toys.** Soft edges, smooth round shapes, a small palette, warm light and good motion (falling,
+   tipping, a pulse on level-up).
 3. **Readable growth.** You can always see what you can eat next; the camera pulls back as the hole grows, so steering
    feels the same at every level.
 4. **Short loop.** Pick a map and a time, play, see your score, play again. No accounts or online features.
@@ -356,12 +356,14 @@ boing (inflatables), grunt (animals), thud (hills, rocks, heaps), clank (zoo, la
 
 ## Art style
 
-- **Blocky.** Everything is built in code from boxes, a few low-sided cylinders and cones, and faceted balls / eggs /
-  domes ("Round parts"). No bevels, flat shading, chunky proportions.
-- **Vertex colours** carry all colour (`items/kit.ts`, palette `PAL`). Parts marked `paint` take a per-instance colour
-  through a shader patch (`render/materials.ts`); their vertex colour is white.
-- **Window tiles**: buildings use one of three 16×16 pixel-art window textures (`punched`, `ribbon`, `glass`, nearest
-  filter, 1 tile per 3 m × 3.2 m). No other item textures.
+- **Well-made toys.** Soft edges, smooth round shapes, chunky proportions, one material feel per part (matte, plastic,
+  metal, glass, plush, foliage). Built in code (`items/kit.ts`) or modelled in Blender by our own scripts.
+- **Vertex colours** carry all colour (palette `PAL`). Parts marked `paint` take a per-instance colour through a shader
+  patch (`render/materials.ts`); their vertex colour is white.
+- **Window tiles**: buildings use one of three 128×128 window textures (`punched`, `ribbon`, `glass`, 1 tile per
+  3 m × 3.2 m); the panes get the glass shine.
+- **Surface tiles** (`items/surfaces.ts`, drawn in code into one texture array): grass, asphalt, paving, dirt, sand,
+  wood, brick, roof, fabric. They only shade the vertex colour, on items and on the ground.
 - **Glow**: a part with `{ glow: true }` writes paint attribute 2; the material adds its vertex colour on top of the
   lighting (`vGlow`), for screens, lamps and robot eyes. Attribute 1 = "takes the instance colour".
 - **Glass**: a part with `{ glass: true }` writes paint attribute 3; the material drops every other screen pixel
@@ -369,14 +371,41 @@ boing (inflatables), grunt (animals), thud (hills, rocks, heaps), clank (zoo, la
   not rest on solid discs (use `caps: false` rings).
 - **Ambient occlusion feel**: vertex colours darken over the bottom 20 % (max 4 m) of every item.
 - **Lighting**: warm sun with one 2048 shadow map, hemisphere light, light fog; outdoor maps add a gradient sky dome
-  (`mood.skyTop`). `low` quality turns shadows off, caps the pixel ratio at 1.5 and drops antialiasing. No tone mapping.
+  (`mood.skyTop`). Items shine by material class (`MATERIAL_LOOKS`), reflect the sky colours, roll off highlights
+  softly, cast and receive shadows and sit on a soft contact shade (`render/contact-shade.ts`). No tone mapping. `low`
+  turns shadows, shine and surface tiles off, draws the simple meshes, caps the pixel ratio at 1.5, no antialiasing.
 - **Triangle budgets** per item group are enforced by `tests/hole/items.test.ts` and the `toy-` / `animal-` /
-  `construction-items` tests. Each item is built once and every placement is an instance in a `BatchedMesh`.
+  `construction-items` tests (the full mesh may have 4× the simple one's). Each item is built once per level of detail
+  and every placement is an instance in a `BatchedMesh`.
 - **No clipping** (`tests/hole/clip.test.ts` and the per-map clip tests, checker `debug/clip-check.ts`): no two faces
   that point the same way may share a plane (within 4 mm) and overlap (z-fighting), and no box / cylinder may be
   completely hidden inside the model. The failure names the builder `file:line` (`Mesher.trace`). When building: decals
   and panels sit 1-3 cm proud, parts meeting at a corner differ by a few mm, wheels stick out (`WHEEL_OUT`), glass bands
   use `glassBand()`.
+
+### Building blocks
+
+`buildItemGeometry(id, variant, lod)` builds `lod` 0 (full: chamfers, more facets) or 1 (simple: the shadow caster, all
+that `low` draws, and what an item small on screen is drawn with). The item viewer's **Detail** select (`lod=`) shows
+either. Every call below takes `mat` (default by item group), `surf` and `hard` (flat faces, sharp edges) next to
+`paint` / `glow` / `glass`.
+
+<!-- prettier-ignore -->
+```ts
+m.box(0, 0, 0, 1.8, 0.9, 0.6, PAL.red, { mat: 'plastic' }); // soft edges; bevel: 0.2 sets the chamfer
+m.box(0, 0.9, 0, 1.8, 0.05, 0.6, PAL.wood, { surf: 'wood', hard: true }); // a sharp plank
+m.cyl(0, 0, 0, 0.3, 0.3, 0.5, 12, PAL.grey, { mat: 'metal' }); // smooth, chamfered rim
+m.ball(0, 1, 0, 0.5, 0.4, 0.5, PAL.white, { mat: 'plush', square: 0.6 }); // square < 1: cushion
+m.lathe(0, 0, 0, [[0.3, 0], [0.4, 0.2], [0.15, 0.6], [0, 0.65]], PAL.blue); // [radius, height] profile
+m.capsule([0, 0, 0], [0, 0.6, 0.2], 0.1, PAL.skin); // limbs, pipes, handles
+m.loft([{ at: -1, w: 0.6, h: 0.3 }, { at: 0, w: 0.9, h: 0.7 }, { at: 1, w: 0.5, h: 0.2 }], PAL.green); // hulls
+m.vault(0, 2, 0, 3, 2, 0.8, PAL.roof, { surf: 'roof', endColor: PAL.cream }); // barrel roof
+```
+
+- Ground: set `soup.surf = 'grass'` (`render/soup.ts`) before the triangles and draw with `createGroundMaterial()`.
+- Models: `scripts/hole/models/<set>.py` makes the meshes in Blender, `bake.py` (its header has the format) writes
+  `items/models/<set>.bin`; a model replaces the builder of the same item id and is scaled to the catalog size.
+  `loadModels()` must have finished before an item is built.
 
 ## Assets
 
@@ -471,12 +500,12 @@ level. Changing a size can change the tier and points: bump `MAP_SCORING_VERSION
 | 25   | 50  | `skyscraper_mega`    | skyscraper  | 32×32×140     | 35.0 | downtown centre             |                                                |
 | 25   | 50  | `landmark_tower`     | skyscraper  | 34×30×135     | 34.0 | downtown centre             | the island's signature building, 1 copy        |
 
-Builders share the `Mesher` in `items/kit.ts`: `box()` (taper, window UVs, paint flag), `cyl()` (cylinder / cone, any
-axis), `gable()`, `hip()`, `ball()` and `xf()` for local transforms. Each item merges into one non-indexed geometry with
-its pivot at the ground centre. Vehicles run along X and face +X; people and facades face +Z.
+Builders share the `Mesher` in `items/kit.ts` (parts: "Building blocks" above, plus `gable()`, `hip()` and `xf()` for
+local transforms). Each item merges into one geometry (welded to indexed when batched) with its pivot at the ground
+centre. Vehicles run along X and face +X; people and facades face +Z.
 
-**Round parts.** `ball(cx, cy, cz, rx, ry, rz, color, opts)` is a faceted ellipsoid: `seg` / `rings` (default by size from
-`roundDetail`; triangles = 2 × seg × (rings − 1)), `taper` (egg), `half` (dome on its base, `bottom` closes it), `jitter` +
+**Round parts.** `ball(cx, cy, cz, rx, ry, rz, color, opts)` is a smooth ellipsoid: `seg` / `rings` (default by size from
+`roundDetail`, more at full detail; triangles = 2 × seg × (rings − 1)), `taper` (egg), `half` (dome on its base, `bottom` closes it), `jitter` +
 `seed` (seeded radius noise), `paint` / `glow` like `box()`. Odd ring counts have no equator row, so builders use `blob()`
 (`build-small.ts`, takes a bounding box like `box()`), which widens the radii to keep the catalog size.
 
@@ -587,6 +616,10 @@ viewers share `debug/viewer-shell.ts`: renderer, lights and the stencil-cut grou
   sliders for camera distance / pitch and the joystick). With it on, the joystick prints its vector next to the finger.
 - `F4` (or the HUD button): eat-rule rings round the nearest idle items (`debug/eat-rings.ts`), green = edible now, red =
   too big, labelled with the item's hole level.
+- **Speed test** `./?bench=1` (`&map=` for one map): the bot plays levels 1, 8 and 15 of each map from the start, then a
+  table of fps, frame times, triangles and draw calls stays on screen (`game/bench.ts`). Nothing is scored.
+- **Triangle / call count** (dev server running): `node scripts/hole/measure.mjs` (start spot, levels 1 to 15, shadow
+  pass included).
 - Console: `__hole.benchmark(240)` (average and worst ms per frame incl. GPU, works with the tab hidden),
   `__hole.advance(seconds)` (steps without animation frames), `__hole.sim`, `__hole.setLevel(n)`.
 - **Screenshots** (README, menu cards, portal cover): `node scripts/hole/screenshots.mjs` (dev server running) retakes them
@@ -606,7 +639,8 @@ viewers share `debug/viewer-shell.ts`: renderer, lights and the stencil-cut grou
 | `movers`                                                   | leash, ground rules, determinism, spatial hash, flee, speed cap, a 2 500-mover tick                                                       |
 | `sim`                                                      | eating, teeter, level-up carry, clamp, clear bonus, time-up, fall determinism, identical bot runs, balance bands                          |
 | `game`, `input`, `settings`                                | joystick maths, top 10 order and cut-off, settings storage                                                                                |
-| `kit-ball`, `item-instances`, `city-decor`, `puffs`        | round primitive, batch culling + the three.js internals it relies on, render-only dressing, puff pool                                     |
+| `kit`, `kit-ball`, `item-instances`, `bench`               | building blocks, model loader, batch culling and detail levels + the three.js internals it relies on, speed test rows                     |
+| `city-decor`, `puffs`                                      | render-only dressing, puff pool                                                                                                           |
 | `release`                                                  | every registered map is listed once in `release.ts`                                                                                       |
 
 Slow playtests are in `integration-tests/hole/`: `city-movers` (cars stay on the asphalt and don't stack, strollers stay
@@ -628,7 +662,8 @@ src/games/hole/
   items/
     catalog.ts                 ItemDef table (City) + per-map lists; size / tier / level / points derived
     catalog-toy|animal|construction.ts   the other maps' catalogs
-    kit.ts                     Mesher (box / cyl / gable / hip / ball, transforms, vertex colours, window UVs) + palette
+    kit.ts                     Mesher (soft box / cyl / ball / lathe / loft ..., materials, two details) + palette
+    surfaces.ts, models.ts     surface tile names; baked Blender models (models/<set>.bin)
     kit-toy.ts, kit-site.ts    fraction-based recipe helpers
     build-*.ts                 procedural builders (City: small, vehicles, buildings; toy: plush, toys, toyveh,
                                landmarks; animal: animals, nature, zoo; construction: site, machines)
@@ -641,16 +676,18 @@ src/games/hole/
     toy/, animal/, construction/   each map's generator (+ layouts.ts / biomes.ts / layout.ts)
   render/
     renderer.ts                renderer (stencil on), quality tiers, lights, fog, shadow box
-    materials.ts               item materials (window tiles, paint / glow / glass), stencil cut, building fade
+    materials.ts               item materials (shine by class, surface tiles, paint / glow / glass), stencil cut, fade
+    surfaces.ts, contact-shade.ts, weld.ts   the surface texture array, shade under items, indexed item meshes
     map-ground.ts              picks ground.ts / toy-ground.ts / animal-ground.ts / construction-ground.ts; soup.ts builds the triangles
     city-decor.ts, water.ts, toy-floor.ts, toy-signs.ts   render-only dressing
     hole-mesh.ts, hole-fade.ts, puffs.ts, leftover-rings.ts   the hole and its effects
-    item-instances.ts          BatchedMesh per material style + shadow flag, own culling, LOD
+    item-instances.ts          BatchedMesh per material style + shadow flag, own culling, two detail levels
     camera-rig.ts              follow camera, distance / pitch per level, portrait factor
     gpu/materials.ts           the patched materials on WebGPU (root `DETAILS.md` "WebGPU")
   game/
     hole-game.ts               menu <-> run loop, fixed step + interpolation, events -> HUD / audio
     input.ts, stick.ts         joystick + keyboard + pad; the maths is separate and tested
+    bench.ts                   the `?bench=1` speed test
     hud.ts, menu.ts, dom.ts, icons.ts, hole.css, ui-tokens.css
     scores.ts, settings.ts, storage.ts   localStorage with an in-memory fallback
     audio.ts, ios.ts
@@ -661,7 +698,7 @@ tests/hole/, integration-tests/hole/
 ### Performance
 
 Targets: 60 fps on an iPad (A12 or newer), 30+ fps on a mid-range phone, pixel ratio capped at 2 (1.5 on `low`). Measure
-with `__hole.benchmark(240)`; real-device numbers are still open (`TASKS.md`).
+on the device with `./?bench=1`; real-device numbers are still open (`TASKS.md`).
 
 - **Batched items** (`render/item-instances.ts`): every item of one material style (`prop`, `punched`, `ribbon`, `glass`)
   and shadow flag (size ≥ 0.5 m casts) is one `BatchedMesh`, drawn with one multi-draw call per pass
@@ -670,7 +707,8 @@ with `__hole.benchmark(240)`; real-device numbers are still open (`TASKS.md`).
   id range. One frustum test per cell, visible cells sorted front to back, and a per-item sphere test only in cells that
   cross the frustum edge.
 - **Level of detail** (`setView`, with the rig distance): items smaller than distance × `TINY_K` (about 2 px) are not
-  drawn, smaller than distance × `SHADOW_TINY_K` cast no shadow. Viewers skip it.
+  drawn, smaller than distance × `SHADOW_TINY_K` cast no shadow. Viewers skip it. An item whose size is under
+  `LOD_K` × its distance from the camera is drawn with the simple mesh; shadows always use it.
 - **Paint**: per-instance colours are the batch colour texture; the `paint` patch covers `instanceColor` and
   `getBatchingColor`. `tests/hole/item-instances.test.ts` fails if a three.js upgrade renames the internals it relies on.
 - **Partial matrix upload** (`ItemBatch.setMatrix` / `flushMatrixRows`): after the first render only changed texture rows

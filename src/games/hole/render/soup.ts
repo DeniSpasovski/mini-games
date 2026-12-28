@@ -1,4 +1,5 @@
 import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
+import { SURFACES, type Surface } from '../items/surfaces';
 
 export type V3 = [number, number, number];
 
@@ -9,6 +10,10 @@ export type V3 = [number, number, number];
 export class Soup {
   pos: number[] = [];
   col: number[] = [];
+  /** Surface tile per vertex (index in `SURFACES`). */
+  private surfs: number[] = [];
+  /** Surface tile of the triangles added from now on (`items/surfaces.ts`, drawn by `createGroundMaterial`). */
+  surf: Surface = 'none';
   private c = new Color();
 
   get triangles(): number {
@@ -17,7 +22,9 @@ export class Soup {
 
   tri(a: V3, b: V3, d: V3, color: number): void {
     this.c.setHex(color);
+    const surf = SURFACES.indexOf(this.surf);
     for (const p of [a, b, d]) {
+      this.surfs.push(surf);
       this.pos.push(p[0], p[1], p[2]);
       this.col.push(this.c.r, this.c.g, this.c.b);
     }
@@ -132,6 +139,7 @@ export class Soup {
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new Float32BufferAttribute(this.col, 3));
+    g.setAttribute('surf', new Float32BufferAttribute(this.surfs, 1));
     g.computeVertexNormals();
     return g;
   }

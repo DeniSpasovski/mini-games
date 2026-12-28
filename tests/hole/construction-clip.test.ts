@@ -1,11 +1,15 @@
+import { loadModels } from '../../src/games/hole/items/models';
 import { expect, test } from '@rstest/core';
 import { CONSTRUCTION_ITEMS } from '../../src/games/hole/items/catalog';
 import { buildItemGeometry } from '../../src/games/hole/items/builders';
 import { Mesher } from '../../src/games/hole/items/kit';
 import { findBuried, findZFights } from '../../src/games/hole/debug/clip-check';
 
+await loadModels(); // modelled items replace their builders, as in the game
+
 // Same clipping rules as the City items (see clip.test.ts); the failure names the builder file:line.
 Mesher.trace = true;
+// Checked on the simple mesh: the full one only chamfers its edges and adds facets to the same parts.
 
 const fmt = (v: number[]) => v.map((x) => x.toFixed(2)).join(',');
 
@@ -13,7 +17,7 @@ test('construction items: no z-fighting and no buried parts', () => {
   const report: string[] = [];
   for (const it of CONSTRUCTION_ITEMS)
     for (let v = 0; v < it.variants; v++) {
-      const g = buildItemGeometry(it.id, v);
+      const g = buildItemGeometry(it.id, v, 1);
       const fights = findZFights(g);
       const sites = g.userData.sites as string[];
       if (fights.length) {

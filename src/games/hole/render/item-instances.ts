@@ -16,7 +16,9 @@ import {
 import { isGpu } from '../../../shared/gpu/switch';
 import { buildItemGeometry } from '../items/builders';
 import type { ItemStyle } from '../items/catalog';
+import { ContactShade, SHADE_MIN_SIZE } from './contact-shade';
 import { getItemMaterials } from './materials';
+import { weld } from './weld';
 import { FallState, fallPose } from '../sim/fall';
 import { TEETER_MAX } from '../sim/eat';
 import type { World } from '../sim/world';
@@ -32,6 +34,11 @@ const BOUNDS_MARGIN = 14;
 export const TINY_K = 0.003;
 /** Items smaller than `camera distance x` this cast no shadow (their shadow is a texel or two). */
 export const SHADOW_TINY_K = 0.008;
+/**
+ * Items at least `camera distance to the item x` this big are drawn at full detail (chamfers, more facets); smaller
+ * ones draw the simple mesh. 0.035 is about 60 px on a tablet screen. Shadows always use the simple mesh.
+ */
+export const LOD_K = 0.035;
 /** Items at least this big (m) cast a shadow at all. */
 const SHADOW_MIN_SIZE = 0.5;
 
@@ -72,6 +79,11 @@ class ItemBatch extends BatchedMesh {
   private size: Float32Array;
   private drawStart: Int32Array;
   private drawCount: Int32Array;
+  /** Draw range of the simple mesh (= the full one when there is no other). */
+  private farStart: Int32Array;
+  private farCount: Int32Array;
+  /** `LOD_K`: 0 draws everything in full, Infinity everything simple. */
+  lodK = LOD_K;
   /** Instance is drawn at all (not eaten, passes the viewer filter). */
   readonly shown: Uint8Array;
   /** Cell c owns instance ids [cellStart[c], cellStart[c + 1]). */
@@ -90,14 +102,17 @@ class ItemBatch extends BatchedMesh {
   constructor(
     instances: number,
     vertices: number,
+    indices: number,
     material: Material,
     cells: number,
   ) {
-    super(instances, vertices, 0, material);
+    super(instances, vertices, indices, material);
     this.items = new Int32Array(instances);
     this.size = new Float32Array(instances);
     this.drawStart = new Int32Array(instances);
     this.drawCount = new Int32Array(instances);
+    this.farStart = new Int32Array(instances);
+    this.farCount = new Int32Array(instances);
     this.shown = new Uint8Array(instances).fill(1);
     this.cellStart = new Int32Array(cells + 1);
     this.cellSphere = new Float32Array(cells * 4);
@@ -111,19 +126,21 @@ class ItemBatch extends BatchedMesh {
     this.sortObjects = false;
   }
 
-  /** Add one instance; `start` / `count` = the vertex range of its geometry in the batch. */
+  /** Add one instance; `near` / `far` = the index ranges of its two meshes in the batch. */
   addItem(
     geometryId: number,
     item: number,
     size: number,
-    start: number,
-    count: number,
+    near: Range,
+    far: Range,
   ): number {
     const id = this.addInstance(geometryId);
     this.items[id] = item;
     this.size[id] = size;
-    this.drawStart[id] = start;
-    this.drawCount[id] = count;
+    this.drawStart[id] = near.start;
+    this.drawCount[id] = near.count;
+    this.farStart[id] = far.start;
+    this.farCount[id] = far.count;
     return id;
   }
 
@@ -291,6 +308,9 @@ class ItemBatch extends BatchedMesh {
     const shown = this.shown;
     const size = this.size;
     const is = this.itemSphere;
+    // multi-draw starts are byte offsets into the index
+    const bytes = geometry.getIndex()?.array.BYTES_PER_ELEMENT ?? 1;
+    const lod2 = this.lodK * this.lodK;
     let n = 0;
     for (let v = 0; v < visible; v++) {
       const c = order[v];
@@ -307,8 +327,16 @@ class ItemBatch extends BatchedMesh {
           sphereTest(pl, is[k], is[k + 1], is[k + 2], is[k + 3]) === OUT
         )
           continue;
-        starts[n] = this.drawStart[id];
-        counts[n] = this.drawCount[id];
+        // the shadow map is drawn from the simple meshes; the camera takes them for items small on screen
+        let near = !shadow;
+        if (near && lod2 > 0) {
+          const dx = is[k] - _cam.x;
+          const dy = is[k + 1] - _cam.y;
+          const dz = is[k + 2] - _cam.z;
+          near = size[id] * size[id] >= lod2 * (dx * dx + dy * dy + dz * dz);
+        }
+        starts[n] = (near ? this.drawStart : this.farStart)[id] * bytes;
+        counts[n] = (near ? this.drawCount : this.farCount)[id];
         indirect[n] = id;
         n++;
       }
@@ -316,10 +344,15 @@ class ItemBatch extends BatchedMesh {
     list.needsUpdate = true;
     self._multiDrawCount = n;
     this.matricesOnGpu = true; // uploaded right after this callback
-    self._multiDrawBytesPerElement =
-      geometry.getIndex()?.array.BYTES_PER_ELEMENT ?? 1;
+    self._multiDrawBytesPerElement = bytes;
     self._visibilityChanged = false;
   }
+}
+
+/** Index range of one geometry in a batch. */
+interface Range {
+  start: number;
+  count: number;
 }
 
 const OUT = 0;
@@ -373,10 +406,18 @@ export class ItemInstances {
   /** Tilt of the last `poseMatrix` call. */
   private tilt = 0;
 
-  /** `mats` defaults to the shared item materials (tests pass plain ones: the real ones need a canvas). */
+  /** Contact patches under the items on the ground, and each item's slot in it (-1 = none). */
+  private shade: ContactShade;
+  private shadeSlot: Int32Array;
+
+  /**
+   * `mats` defaults to the shared item materials (tests pass plain ones: the real ones need a canvas). `full` =
+   * build the full detail meshes (quality `high`); without it every item is the simple mesh.
+   */
   constructor(
     private world: World,
     mats: Record<ItemStyle, Material> = getItemMaterials(),
+    full = true,
   ) {
     const n = world.n;
     this.batchOf = new Uint8Array(n);
@@ -403,48 +444,56 @@ export class ItemInstances {
     const box = new Box3();
     for (const [bk, cells] of batchKeys) {
       const [style, caster] = bk.split('#');
-      // unique geometries of this batch
-      const geos = new Map<string, BufferGeometry>();
+      // unique geometries of this batch: [full, simple] of every item variant
+      const geos = new Map<string, [BufferGeometry, BufferGeometry]>();
       let count = 0;
       for (const list of cells.values())
         for (const i of list) {
           const info = world.types[world.type[i]];
           const gk = `${info.id}#${world.variant[i] % info.variants}`;
-          if (!geos.has(gk))
-            geos.set(
-              gk,
-              buildItemGeometry(info.id, world.variant[i] % info.variants),
-            );
+          if (!geos.has(gk)) {
+            const v = world.variant[i] % info.variants;
+            const far = weld(buildItemGeometry(info.id, v, 1));
+            geos.set(gk, [
+              full ? weld(buildItemGeometry(info.id, v, 0)) : far,
+              far,
+            ]);
+          }
           count++;
         }
       let vertices = 0;
-      for (const g of geos.values())
-        vertices += g.getAttribute('position').count;
+      let indices = 0;
+      for (const pair of geos.values())
+        for (const g of new Set(pair)) {
+          vertices += g.getAttribute('position').count;
+          indices += g.getIndex()!.count;
+        }
       const batch = new ItemBatch(
         count,
         vertices,
+        indices,
         mats[style as ItemStyle],
         cells.size,
       );
       batch.name = `items ${style}${caster === '1' ? ' shadow' : ''}`;
       batch.castShadow = caster === '1';
-      batch.receiveShadow = false;
+      batch.receiveShadow = true;
       const geoIds = new Map<
         string,
-        { id: number; start: number; count: number; r: number; cy: number }
+        { id: number; near: Range; far: Range; r: number; cy: number }
       >();
-      for (const [gk, g] of geos) {
-        const id = batch.addGeometry(g);
-        // the draw range the stock culling would use for this geometry
-        const range = (batch as unknown as BatchedInternals)._geometryInfo[id];
-        if (!g.boundingBox) g.computeBoundingBox();
-        box.copy(g.boundingBox!);
+      for (const [gk, [near, far]] of geos) {
+        // the draw ranges the stock culling would use for these geometries
+        const info = (batch as unknown as BatchedInternals)._geometryInfo;
+        const id = batch.addGeometry(near);
+        const farId = far === near ? id : batch.addGeometry(far);
+        box.copy(near.boundingBox!);
         const cx = (box.min.x + box.max.x) / 2;
         const cz = (box.min.z + box.max.z) / 2;
         geoIds.set(gk, {
           id,
-          start: range.start,
-          count: range.count,
+          near: { start: info[id].start, count: info[id].count },
+          far: { start: info[farId].start, count: info[farId].count },
           // horizontal offset of the box centre folded into the radius: the sphere is placed at the item origin
           r: box.max.distanceTo(box.min) / 2 + Math.hypot(cx, cz),
           cy: (box.min.y + box.max.y) / 2,
@@ -461,7 +510,7 @@ export class ItemInstances {
           const g = geoIds.get(
             `${info.id}#${world.variant[i] % info.variants}`,
           )!;
-          const id = batch.addItem(g.id, i, info.size, g.start, g.count);
+          const id = batch.addItem(g.id, i, info.size, g.near, g.far);
           this.batchOf[i] = bi;
           this.idOf[i] = id;
           this.cellOf[i] = cell;
@@ -485,6 +534,21 @@ export class ItemInstances {
       this.moverCells.push(movers);
       this.group.add(batch);
     }
+
+    this.shadeSlot = new Int32Array(n).fill(-1);
+    let slots = 0;
+    for (let i = 0; i < n; i++)
+      if (world.types[world.type[i]].size >= SHADE_MIN_SIZE)
+        this.shadeSlot[i] = slots++;
+    this.shade = new ContactShade(slots);
+    for (let i = 0; i < n; i++) this.placeShade(i);
+    this.shade.mesh.instanceMatrix.clearUpdateRanges(); // the first upload takes it all
+    this.group.add(this.shade.mesh);
+  }
+
+  /** How big on screen an item must be for its full mesh (`LOD_K`; 0 = always, Infinity = never). */
+  setDetail(k: number): void {
+    for (const b of this.batches) b.lodK = k;
   }
 
   /** World index of an instance (for picking: `batchId` of a raycast hit on one of the group's meshes). */
@@ -495,7 +559,10 @@ export class ItemInstances {
   /** Show only items that pass `keep` (viewers: tier filter); `null` shows everything again. */
   filter(keep: ((itemIndex: number) => boolean) | null): void {
     this.keep = keep;
-    for (let i = 0; i < this.world.n; i++) this.applyShown(i);
+    for (let i = 0; i < this.world.n; i++) {
+      this.applyShown(i);
+      this.placeShade(i);
+    }
   }
 
   /**
@@ -541,6 +608,7 @@ export class ItemInstances {
       batch.setMatrix(id, this.m);
       this.placeSphere(batch, id, i);
     }
+    this.placeShade(i);
     if (this.world.isMover[i] && this.moverCells[b].has(this.cellOf[i]))
       this.dirtyCells.add((b << 20) | this.cellOf[i]);
   }
@@ -555,6 +623,22 @@ export class ItemInstances {
   /** Free the GPU buffers (geometry copies, matrix / colour textures) of every batch. */
   dispose(): void {
     for (const b of this.batches) b.dispose();
+    this.shade.dispose();
+  }
+
+  /** The contact patch follows its item while that stands upright on the ground, and goes when it does not. */
+  private placeShade(i: number): void {
+    const slot = this.shadeSlot[i];
+    if (slot < 0) return;
+    const w = this.world;
+    const info = w.types[w.type[i]];
+    const on =
+      w.state[i] === FallState.Idle &&
+      w.lift[i] < 0.01 &&
+      // a settling item is not written again once it is back under a degree or so
+      w.teeter[i] < 0.08 &&
+      this.batches[this.batchOf[i]].shown[this.idOf[i]] === 1;
+    this.shade.set(slot, on, w.x[i], w.z[i], w.rot[i], info.w, info.d);
   }
 
   private applyShown(i: number): void {

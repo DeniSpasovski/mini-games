@@ -1,22 +1,53 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Matrix4 } from 'three';
+import { SURFACES, type Surface } from './surfaces';
 
 /**
- * Blocky geometry kit. Items are built from boxes, low-sided cylinders / cones
- * and roofs, with vertex colours (no textures). Everything merges into one
- * non-indexed BufferGeometry per item (flat shaded), pivot at the ground centre.
+ * Toy geometry kit. Items are built from soft-edged boxes, cylinders / cones,
+ * balls, lofts, lathes and roofs, with vertex colours. Everything merges into
+ * one non-indexed BufferGeometry per item, pivot at the ground centre.
+ *
+ * Every shape is built at a level of detail (`Mesher.lod`): 0 = full (chamfered
+ * edges, more facets), 1 = simple (hard boxes, few facets; also the shadow
+ * caster). Both come from the same builder, so builders never branch on it.
+ *
+ * Attributes: position, normal, color, uv (window tiles), paint (0 plain,
+ * 1 instance colour, 2 glow, 3 glass dither), look (material class, surface tile).
  *
  * Conventions: +Y up, vehicles / long items run along X and face +X, people
  * and facades face +Z.
  */
 export type Vec3 = [number, number, number];
 
-export interface BoxOpts {
+/** Material classes; the index is the value stored per vertex (`render/materials.ts` has the looks). */
+export const MATERIALS = [
+  'matte',
+  'plastic',
+  'metal',
+  'glass',
+  'plush',
+  'foliage',
+] as const;
+export type Mat = (typeof MATERIALS)[number];
+
+/** Options every shape takes. */
+export interface PartOpts {
+  /** Material class (default: by colour, else the item group's `Mesher.defaultMat`). */
+  mat?: Mat;
+  /** Surface detail tile laid over the colour (`items/surfaces.ts`). */
+  surf?: Surface;
+  /** Keep the part faceted and sharp: no chamfer, flat shading, the facet count as given. */
+  hard?: boolean;
+}
+
+export interface BoxOpts extends PartOpts {
   /** Part receives the per-instance paint colour. */
   paint?: boolean;
   /** Part glows: its colour is added on top of the lighting (screens, lamps, robot eyes); see `render/materials.ts`. */
   glow?: boolean;
   /** See-through part (domes, panes): drawn as a 50 % screen-door dither, see `render/materials.ts`. */
   glass?: boolean;
+  /** Chamfer width (m) of the soft edges. Default from the box size; 0 = sharp. */
+  bevel?: number;
   /** Side faces use the window-tile UVs of the building materials. */
   wall?: boolean;
   /** Scale of the top face (1 = straight box, <1 = taper). */
@@ -25,7 +56,7 @@ export interface BoxOpts {
   bottom?: boolean;
 }
 
-export interface CylOpts {
+export interface CylOpts extends PartOpts {
   paint?: boolean;
   /** Glowing part (see BoxOpts.glow). */
   glow?: boolean;
@@ -37,9 +68,11 @@ export interface CylOpts {
   caps?: boolean;
   /** Window UVs on the side (towers). */
   wall?: boolean;
+  /** Rim chamfer width (m). Default from the size; 0 = sharp. */
+  bevel?: number;
 }
 
-export interface BallOpts {
+export interface BallOpts extends PartOpts {
   paint?: boolean;
   /** Glowing part (see BoxOpts.glow). */
   glow?: boolean;
@@ -59,13 +92,59 @@ export interface BallOpts {
   jitter?: number;
   /** Seed of the jitter, so two crowns of one tree differ. */
   seed?: number;
+  /** Superellipse exponent: 2 = ellipsoid (default), 3..8 = a rounder and rounder box (pillows, plush heads). */
+  square?: number;
+}
+
+export interface SweepOpts extends PartOpts {
+  paint?: boolean;
+  glow?: boolean;
+  glass?: boolean;
+  /** Facets around at full detail (default from the radius). */
+  seg?: number;
+  /** Close the ends (default true; a lathe's bottom end on the 'y' axis stays open). */
+  caps?: boolean;
+}
+
+export interface LatheOpts extends SweepOpts {
+  axis?: 'x' | 'y' | 'z';
+}
+
+/** One cross-section of a `loft`. */
+export interface Section {
+  /** Position along the loft axis (m). */
+  at: number;
+  /** Size across: `w` = the horizontal side (z for an x loft, x for y / z lofts), `h` = the other one. */
+  w: number;
+  h: number;
+  /** Bottom of the section (x / z lofts) or its z centre (y lofts). Default 0. */
+  y?: number;
+  /** Sideways offset of the centre (z for an x loft, x otherwise). Default 0. */
+  side?: number;
+  /** 1 = elliptic (default), 0 = almost rectangular. */
+  round?: number;
+}
+
+export interface LoftOpts extends SweepOpts {
+  /** Direction the sections follow each other. Default 'x' (vehicles, boats, animals). */
+  axis?: 'x' | 'y' | 'z';
 }
 
 /**
  * Facets for a round part by its biggest radius (m): tiny parts stay cheap, giants get smooth.
- * 6x3 = 24 triangles up to 12x8 = 168.
+ * Simple detail: 6x3 = 24 triangles up to 12x8 = 168; full detail: 8x4 = 48 up to 18x11 = 360.
  */
-export function roundDetail(r: number): { seg: number; rings: number } {
+export function roundDetail(
+  r: number,
+  lod: 0 | 1 = 1,
+): { seg: number; rings: number } {
+  if (lod === 0) {
+    if (r < 0.1) return { seg: 8, rings: 4 };
+    if (r < 0.4) return { seg: 10, rings: 6 };
+    if (r < 1.5) return { seg: 12, rings: 7 };
+    if (r < 6) return { seg: 14, rings: 9 };
+    return { seg: 18, rings: 11 };
+  }
   if (r < 0.1) return { seg: 6, rings: 3 };
   if (r < 0.4) return { seg: 6, rings: 4 };
   if (r < 1.5) return { seg: 8, rings: 5 };
@@ -114,12 +193,29 @@ export class Mesher {
   private col: number[] = [];
   private uv: number[] = [];
   private paintAttr: number[] = [];
+  /** Vertex normals in model space; NaN = take the face normal. */
+  private nrm: number[] = [];
+  private look: number[] = [];
+  private matNow = 0;
+  private surfNow = 0;
+  /** Level of detail this Mesher builds: 0 = full, 1 = simple. */
+  readonly lod: 0 | 1;
+  /** Material class of parts that name none (by item group, `items/builders.ts`). */
+  defaultMat: Mat = 'matte';
+  /** Chamfers narrower than this (m) are left out: too small to see on this item. */
+  minBevel = 0.006;
+  /** Normal matrix (columns) of `m`, recomputed when `m` changes. */
+  private nm: number[] | null = null;
   /** Set while a `glow` box / cylinder is emitted: its vertices get paint attribute 2. */
   private glowNow = false;
   /** Set while a `glass` part is emitted: its vertices get paint attribute 3 (see-through dither in the item material). */
   private glassNow = false;
   private stack: Matrix4[] = [];
   private m = new Matrix4();
+
+  constructor(lod: 0 | 1 = 0) {
+    this.lod = lod;
+  }
 
   /** Run `fn` with a local transform (translate, then yaw, pitch(x), roll(z)). */
   xf(
@@ -138,8 +234,10 @@ export class Mesher {
       .multiply(new Matrix4().makeRotationX(rotX))
       .multiply(new Matrix4().makeRotationZ(rotZ));
     this.m.multiply(t);
+    this.nm = null;
     fn();
     this.m = this.stack.pop()!;
+    this.nm = null;
   }
 
   /**
@@ -148,7 +246,9 @@ export class Mesher {
    * (animals) be designed by proportion while the built size equals the catalog size.
    */
   fitted(w: number, d: number, h: number, fn: (m: Mesher) => void): void {
-    const probe = new Mesher();
+    const probe = new Mesher(this.lod);
+    probe.defaultMat = this.defaultMat;
+    probe.minBevel = this.minBevel;
     probe.primCount = 0;
     fn(probe);
     const bb = probe.build().boundingBox!;
@@ -164,8 +264,14 @@ export class Mesher {
       )
       .multiply(new Matrix4().makeScale(sx, sy, sz));
     this.m.multiply(t);
+    this.nm = null;
+    // chamfers are measured before the transform: scale the threshold into the builder's units
+    const bevel = this.minBevel;
+    this.minBevel = bevel / Math.max(1e-6, Math.cbrt(sx * sy * sz));
     fn(this);
+    this.minBevel = bevel;
     this.m = this.stack.pop()!;
+    this.nm = null;
   }
 
   private v(p: Vec3): Vec3 {
@@ -178,23 +284,68 @@ export class Mesher {
     ];
   }
 
+  /** Normal matrix of `m`: the inverse transpose of its upper 3x3 (up to scale). */
+  private normal(n: Vec3): Vec3 {
+    let c = this.nm;
+    if (!c) {
+      const e = this.m.elements;
+      const a: Vec3 = [e[0], e[1], e[2]];
+      const b: Vec3 = [e[4], e[5], e[6]];
+      const d: Vec3 = [e[8], e[9], e[10]];
+      const det = dot(a, cross(b, d)) < 0 ? -1 : 1;
+      c = this.nm = [...cross(b, d), ...cross(d, a), ...cross(a, b)].map(
+        (v) => v * det,
+      );
+    }
+    const x = c[0] * n[0] + c[3] * n[1] + c[6] * n[2];
+    const y = c[1] * n[0] + c[4] * n[1] + c[7] * n[2];
+    const z = c[2] * n[0] + c[5] * n[1] + c[8] * n[2];
+    const l = Math.hypot(x, y, z);
+    return l > 1e-12 ? [x / l, y / l, z / l] : [NaN, NaN, NaN];
+  }
+
   private push(
     p: Vec3,
     color: number,
     paint: boolean,
     uv: [number, number],
+    n?: Vec3,
   ): void {
     const w = this.v(p);
     this.pos.push(w[0], w[1], w[2]);
+    if (n) this.nrm.push(...this.normal(n));
+    else this.nrm.push(NaN, NaN, NaN);
     // paint parts are white so the per-instance colour shows through (x ambient occlusion)
     tmpColor.setHex(paint ? 0xffffff : color);
     this.col.push(tmpColor.r, tmpColor.g, tmpColor.b);
     this.uv.push(uv[0], uv[1]);
     // paint attribute: 0 = plain, 1 = takes the instance colour, 2 = glows (emissive), 3 = glass (see-through dither)
     this.paintAttr.push(this.glowNow ? 2 : this.glassNow ? 3 : paint ? 1 : 0);
+    this.look.push(this.matNow, this.surfNow);
   }
 
-  /** Triangle, wound so its normal points along `hint` (outward). */
+  /** Material, surface, glow and glass of the part about to be emitted. */
+  private style(
+    color: number,
+    o: PartOpts & { paint?: boolean; glow?: boolean; glass?: boolean },
+  ): void {
+    this.primCount++;
+    this.glowNow = !!o.glow;
+    this.glassNow = !!o.glass;
+    const byColor = o.paint ? undefined : COLOR_MATS.get(color);
+    const mat = o.mat ?? (o.glass ? 'glass' : (byColor ?? this.defaultMat));
+    this.matNow = MATERIALS.indexOf(mat);
+    this.surfNow = o.surf ? SURFACES.indexOf(o.surf) : 0;
+  }
+
+  private unstyle(): void {
+    this.glowNow = false;
+    this.glassNow = false;
+    this.matNow = MATERIALS.indexOf(this.defaultMat);
+    this.surfNow = 0;
+  }
+
+  /** Triangle, wound so its normal points along `hint` (outward); `ns` = smooth vertex normals. */
   tri(
     a: Vec3,
     b: Vec3,
@@ -203,6 +354,7 @@ export class Mesher {
     hint: Vec3,
     paint = false,
     uvs: [number, number][] = [SOLID_UV, SOLID_UV, SOLID_UV],
+    ns?: Vec3[],
   ): void {
     if (Mesher.trace) {
       this.sites.push(callSite());
@@ -210,13 +362,13 @@ export class Mesher {
     }
     const n = cross(sub(b, a), sub(c, a));
     if (dot(n, hint) < 0) {
-      this.push(a, color, paint, uvs[0]);
-      this.push(c, color, paint, uvs[2]);
-      this.push(b, color, paint, uvs[1]);
+      this.push(a, color, paint, uvs[0], ns?.[0]);
+      this.push(c, color, paint, uvs[2], ns?.[2]);
+      this.push(b, color, paint, uvs[1], ns?.[1]);
     } else {
-      this.push(a, color, paint, uvs[0]);
-      this.push(b, color, paint, uvs[1]);
-      this.push(c, color, paint, uvs[2]);
+      this.push(a, color, paint, uvs[0], ns?.[0]);
+      this.push(b, color, paint, uvs[1], ns?.[1]);
+      this.push(c, color, paint, uvs[2], ns?.[2]);
     }
   }
 
@@ -229,9 +381,19 @@ export class Mesher {
     hint: Vec3,
     paint = false,
     uvs: [number, number][] = [SOLID_UV, SOLID_UV, SOLID_UV, SOLID_UV],
+    ns?: Vec3[],
   ): void {
-    this.tri(a, b, c, color, hint, paint, [uvs[0], uvs[1], uvs[2]]);
-    this.tri(a, c, d, color, hint, paint, [uvs[0], uvs[2], uvs[3]]);
+    this.tri(a, b, c, color, hint, paint, [uvs[0], uvs[1], uvs[2]], ns);
+    this.tri(
+      a,
+      c,
+      d,
+      color,
+      hint,
+      paint,
+      [uvs[0], uvs[2], uvs[3]],
+      ns && [ns[0], ns[2], ns[3]],
+    );
   }
 
   /** Box centred on (cx, cz), standing on y0. */
@@ -245,9 +407,7 @@ export class Mesher {
     color: number,
     o: BoxOpts = {},
   ): void {
-    this.primCount++;
-    this.glowNow = !!o.glow;
-    this.glassNow = !!o.glass;
+    this.style(color, o);
     if (Mesher.decoplanar && (o.taper ?? 1) === 1) {
       const e = this.m.elements;
       const plain =
@@ -281,6 +441,20 @@ export class Mesher {
     const hd = d / 2;
     const tp = o.taper ?? 1;
     const y1 = y0 + h;
+    // soft edges: full detail only, never on window walls, panes or spikes
+    if (this.lod === 0 && !o.hard && !o.wall && !o.glass && tp > 0.3) {
+      const min = Math.min(w, h, d);
+      const bevel = Math.min(
+        o.bevel ?? Math.min(min * 0.28, Math.max(w, h, d) * 0.07, 0.35),
+        min * 0.45,
+        Math.min(w, d) * tp * 0.45,
+      );
+      if (bevel >= this.minBevel) {
+        this.softBox(cx, y0, cz, w, h, d, tp, bevel, color, !!o.paint, o);
+        this.unstyle();
+        return;
+      }
+    }
     const b: Vec3[] = [
       [cx - hw, y0, cz - hd],
       [cx + hw, y0, cz - hd],
@@ -321,8 +495,116 @@ export class Mesher {
     side(3, 0);
     this.quad(t[0], t[1], t[2], t[3], color, [0, 1, 0], paint);
     if (o.bottom) this.quad(b[0], b[1], b[2], b[3], color, [0, -1, 0], paint);
-    this.glowNow = false;
-    this.glassNow = false;
+    this.unstyle();
+  }
+
+  /**
+   * A box with its top and upright edges chamfered and shaded round: the flat faces keep their normals,
+   * each chamfer blends from one to the other. The bottom stays sharp (the camera looks down).
+   */
+  private softBox(
+    cx: number,
+    y0: number,
+    cz: number,
+    w: number,
+    h: number,
+    d: number,
+    tp: number,
+    b: number,
+    color: number,
+    paint: boolean,
+    o: BoxOpts,
+  ): void {
+    const hw = w / 2;
+    const hd = d / 2;
+    const y1 = y0 + h;
+    const yb = y1 - b;
+    const at = (x: number, y: number, z: number): Vec3 => {
+      const k = 1 + (tp - 1) * ((y - y0) / h);
+      return [cx + x * k, y, cz + z * k];
+    };
+    const sx = (hw * (1 - tp)) / h;
+    const sz = (hd * (1 - tp)) / h;
+    const up: Vec3 = [0, 1, 0];
+    const face = (p: Vec3[], n: Vec3[]): void => {
+      const hint: Vec3 = [0, 1, 2].map((k) =>
+        n.reduce((sum, v) => sum + v[k], 0),
+      ) as Vec3;
+      if (p.length === 3)
+        this.tri(p[0], p[1], p[2], color, hint, paint, undefined, n);
+      else this.quad(p[0], p[1], p[2], p[3], color, hint, paint, undefined, n);
+    };
+    for (const s of [-1, 1]) {
+      const X: Vec3 = [s, sx, 0];
+      const Z: Vec3 = [0, sz, s];
+      const e = hd - b;
+      const f = hw - b;
+      face(
+        [
+          at(s * hw, y0, -e),
+          at(s * hw, y0, e),
+          at(s * hw, yb, e),
+          at(s * hw, yb, -e),
+        ],
+        [X, X, X, X],
+      );
+      face(
+        [
+          at(-f, y0, s * hd),
+          at(f, y0, s * hd),
+          at(f, yb, s * hd),
+          at(-f, yb, s * hd),
+        ],
+        [Z, Z, Z, Z],
+      );
+      face(
+        [
+          at(s * hw, yb, -e),
+          at(s * hw, yb, e),
+          at(s * f, y1, e),
+          at(s * f, y1, -e),
+        ],
+        [X, X, up, up],
+      );
+      face(
+        [
+          at(-f, yb, s * hd),
+          at(f, yb, s * hd),
+          at(f, y1, s * e),
+          at(-f, y1, s * e),
+        ],
+        [Z, Z, up, up],
+      );
+      for (const t of [-1, 1]) {
+        const T: Vec3 = [0, sz, t];
+        face(
+          [
+            at(s * hw, y0, t * e),
+            at(s * f, y0, t * hd),
+            at(s * f, yb, t * hd),
+            at(s * hw, yb, t * e),
+          ],
+          [X, T, T, X],
+        );
+        face(
+          [at(s * hw, yb, t * e), at(s * f, yb, t * hd), at(s * f, y1, t * e)],
+          [X, T, up],
+        );
+      }
+    }
+    const e = hd - b;
+    const f = hw - b;
+    face(
+      [at(-f, y1, -e), at(f, y1, -e), at(f, y1, e), at(-f, y1, e)],
+      [up, up, up, up],
+    );
+    if (o.bottom) {
+      const dn: Vec3 = [0, -1, 0];
+      face(
+        [at(-hw, y0, -hd), at(hw, y0, -hd), at(hw, y0, hd), at(-hw, y0, hd)],
+        [dn, dn, dn, dn],
+      );
+    }
   }
 
   /** Pull faces that share a plane with an earlier box inward (see `decoplanar`). */
@@ -371,12 +653,23 @@ export class Mesher {
     color: number,
     o: CylOpts = {},
   ): void {
-    this.primCount++;
-    this.glowNow = !!o.glow;
-    this.glassNow = !!o.glass;
+    this.style(color, o);
     const axis = o.axis ?? 'y';
     const paint = !!o.paint;
     const caps = o.caps ?? true;
+    const r = Math.max(rBottom, rTop);
+    // 6 sides and up are meant to be round: shade them smooth, and add facets and rim chamfers at full detail
+    const round = !o.hard && sides >= 6;
+    if (round && this.lod === 0) sides = Math.max(sides, roundDetail(r, 0).seg);
+    let bevel = 0;
+    if (round && this.lod === 0 && !o.wall && !o.glass) {
+      bevel = o.bevel ?? Math.min(h * 0.3, r * 0.16, 0.25);
+      bevel = Math.min(bevel, h * 0.45);
+      if (bevel < this.minBevel) bevel = 0;
+    }
+    const topBevel = caps && rTop > bevel * 1.5 ? bevel : 0;
+    const lowBevel = caps && axis !== 'y' && rBottom > bevel * 1.5 ? bevel : 0;
+    const slope = (rBottom - rTop) / Math.max(h, 1e-9);
     const build = () => {
       const ring = (r: number, y: number): Vec3[] => {
         const pts: Vec3[] = [];
@@ -386,8 +679,14 @@ export class Mesher {
         }
         return pts;
       };
-      const bot = ring(rBottom, 0);
-      const top = ring(rTop, h);
+      const bot = ring(rBottom - slope * lowBevel, lowBevel);
+      const top = ring(rTop + slope * topBevel, h - topBevel);
+      const bot0 = ring(rBottom - lowBevel, 0);
+      const top0 = ring(rTop - topBevel, h);
+      const normal = (i: number): Vec3 => {
+        const a = (i / sides) * Math.PI * 2;
+        return [Math.cos(a), slope, Math.sin(a)];
+      };
       for (let i = 0; i < sides; i++) {
         const j = (i + 1) % sides;
         const am = ((i + 0.5) / sides) * Math.PI * 2;
@@ -400,21 +699,65 @@ export class Mesher {
               [((i / sides) * 2 * Math.PI * rTop) / BAY, h / FLOOR],
             ]
           : [SOLID_UV, SOLID_UV, SOLID_UV, SOLID_UV];
+        const ni = round ? normal(i) : undefined;
+        const nj = round ? normal(i + 1) : undefined;
         if (rTop < 1e-6)
-          this.tri(bot[i], bot[j], top[i], color, hint, paint, [
-            uv[0],
-            uv[1],
-            uv[3],
-          ]);
-        else this.quad(bot[i], bot[j], top[j], top[i], color, hint, paint, uv);
+          this.tri(
+            bot[i],
+            bot[j],
+            top[i],
+            color,
+            hint,
+            paint,
+            [uv[0], uv[1], uv[3]],
+            ni && [ni, nj!, round ? normal(i + 0.5) : ni],
+          );
+        else
+          this.quad(
+            bot[i],
+            bot[j],
+            top[j],
+            top[i],
+            color,
+            hint,
+            paint,
+            uv,
+            ni && [ni, nj!, nj!, ni],
+          );
+        const up: Vec3 = [0, 1, 0];
+        const dn: Vec3 = [0, -1, 0];
+        if (topBevel)
+          this.quad(
+            top[i],
+            top[j],
+            top0[j],
+            top0[i],
+            color,
+            [hint[0], 1, hint[2]],
+            paint,
+            undefined,
+            [ni!, nj!, up, up],
+          );
+        if (lowBevel)
+          this.quad(
+            bot0[i],
+            bot0[j],
+            bot[j],
+            bot[i],
+            color,
+            [hint[0], -1, hint[2]],
+            paint,
+            undefined,
+            [dn, dn, nj!, ni!],
+          );
       }
       if (caps && rTop > 1e-6) {
         for (let i = 1; i < sides - 1; i++)
-          this.tri(top[0], top[i], top[i + 1], color, [0, 1, 0], paint);
+          this.tri(top0[0], top0[i], top0[i + 1], color, [0, 1, 0], paint);
       }
       if (caps && axis !== 'y') {
         for (let i = 1; i < sides - 1; i++)
-          this.tri(bot[0], bot[i], bot[i + 1], color, [0, -1, 0], paint);
+          this.tri(bot0[0], bot0[i], bot0[i + 1], color, [0, -1, 0], paint);
       }
     };
     const rotAxis =
@@ -437,14 +780,14 @@ export class Mesher {
         (rotAxis as { z?: number }).z ?? 0,
       );
     }
-    this.glowNow = false;
-    this.glassNow = false;
+    this.unstyle();
   }
 
   /**
-   * Low-poly ball / egg / dome (flat shaded, faceted): an ellipsoid with radii (rx, ry, rz) centred on
-   * (cx, cy, cz). Triangles = 2 x seg x (rings - 1) (a dome: about half). Defaults to `roundDetail`
-   * of the biggest radius. A `half` dome keeps the upper half and `cy` is its base height.
+   * Ball / egg / dome: an ellipsoid with radii (rx, ry, rz) centred on (cx, cy, cz), shaded smooth (faceted
+   * with `hard`). Triangles = 2 x seg x (rings - 1) (a dome: about half); `seg` / `rings` are the simple
+   * detail, full detail raises them to `roundDetail(r, 0)`. A `half` dome keeps the upper half and `cy` is
+   * its base height.
    */
   ball(
     cx: number,
@@ -456,45 +799,95 @@ export class Mesher {
     color: number,
     o: BallOpts = {},
   ): void {
-    this.primCount++;
-    this.glowNow = !!o.glow;
-    this.glassNow = !!o.glass;
+    this.style(color, o);
     const paint = !!o.paint;
-    const det = roundDetail(Math.max(rx, ry, rz));
-    const seg = Math.max(3, o.seg ?? det.seg);
-    const rings = Math.max(2, o.rings ?? det.rings);
+    const r = Math.max(rx, ry, rz);
+    const det = roundDetail(r);
+    const simple = {
+      seg: Math.max(3, o.seg ?? det.seg),
+      rings: Math.max(2, o.rings ?? det.rings),
+    };
+    let { seg, rings } = simple;
+    if (this.lod === 0 && !o.hard) {
+      const full = roundDetail(r, 0);
+      seg = Math.max(seg, full.seg);
+      rings = Math.max(rings, full.rings);
+    }
     const taper = o.taper ?? 0;
     const jitter = o.jitter ?? 0;
     const seed = o.seed ?? 1;
+    const k2 = 2 / (o.square ?? 2);
+    const pow = (v: number): number => Math.sign(v) * Math.abs(v) ** k2;
     // latitude rows from the top pole (k = 0) down to the bottom pole, or to the equator for a dome
-    const rows = o.half ? Math.max(2, Math.ceil(rings / 2)) : rings;
+    const half = (n: number): number =>
+      o.half ? Math.max(2, Math.ceil(n / 2)) : n;
+    const rows = half(rings);
+    const rows1 = half(simple.rings);
     const phiMax = o.half ? Math.PI / 2 : Math.PI;
+    const isPole = (k: number, n: number): boolean =>
+      k === 0 || (k === n && !o.half);
+    // jitter is drawn on the simple grid and interpolated, so both details have the same silhouette
+    const bump = (k: number, i: number): number =>
+      isPole(k, rows1)
+        ? 0
+        : (hash2(k, i % simple.seg, seed) - 0.5) * 2 * jitter;
+    const radial = (k: number, i: number): number => {
+      const u = (k / rows) * rows1;
+      const v = (i / seg) * simple.seg;
+      const u0 = Math.min(rows1 - 1, Math.floor(u));
+      const v0 = Math.floor(v + 1e-9);
+      const a = u - u0;
+      const b = Math.max(0, v - v0);
+      return (
+        (bump(u0, v0) * (1 - b) + bump(u0, v0 + 1) * b) * (1 - a) +
+        (bump(u0 + 1, v0) * (1 - b) + bump(u0 + 1, v0 + 1) * b) * a
+      );
+    };
     const vert = (k: number, i: number): Vec3 => {
       const phi = (k / rows) * phiMax;
       const cp = Math.cos(phi);
       const sp = Math.sin(phi);
       const a = (i / seg) * Math.PI * 2;
       let f = 1 - taper * (cp * 0.5 + 0.5);
-      if (jitter > 0 && k > 0 && !(k === rows && !o.half))
-        f *= 1 + (hash2(k, i % seg, seed) - 0.5) * 2 * jitter;
-      let y = ry * cp;
-      if (jitter > 0 && (k === 0 || (k === rows && !o.half)))
-        y *= 1 + (hash2(k, 0, seed) - 0.5) * 2 * jitter;
+      if (jitter > 0 && !isPole(k, rows)) f *= 1 + radial(k, i % seg);
+      let y = ry * pow(cp);
+      if (jitter > 0 && isPole(k, rows))
+        y *= 1 + (hash2(k === 0 ? 0 : rows1, 0, seed) - 0.5) * 2 * jitter;
       return [
-        cx + rx * sp * Math.cos(a) * f,
+        cx + rx * pow(sp) * pow(Math.cos(a)) * f,
         cy + y,
-        cz + rz * sp * Math.sin(a) * f,
+        cz + rz * pow(sp) * pow(Math.sin(a)) * f,
       ];
     };
+    // gradient of |x/rx|^e + ... = 1
+    const e1 = (o.square ?? 2) - 1;
+    const grad = (v: number, radius: number): number =>
+      (Math.sign(v) * Math.abs(v / radius) ** e1) / radius;
+    const normal = (p: Vec3): Vec3 => [
+      grad(p[0] - cx, rx),
+      grad(p[1] - cy, ry),
+      grad(p[2] - cz, rz),
+    ];
     const centre: Vec3 = [cx, cy, cz];
-    const out = (p: Vec3, q: Vec3, r: Vec3): Vec3 =>
+    const out = (p: Vec3, q: Vec3, t: Vec3): Vec3 =>
       sub(
         [
-          (p[0] + q[0] + r[0]) / 3,
-          (p[1] + q[1] + r[1]) / 3,
-          (p[2] + q[2] + r[2]) / 3,
+          (p[0] + q[0] + t[0]) / 3,
+          (p[1] + q[1] + t[1]) / 3,
+          (p[2] + q[2] + t[2]) / 3,
         ],
         centre,
+      );
+    const face = (p: Vec3, q: Vec3, t: Vec3): void =>
+      this.tri(
+        p,
+        q,
+        t,
+        color,
+        out(p, q, t),
+        paint,
+        undefined,
+        o.hard ? undefined : [normal(p), normal(q), normal(t)],
       );
     for (let k = 0; k < rows; k++) {
       for (let i = 0; i < seg; i++) {
@@ -502,12 +895,11 @@ export class Mesher {
         const b = vert(k, i + 1);
         const c = vert(k + 1, i + 1);
         const d = vert(k + 1, i);
-        if (k === 0) this.tri(a, c, d, color, out(a, c, d), paint);
-        else if (k === rows - 1 && !o.half && rows > 1)
-          this.tri(a, b, d, color, out(a, b, d), paint);
+        if (k === 0) face(a, c, d);
+        else if (k === rows - 1 && !o.half && rows > 1) face(a, b, d);
         else {
-          this.tri(a, b, c, color, out(a, b, c), paint);
-          this.tri(a, c, d, color, out(a, c, d), paint);
+          face(a, b, c);
+          face(a, c, d);
         }
       }
     }
@@ -522,8 +914,309 @@ export class Mesher {
           paint,
         );
     }
-    this.glowNow = false;
-    this.glassNow = false;
+    this.unstyle();
+  }
+
+  /**
+   * Turned shape: `profile` = [radius, height] points from one end to the other, spun around the axis
+   * through (cx, y0, cz). Shaded smooth except at sharp turns (> 50 degrees) and repeated points.
+   * Heights start at y0; with `axis` 'x' / 'z' they run along that axis from (cx, cz), y0 = axis height.
+   */
+  lathe(
+    cx: number,
+    y0: number,
+    cz: number,
+    profile: [number, number][],
+    color: number,
+    o: LatheOpts = {},
+  ): void {
+    const axis = o.axis ?? 'y';
+    if (axis === 'x')
+      return this.xf(
+        cx,
+        y0,
+        cz,
+        () => this.spin(profile, color, o, false),
+        0,
+        0,
+        -Math.PI / 2,
+      );
+    if (axis === 'z')
+      return this.xf(
+        cx,
+        y0,
+        cz,
+        () => this.spin(profile, color, o, false),
+        0,
+        Math.PI / 2,
+      );
+    this.xf(cx, y0, cz, () => this.spin(profile, color, o, true));
+  }
+
+  private spin(
+    profile: [number, number][],
+    color: number,
+    o: SweepOpts,
+    openBottom: boolean,
+    normals?: [number, number][],
+  ): void {
+    this.style(color, o);
+    const paint = !!o.paint;
+    const r = Math.max(...profile.map((p) => p[0]));
+    let seg = o.seg ?? roundDetail(r, 0).seg;
+    if (this.lod === 1) seg = Math.min(seg, Math.max(6, roundDetail(r).seg));
+    // profile normals (radial, axial) per segment
+    const flat = profile.slice(1).map(([r1, h1], i): [number, number] => {
+      const [r0, h0] = profile[i];
+      const l = Math.hypot(r1 - r0, h1 - h0);
+      return l < 1e-9 ? [0, 0] : [(h1 - h0) / l, (r0 - r1) / l];
+    });
+    /** Normal of segment `i` at its end towards segment `j`. */
+    const blend = (i: number, j: number): [number, number] => {
+      const a = flat[i];
+      const b = flat[j];
+      if (o.hard || !b || a[0] * b[0] + a[1] * b[1] < 0.64) return a;
+      return [a[0] + b[0], a[1] + b[1]];
+    };
+    const at = (i: number, k: number): Vec3 => {
+      const a = (k / seg) * Math.PI * 2;
+      return [
+        Math.cos(a) * profile[i][0],
+        profile[i][1],
+        Math.sin(a) * profile[i][0],
+      ];
+    };
+    const spun = (n: [number, number], k: number): Vec3 => {
+      const a = (k / seg) * Math.PI * 2;
+      return [Math.cos(a) * n[0], n[1], Math.sin(a) * n[0]];
+    };
+    for (let i = 0; i < flat.length; i++) {
+      if (flat[i][0] === 0 && flat[i][1] === 0) continue;
+      const n0 = normals && !o.hard ? normals[i] : blend(i, i - 1);
+      const n1 = normals && !o.hard ? normals[i + 1] : blend(i, i + 1);
+      for (let k = 0; k < seg; k++) {
+        const hint = spun(flat[i], k + 0.5);
+        const corners: [Vec3, Vec3][] = [
+          [at(i, k), spun(n0, k)],
+          [at(i, k + 1), spun(n0, k + 1)],
+          [at(i + 1, k + 1), spun(n1, k + 1)],
+          [at(i + 1, k), spun(n1, k)],
+        ];
+        const face = (...c: number[]): void =>
+          this.tri(
+            corners[c[0]][0],
+            corners[c[1]][0],
+            corners[c[2]][0],
+            color,
+            hint,
+            paint,
+            undefined,
+            o.hard ? undefined : c.map((j) => corners[j][1]),
+          );
+        // a ring of radius 0 is a point: skip the empty triangle
+        if (profile[i][0] > 1e-9) face(0, 1, 2);
+        if (profile[i + 1][0] > 1e-9) face(0, 2, 3);
+      }
+    }
+    if (o.caps ?? true) {
+      const up = profile[profile.length - 1][1] >= profile[0][1] ? 1 : -1;
+      const cap = (i: number, dir: number): void => {
+        if (profile[i][0] < 1e-9) return;
+        for (let k = 1; k < seg - 1; k++)
+          this.tri(at(i, 0), at(i, k), at(i, k + 1), color, [0, dir, 0], paint);
+      };
+      if (!openBottom) cap(0, -up);
+      cap(profile.length - 1, up);
+    }
+    this.unstyle();
+  }
+
+  /** Rounded rod from point `a` to point `b` (limbs, pipes, handles): radius `r`, half balls at both ends. */
+  capsule(a: Vec3, b: Vec3, r: number, color: number, o: SweepOpts = {}): void {
+    const d = sub(b, a);
+    const len = Math.hypot(...d);
+    const rings = this.lod === 0 ? 3 : 1;
+    const profile: [number, number][] = [];
+    const normals: [number, number][] = [];
+    for (const [end, from, to] of [
+      [0, -1, 0],
+      [len, 0, 1],
+    ])
+      for (let k = 0; k <= rings; k++) {
+        const t = (from + (to - from) * (k / rings)) * (Math.PI / 2);
+        // exactly 0 at the tips, so they are one point
+        const radial = Math.abs(t) > 1.57 ? 0 : Math.cos(t);
+        profile.push([r * radial, end + r * Math.sin(t)]);
+        normals.push([radial, Math.sin(t)]);
+      }
+    // turn +y onto a -> b: pitch about x, then yaw
+    const pitch = Math.acos(
+      Math.max(-1, Math.min(1, len > 0 ? d[1] / len : 1)),
+    );
+    const yaw = Math.atan2(d[0], d[2]);
+    this.xf(
+      a[0],
+      a[1],
+      a[2],
+      () => this.spin(profile, color, o, false, normals),
+      yaw,
+      pitch,
+    );
+  }
+
+  /**
+   * Skin over cross-sections along an axis: car bodies, boats, animals, cushions. Each section is a
+   * rounded rectangle / ellipse (`Section`); repeat a section for a crease; a section of size 0 closes
+   * the shape to a point.
+   */
+  loft(sections: Section[], color: number, o: LoftOpts = {}): void {
+    this.style(color, o);
+    const paint = !!o.paint;
+    const axis = o.axis ?? 'x';
+    const big = Math.max(...sections.map((s) => Math.max(s.w, s.h))) / 2;
+    let seg = o.seg ?? Math.max(12, roundDetail(big, 0).seg);
+    if (this.lod === 1) seg = 8;
+    seg += seg % 2;
+    const ring = sections.map((s): Vec3[] => {
+      const e = 2 / (2 + (1 - (s.round ?? 1)) * 6);
+      const pow = (v: number): number => Math.sign(v) * Math.abs(v) ** e;
+      return Array.from({ length: seg }, (_, k) => {
+        const a = (k / seg) * Math.PI * 2;
+        const u = (pow(Math.cos(a)) * s.w) / 2 + (s.side ?? 0);
+        const v = (pow(Math.sin(a)) * s.h) / 2;
+        if (axis === 'y') return [u, s.at, v + (s.y ?? 0)];
+        const y = (s.y ?? 0) + s.h / 2 + v;
+        return axis === 'x' ? [s.at, y, u] : [u, y, s.at];
+      });
+    });
+    const centre = ring.map(
+      (r): Vec3 =>
+        [0, 1, 2].map((c) => r.reduce((t, p) => t + p[c], 0) / seg) as Vec3,
+    );
+    const n = sections.length;
+    const along: Vec3 =
+      axis === 'x' ? [1, 0, 0] : axis === 'y' ? [0, 1, 0] : [0, 0, 1];
+    const dir = sections[n - 1].at >= sections[0].at ? 1 : -1;
+    const same = (i: number, j: number): boolean =>
+      ring[i].every((p, k) => Math.hypot(...sub(p, ring[j][k])) < 1e-9);
+    /** Direction along the ring at point k (a closed tip borrows its neighbour's). */
+    const round = (i: number, k: number): Vec3 => {
+      const r =
+        Math.min(sections[i].w, sections[i].h) > 1e-9
+          ? ring[i]
+          : ring[i === 0 ? 1 : i - 1];
+      return sub(r[(k + 1) % seg], r[(k + seg - 1) % seg]);
+    };
+    /** Direction along the skin at point k; a repeated section is a crease, seen from one side only. */
+    const run = (i: number, k: number): Vec3 => {
+      const lo = i > 0 && !same(i - 1, i) ? i - 1 : i;
+      const hi = i < n - 1 && !same(i, i + 1) ? i + 1 : i;
+      return sub(ring[hi][k], ring[lo][k]);
+    };
+    // which way `round x run` points: the same everywhere, so it is measured once over the whole skin
+    let turn = 0;
+    for (let i = 0; i < n; i++)
+      for (let k = 0; k < seg; k++)
+        turn += dot(cross(round(i, k), run(i, k)), sub(ring[i][k], centre[i]));
+    const normal = (i: number, k: number): Vec3 => {
+      const v = cross(round(i, k), run(i, k));
+      const f = turn < 0 ? -1 : 1;
+      return [v[0] * f, v[1] * f, v[2] * f];
+    };
+    for (let i = 0; i + 1 < n; i++) {
+      if (same(i, i + 1)) continue;
+      const j = i + 1;
+      for (let k = 0; k < seg; k++) {
+        const l = (k + 1) % seg;
+        const p = [ring[i][k], ring[i][l], ring[j][l], ring[j][k]];
+        const hint = sub(
+          [0, 1, 2].map(
+            (c) => (p[0][c] + p[1][c] + p[2][c] + p[3][c]) / 4,
+          ) as Vec3,
+          [0, 1, 2].map((c) => (centre[i][c] + centre[j][c]) / 2) as Vec3,
+        );
+        const ns = o.hard
+          ? undefined
+          : [normal(i, k), normal(i, l), normal(j, l), normal(j, k)];
+        const face = (a: number, b: number, c: number): void => {
+          if (Math.hypot(...cross(sub(p[b], p[a]), sub(p[c], p[a]))) < 1e-12)
+            return;
+          this.tri(
+            p[a],
+            p[b],
+            p[c],
+            color,
+            hint,
+            paint,
+            undefined,
+            ns && [ns[a], ns[b], ns[c]],
+          );
+        };
+        face(0, 1, 2);
+        face(0, 2, 3);
+      }
+    }
+    if (o.caps ?? true)
+      for (const [i, s] of [
+        [0, -dir],
+        [n - 1, dir],
+      ]) {
+        if (Math.min(sections[i].w, sections[i].h) < 1e-9) continue;
+        const hint: Vec3 = [along[0] * s, along[1] * s, along[2] * s];
+        for (let k = 1; k < seg - 1; k++)
+          this.tri(ring[i][0], ring[i][k], ring[i][k + 1], color, hint, paint);
+      }
+    this.unstyle();
+  }
+
+  /** Rounded (barrel) roof or lid: ridge along X, footprint w x d, eave at y0, `rise` to the top. */
+  vault(
+    cx: number,
+    y0: number,
+    cz: number,
+    w: number,
+    d: number,
+    rise: number,
+    color: number,
+    o: SweepOpts & { endColor?: number } = {},
+  ): void {
+    this.style(color, o);
+    const paint = !!o.paint;
+    const steps = this.lod === 0 ? (o.seg ?? 10) : 4;
+    const hw = w / 2;
+    const at = (k: number, x: number): Vec3 => {
+      const a = (k / steps) * Math.PI;
+      return [cx + x, y0 + Math.sin(a) * rise, cz - (Math.cos(a) * d) / 2];
+    };
+    const normal = (k: number): Vec3 => {
+      const a = (k / steps) * Math.PI;
+      return [0, Math.sin(a) / Math.max(rise, 1e-6), (-Math.cos(a) * 2) / d];
+    };
+    for (let k = 0; k < steps; k++) {
+      const n0 = normal(k);
+      const n1 = normal(k + 1);
+      this.quad(
+        at(k, -hw),
+        at(k, hw),
+        at(k + 1, hw),
+        at(k + 1, -hw),
+        color,
+        normal(k + 0.5),
+        paint,
+        undefined,
+        o.hard ? undefined : [n0, n0, n1, n1],
+      );
+      for (const s of [-1, 1])
+        this.tri(
+          [cx + s * hw, y0, cz],
+          at(k, s * hw),
+          at(k + 1, s * hw),
+          o.endColor ?? color,
+          [s, 0, 0],
+          paint,
+        );
+    }
+    this.unstyle();
   }
 
   /** Gable roof: ridge along X. (cx, cz) centre, y0 eave height, rh ridge rise. */
@@ -538,7 +1231,7 @@ export class Mesher {
     paint = false,
     endColor = color,
   ): void {
-    this.primCount++;
+    this.style(color, { paint });
     const hw = w / 2;
     const hd = d / 2;
     const a: Vec3 = [cx - hw, y0, cz - hd];
@@ -551,6 +1244,7 @@ export class Mesher {
     this.quad(e, c, r1, r0, color, [0, 1, hd / Math.max(rh, 0.01)], paint);
     this.tri(a, e, r0, endColor, [-1, 0, 0], paint);
     this.tri(b, c, r1, endColor, [1, 0, 0], paint);
+    this.unstyle();
   }
 
   /** Hip roof / pyramid frustum: footprint w x d, top scaled by `top` (0 = point). */
@@ -564,8 +1258,10 @@ export class Mesher {
     top: number,
     color: number,
     paint = false,
+    o: PartOpts = {},
   ): void {
     this.box(cx, y0, cz, w, h, d, color, {
+      ...o,
       paint,
       taper: Math.max(top, 0.001),
     });
@@ -573,32 +1269,49 @@ export class Mesher {
 
   build(): BufferGeometry {
     const g = new BufferGeometry();
-    // ambient-occlusion feel: darken the bottom of every item
-    let maxY = 0;
-    for (let i = 1; i < this.pos.length; i += 3)
-      maxY = Math.max(maxY, this.pos[i]);
-    const ao = Math.min(maxY * 0.2, 4);
     const col = this.col.slice();
-    if (ao > 0) {
-      for (let i = 0; i < this.pos.length / 3; i++) {
-        const y = this.pos[i * 3 + 1];
-        const k = y >= ao ? 1 : 0.74 + 0.26 * Math.max(0, y / ao);
-        col[i * 3] *= k;
-        col[i * 3 + 1] *= k;
-        col[i * 3 + 2] *= k;
-      }
-    }
+    darkenBase(this.pos, col);
     g.setAttribute('position', new Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new Float32BufferAttribute(col, 3));
     g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2));
     g.setAttribute('paint', new Float32BufferAttribute(this.paintAttr, 1));
+    g.setAttribute('look', new Float32BufferAttribute(this.look, 2));
     g.computeVertexNormals();
+    // smooth parts bring their own normals
+    const normal = g.getAttribute('normal');
+    for (let i = 0; i < normal.count; i++)
+      if (!Number.isNaN(this.nrm[i * 3]))
+        normal.setXYZ(
+          i,
+          this.nrm[i * 3],
+          this.nrm[i * 3 + 1],
+          this.nrm[i * 3 + 2],
+        );
     g.computeBoundingBox();
     if (Mesher.trace) {
       g.userData.sites = this.sites;
       g.userData.prims = this.prims;
     }
     return g;
+  }
+}
+
+/** Ambient-occlusion feel: darken the bottom of an item (`col` = linear rgb per vertex of `pos`). */
+export function darkenBase(
+  pos: ArrayLike<number>,
+  col: { [i: number]: number },
+): void {
+  let maxY = 0;
+  for (let i = 1; i < pos.length; i += 3) maxY = Math.max(maxY, pos[i]);
+  const ao = Math.min(maxY * 0.2, 4);
+  if (ao <= 0) return;
+  for (let i = 0; i < pos.length / 3; i++) {
+    const y = pos[i * 3 + 1];
+    if (y >= ao) continue;
+    const k = 0.74 + 0.26 * Math.max(0, y / ao);
+    col[i * 3] *= k;
+    col[i * 3 + 1] *= k;
+    col[i * 3 + 2] *= k;
   }
 }
 
@@ -663,3 +1376,11 @@ export const PAL = {
   lamp: 0xfff2b0,
   water: 0x4aa3df,
 } as const;
+
+/** Palette colours that are a material by themselves, unless the part says otherwise. */
+const COLOR_MATS = new Map<number, Mat>([
+  [PAL.glass, 'glass'],
+  [PAL.glassDark, 'glass'],
+  [PAL.chrome, 'metal'],
+  [PAL.rubber, 'matte'],
+]);

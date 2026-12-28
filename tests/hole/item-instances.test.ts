@@ -24,6 +24,10 @@ type Batch = BatchedMesh & {
 const mat = () => new MeshLambertMaterial({ vertexColors: true });
 const mats = { prop: mat(), punched: mat(), ribbon: mat(), glass: mat() };
 
+/** The item meshes (the group also holds the contact patches). */
+const batches = (inst: ItemInstances): Batch[] =>
+  inst.group.children.filter((c) => c instanceof BatchedMesh) as Batch[];
+
 /** World items drawn by the camera pass (or the shadow pass) of every batch. */
 function drawn(
   inst: ItemInstances,
@@ -31,8 +35,7 @@ function drawn(
   shadow = false,
 ): Set<number> {
   const out = new Set<number>();
-  for (const o of inst.group.children) {
-    const b = o as Batch;
+  for (const b of batches(inst)) {
     b.updateMatrixWorld();
     if (shadow)
       b.onBeforeShadow(
@@ -82,8 +85,8 @@ test('items are batched per material and culled per cell + per item', () => {
   const world = new World(minimalMap(placements));
   const inst = new ItemInstances(world, mats);
   // a handful of BatchedMeshes, not one mesh per type and cell
-  expect(inst.group.children.length).toBeLessThanOrEqual(8);
-  expect(inst.group.children.every((c) => c instanceof BatchedMesh)).toBe(true);
+  expect(batches(inst).length).toBeLessThanOrEqual(8);
+  expect(inst.group.children.length).toBe(batches(inst).length + 1);
 
   // a camera 30 m above x = 300 sees roughly x = 286..314: only those items are drawn
   const cam = lookDownAt(300, 0, 30);
@@ -150,7 +153,7 @@ test('after the first render only the changed matrix rows are re-uploaded', () =
     });
   const world = new World(minimalMap(placements));
   const inst = new ItemInstances(world, mats);
-  const batch = inst.group.children[0] as BatchedMesh;
+  const batch = batches(inst)[0];
   const tex = (batch as unknown as { _matricesTexture: DataTexture })
     ._matricesTexture;
   const rows = tex.image.height;
@@ -174,5 +177,37 @@ test('after the first render only the changed matrix rows are re-uploaded', () =
   inst.update();
   expect(tex.updateRanges.length).toBe(0);
   expect(rows).toBeGreaterThan(2);
+  inst.dispose();
+});
+
+test('items near the camera draw their full mesh; far ones and every shadow the simple one', () => {
+  const placements = [0, 1, 2].map((k) => ({
+    item: 'bench',
+    x: k * 3,
+    z: 0,
+    rot: 0,
+    variant: 0,
+    paint: 0,
+  }));
+  const inst = new ItemInstances(new World(minimalMap(placements)), mats);
+  /** Triangles of one pass. */
+  const tris = (cam: PerspectiveCamera, shadow = false): number => {
+    drawn(inst, cam, shadow);
+    let sum = 0;
+    for (const b of batches(inst)) {
+      const counts = (b as unknown as { _multiDrawCounts: Int32Array })
+        ._multiDrawCounts;
+      for (let k = 0; k < b._multiDrawCount; k++) sum += counts[k] / 3;
+    }
+    return sum;
+  };
+  const near = tris(lookDownAt(3, 0, 8));
+  const far = tris(lookDownAt(3, 0, 200));
+  expect(near).toBeGreaterThan(far * 1.3);
+  expect(tris(lookDownAt(3, 0, 8), true)).toBe(far);
+  inst.setDetail(Infinity);
+  expect(tris(lookDownAt(3, 0, 8))).toBe(far);
+  inst.setDetail(0);
+  expect(tris(lookDownAt(3, 0, 200))).toBe(near);
   inst.dispose();
 });

@@ -23,6 +23,7 @@ import {
   type ItemMap,
 } from '../items/catalog';
 import { buildItemGeometry, triCount } from '../items/builders';
+import { loadModels } from '../items/models';
 import { minimalMap } from '../map/minimal';
 import { MAPS } from '../map/registry';
 import { CameraRig } from '../render/camera-rig';
@@ -49,7 +50,7 @@ import {
  * lineup (all items sorted by size), hole (just the hole).
  */
 const DEFAULTS = {
-  /** 'city', 'toy' (Toy Emporium) or 'animal' (Animal Island): which catalog the list and the lineup show. */
+  /** Which map's catalog the list and the lineup show. */
   map: 'city',
   /** Lineup filter: only item ids containing this text (e.g. plush_panda). */
   family: '',
@@ -65,6 +66,8 @@ const DEFAULTS = {
   rings: true,
   wire: false,
   grid: false,
+  /** Mesh detail: by size on screen as in the game ('auto'), or forced 'full' / 'simple'. */
+  lod: 'auto',
   gamecam: false,
   frame: 'ipad-landscape',
   stress: 0,
@@ -75,7 +78,12 @@ const DEFAULTS = {
   pts: 0,
 };
 const state = readUrlState(DEFAULTS);
-state.map = paramOneOf(state.map, ['city', 'toy', 'animal'], DEFAULTS.map);
+state.map = paramOneOf(
+  state.map,
+  ['city', 'toy', 'animal', 'construction'],
+  DEFAULTS.map,
+);
+state.lod = paramOneOf(state.lod, ['auto', 'full', 'simple'], DEFAULTS.lod);
 state.mode = paramOneOf(
   state.mode,
   ['single', 'compare', 'lineup', 'hole'],
@@ -115,7 +123,7 @@ SIZE_RULES.fit = state.fit;
 SIZE_RULES.heightFactor = state.hf;
 rederiveCatalog(itemOverrides());
 
-await ViewerShell.prepare();
+await Promise.all([ViewerShell.prepare(), loadModels()]);
 const shell = new ViewerShell('Item viewer');
 const { scene, panel } = shell;
 const holeColor = () => holeColorById(state.color);
@@ -188,6 +196,11 @@ vals.select(
     location.reload();
   },
 );
+vals.select('Detail', state.lod, ['auto', 'full', 'simple'], (v) => {
+  state.lod = v;
+  rebuild(false);
+  sync();
+});
 const modeSel = vals.select(
   'Mode',
   state.mode,
@@ -435,6 +448,10 @@ function clearScene(): void {
   buildStress();
 }
 
+function applyDetail(inst: ItemInstances): void {
+  if (state.lod !== 'auto') inst.setDetail(state.lod === 'full' ? 0 : Infinity);
+}
+
 function rebuild(reframe: boolean): void {
   clearScene();
   const info = getItem(state.item);
@@ -443,6 +460,7 @@ function rebuild(reframe: boolean): void {
   const paint = info.paints?.length ? state.paint % info.paints.length : -1;
   if (state.mode === 'single') {
     const st = new Station(scene, info.id, 0, lvl, holeColor(), variant, paint);
+    applyDetail(st.instances);
     stations.push(st);
     if (reframe)
       shell.frame(
@@ -469,6 +487,8 @@ function rebuild(reframe: boolean): void {
       variant,
       paint,
     );
+    applyDetail(a.instances);
+    applyDetail(b.instances);
     stations.push(a, b);
     if (reframe)
       shell.frame(new Vector3(0, info.h * 0.3, 0), gap * 1.6 + info.size);
@@ -491,6 +511,7 @@ function rebuild(reframe: boolean): void {
     }));
     const world = new World(minimalMap(ids));
     const inst = new ItemInstances(world);
+    applyDetail(inst);
     rig.add(inst.group);
     scene.add(mesh.group, rig);
     holeOnly = { mesh, rig };
@@ -525,6 +546,7 @@ function buildLineup(reframe: boolean): void {
   }
   const world = new World(minimalMap(placements));
   const instances = new ItemInstances(world);
+  applyDetail(instances);
   scene.add(instances.group);
   const labels: HTMLElement[] = [];
   for (let i = 1; i < placements.length; i++) {
@@ -605,7 +627,7 @@ function refreshInfo(): void {
     'size tier': i.tier,
     'first hole level': i.level,
     points: i.points,
-    triangles: triCount(g),
+    'triangles full / simple': `${triCount(g)} / ${triCount(buildItemGeometry(i.id, state.variant % i.variants, 1))}`,
     style: i.style,
     placed: i.where,
   });
