@@ -120,7 +120,7 @@ export const texLength = (t: RoadTexture): number =>
 export { pathTexture };
 const SEGMENT = 64; // samples per mesh
 /** Segments whose wear shares a mesh. */
-const WEAR_RUN = 8;
+const WEAR_RUN = 16;
 /** Stage tiles of old asphalt, which carry a country road's wear (not the re-laid `road_tarmac_new`). */
 const OLD_TEX: ReadonlySet<string> = new Set([
   'road_tarmac',

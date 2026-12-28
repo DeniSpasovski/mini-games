@@ -233,14 +233,10 @@ function onRow(b: Ribbon, r: number, t: number): [number, number, number] {
   ];
 }
 
-/** A row of a spot's mesh: road distance and its points across. */
-interface Line {
-  s: number;
-  points: number[][];
-}
-
 /** `lines` without the rows a straight run of road does not need: within 4 mm of height and 3 cm in plan. */
-function thinned(lines: Line[]): Line[] {
+export function thinned<T extends { s: number; points: number[][] }>(
+  lines: T[],
+): T[] {
   const out = [lines[0]];
   let from = 0;
   const fits = (to: number) => {
@@ -310,18 +306,25 @@ export function ribbonWear(
         return [0, 1, 2].map((k) => p[k] + (q[k] - p[k]) * f);
       }),
     }));
-    const kept = thinned(lines);
-    const count = kept.length;
-    for (const { s, points } of kept)
-      for (const [j, t] of across.entries()) {
-        const [x, y, z] = points[j];
+    // ... then none of the columns the crown does not need either
+    const rowsKept = thinned(lines);
+    const columns = thinned(
+      across.map((t, j) => ({
+        s: t,
+        points: rowsKept.map((l) => l.points[j]),
+      })),
+    );
+    const count = rowsKept.length;
+    for (const [i, { s }] of rowsKept.entries())
+      for (const { s: t, points } of columns) {
+        const [x, y, z] = points[i];
         pos.push(x, y + LIFT, z);
         const fu = (t - (d.t - d.across / 2)) / d.across;
         const fv = (s - d.s0) / (d.s1 - d.s0);
         uvs.push(u[0] + (u[1] - u[0]) * fu, v[0] + (v[1] - v[0]) * fv);
         col.push(d.tone, d.tone, d.tone);
       }
-    const n = across.length;
+    const n = columns.length;
     for (let i = 0; i < count - 1; i++)
       for (let j = 0; j < n - 1; j++) {
         const a = base + i * n + j;

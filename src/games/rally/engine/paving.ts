@@ -53,6 +53,16 @@ const COUNTRY_WEAR: Partial<Record<PavingId, number>> = {
   galichica: 0.6,
 };
 
+/**
+ * The road tiles whose side streets wear as the stage road does: a map's old asphalt, not a re-laid road's fresh one,
+ * a motorway's or Vodno's smooth summit road.
+ */
+const WORN_TILES: Partial<Record<PavingId, readonly string[]>> = {
+  vodno: ['road_tarmac_plain_kerbed'],
+  ajvatovci: ['road_tarmac', 'road_tarmac_kerbed'],
+  galichica: ['road_tarmac'],
+};
+
 /** A climb whose road cracks more the higher it goes: the cracks' multiple at `from` m along and from `to` m on. */
 const CRACK_CLIMB: Partial<
   Record<PavingId, { from: number; to: number; cracks: [number, number] }>
@@ -75,6 +85,10 @@ export function pavingTile(id: string, set = paving): string {
 /** How much country road wear the map has (0 = none: no set, or a city's). */
 export function countryWear(): number {
   return (paving && COUNTRY_WEAR[paving]) || 0;
+}
+/** Whether a side street laid in road tile `id` takes the map's country wear. */
+export function wornTile(id: string): boolean {
+  return !!paving && !!WORN_TILES[paving]?.includes(id);
 }
 /** How many times its usual cracks the stage road has `s` m along. */
 export function crackClimb(s: number): number {

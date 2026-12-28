@@ -580,7 +580,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
     new asphalt id = a `gen.js` preset, `ROAD_SURFACE_LEN` (same `len` as `texLength`; a test checks) and a rebake.
   - Rally-worn tarmac (`world/road-wear.ts`, the stage road's `WEAR_TEX` tarmacs): per-sample masks in the `rwA` / `rwB` vertex attributes,
     drawn by the asphalt shader - a light film of earth on the inside of some hairpins (under ~40 m radius, not on decks, kerbed
-    streets or behind barriers), rubber on the braking line, mud out of dirt tracks; scanned patches and cracks: `stage-wear.ts`, `crackClimb`. Visual only.
+    streets or behind barriers), rubber on the braking line, mud out of dirt tracks; scanned patches and cracks: `stage-wear.ts`, `v2/mesh-wear.ts`, `crackClimb`. Visual only.
   - The gravel road (`road`) is not baked: it is the terrain's own gravel layer in world space (`world/gravel-road.ts`: the same taps, brightness variation
     and relief rule as `world/terrain-material.ts`, so road and verge are one surface) with two wheel tracks along the line cars drive (`drivenLine` in
     `world/road-mesh.ts`), the loose gravel pushed aside (a ridge between the tracks, a berm along each edge), water standing in the tracks when wet, and an

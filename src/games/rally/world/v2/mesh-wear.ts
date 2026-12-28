@@ -5,9 +5,10 @@
  * Seeded by way, so a map always gets the same ones.
  */
 import { Rng } from '../../../../shared/rng';
-import { countryWear } from '../../engine/paving';
+import { countryWear, wornTile } from '../../engine/paving';
 import {
   COUNTRY_WEAR,
+  thinned,
   type Wear,
   WEAR_CELL as CELL,
   type WearKind as Kind,
@@ -68,6 +69,8 @@ const SEAL_EVERY = {
 
 /** Wear tiles: bigger than the paving's (their few triangles are not worth a mesh per 256 m). */
 const WEAR_TILE = 768;
+/** A country road's is fewer still (cracks and patches alone): bigger tiles, for the draw calls. */
+const COUNTRY_WEAR_TILE = 1536;
 /** Metres over the paving (under the paint's PAINT_LIFT). */
 const LIFT = 0.007;
 /** Metres clear of a junction's cut (its crossing and stop bar). */
@@ -86,6 +89,8 @@ export function streetWear(
     if (!has(w) || w.internal || w.tpl.footpath || ribbon) continue;
     // (a gravel lane or a bare path through a park has no paving to wear)
     if (w.tpl.pave === 'gravel' || w.tpl.pave === 'terrain') continue;
+    // (a country map's motorway keeps its own surface)
+    if (country && w.tpl.pave === 'asphalt_mw') continue;
     const rng = new Rng(0x5eed + w.index * 7919);
     const from = w.cut0 + CLEAR;
     const to = w.al.length - w.cut1 - CLEAR;
@@ -188,7 +193,12 @@ function onAsphalt(net: Network, w: Way, s0: number, s1: number): boolean {
   for (let s = s0 - 12; s < s1 + 12; s += 4) {
     const at = Math.max(0, Math.min(w.al.length, s));
     if (net.pavementAt(w, frameAt(w, at).i) === 'concrete') return false;
-    if (sideTexture(w, at)) return false;
+    // (a map road tile: only a country set's old asphalt)
+    const tile = sideTexture(w, at);
+    if (tile) {
+      if (!wornTile(tile)) return false;
+      continue;
+    }
     const id = SURFACINGS[w.props.at(at).material].id;
     if (!w.stage && id !== 'asphalt' && id !== 'asphalt_hw' && id !== 'stage')
       return false;
@@ -235,33 +245,46 @@ function lay(
   const t0 = Math.max(0.15 - w.sec.paveR, d.t - half);
   const t1 = Math.min(w.sec.paveL - 0.15, d.t + half);
   if (t1 - t0 < d.across * 0.7) return;
+  const size = countryWear() ? COUNTRY_WEAR_TILE : WEAR_TILE;
   const acc = tiles.at(
     'wear',
-    Math.floor(mid.x / WEAR_TILE) * WEAR_TILE + 1,
-    Math.floor(mid.z / WEAR_TILE) * WEAR_TILE + 1,
+    Math.floor(mid.x / size) * size + 1,
+    Math.floor(mid.z / size) * size + 1,
   );
   const { u, v } = wearUv(d);
-  // rows every 1.5 m and three across, to follow the crown and the slopes
-  const n = Math.max(1, Math.ceil((d.s1 - d.s0) / 1.5));
+  // rows every 1.5 m (a country map's many side streets: 3 m) and three across, to follow the crown and the slopes
+  const n = Math.max(1, Math.ceil((d.s1 - d.s0) / (countryWear() ? 3 : 1.5)));
+  // (a narrow one there needs no middle: the crown bends next to nothing under it)
+  const cols = countryWear() && d.across < 2.3 ? [0, 1] : [0, 0.5, 1];
+  let rows = Array.from({ length: n + 1 }, (_, k) => {
+    const at = d.s0 + ((d.s1 - d.s0) * k) / n;
+    const fr = frameAt(w, at);
+    return {
+      s: at,
+      points: cols.map((a) => {
+        const t = t0 + (t1 - t0) * a;
+        const [x, z] = lat(fr, t);
+        return [x, net.surfaceAt(w, fr.i, fr.f, t) + LIFT, z];
+      }),
+    };
+  });
+  // (a country map's many side streets: none of the rows a straight run does not need, as on the stage road)
+  if (countryWear()) rows = thinned(rows);
   let prev: number[] | undefined;
-  for (let k = 0; k <= n; k++) {
-    const f = k / n;
-    const fr = frameAt(w, d.s0 + (d.s1 - d.s0) * f);
-    const next = [0, 0.5, 1].map((a) => {
-      const t = t0 + (t1 - t0) * a;
-      const [x, z] = lat(fr, t);
-      const h = net.surfaceAt(w, fr.i, fr.f, t) + LIFT;
-      return acc.v(
+  for (const row of rows) {
+    const f = (row.s - d.s0) / (d.s1 - d.s0);
+    const next = row.points.map(([x, h, z], j) =>
+      acc.v(
         x,
         h,
         z,
-        u[0] + (u[1] - u[0]) * a,
+        u[0] + (u[1] - u[0]) * cols[j],
         v[0] + (v[1] - v[0]) * f,
         d.tone,
-      );
-    });
+      ),
+    );
     if (prev)
-      for (let j = 0; j < 2; j++)
+      for (let j = 0; j < cols.length - 1; j++)
         acc.quad(prev[j], prev[j + 1], next[j], next[j + 1]);
     prev = next;
   }
