@@ -295,21 +295,25 @@ describe('engine dsp', () => {
     }
   });
 
-  test('a road cross-plane V8 rumbles under its firing note, and the firing note stays over its octave', () => {
+  test('a V8 with a crossover burbles a little at all revs, but its firing note leads (not a race V8 on dual pipes)', () => {
     const cfg = engineDspConfig(getCar('audi_rs6'), SR);
-    const at = [0.6, 0.7, 0.8, 0.9];
+    const at = [0.6, 0.7, 0.8, 0.9, 0.96];
     let low = 0;
     let octave = 0;
-    for (const share of at) {
-      const rpm = 6800 * share;
+    for (const rev of at) {
+      const rpm = 6800 * rev;
       const x = render(cfg, rpm, 1);
       const note = (order: number) => power(x, (rpm * order) / 120);
       let under = 0;
       for (let k = 1; k < 8; k++) under += note(k);
-      low += under / (under + note(8) + note(16) + note(24)) / at.length;
+      const share = under / (under + note(8) + note(16) + note(24));
+      expect(share, `at ${rpm}`).toBeLessThan(0.45);
+      low += share / at.length;
       octave += (10 * Math.log10(note(8) / note(16))) / at.length;
     }
-    expect(low).toBeGreaterThan(0.2);
+    // Two road cars measured from the cabin: about 15-35% at full throttle.
+    expect(low).toBeGreaterThan(0.15);
+    expect(low).toBeLessThan(0.35);
     expect(octave).toBeGreaterThan(4);
   });
 
