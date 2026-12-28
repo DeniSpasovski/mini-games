@@ -659,7 +659,7 @@ export class HoleGame {
     this.instances.update();
     if (!render) return;
     const focus = this.rig.target;
-    this.env.follow(focus, this.rig.distance * 0.95);
+    this.env.follow(focus, this.rig.distance * 0.95, this.rig.camera);
     this.env.setFog(
       this.rig.distance * 2.5,
       this.rig.distance * 10 + 300,

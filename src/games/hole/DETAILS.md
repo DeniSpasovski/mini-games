@@ -230,7 +230,8 @@ Tuned with the headless bot (`sim/bot.ts`, "Balance" page). Targets for the good
 - **Portrait**: distance × `max(1, (1.4 / aspect)^0.6)`, so the visible world width doesn't collapse.
 - The hole rim is also drawn last with depth test off, so the hole never hides behind a building; nearer surfaces fade
   ("Building fade").
-- The shadow camera follows the focus with a texel-snapped box that grows with the camera distance.
+- The shadow box is fitted to what the camera sees (`fitShadow` in `render/renderer.ts`), texel-snapped, its size in
+  coarse steps.
 
 ## Map: City Island
 
@@ -372,7 +373,8 @@ boing (inflatables), grunt (animals), thud (hills, rocks, heaps), clank (zoo, la
 - **Ambient occlusion feel**: vertex colours darken over the bottom 20 % (max 4 m) of every item.
 - **Lighting**: warm sun with one 2048 shadow map, hemisphere light, light fog; outdoor maps add a gradient sky dome
   (`mood.skyTop`). Items shine by material class (`MATERIAL_LOOKS`), reflect the sky colours, roll off highlights
-  softly, cast and receive shadows and sit on a soft contact shade (`render/contact-shade.ts`). No tone mapping. `low`
+  softly, cast and receive shadows and sit on a soft contact shade (`render/contact-shade.ts`, laid round what is near
+  the ground; faint or none under flat, very small and see-through items). No tone mapping. `low`
   turns shadows, shine and surface tiles off, draws the simple meshes, caps the pixel ratio at 1.5, no antialiasing.
 - **Triangle budgets** per item group are enforced by `tests/hole/items.test.ts` and the `toy-` / `animal-` /
   `construction-items` tests (the full mesh may have 4× the simple one's). Each item is built once per level of detail
@@ -708,7 +710,9 @@ on the device with `./?bench=1`; real-device numbers are still open (`TASKS.md`)
   cross the frustum edge.
 - **Level of detail** (`setView`, with the rig distance): items smaller than distance × `TINY_K` (about 2 px) are not
   drawn, smaller than distance × `SHADOW_TINY_K` cast no shadow. Viewers skip it. An item whose size is under
-  `LOD_K` × its distance from the camera is drawn with the simple mesh; shadows always use it.
+  `LOD_K` × its distance from the camera is drawn with the simple mesh. Shadows use the simple mesh or, under
+  `SHADOW_PROXY_K` × distance, a rough copy with merged vertices (`coarse` in `render/weld.ts`); items under `SPECK_K`
+  × distance (a few pixels) are drawn with that copy too.
 - **Paint**: per-instance colours are the batch colour texture; the `paint` patch covers `instanceColor` and
   `getBatchingColor`. `tests/hole/item-instances.test.ts` fails if a three.js upgrade renames the internals it relies on.
 - **Partial matrix upload** (`ItemBatch.setMatrix` / `flushMatrixRows`): after the first render only changed texture rows

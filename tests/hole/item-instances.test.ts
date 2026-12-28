@@ -1,3 +1,9 @@
+import { makeItemGeometry } from '../../src/games/hole/items/builders';
+import {
+  SHADE_OPACITY,
+  groundPatch,
+} from '../../src/games/hole/render/contact-shade';
+import { coarse, weld } from '../../src/games/hole/render/weld';
 import { expect, test } from '@rstest/core';
 import {
   BatchedMesh,
@@ -86,7 +92,9 @@ test('items are batched per material and culled per cell + per item', () => {
   const inst = new ItemInstances(world, mats);
   // a handful of BatchedMeshes, not one mesh per type and cell
   expect(batches(inst).length).toBeLessThanOrEqual(8);
-  expect(inst.group.children.length).toBe(batches(inst).length + 1);
+  expect(inst.group.children.length).toBe(
+    batches(inst).length + SHADE_OPACITY.length,
+  );
 
   // a camera 30 m above x = 300 sees roughly x = 286..314: only those items are drawn
   const cam = lookDownAt(300, 0, 30);
@@ -109,6 +117,22 @@ test('items are batched per material and culled per cell + per item', () => {
   inst.setView(0);
   expect(drawn(inst, lookDownAt(300, 0, 300)).size).toBeGreaterThan(20);
   inst.dispose();
+});
+
+test('contact patches go by shape, and the shadow copy of a mesh is lighter', () => {
+  const simple = (id: string): BufferGeometry =>
+    weld(makeItemGeometry(id, 0, 1));
+  expect(groundPatch(simple('bench'))?.kind).toBe(0);
+  // thin, flat or tiny things would sit in a dark box
+  for (const id of ['shovel', 'sledgehammer', 'barricade', 'grass_tuft'])
+    expect(groundPatch(simple(id))).toBeNull();
+  // the patch is laid round the trunk, not the crown
+  expect(groundPatch(simple('tree'))!.w).toBeLessThan(1.5);
+
+  const sheep = simple('sheep');
+  const rough = coarse(sheep, 1.2 / 8);
+  expect(rough.getIndex()!.count).toBeLessThan(sheep.getIndex()!.count * 0.6);
+  expect(Object.keys(rough.attributes)).toEqual(Object.keys(sheep.attributes));
 });
 
 test('three.js internals the item batches rely on are still there', () => {

@@ -31,14 +31,6 @@ function blob(
   else m.ball(cx, y0 + h / 2, cz, (w / 2) * k, h / 2, (d / 2) * k, color, o);
 }
 
-const tuftBlades: [number, number, number, number][] = [
-  [0, 0, 0.3, 0],
-  [0.17, 0.08, 0.22, 0.6],
-  [-0.18, 0.05, 0.24, 1.2],
-  [0.06, -0.18, 0.2, 2.0],
-  [-0.1, -0.17, 0.26, 2.6],
-];
-
 function cluster(n: number, w: number, fn: (x: number, i: number) => void) {
   const step = w / n;
   for (let i = 0; i < n; i++) fn(-w / 2 + step * (i + 0.5), i);
@@ -110,15 +102,23 @@ export const SMALL_BUILDERS: Record<string, Builder> = {
     m.box(0, 0.3, 0, 0.08, 0.1, 0.08, C.yellow);
   },
   grass_tuft(m) {
-    for (const [x, z, hh, r] of tuftBlades)
+    // blades only, fanning out from the middle: no ground square under them
+    const greens = [C.leaf, C.leafDark, 0x6fbf55];
+    for (let k = 0; k < 9; k++) {
+      const yaw = (k / 8) * Math.PI * 2 + (k % 3) * 0.12;
+      const [r, hh, lean] =
+        k === 8 ? [0, 0.3, 0] : k % 2 ? [0.07, 0.24, 0.7] : [0.09, 0.29, 0.55];
       m.xf(
-        x,
+        Math.cos(yaw) * r,
+        k === 8 ? 0 : 0.03,
+        -Math.sin(yaw) * r,
+        () =>
+          m.cyl(0, 0, 0, 0.045, 0.004, hh, 3, greens[k % 3], { caps: false }),
+        yaw,
         0,
-        z,
-        () => m.box(0, 0, 0, 0.09, hh, 0.04, C.leaf, { taper: 0.4 }),
-        r,
+        -lean,
       );
-    m.box(0, 0, 0, 0.5, 0.04, 0.5, C.leafDark);
+    }
   },
   traffic_cone(m) {
     m.box(0, 0, 0, 0.4, 0.04, 0.4, C.dark);
