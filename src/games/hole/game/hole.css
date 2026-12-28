@@ -106,8 +106,14 @@ body {
   top: calc(var(--hg-top) + 10px);
   left: calc(var(--hg-left) + 12px);
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
+}
+/* one height for the plates along the top */
+.hg-topleft .hg-pill,
+.hg-timer {
+  box-sizing: border-box;
+  min-height: 44px;
 }
 .hg-score {
   font-size: 26px;
@@ -141,7 +147,7 @@ body {
 }
 .hg-level {
   position: absolute;
-  left: calc(var(--hg-left) + 14px);
+  left: calc(var(--hg-left) + 12px);
   bottom: calc(var(--hg-bottom) + 14px);
   display: flex;
   align-items: center;
@@ -185,6 +191,7 @@ body {
   padding: 4px 12px;
   border-radius: 12px;
   background: var(--hg-plate);
+  box-shadow: var(--hg-shadow);
   font-size: 14px;
   font-weight: 800;
   line-height: 1.25;
@@ -204,6 +211,10 @@ body {
   color: var(--hg-ink);
   pointer-events: auto;
   touch-action: manipulation;
+}
+.hg-pause:focus-visible {
+  outline: 4px solid var(--hg-ink);
+  outline-offset: 0;
 }
 .hg-pause svg {
   width: 24px;
@@ -328,7 +339,8 @@ body {
   width: min(560px, 100%);
   max-height: 100%;
   box-sizing: border-box;
-  padding: 22px 24px;
+  /* 6 px more at the bottom: the last button's lip hangs into it */
+  padding: 22px 24px 28px;
   /* a card taller than the screen scrolls instead of being cut off */
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -387,7 +399,7 @@ body {
 .hg-card > .hg-btn:last-child,
 .hg-card > .hg-row:last-child {
   position: sticky;
-  bottom: -12px;
+  bottom: -18px;
   z-index: 2;
 }
 .hg-card > .hg-row:last-child {
@@ -472,13 +484,6 @@ body {
     var(--fade, 0 0 transparent);
 }
 
-/* lifted over the next button, which would cover the ring's foot; :where() so a sticky button stays sticky */
-:where(.hg-btn, .hg-diff, .hg-map):focus-visible,
-:where([data-input='pad'] .hg-screen) :where(.hg-btn, .hg-diff, .hg-map):focus {
-  position: relative;
-  z-index: 1;
-}
-
 /* buttons: --b fill, --l lip */
 .hg-btn {
   --lip-color: var(--l, var(--hg-go-lip));
@@ -523,14 +528,25 @@ body {
   font-size: 17px;
   padding: 8px 16px;
 }
+/* a lip hangs 6 px under its button: stacks leave room for it (--lip-room with the card's gap, wider gaps inside), so
+   buttons look as far apart one above the other as side by side */
+.hg-card > :is(.hg-btn, .hg-row, .hg-diffs, .hg-swatches):not(:last-child) {
+  margin-bottom: var(--lip-room, 4px);
+}
 .hg-row {
   display: flex;
-  gap: 12px;
+  gap: 18px 12px;
   justify-content: center;
   flex-wrap: wrap;
 }
 .hg-row > * {
   flex: 1 1 140px;
+}
+/* the welcome card's small buttons share one line */
+.hg-row.hg-minor > * {
+  flex-basis: 100px;
+  padding-inline: 8px;
+  white-space: nowrap;
 }
 .hg-col {
   display: flex;
@@ -541,7 +557,7 @@ body {
 .hg-diffs {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
 }
 .hg-diff {
   --lip-color: var(--hg-card-2-lip);
@@ -590,8 +606,8 @@ body {
 .hg-maps {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin: 4px 0 8px;
+  gap: 20px 14px;
+  margin: 4px 0 6px;
 }
 .hg-map {
   --m: var(--hg-city);
@@ -658,7 +674,8 @@ body {
   }
 }
 .hg-map.on {
-  border-color: var(--hg-card);
+  /* a cream frame inside the tile: one on the edge is the card's colour and makes the tile look smaller */
+  --fade: inset 0 0 0 3px var(--hg-card);
 }
 .hg-map b {
   align-self: end;
@@ -692,8 +709,13 @@ body {
   border-color: var(--hg-ink);
   transform: scale(1.08);
 }
+/* long text scrolls on its own, so it never runs under the Back button */
+.hg-card > :is(.hg-about, .hg-list) {
+  min-height: 0;
+  margin-bottom: 0;
+}
 .hg-list {
-  margin: 0 0 14px;
+  margin: 0;
   padding-left: 22px;
   text-align: left;
   font-weight: 700;
@@ -704,7 +726,7 @@ body {
 }
 .hg-about {
   text-align: left;
-  margin: 0 0 14px;
+  margin: 0;
   font-weight: 700;
   line-height: 1.4;
 }
@@ -730,7 +752,7 @@ body {
 .hg-about small {
   display: block;
   font-size: 12px;
-  opacity: 0.75;
+  color: var(--hg-text-2);
 }
 .hg-about a {
   color: inherit;
@@ -769,9 +791,14 @@ body {
 .hg-table th:first-child {
   text-align: left;
 }
-.hg-table tr.me {
+.hg-table tr.me td {
   background: var(--hg-you);
-  border-radius: 10px;
+}
+.hg-table tr.me td:first-child {
+  border-radius: 10px 0 0 10px;
+}
+.hg-table tr.me td:last-child {
+  border-radius: 0 10px 10px 0;
 }
 .hg-table tr.gap td {
   text-align: center;
@@ -780,7 +807,6 @@ body {
 }
 .hg-table tr.old td {
   color: var(--hg-text-2);
-  opacity: 0.75;
 }
 .hg-table tr.divider td {
   text-align: center;
@@ -789,7 +815,7 @@ body {
   text-transform: uppercase;
   color: var(--hg-text-2);
   padding: 12px 4px 4px;
-  border-top: 2px solid currentColor;
+  border-top: 1px solid var(--hg-card-2-lip);
 }
 .hg-table th {
   font-size: 13px;
@@ -843,6 +869,7 @@ body {
   letter-spacing: 0.05em;
 }
 .hg-bars {
+  flex: none;
   display: flex;
   align-items: flex-end;
   gap: 3px;
@@ -868,17 +895,24 @@ body {
   touch-action: pan-y;
 }
 .hg-slider {
-  display: flex;
+  display: grid;
+  /* one label column, so the slider and the list start on the same line */
+  grid-template-columns: 6em 1fr;
   align-items: center;
   gap: 12px;
   font-weight: 800;
   text-align: left;
 }
 .hg-slider input {
-  flex: 1;
-  height: 32px;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  border-radius: 999px;
+  accent-color: var(--hg-blue);
 }
 .hg-select {
+  justify-self: start;
+  color: var(--hg-ink);
   font: inherit;
   font-weight: 800;
   padding: 10px;
@@ -1012,18 +1046,19 @@ body {
   line-height: 1;
 }
 .hg-seed .hg-random {
+  min-height: 48px;
   flex: none;
   margin-left: 6px;
 }
 .hg-card .hg-tabs {
-  margin: 4px 0 12px;
+  margin: 0;
   flex-wrap: wrap;
 }
 
 /* landscape phones: the same screens in less height, buttons stay at touch size */
 @media (max-height: 520px) {
   .hg-card {
-    padding: 12px 20px;
+    padding: 12px 20px 18px;
     gap: 8px;
   }
   .hg-stack > .hg-card {
@@ -1045,13 +1080,18 @@ body {
   .hg-btn.small {
     font-size: 16px;
   }
-  .hg-row,
+  .hg-card {
+    --lip-room: 6px;
+  }
+  .hg-row {
+    gap: 14px 8px;
+  }
   .hg-diffs {
-    gap: 8px;
+    gap: 14px;
   }
   .hg-diff {
     min-height: 48px;
-    padding: 6px 18px;
+    padding: 4px 18px;
   }
   .hg-diff b {
     font-size: 22px;
@@ -1061,11 +1101,18 @@ body {
     min-height: 44px;
   }
   .hg-seed {
-    margin: 0;
+    margin: 0 0 6px;
+  }
+  .hg-seed .hg-random {
+    min-height: 44px;
+  }
+  /* one row of colours, so the hole in the preview stays in view */
+  .hg-swatches {
+    grid-template-columns: repeat(8, minmax(0, 52px));
   }
   .hg-maps {
-    gap: 10px;
-    margin: 0 0 4px;
+    gap: 16px 10px;
+    margin: 0 0 8px;
   }
   .hg-result-head {
     padding: 5px 20px;
@@ -1083,7 +1130,30 @@ body {
   .hg-card > .hg-btn:last-child,
   .hg-card > .hg-row:last-child {
     /* 10 px left under a stuck button: its lip and focus ring */
-    bottom: -2px;
+    bottom: -8px;
+  }
+}
+
+/* shorter phones: the three times stand side by side, so Back doesn't cover them */
+@media (max-height: 400px) {
+  .hg-title {
+    font-size: 34px;
+  }
+  .hg-diffs {
+    flex-direction: row;
+    gap: 8px;
+  }
+  .hg-diff {
+    flex: 1;
+    grid-template-columns: 1fr;
+    justify-items: center;
+    padding: 8px;
+  }
+  .hg-diff b,
+  .hg-diff span,
+  .hg-diff .hg-pips {
+    grid-row: auto;
+    justify-self: center;
   }
 }
 

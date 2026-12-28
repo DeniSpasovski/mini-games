@@ -64,23 +64,34 @@ what Play looks like. A new map adds its four tokens to `ui-tokens.css` and a `[
 ## Shape and components
 
 - **Card** (`.hg-card`, `.wide`, `.picker`): cream, radius 28 px, a 10 px hard shadow; a card taller than the screen scrolls
-  and its last action row (Back, Play ...) stays in view.
-- **Button** (`.hg-btn`): radius 18 px, 56 px tall (`.small` 44 px), colour set by `--b` and its lip by `--l` (`.blue`,
+  and its last button or row (Back, Done) stays in view. Long text (About, How to play) scrolls on its own above Back.
+- **Button** (`.hg-btn`): radius 18 px, 56 px tall (`.small` 44 px; every button is 44 px on a landscape phone), colour set by `--b` and its lip by `--l` (`.blue`,
   `.orange`, `.gray`; Play is the default). `:active` drops it 4 px. An icon goes in front of the label.
 - **Focus ring** (keyboard and pad): 4 px, right against what it marks with no gap: ink round a button and its lip (time
   buttons and map tiles too), orange round a tab or swatch, whose picked state is already ink.
 - **Ribbon** (`.hg-ribbon`): map-coloured pill tilted -2deg on the welcome card, "City Island · #5".
 - **Map tile** (`.hg-map`): the map's own colour, its picture, name and best score. Always a 2x2 grid, no scrolling; the
-  chosen map has a cream frame. The blurb is the tile's tooltip.
-- **Time button** (`.hg-diff`): cream bar with 1-3 ink pips for the difficulty, name, time and best score.
+  chosen map has a cream frame inside the tile. The blurb is the tile's tooltip.
+- **Time button** (`.hg-diff`): cream bar with 1-3 ink pips for the difficulty, name, time and best score. Under 400 px of
+  height the three stand side by side.
 - **Title** (`.hg-title`): white Fredoka with an ink outline and a hard ink shadow.
 - **Result headline** (`.hg-result-head`): map-coloured pill that follows the run: "STORE CLEARED!", "95% OF THE STORE!" (half
   or more) or "TIME'S UP!".
 - **Icons** ([`game/icons.ts`](game/icons.ts)): play, pause, back, next, check, dice; inline SVG on a 20 px grid in
   `currentColor`, never emoji or text glyphs.
 
+## Spacing and sizes
+
+- **A lip is part of the button.** Count its 6 px in every gap and in the card's bottom padding: buttons look as far apart
+  one above the other as side by side (12 px, 8 px on a landscape phone), and the space under the last lip is not tighter
+  than between buttons.
+- A selected state never changes how big something looks: no frame in the colour of what is behind it.
+- Every control is at least 44 px to a finger. Controls in one row share a height; form labels share a column.
+- A pinned Back button never covers another control and no text shows around it.
+
 ## HUD
 
+- The plates along the top are all at least 44 px tall.
 - Top left: score plate, and the completion plate with a bar in the map colour. Top centre: the timer; it turns red on cream
   in the last 10 seconds. Top right: the pause button (56 px).
 - Bottom left: the level badge (progress ring) and an "eats up to" plate.
@@ -94,7 +105,8 @@ what Play looks like. A new map adds its four tokens to `ui-tokens.css` and a `[
 
 ## Layout rules
 
-- Small screens: the action buttons and the version label stay visible; the mobile game is landscape only (check 915x412).
+- Small screens: the action buttons and the version label stay visible; the mobile game is landscape only (check 915x412,
+  844x390 and 667x375).
 - The same UI in two places shares code (back button, score table).
 - Motion: banners, pop-ups and the countdown are the only animation; under `prefers-reduced-motion` the blink and bump stop
   and pop-ups and banners only fade.
@@ -103,7 +115,8 @@ what Play looks like. A new map adds its four tokens to `ui-tokens.css` and a `[
 
 1. Take colours, fonts and radii from `ui-tokens.css`; add a token before adding a literal.
 2. Check contrast of new text colours against the card (4.5:1) and of new fills with white text.
-3. Check 1280x720 and 915x412 screenshots, and keyboard, pad and touch focus.
+3. Check 1280x720, 915x412 and 667x375 screenshots, with a full top 10 and a results screen that has the size-tier chart,
+   and keyboard, pad and touch focus.
 4. Update this file when a token or a component changes (a colour token: also its swatch in [`styleguide/`](styleguide/) and
    `palette.svg`); retake the screenshots above when a screen's look changes (`screenshots/ui-*.jpg`, 1280x720, taken in game
    with `?mute=1`).
