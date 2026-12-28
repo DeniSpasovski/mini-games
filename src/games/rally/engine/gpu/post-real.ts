@@ -7,9 +7,11 @@ import {
   Vector3,
   WebGLRenderTarget,
   type DirectionalLight,
+  type InstancedMesh,
   type Mesh,
   type Object3D,
   type PerspectiveCamera,
+  type SkinnedMesh,
   type Texture,
 } from 'three';
 import { StorageBufferAttribute, type WebGPURenderer } from 'three/webgpu';
@@ -49,6 +51,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { gradientNoise } from '../../../../shared/gpu/hooks';
+import type { MotionSpin } from '../motion-blur';
 import type { RealFx } from '../real-fx';
 import { markFresh } from './effects';
 import { own, ScreenPass } from './pass';
@@ -149,6 +152,64 @@ export interface RealInput {
   night: boolean;
 }
 
+/**
+ * The car's box in `root`'s own space, from what writes depth: whatever lies in it is blended as moving with the car, so
+ * the road must not. Instanced parts (wheels, suspension joints) count where their instances stand, not where their
+ * shared shape was made (a joint's is a ball 1 m in radius). The crew (skinned) is left out: its shape's bounds are of
+ * the standing figure it was made as, and it sits inside the body anyway.
+ */
+export function carBounds(root: Object3D, box: Box3): Box3 {
+  root.updateWorldMatrix(true, true);
+  const inverse = root.matrixWorld.clone().invert();
+  const part = new Box3();
+  const m = new Matrix4();
+  box.makeEmpty();
+  root.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh || !o.visible || (o as SkinnedMesh).isSkinnedMesh) return;
+    const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    // (glows and shadows painted round the car are not the car)
+    if (!mat.depthWrite) return;
+    const own = (o as InstancedMesh).isInstancedMesh
+      ? (o as InstancedMesh)
+      : mesh.geometry;
+    // (instances move: their bounds are taken anew)
+    if (own !== mesh.geometry || !own.boundingBox) own.computeBoundingBox();
+    part
+      .copy(own.boundingBox!)
+      .applyMatrix4(m.multiplyMatrices(inverse, mesh.matrixWorld));
+    box.union(part);
+  });
+  return box;
+}
+
+/** How far over the tyres' feet (m) the car's box starts: the drawn road and its crown stay out of it. */
+const CLEAR = 0.12;
+
+/**
+ * The plane through the wheels' `centres` (in the car's own space) as height, slope across and slope along: the road under
+ * the car is this less a wheel's radius, wherever the springs hold the body.
+ */
+export function wheelPlane(centres: readonly Vector3[], out: Vector3): Vector3 {
+  const n = centres.length;
+  let [x, y, z] = [0, 0, 0];
+  for (const c of centres) {
+    x += c.x / n;
+    y += c.y / n;
+    z += c.z / n;
+  }
+  let [xx, xy, zz, zy] = [0, 0, 0, 0];
+  for (const c of centres) {
+    xx += (c.x - x) ** 2;
+    xy += (c.x - x) * (c.y - y);
+    zz += (c.z - z) ** 2;
+    zy += (c.z - z) * (c.y - y);
+  }
+  const across = xx > 0 ? xy / xx : 0;
+  const along = zz > 0 ? zy / zz : 0;
+  return out.set(y - across * x - along * z, across, along);
+}
+
 export class RealPasses {
   private sun: DirectionalLight | null = null;
   private frame = 0;
@@ -173,6 +234,9 @@ export class RealPasses {
   private readonly keptInverse = new Matrix4();
   private rigid: Object3D | null = null;
   private readonly box = new Box3();
+  private wheels: readonly Vector3[] = [];
+  /** From the wheels' middles down to their feet. */
+  private drop = 0;
   private boxed = false;
   /** The picture's pixels. */
   private readonly size = new Vector2(1, 1);
@@ -201,6 +265,8 @@ export class RealPasses {
     carMin: own(new Vector3()),
     carMax: own(new Vector3()),
     car: own(0),
+    /** The car's underside in its own space: height, slope across, slope along (`wheelPlane`). */
+    carFloor: own(new Vector3()),
     history: own(0),
     dt: own(0),
     restart: own(1),
@@ -254,8 +320,9 @@ export class RealPasses {
     this.sun = sun;
   }
 
-  setRigid(rigid: Object3D | null): void {
+  setRigid(rigid: Object3D | null, spin: MotionSpin | null): void {
     this.rigid = rigid;
+    this.wheels = spin?.wheels.map((w) => w.centre) ?? [];
     this.boxed = false;
     this.reset();
   }
@@ -318,6 +385,11 @@ export class RealPasses {
     u.camWorld.value.copy(camera.matrixWorld);
     camera.getWorldPosition(u.camPos.value);
     this.carBox();
+    // The road under the car stands still: the box starts over it, also with the springs pressed.
+    const floor = u.carFloor.value;
+    if (this.wheels.length) wheelPlane(this.wheels, floor).x -= this.drop;
+    else floor.set(this.box.min.y, 0, 0);
+    floor.x += CLEAR;
     u.car.value = this.rigid && !this.box.isEmpty() ? 1 : 0;
     if (this.rigid)
       u.toCar.value
@@ -442,6 +514,7 @@ export class RealPasses {
     return u.car
       .greaterThan(0.5)
       .and(local.greaterThan(u.carMin).all())
+      .and(local.y.greaterThan(dot(u.carFloor, vec3(1, local.x, local.z))))
       .and(local.lessThan(u.carMax).all());
   }
 
@@ -838,7 +911,8 @@ export class RealPasses {
         }
         const at = view.place(nuv as unknown as V2, z as unknown as F).toVar();
         const clip = u.reproject.mul(vec4(at, 1)).toVar();
-        If(this.onCar(at as unknown as V3), () => {
+        const car = this.onCar(at as unknown as V3).toVar();
+        If(car, () => {
           clip.assign(u.reprojectCar.mul(vec4(at, 1)));
         });
         const was = vec2(
@@ -937,7 +1011,8 @@ export class RealPasses {
           );
           const held = wide.add(off.div(max(k, 1))).toVar();
           // Where something else stood a frame ago (the depth does not match) nothing is kept.
-          const zWas = past.load(ivec2(was.mul(size))).a;
+          const kept = past.load(ivec2(was.mul(size))).a.toVar();
+          const zWas = abs(kept);
           const same = float(1)
             .sub(
               smoothstep(
@@ -947,6 +1022,10 @@ export class RealPasses {
               ),
             )
             .toVar();
+          // Road the car stood before a frame ago: a bumper is too near it for the depth to tell.
+          If(car.not().and(kept.lessThan(0)), () => {
+            same.assign(0);
+          });
           const moved = length(uv.sub(was).mul(size));
           // (a frame that has no sample near this pixel says little about it)
           const share = mix(0.1, 0.25, clamp(moved.div(30), 0, 1)).mul(
@@ -963,7 +1042,8 @@ export class RealPasses {
           light.div(
             float(1).sub(min(brightest(light as unknown as V3), 0.999)),
           ),
-          z,
+          // (the distance, below zero on the car)
+          car.select(z.negate(), z),
         );
       })(),
     );
@@ -973,31 +1053,12 @@ export class RealPasses {
   private carBox(): void {
     if (this.boxed || !this.rigid) return;
     this.boxed = true;
-    const root = this.rigid;
-    root.updateWorldMatrix(true, true);
-    const inverse = root.matrixWorld.clone().invert();
-    const part = new Box3();
-    const m = new Matrix4();
-    this.box.makeEmpty();
-    root.traverse((o) => {
-      const mesh = o as Mesh;
-      if (!mesh.isMesh || !o.visible) return;
-      const mat = Array.isArray(mesh.material)
-        ? mesh.material[0]
-        : mesh.material;
-      // (glows and shadows painted round the car are not the car)
-      if (!mat.depthWrite) return;
-      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-      part
-        .copy(mesh.geometry.boundingBox!)
-        .applyMatrix4(m.multiplyMatrices(inverse, mesh.matrixWorld));
-      this.box.union(part);
-    });
+    carBounds(this.rigid, this.box);
     if (this.box.isEmpty()) return;
-    // A little off the ground: the road under the car stands still.
-    this.u.carMin.value
-      .copy(this.box.min)
-      .add(this.pos.set(-0.05, 0.06, -0.05));
+    this.u.carMin.value.copy(this.box.min).addScalar(-0.05);
+    this.drop = this.wheels.length
+      ? wheelPlane(this.wheels, this.pos).x - this.box.min.y
+      : 0;
     this.u.carMax.value.copy(this.box.max).addScalar(0.05);
   }
 

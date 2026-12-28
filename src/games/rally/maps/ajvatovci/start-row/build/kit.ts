@@ -48,6 +48,8 @@ export class Soup {
   nor: number[] = [];
   uv: number[] = [];
   col: number[] = [];
+  /** Vertex alpha, for a see-through material: from pieces added with a 4-component `color` (all of the soup's). */
+  alpha: number[] = [];
 
   get triangles(): number {
     return this.pos.length / 9;
@@ -64,7 +66,13 @@ export class Soup {
       new BufferAttribute(new Float32Array(this.nor), 3),
     );
     g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2));
-    g.setAttribute('color', new BufferAttribute(new Float32Array(this.col), 3));
+    const col = this.alpha.length
+      ? this.alpha.flatMap((a, i) => [...this.col.slice(i * 3, i * 3 + 3), a])
+      : this.col;
+    g.setAttribute(
+      'color',
+      new BufferAttribute(new Float32Array(col), this.alpha.length ? 4 : 3),
+    );
     g.computeBoundingSphere();
     return g;
   }
@@ -421,6 +429,7 @@ export class Frame {
         o.matrix,
         nm,
       );
+      if (vc?.itemSize === 4) soup.alpha.push(vc.getW(v));
     }
   }
 
