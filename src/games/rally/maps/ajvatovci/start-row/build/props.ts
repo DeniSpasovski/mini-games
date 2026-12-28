@@ -196,7 +196,7 @@ const WIRE_TOP = 8.85;
 
 /**
  * A concrete power pole at `at` with a crossarm over the road (`dir` is the road's direction), and
- * a street lamp on an arm if `lamp`.
+ * a street lamp on an arm if `lamp`. `shaft` false: the caller stands the shaft itself.
  */
 export function powerPole(
   f: Frame,
@@ -204,20 +204,22 @@ export function powerPole(
   dir: Vector2,
   lamp: boolean,
   lift: Lift,
+  shaft = true,
 ): void {
   const y = lift(at.x, at.y);
   const across = new Vector2(dir.y, -dir.x); // left of travel = north, over the road
   const turn = new Matrix4()
     .makeRotationY(Math.atan2(-across.y, across.x))
     .setPosition(at.x, y, at.y);
-  f.add(
-    'paint',
-    new CylinderGeometry(0.11, 0.17, 9, 8).translate(0, 4.5, 0),
-    '#bdb9b0',
-    {
-      matrix: placeAt(at.x, y, at.y),
-    },
-  );
+  if (shaft)
+    f.add(
+      'paint',
+      new CylinderGeometry(0.11, 0.17, 9, 8).translate(0, 4.5, 0),
+      '#bdb9b0',
+      {
+        matrix: placeAt(at.x, y, at.y),
+      },
+    );
   // Crossarm and insulators.
   f.box('metal', [-0.95, 8.55, -0.06], [0.95, 8.67, 0.06], '#5d6268', {
     matrix: turn,

@@ -277,6 +277,14 @@ export const MATS = {
   rubble: { map: 'lot_rubble', tile: [2, 2], roughness: 0.95 },
   /** Low concrete walls (the hilltop courtyard wall). */
   wall: { map: 'lot_concrete', tile: [4, 4], roughness: 0.92 },
+  /** Spun-concrete power poles (maps/petralica/ginovci/poles.ts): u round the pole, v up it. */
+  castPole: {
+    map: 'facade_cast_pole',
+    tile: [1.2, 2.4],
+    roughness: 0.95,
+    envMapIntensity: 0.7,
+    own: true,
+  },
   /** Clay roof tiles: u along the eaves, v up the slope. */
   tiles: { map: 'lot_roof_tiles', tile: [2, 2], roughness: 0.8 },
   /** Bitumen shingles (the Vodno hairpin's pavilion): u along the eaves, v up the slope. */
@@ -362,6 +370,7 @@ const GROUPS: Partial<Record<MatKey, MatGroup>> = {
   patchAsphalt: 'patch',
   patchPavers: 'patch',
   pantiles: 'solid',
+  castPole: 'solid',
 };
 /** Decal layer of each group (same polygon offsets as the single materials). */
 const GROUP_DECAL: Record<MatGroup, number> = { solid: 0, ground: 1, patch: 2 };

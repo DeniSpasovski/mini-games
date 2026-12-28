@@ -366,6 +366,8 @@ const MAIN_POLES = [
 });
 
 export const POLE_LINES: Pole[][] = [STREET_POLES, MAIN_POLES];
+/** The one on the right of the street's mouth, by the timekeepers' tent. */
+export const CORNER_POLE = STREET_POLES[0];
 
 // ----- The junction -----
 

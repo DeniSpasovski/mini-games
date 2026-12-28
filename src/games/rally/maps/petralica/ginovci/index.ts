@@ -31,6 +31,7 @@ import {
   mainRoadZ,
   nearPolygon,
   OLD_TREES,
+  CORNER_POLE,
   POLE_LINES,
   POPLARS,
   MARKET,
@@ -50,6 +51,7 @@ import {
   type P,
   type House,
 } from './layout';
+import { poleFoot, STUB } from './poles';
 
 /**
  * Ginovci where the stage starts (layout.ts): the houses and walls of the village street, the market, the post office
@@ -199,7 +201,9 @@ export const ginovciLandmark: Landmark = {
         r: Math.hypot(b.w / 2, b.d / 2),
       });
     for (const p of POLE_LINES.flat())
-      if (p.kind === 'concrete') post(p.x, p.z, 0.17, 9);
+      if (p.kind === 'concrete') post(p.x, p.z, poleFoot(p === CORNER_POLE), 9);
+    const { x, z, tx, tz } = CORNER_POLE;
+    post(x + tz * STUB.off, z - tx * STUB.off, STUB.side / 2, STUB.tall);
     for (const run of FENCES) {
       if (run.kind !== 'mesh') continue;
       for (let s = run.from; s < run.to; s += 4) {

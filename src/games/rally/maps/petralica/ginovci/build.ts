@@ -29,6 +29,7 @@ import {
   LOT,
   MAIN_YAW,
   MARKET_END,
+  CORNER_POLE,
   POLE_LINES,
   SHELTER,
   SHOP_WALK,
@@ -39,6 +40,7 @@ import {
   type P,
   type Pole,
 } from './layout';
+import { concreteShaft, cornerPole, poleFoot } from './poles';
 import { market, porchHouse, postOffice } from './shops';
 
 /**
@@ -629,7 +631,14 @@ export function* buildGinovci(world: World): Generator<void, Group> {
       // (against the line's direction: the lamp's arm reaches over the road, on its right)
       const dir = new Vector2(-p.tx, -p.tz);
       const f = frame(p.x, p.z);
-      if (p.kind === 'concrete') powerPole(f, at, dir, p.lamp, lift);
+      if (p.kind === 'concrete') {
+        const y = lift(p.x, p.z);
+        const corner = p === CORNER_POLE;
+        concreteShaft(f, p.x, y, p.z, poleFoot(corner), i * 2.3);
+        // (its +X to the street)
+        if (corner) cornerPole(f, p.x, y, p.z, Math.atan2(p.tx, p.tz));
+        powerPole(f, at, dir, p.lamp, lift, false);
+      }
       const end = (q: Pole) => ({
         p: new Vector2(q.x, q.z),
         dir: new Vector2(-q.tx, -q.tz),
