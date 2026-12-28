@@ -292,6 +292,11 @@ const V2 = {
    */
   leaves: 0.4,
   /**
+   * The same under a cloud deck: the sky is all the light there and no sun is balanced against it, so the baked AO alone
+   * shades the crown (at `leaves` the trees turned to black outlines).
+   */
+  leavesDeck: 1,
+  /**
    * The share of the sun a leaf gets in its own crown's shade (`setSkyVis`): that light was tuned to the per-map look's
    * sun, and this one also carries the fill the per-map look's env map spread from the sun disc.
    */
@@ -988,7 +993,9 @@ export class Environment {
     setEnvDiffuse(this.daylight ? 0 : envDiffuse);
     setSkyVis(
       this.daylight ? V2.standCut : null,
-      V2.leaves,
+      wl.deck > 0
+        ? MathUtils.lerp(V2.leavesDeck, V2.leaves, wl.sun)
+        : V2.leaves,
       V2.leafSun,
       V2.leafThru,
       V2.leafLit,

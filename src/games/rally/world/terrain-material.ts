@@ -764,6 +764,8 @@ export function getTerrainMaterial(
         float wbSum = max(1e-4, wb.x + wb.y + wb.z + wb.w + wbL + wbC + wbB);
         wb /= wbSum;
         wbL /= wbSum;
+        // (what grows here soaks less dark than the soil: WET_PHYSICAL)
+        #define WS_PLANTS ( wb.x + wbC )
         wbC /= wbSum;
         wbB /= wbSum;
         vec3 col = cGrass * wb.x + cDirt * wb.y + cRock * wb.z + cGravel * wb.w + cLit * wbL + cCrop * wbC + cRub * wbB;

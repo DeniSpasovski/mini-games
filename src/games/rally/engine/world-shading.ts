@@ -2116,7 +2116,16 @@ const CAR_DIRT_END = /* glsl */ `
 #endif
 `;
 
+/**
+ * What rain takes off a plant's colour (`plantSoak` in engine/gpu/wet.ts): little off a waxy green leaf, more off straw
+ * and dead leaves. The ground's plants (`WS_PLANTS`, their share of it) soak like the plants standing on it.
+ */
+const PLANT_SOAK = /* glsl */ `
+	#define WS_PLANT_SOAK mix( 0.18, 0.36, smoothstep( 0.95, 1.3, diffuseColor.r / max( diffuseColor.g, 1e-4 ) ) )
+`;
+
 const WET_PHYSICAL = /* glsl */ `
+	${PLANT_SOAK}
 	float wsWetAmt = wsWet.x;
 	float wsPd = 0.0;
 	float wsPdDeep = 0.0;
@@ -2138,9 +2147,20 @@ const WET_PHYSICAL = /* glsl */ `
 		float wsUp = smoothstep( 0.1, 0.85, dot( wsFaceN, wsUpV ) );
 		float wsW = wsWetAmt * mix( 0.3, 1.0, wsUp );
 		float wsPorous = smoothstep( 0.35, 0.9, roughnessFactor ) * ( 1.0 - metalnessFactor );
-		diffuseColor.rgb *= 1.0 - 0.55 * wsPorous * wsW;
-		roughnessFactor = mix( roughnessFactor, min( roughnessFactor, mix( 0.6, wsGloss, wsUp ) ), wsW );
-		normal = normalize( mix( normal, wsFaceN, ( 1.0 - wsGloss ) * 0.8 * wsW * wsUp ) );
+		#if defined( RALLY_FOLIAGE ) && ! defined( WS_PLANTS )
+			#define WS_PLANTS 1.0
+		#endif
+		#ifdef WS_PLANTS
+			// (blades stand every way: no film lies over them)
+			float wsPlants = clamp( WS_PLANTS, 0.0, 1.0 );
+			float wsSoak = mix( 0.55 * wsPorous, WS_PLANT_SOAK, wsPlants );
+		#else
+			float wsPlants = 0.0;
+			float wsSoak = 0.55 * wsPorous;
+		#endif
+		diffuseColor.rgb *= 1.0 - wsSoak * wsW;
+		roughnessFactor = mix( roughnessFactor, min( roughnessFactor, mix( 0.6, wsGloss, wsUp ) ), wsW * ( 1.0 - 0.6 * wsPlants ) );
+		normal = normalize( mix( normal, wsFaceN, ( 1.0 - wsGloss ) * 0.8 * wsW * wsUp * ( 1.0 - 0.8 * wsPlants ) ) );
 		#ifdef RALLY_CAR_WET
 			// Water beading on the paint (\`wetCar\`): domed drops 2-6 mm on a ~1.6 cm grid in the car's own space (they ride
 			// with it), thick on the roof, bonnet and boot, sparse on the flanks; each a tiny lens with a sharp highlight.
@@ -2280,21 +2300,21 @@ const PUDDLE_SKY = /* glsl */ `
 
 /**
  * Wet foliage and other lambert materials: a little darker (prepended to `lights_lambert_fragment`). A vertex-lit
- * card soaks dark like the rough physical material it stands in for (`WET_PHYSICAL`'s porous term: a face up holds the
- * most water, a card's back the thin film).
+ * card soaks like the plants of the ground it stands on (a face up holds the most water, a card's back the thin film).
  */
 const WET_LAMBERT = /* glsl */ `
+	${PLANT_SOAK}
 	#ifdef WS_CARD_LAMBERT
 		float wsCardWet = wsWet.x * ( gl_FrontFacing ? 1.0 : 0.3 );
 		vec3 wsCardPw = wsWorldPos( - vViewPosition );
 		if ( wsWet.w > 0.5 ) wsCardWet *= 1.0 - smoothstep( wsWet.z - 15.0, wsWet.z + 5.0, wsCardPw.y );
 		if ( wsCardWet > 0.0 && wsDryN > 0 ) wsCardWet *= 1.0 - wsDryAt( wsCardPw );
-		diffuseColor.rgb *= 1.0 - 0.55 * wsCardWet;
+		diffuseColor.rgb *= 1.0 - WS_PLANT_SOAK * wsCardWet;
 		// (the water film is smoother: it reflects more of the sky away)
 		#undef WS_CARD_SKY
 		#define WS_CARD_SKY ( 0.95 - 0.1 * wsCardWet )
 	#else
-		diffuseColor.rgb *= 1.0 - 0.18 * wsWet.x;
+		diffuseColor.rgb *= 1.0 - WS_PLANT_SOAK * wsWet.x;
 	#endif
 `;
 

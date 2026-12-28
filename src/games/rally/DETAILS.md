@@ -229,7 +229,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     `V2.fillGrey`): it stands in for light bounced off sunlit ground and leaves, else shade is near black; the exposure meters against it. Trial `?light=2` (`LIGHT_2`): hazy summer; the perf panel's "Light" sliders or `?knobs=gain:1.1,mieScale:2` change these (`setLightKnob`). Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor
     terms, everything else takes the terrain's sky in view less the share the trees round it shut out
     (`SKY_VIS`, `setSkyVis`: canopy cover from a coarse mip, more off flanks and trunks than off crown tops); leaves
-    (tree sprites, impostors, far forest) see only part of it past their own crown (`V2.leaves`). In its own crown's
+    (tree sprites, impostors, far forest) see only part of it past their own crown (`V2.leaves`; all of it under a cloud deck, `V2.leavesDeck`). In its own crown's
     shade a leaf takes only a share of the sun (`V2.leafSun`), every leaf (near card, impostor, far forest) any sun (`V2.leafLit`, else lit tips
     seen from below go pale), and a share of the light through the leaves (`V2.leafThru`, else back-lit near cards wash out).
   - Sky light by place (medium / high, `?skygrid=off`): `world/sky-grid.ts` keeps probes 8 m apart, 1.2 and 14 m over the ground, up to 380 m away. Each holds
@@ -1156,7 +1156,7 @@ pages/        entry points listed in game.json; debug/ = tool page shell
 - **WebGPU** (the default; `?renderer=webgl`: WebGL; `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
   `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): `turf.ts` and
   `blades.ts` near the camera, then the terrain's shader to 1 km (`sward.ts`, `crop.ts`: wheat). `blades.ts`: compute passes list the stems in view, two indirect draws show them; a stem is a hash of its cell, so it never moves. Trees: `trees/gpu/`
-  (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL. Rain: `wet.ts`; on High
+  (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL. Rain: `wet.ts` (plants soak less dark than soil, `plantSoak`); on High
   puddles and wet asphalt trace their reflection through the last frame (`wet-mirror.ts`).
 
 ## Performance rules (keep these)

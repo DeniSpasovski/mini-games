@@ -33,7 +33,7 @@ import { sward, swardLook } from './sward';
 import { turf } from './turf';
 import { shaderGrass } from '../../world/shader-grass';
 import { skyOf } from './lights';
-import { waterOf } from './wet';
+import { plantShare, plantsOn, waterOf, wetStage } from './wet';
 import { worldUniforms } from '../world-shading';
 import {
   camDistance,
@@ -81,6 +81,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
   const num = (k: string): F => uniformOf(u[k], 'float');
   const col = (k: string): V3 => uniformOf(u[k], 'vec3');
   if (d.holes && !far) cutHoles(node, u);
+  plantsOn.add(node);
   // (rough ground far off mirrors next to none of the sky)
   if (far) skyOf.set(node, { reflect: () => vec3(0) as unknown as V3 });
   // (only where water gathers: one texture more is one too many for some graphics cards)
@@ -599,6 +600,13 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       uncovered.mulAssign(float(1).sub(s.w));
     }
     const colour = lit;
+    // (what grows here soaks less dark than the soil: wet.ts)
+    if (wetStage())
+      plantShare.assign(
+        max(laid.shares[0], laid.shares[5])
+          .mul(uncovered)
+          .add(uncovered.oneMinus()),
+      );
 
     const wetness = clamp(ws.wet.x, 0, 1);
     const sheen = GROUND_PBR

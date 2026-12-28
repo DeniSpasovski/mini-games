@@ -227,9 +227,25 @@ export const lowSky = (bright: number): V3 =>
 /** How wet a ground card is here. */
 export const cardWet = shared('float', 'cardWet');
 
+/**
+ * How much of the ground's colour is plants (0..1): they soak less dark than the soil under them, the same whether a
+ * plant is drawn as blades or into the ground. Only on the materials in `plantsOn`.
+ */
+export const plantShare = shared('float', 'plantShare');
+export const plantsOn = new WeakSet<object>();
+/** What rain takes off a plant's colour: little off a waxy green leaf, more off straw and dead leaves. */
+const plantSoak = (c: V3): F =>
+  mix(
+    0.18,
+    0.36,
+    smoothstep(0.95, 1.3, c.r.div(max(c.g, 1e-4))),
+  ) as unknown as F;
+
 export function wetPhysical(node: NodeMaterial): void {
   const defs = definesOf(node);
   const gloss = Number(defs.RALLY_WET ?? 0.55);
+  /** Ferns, weeds, corn, vines: a plant all over (`WS_PLANTS`: a set of variants, engine/materials.ts). */
+  const leaf = 'RALLY_FOLIAGE' in defs || 'WS_PLANTS' in defs;
   const film = shared('float', 'wetFilm');
   const pool = shared('float', 'wetPool');
   const deep = shared('float', 'wetDeep');
@@ -252,9 +268,26 @@ export function wetPhysical(node: NodeMaterial): void {
       const porous = smoothstep(0.35, 0.9, roughness)
         .mul(float(1).sub(metalness))
         .toVar();
-      dye((c) => c.mul(float(1).sub(porous.mul(w).mul(0.55))));
-      roughness.assign(mix(roughness, min(roughness, mix(0.6, gloss, up)), w));
-      film.assign(w.mul(up).mul((1 - gloss) * 0.8));
+      const soaks = porous.mul(0.55).toVar();
+      const held = w
+        .mul(up)
+        .mul((1 - gloss) * 0.8)
+        .toVar();
+      const shine = w.toVar();
+      if (leaf || plantsOn.has(node)) {
+        // (blades stand every way: no film lies over them)
+        const plants = (leaf ? float(1) : clamp(plantShare, 0, 1)).toVar();
+        soaks.assign(
+          mix(soaks, plantSoak(diffuseColor.rgb as unknown as V3), plants),
+        );
+        held.mulAssign(float(1).sub(plants.mul(0.8)));
+        shine.mulAssign(float(1).sub(plants.mul(0.6)));
+      }
+      dye((c) => c.mul(float(1).sub(soaks.mul(w))));
+      roughness.assign(
+        mix(roughness, min(roughness, mix(0.6, gloss, up)), shine),
+      );
+      film.assign(held);
       wetMore.get(node)?.(
         w as unknown as F,
         up as unknown as F,
@@ -410,15 +443,23 @@ export function wetPhysical(node: NodeMaterial): void {
   lightEnd.set(node, end);
 }
 
-/** Leaves, cards and other plain materials: a little darker; a ground card like the soil it stands on. */
+/** Leaves, cards and other plain materials: a little darker, a ground card where and how its field is. */
 export function wetLambert(node: NodeMaterial, card: boolean): void {
+  // (plants on the ground keep to its dry places; not worth the search on a tree's leaves)
+  const standing = 'RALLY_GROUND' in definesOf(node);
   after(node, 'setupVariants', () => {
     if (card) {
       cardWet.assign(wetAt().mul(frontFacing.select(float(1), float(0.3))));
-      diffuseColor.rgb.mulAssign(float(1).sub(cardWet.mul(0.55)));
+      diffuseColor.rgb.mulAssign(
+        float(1).sub(cardWet.mul(plantSoak(diffuseColor.rgb as unknown as V3))),
+      );
     } else
       diffuseColor.rgb.mulAssign(
-        float(1).sub((ws.wet.x as unknown as F).mul(0.18)),
+        float(1).sub(
+          (standing ? wetAt() : ws.wet.x).mul(
+            plantSoak(diffuseColor.rgb as unknown as V3),
+          ),
+        ),
       );
   });
 }
