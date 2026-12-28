@@ -12,6 +12,9 @@ so bump that map's scoring version (below).
 
 ## Add an item
 
+Shapes, materials, surface textures, detail levels and Blender models: DETAILS.md "Building blocks". Look at both
+details in the item viewer (`lod=full|simple`).
+
 1. **Catalog row.**
    - City Island: `items/catalog.ts` (`def(...)`, keep the list ordered by size).
    - Toy Emporium: `items/catalog-toy.ts` (generated from the roster in `TOY-STORE.md` 4.1; keep the department in

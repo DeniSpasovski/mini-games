@@ -12,9 +12,11 @@ shut lines are rebuilt as panel gaps. In game it is **Porsche 911 (930)**: RWD, 
 - **Panel gaps (ours):** the model's 2 mm shut lines are rebuilt as cut gaps with rolled edges and dark walls (`gaps` block in
   `model.source.json`; run `scripts/car-model/panel-gaps.py` after `stl-to-glb.mjs` and
   `glb-src-parts.py`).
-- **Interior (from another model):** the shell is empty, so the seats, dash, steering wheel, gear lever and floor come from a
-  second 930, simplified and painted flat; the door cards and headliner are our own body pushed inward (`interior` block in
-  `model.source.json`; run `scripts/car-model/glb-borrow-interior.mjs` last). See-through glass, driver and co-driver in the seats.
+- **Interior (from another model):** seats, dash, steering wheel, tunnel and floor come from a second 930, simplified and painted
+  flat; the door cards and headliner are our own body moved inwards. See-through glass, driver and co-driver in the seats.
+  The model's own flat cover, dummy seats and half wheel are dropped (`interior` block in `model.source.json`; run
+  `scripts/car-model/glb-borrow-interior.mjs` last).
+- **No sunroof (ours):** a race car's roof, so the opening is closed in the curve of the roof around it.
 - **Paint (ours):** factory colours, and two liveries with racing stripes (own shapes, no logos or lettering).
 
 ![Front three-quarter](screenshots/front-34.jpg)

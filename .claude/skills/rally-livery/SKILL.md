@@ -26,7 +26,7 @@ body is painted by `<car>/livery.ts`.
 - `info.design` says what to draw (rally `DETAILS.md` -> Liveries): `plain` = one colour, `own` = the car's graphics, `team` = the
   same shapes in `info.accent` / `accent2`, else a livery shared by a few cars (`cars/shared/designs/`). List it in the car's
   `model.paints`. **No text, numbers or real
-  brand logos** (door plate decal does the number; `rally-car-import` step 6).
+  brand logos** (decals do the number: the door plate, and `bonnetNumber` on a race livery; `rally-car-import` step 6).
 - A model built in code can cut a second paint colour into the mesh itself: `atlas.flatParts` (`{ material: [x, y, z] }`)
   paints that labelled part from one flat patch of the side chart, so its edge never depends on the charts (`cars/norma-m20-fc/`).
 - Edit `livery.ts` (instant, HMR). Edit `model.source.json` `atlas.chartBoxes` or the converter and you must rebuild the GLB:

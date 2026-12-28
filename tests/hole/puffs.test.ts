@@ -16,7 +16,8 @@ test('puffs pop up, rise and are recycled', () => {
   expect(alive).toBeGreaterThanOrEqual(6);
   puffs.update(2);
   alive = 0;
-  for (let i = 0; i < mesh.count; i++) {
+  expect(mesh.count).toBe(0); // nothing left to draw
+  for (let i = 0; i < mesh.instanceMatrix.count; i++) {
     mesh.getMatrixAt(i, m);
     if (m.elements[0] > 0) alive++;
   }

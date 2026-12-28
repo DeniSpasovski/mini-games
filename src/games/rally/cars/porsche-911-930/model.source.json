@@ -42,7 +42,7 @@
     }
   },
   "interior": {
-    "$comment": "Our model is an empty shell: the cabin is from 'Porsche 911 Turbo 1980' by LeysMaarten (Sketchfab d792213008744efa9253a9147523ca2d, CC BY 4.0), turned nose to +z and lined up on the wheel centres. Door cards, pillars and headliner are our own body turned inside out. Run glb-borrow-interior.mjs last.",
+    "$comment": "The cabin is from 'Porsche 911 Turbo 1980' by LeysMaarten (Sketchfab d792213008744efa9253a9147523ca2d, CC BY 4.0), turned nose to +z and lined up on the wheel centres. `clear` takes out our model's own dummy cabin (a flat cover at sill height, two seat slabs, half a wheel) and the sunroof, `close` fills the roof (a race car has none), `shift` keeps the dash, the mirror and the seats' outer edges behind our glass. Door cards, pillars and headliner are our own body turned inside out. Run glb-borrow-interior.mjs last.",
     "source": "sources/cars/porsche-911-930/model-02-interior.glb",
     "yawDeg": 180,
     "scale": 0.006848,
@@ -158,7 +158,7 @@
     "roll": 0.0018,
     "depth": 0.009,
     "skip": [
-      { "x": [0.6, 0.95], "y": [0.82, 0.93], "z": [-1.25, 0.95] },
+      { "x": [0.6, 0.95], "y": [0.81, 0.93], "z": [-1.25, 0.95] },
       { "x": [0, 0.95], "y": [0, 0.27], "z": [-1.1, 1.3] },
       { "x": [0.55, 0.95], "y": [0.25, 0.505], "z": [-1.78, -1.48] },
       { "x": [0.6, 0.95], "y": [0.28, 0.51], "z": [1.74, 2.02] },

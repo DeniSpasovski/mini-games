@@ -32,6 +32,9 @@ export type PartName =
   | 'mesh'
   | 'carbon'
   | 'carbonmatte'
+  | 'blackpanel'
+  | 'rubber'
+  | 'smokedred'
   | 'wingblue'
   | 'winggreen'
   | 'glass'
@@ -2504,6 +2507,27 @@ const BUILDERS: Record<PartName, () => Material> = {
       clearcoat: 1,
       clearcoatRoughness: 0.02,
       envMapIntensity: 1.5,
+    }),
+  /** Black panel in a satin finish: no sharp reflections. */
+  blackpanel: () =>
+    new MeshStandardMaterial({
+      color: 0x101113,
+      roughness: 0.6,
+      envMapIntensity: 0.6,
+    }),
+  rubber: () => new MeshStandardMaterial({ color: 0x101113, roughness: 0.88 }),
+  /** Deep, smoked red tail-lamp cover: the lamp's cells and bulbs show dimly behind it by day. */
+  smokedred: () =>
+    new MeshPhysicalMaterial({
+      color: 0x6a0604,
+      roughness: 0.04,
+      metalness: 0,
+      transparent: true,
+      opacity: 0.66,
+      depthWrite: false,
+      clearcoat: 1,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 0.7,
     }),
   /** Red see-through cover that lights with the brake pedal (setBrake), like `tailled`. */
   brakecover: () => brakeCover(0xff0000, 0.72, 1.1, RED_NIGHT),
