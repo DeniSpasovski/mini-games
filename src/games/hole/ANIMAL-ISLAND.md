@@ -471,10 +471,10 @@ cheap:
 
 ### 6.4 Non-edible assets (render-only, derived from the map data)
 
-`render/animal-ground.ts`: a base fan coloured per coast segment, 10 m biome cells (two greens per biome), the sand ring,
-the compound's flat rects, river ribbons with mud banks (one mitered ribbon per river) and ponds, the sea. Mood: a warmer
-tropical sky (`skyTop`). Puffs: the `fur` palette (D12). A jetty, coast rocks, a waterfall and a visible loop road are open
-tasks.
+`render/animal-ground.ts`: a soft-toned land grid per biome with surface tiles, dirt trails between the wild biomes and
+the farm, farm furrows, the beach, the compound's flat rects, rivers and ponds with mud banks and shallow edges, falls
+and foam at the river mouths, the sea. All flat, one mesh, so nothing on the ground looks edible. Mood: a warmer tropical
+sky (`skyTop`). Puffs: the `fur` palette (D12). A jetty and coast rocks are open tasks.
 
 ### 6.5 Geometry budgets
 
