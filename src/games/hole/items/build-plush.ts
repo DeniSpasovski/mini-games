@@ -11,16 +11,16 @@ import { T, decal, ell, shade, stitches, tube, type Blob } from './kit-toy';
 
 /** Facets for the main masses / the small parts, per size class. */
 const MAIN = [
+  { seg: 10, rings: 6 },
+  { seg: 10, rings: 6 },
   { seg: 11, rings: 7 },
-  { seg: 12, rings: 8 },
-  { seg: 14, rings: 9 },
-  { seg: 15, rings: 10 },
+  { seg: 13, rings: 8 },
 ];
 const PART = [
+  { seg: 7, rings: 4 },
+  { seg: 7, rings: 4 },
+  { seg: 8, rings: 4 },
   { seg: 8, rings: 5 },
-  { seg: 8, rings: 6 },
-  { seg: 10, rings: 7 },
-  { seg: 10, rings: 7 },
 ];
 
 interface Kit {
@@ -64,19 +64,23 @@ interface Spec {
 
 /** Glossy bead eye with a white glint, looking along `dir` from a head blob. */
 function eye(k: Kit, head: Blob, dir: Vec3, r: number, ring?: number): void {
-  const { m, q } = k;
+  const { m } = k;
   const l = Math.hypot(...dir);
   const p = dir.map(
     (v, i) => head.c[i] + (v / l) * head.r[i] * (ring ? 1.035 : 1.0),
   ) as Vec3;
+  if (m.lod === 1) {
+    decal(m, head, dir, r * 6, r * 6.5, T.black, 0.09, 6, true);
+    return;
+  }
   if (ring !== undefined)
     decal(m, head, dir, r * 3.3, r * 3.5, ring, 0.028, 10);
   m.ball(p[0], p[1], p[2], r, r * 1.08, r * 0.8, T.black, {
     mat: 'plastic',
-    seg: m.lod === 0 ? 8 + q : 6,
-    rings: m.lod === 0 ? 5 : 3,
+    seg: 8,
+    rings: 4,
   });
-  if (m.lod === 0) {
+  {
     const bead: Blob = {
       c: p,
       r: [r, r * 1.08, r * 0.8],
@@ -156,7 +160,7 @@ function pointEar(
           { axis: 'y', seg: part.seg, caps: false },
         );
       cone(1, color, 0);
-      if (inner !== undefined) cone(0.66, inner, w * 0.19);
+      if (inner !== undefined && m.lod === 0) cone(0.66, inner, w * 0.19);
     },
     0,
     0,
@@ -291,11 +295,11 @@ function sitter(k: Kit, s: Spec): void {
         const muzzle = ell(m, 0, 0.125, 0.262, 0.13, 0.092, 0.088, s.muzzle, {
           ...part,
         });
-        if (s.nose !== undefined)
+        if (s.nose !== undefined && m.lod === 0)
           m.ball(0, 0.175, 0.345, 0.05, 0.034, 0.032, s.nose, {
             mat: 'plastic',
-            seg: m.lod === 0 ? 8 : 6,
-            rings: m.lod === 0 ? 4 : 3,
+            seg: 8,
+            rings: 4,
           });
         // embroidered mouth
         stitches(m, muzzle, [0, 0.2, 1], [0, -0.3, 1], 1, T.cocoa, 0.11);
@@ -398,7 +402,7 @@ const SITTERS: Record<string, Spec> = {
     thread: T.grayDark,
     extra: (k) => {
       const { m } = k;
-      for (const sx of [-1, 1])
+      for (const sx of m.lod === 0 ? [-1, 1] : [])
         m.box(sx * 0.023, 0.028, 0.325, 0.042, 0.05, 0.016, T.white, {
           hard: true,
         });
@@ -783,6 +787,7 @@ function penguin(k: Kit): void {
       T.panda,
       0.024 + sx * 0.005,
       12,
+      true,
     );
     decal(m, body, [sx * 0.5, 0.25, 0.82], 0.13, 0.09, T.rose, 0.048, 8);
     eye(k, body, [sx * 0.31, 0.47, 0.85], 0.043);
@@ -1031,14 +1036,16 @@ function whale(k: Kit): void {
     [0.6, 0.3, 0.27, 0.13],
     [0.63, 0, 0, 0.26],
   ];
+  const rows =
+    m.lod === 0 ? hull : hull.filter((_, i) => i % 2 === 0 || i === 7);
   m.loft(
-    hull.map(([at, w, h, y]) => ({ at, w, h, y })),
+    rows.map(([at, w, h, y]) => ({ at, w, h, y })),
     skin,
     { axis: 'x', seg: main.seg + 4 },
   );
   // pale pleated belly bulging from the lower half
   m.loft(
-    hull.slice(1).map(([at, w, h, y]) => ({
+    rows.slice(1).map(([at, w, h, y]) => ({
       at: at * 1.008,
       w: w * 1.035,
       h: h * 0.47,
@@ -1339,9 +1346,9 @@ function keychain(m: Mesher, w: number, d: number, h: number): void {
   const prev = m.defaultMat;
   m.defaultMat = 'plush';
   m.fitted(w, d, h, (m) => {
-    miniPlush(m, 0, 0, 0, 0.3, T.brown);
+    miniPlush(m, 0, 0, 0, 1, T.brown);
     for (const sx of [-1, 1])
-      ell(m, sx * 0.035, 0.135, 0.075, 0.036, 0.022, 0.014, T.panda, {
+      ell(m, sx * 0.12, 0.45, 0.25, 0.12, 0.073, 0.047, T.panda, {
         seg: 6,
         rings: 4,
         paint: true,
@@ -1350,12 +1357,12 @@ function keychain(m: Mesher, w: number, d: number, h: number): void {
     const n = m.lod === 0 ? 12 : 6;
     const ring = Array.from({ length: n + 1 }, (_, i): Vec3 => {
       const a = (i / n) * Math.PI * 2;
-      return [Math.sin(a) * 0.03, 0.325 + Math.cos(a) * 0.03, -0.01];
+      return [Math.sin(a) * 0.1, 1.08 + Math.cos(a) * 0.1, -0.03];
     });
     tube(
       m,
       ring,
-      ring.map(() => 0.014),
+      ring.map(() => 0.04),
       T.chrome,
       5,
     );

@@ -251,16 +251,17 @@ export function ell(
     rot: [o.ry ?? 0, o.rx ?? 0, o.rz ?? 0],
   };
   if (m.lod === 1) {
-    // the simple mesh: a coarse ball of 24 or 48 triangles
-    const big = Math.max(ax, ay, az) > 0.22;
+    // the simple mesh (far items, every shadow): 20 to 42 triangles, tiny parts left out
+    const r = Math.max(ax, ay, az);
+    if (r < 0.064) return blob;
     m.xf(
       cx,
       cy,
       cz,
       () =>
         m.ball(0, 0, 0, ax, ay, az, color, {
-          seg: big ? 8 : 6,
-          rings: big ? 4 : 3,
+          seg: r > 0.29 ? 7 : r > 0.15 ? 6 : 5,
+          rings: r > 0.29 ? 4 : 3,
           taper: blob.taper,
           paint: o.paint,
           mat: o.mat,
@@ -327,8 +328,10 @@ export function decal(
   color: number,
   lift = 0.012,
   seg = 12,
+  /** Also on the simple mesh, however small. */
+  keep = false,
 ): void {
-  if (m.lod === 1 && Math.max(au, av) < 0.2) return;
+  if (m.lod === 1 && !keep && Math.max(au, av) < 0.65) return;
   const d = norm(dir);
   const t1 = norm(cross(Math.abs(d[1]) > 0.98 ? [0, 0, -1] : [0, 1, 0], d));
   const t2 = cross(d, t1);
@@ -431,13 +434,13 @@ export function tube(
   seg = 8,
   paint = false,
 ): void {
-  const n = m.lod === 0 ? seg : 4;
+  const n = m.lod === 0 ? seg : 3;
   const pts =
-    m.lod === 0 || path.length < 5
+    m.lod === 0 || path.length < 3
       ? path.map((p, i): [Vec3, number] => [p, radii[i]])
       : path
           .map((p, i): [Vec3, number] => [p, radii[i]])
-          .filter((_, i) => i % 2 === 0 || i === path.length - 1);
+          .filter((_, i) => i % 3 === 0 || i === path.length - 1);
   let up: Vec3 = [0, 0, 1];
   const rings = pts.map(([p, r], i) => {
     const a = pts[Math.max(0, i - 1)][0];
