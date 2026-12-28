@@ -779,6 +779,7 @@ export class CarModel {
       this.wiperSweeps = def.model.wipers.arms.map(wiperSweep);
     }
     if (willImport) for (const m of procedural) m.visible = false;
+    else this.castSolid(this.body);
     this.imported = willImport
       ? loadImportedCar(def)
           .then((obj) => {
@@ -896,10 +897,8 @@ export class CarModel {
               geometry: m.geometry,
               matrix: m.matrixWorld.clone(),
             }));
-            castWhole(obj);
-            const boot = shadowBoot(p);
-            this.owned.push(boot.geometry);
-            this.body.add(obj, boot);
+            this.castSolid(obj);
+            this.body.add(obj);
             this.brakeLamps = undefined;
             this.setBrake(Math.max(0, this.brakeLevel), this.reversing); // keep the lamp state set before the import landed
             for (const m of procedural) m.visible = false;
@@ -1138,6 +1137,14 @@ export class CarModel {
   private named(mesh: Mesh, name: string): Mesh {
     mesh.userData.partName = name;
     return mesh;
+  }
+
+  /** The body (imported or built in code) casts as one solid: no sunlight through it onto the road at its edges. */
+  private castSolid(body: Object3D): void {
+    castWhole(body);
+    const boot = shadowBoot(this.def.physics);
+    this.owned.push(boot.geometry);
+    this.body.add(boot);
   }
 
   private addMesh(

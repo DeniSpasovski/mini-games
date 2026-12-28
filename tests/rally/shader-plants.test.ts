@@ -12,7 +12,11 @@ import {
   ShaderPlants,
   uniforms,
 } from '../../src/games/rally/world/shader-plants';
-import type { Grid } from '../../src/games/rally/world/shader-plants';
+import type {
+  Grid,
+  PlantJobs,
+} from '../../src/games/rally/world/shader-plants';
+import { PlantSampler } from '../../src/games/rally/world/plant-samples';
 import type { World } from '../../src/games/rally/world/world';
 
 const KINDS = ['near', 'wide'] as const;
@@ -23,7 +27,7 @@ const cover = (x: number, z: number) =>
   (((Math.floor(x) * 73856093) ^ (Math.floor(z) * 19349663)) >>> 0) % 251;
 
 /** The plants of such a ground, as the graphics card has them, following a camera. */
-function camera() {
+function camera(jobs?: PlantJobs) {
   let sampled = 0;
   const world = {
     map: { environment: {} },
@@ -47,7 +51,7 @@ function camera() {
     },
     heightfield: { height: () => 0 },
   };
-  const plants = new ShaderPlants(world as unknown as World);
+  const plants = new ShaderPlants(world as unknown as World, jobs);
   const map = uniforms.tPlants.value!;
   const shown = new Uint8Array((map.image.data as Uint8Array).length);
   const at = new Vector3(1000, 0, 1000);
@@ -122,6 +126,79 @@ describe('the map of the shader plants', () => {
     let most = 0;
     for (let i = 0; i < 300; i++) most = Math.max(most, c.frame(0.5));
     expect(most).toBeLessThanOrEqual(300);
+  });
+});
+
+describe('the map of the shader plants from the terrain worker', () => {
+  /** A worker that answers `late` frames after it is asked; the page's own thread counts apart. */
+  const worker = (late: number, fails = false) => {
+    const plants = new PlantSampler({
+      scatter: {
+        plantAt(x: number, z: number, out: Float32Array) {
+          out.fill(0);
+          out[0] = cover(x, z) / 255;
+        },
+      },
+    } as unknown as World);
+    const waiting: { at: number; go: () => void }[] = [];
+    let now = 0;
+    const jobs: PlantJobs = {
+      ready: true,
+      failed: false,
+      plants(box, done) {
+        waiting.push({
+          at: now + late,
+          go: () => done(fails ? null : { id: 0, plants: plants.box(box) }),
+        });
+        return true;
+      },
+    };
+    const frame = () => {
+      now++;
+      while (waiting[0]?.at <= now) waiting.shift()!.go();
+    };
+    return { jobs, frame };
+  };
+  /** Drives 6 s at 60 fps and 200 km/h; the texels the page sampled itself. */
+  const drive = (late: number, fails = false, deg = 45) => {
+    const w = worker(late, fails);
+    const c = camera(w.jobs);
+    c.frame();
+    const step = 200 / 3.6 / 60;
+    const a = (deg * Math.PI) / 180;
+    let own = 0;
+    for (let i = 0; i < 360; i++) {
+      w.frame();
+      own += c.frame(step * Math.cos(a), step * Math.sin(a));
+      if (i % 5 === 0) expect(c.wrong()).toBe(0);
+    }
+    return own;
+  };
+
+  test.each([0, 45, 200])(
+    'costs the page nothing while the worker keeps up, heading %i',
+    (deg) => {
+      expect(drive(3, false, deg)).toBe(0);
+      expect(drive(18, false, deg)).toBe(0);
+    },
+  );
+
+  test('is right all round when the worker is late or fails', () => {
+    expect(drive(90)).toBeGreaterThan(0);
+    expect(drive(2, true)).toBeGreaterThan(0);
+  });
+
+  test('takes no old answer after a jump', () => {
+    const w = worker(4);
+    const c = camera(w.jobs);
+    c.frame();
+    c.frame(6, 0);
+    c.frame(900, 300);
+    for (let i = 0; i < 8; i++) {
+      w.frame();
+      c.frame();
+      expect(c.wrong()).toBe(0);
+    }
   });
 });
 

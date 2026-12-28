@@ -186,7 +186,7 @@ export class TerrainRenderer {
     setPlough(fields?.ploughed && fields.angle);
     setTurfLook(world.map.grassCover?.turf);
     if (shaderGrass()) {
-      this.plants = new ShaderPlants(this.world);
+      this.plants = new ShaderPlants(this.world, this.opts.jobs);
       if (this.plants.blades) this.group.add(this.plants.blades.group);
     }
     setGroundMoisture(opts.deferMoisture ? null : world.moisture);
