@@ -1,4 +1,5 @@
 import { gpuCopy } from '../../engine/gpu/switch';
+import { SHADOW_ONLY_LAYER } from '../../engine/layers';
 import { dirtyCar, wetCar } from '../../engine/world-shading';
 import type { MotionSpin, MotionWheel } from '../../engine/motion-blur';
 import { CornerSuspension } from './corner-suspension';
@@ -466,6 +467,35 @@ const BOOT_REVERSE = 2.4;
 /** Livery brightness (linear) inside a recess (CarModel.recessMaterial). */
 const RECESS_SHADE = 0.12;
 
+/**
+ * Casts a body with both its faces. Three casts with the one turned away from the sun: the bumper's own back, so close
+ * to the road that the shadow map's bias (24 cm, environment.ts) left a strip of sunlight right behind the car.
+ */
+function castWhole(body: Object3D): void {
+  body.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh || !mesh.castShadow) return;
+    for (const m of [mesh.material].flat()) m.shadowSide ??= DoubleSide;
+  });
+}
+
+const bootMat = new MeshBasicMaterial({ shadowSide: DoubleSide });
+
+/**
+ * A block in the boot, between the rear wheels, for the shadow maps only: glass casts nothing, so the sun came in by the
+ * rear window and out under the bumper, as a lit patch on the road.
+ */
+function shadowBoot(p: CarDef['physics']): Mesh {
+  const r = p.wheelRadius;
+  const g = new BoxGeometry(p.rear.track - p.wheelWidth, r * 1.4, r * 2);
+  const mesh = new Mesh(g, bootMat);
+  mesh.name = 'shadow boot';
+  mesh.position.set(0, r * 1.3, p.rear.z);
+  mesh.castShadow = true;
+  mesh.layers.set(SHADOW_ONLY_LAYER);
+  return mesh;
+}
+
 /** Imported-model parts that never cast a shadow (hidden by the body's own shadow or too small to show). */
 const NO_SHADOW_PARTS = new Set([
   'interior',
@@ -749,6 +779,7 @@ export class CarModel {
       this.wiperSweeps = def.model.wipers.arms.map(wiperSweep);
     }
     if (willImport) for (const m of procedural) m.visible = false;
+    else this.castSolid(this.body);
     this.imported = willImport
       ? loadImportedCar(def)
           .then((obj) => {
@@ -866,6 +897,7 @@ export class CarModel {
               geometry: m.geometry,
               matrix: m.matrixWorld.clone(),
             }));
+            this.castSolid(obj);
             this.body.add(obj);
             this.brakeLamps = undefined;
             this.setBrake(Math.max(0, this.brakeLevel), this.reversing); // keep the lamp state set before the import landed
@@ -1105,6 +1137,14 @@ export class CarModel {
   private named(mesh: Mesh, name: string): Mesh {
     mesh.userData.partName = name;
     return mesh;
+  }
+
+  /** The body (imported or built in code) casts as one solid: no sunlight through it onto the road at its edges. */
+  private castSolid(body: Object3D): void {
+    castWhole(body);
+    const boot = shadowBoot(this.def.physics);
+    this.owned.push(boot.geometry);
+    this.body.add(boot);
   }
 
   private addMesh(

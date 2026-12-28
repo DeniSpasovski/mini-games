@@ -27,6 +27,7 @@ const modules = Promise.all([
   import('./v2/mesh'),
   import('./v2/net-geometry'),
   import('./shader-grass'),
+  import('./plant-samples'),
 ]);
 
 type World = InstanceType<Awaited<typeof modules>[2]['World']>;
@@ -36,6 +37,11 @@ const skyHeights = new WeakMap<World, HeightCache>();
 const grassFields = new WeakMap<
   World,
   import('./gpu-grass-field').GrassField
+>();
+
+const plantSamplers = new WeakMap<
+  World,
+  import('./plant-samples').PlantSampler
 >();
 
 /** The stage's world, one at a time (a new stage drops the old one). */
@@ -95,6 +101,15 @@ scope.onmessage = async (e) => {
       while (!steps.next().done);
       scope.postMessage({ id: job.id, grass: out } satisfies TerrainAnswer, [
         out.buffer as ArrayBuffer,
+      ]);
+    } else if (job.kind === 'plants') {
+      const { PlantSampler } = (await modules)[11];
+      let sampler = plantSamplers.get(world);
+      if (!sampler)
+        plantSamplers.set(world, (sampler = new PlantSampler(world)));
+      const plants = sampler.box(job.box);
+      scope.postMessage({ id: job.id, plants } satisfies TerrainAnswer, [
+        plants.buffer as ArrayBuffer,
       ]);
     } else if (job.kind === 'sky') {
       const height = (x: number, z: number) => world.analytic.height(x, z);

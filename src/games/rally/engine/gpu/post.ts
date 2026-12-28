@@ -276,7 +276,7 @@ export class GpuPostFx implements PostEffects {
       night: this.night,
     });
     if (this.sun) real.setSun(this.sun);
-    real.setRigid(this.rigid);
+    real.setRigid(this.rigid, this.spin);
     return real;
   }
 
@@ -755,7 +755,7 @@ export class GpuPostFx implements PostEffects {
     this.rigid = rigid;
     this.spin = spin;
     this.motion?.setRigid(rigid, spin);
-    this.real?.setRigid(rigid);
+    this.real?.setRigid(rigid, spin);
   }
 
   setSun(sun: DirectionalLight): void {
