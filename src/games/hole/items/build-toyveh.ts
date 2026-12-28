@@ -98,6 +98,31 @@ function pod(
   );
 }
 
+/** A capsule on the full mesh, an open five-sided stick on the simple one. */
+function stick(
+  m: Mesher,
+  a: Vec3,
+  b: Vec3,
+  r: number,
+  color: number,
+  o: { paint?: boolean; mat?: 'metal'; seg?: number } = {},
+): void {
+  if (m.lod === 0) {
+    m.capsule(a, b, r, color, o);
+    return;
+  }
+  const v: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const len = Math.hypot(...v);
+  m.xf(
+    a[0],
+    a[1],
+    a[2],
+    () => m.cyl(0, 0, 0, r, r, len, 4, color, { ...o, caps: false }),
+    Math.atan2(v[0], v[2]),
+    Math.acos(v[1] / len),
+  );
+}
+
 /** A flat convex outline in x / y, `t` thick around z (fins, wings, stars). */
 function prism(
   m: Mesher,
@@ -671,14 +696,16 @@ function helicopter(f: Frac, color: number, seat: boolean): void {
     rings: 4,
   });
   for (const sz of [-1, 1]) {
-    m.capsule(
+    stick(
+      m,
       [-0.2 * w, 0.04 * h, sz * 0.4 * d],
       [0.34 * w, 0.04 * h, sz * 0.4 * d],
       0.035 * h,
       T.steelDark,
     );
     for (const x of [-0.06, 0.2])
-      m.capsule(
+      stick(
+        m,
         [x * w, 0.05 * h, sz * 0.4 * d],
         [x * w, 0.24 * h, sz * 0.22 * d],
         0.022 * h,
@@ -764,18 +791,22 @@ export function humanoid(
   }
   // shoulders, arms and grips
   for (const sx of [-1, 1]) {
-    ell(m, sx * 0.36 * w, 0.6 * h, 0, 0.11 * w, 0.085 * h, 0.2 * d, trim, {
-      seg: 10,
-      rings: 6,
-    });
-    m.capsule(
+    if (full)
+      ell(m, sx * 0.36 * w, 0.6 * h, 0, 0.11 * w, 0.085 * h, 0.2 * d, trim, {
+        seg: 10,
+        rings: 6,
+      });
+    else f.box(sx * 0.36, 0.53, 0, 0.2, 0.14, 0.36, trim);
+    stick(
+      m,
       [sx * 0.39 * w, 0.58 * h, 0],
       [sx * 0.43 * w, 0.42 * h, zf(0.06)],
       0.05 * w,
       T.steel,
       { mat: 'metal' },
     );
-    m.capsule(
+    stick(
+      m,
       [sx * 0.43 * w, 0.42 * h, zf(0.06)],
       [sx * 0.43 * w, 0.3 * h, zf(0.2)],
       0.075 * w,
@@ -791,17 +822,19 @@ export function humanoid(
   });
   pod(m, 0, 0.72 * h, 0, 0.46 * w, 0.21 * h, 0.5 * d, body, paint, 0.92, 0.55);
   for (const sx of [-1, 1]) {
-    m.cyl(
-      sx * 0.245 * w,
-      0.82 * h,
-      0,
-      0.055 * h,
-      0.055 * h,
-      0.05 * w,
-      10,
-      trim,
-      { axis: 'x' },
-    );
+    if (full) {
+      m.cyl(
+        sx * 0.245 * w,
+        0.82 * h,
+        0,
+        0.055 * h,
+        0.055 * h,
+        0.05 * w,
+        10,
+        trim,
+        { axis: 'x' },
+      );
+    }
     m.cyl(
       sx * 0.11 * w,
       0.845 * h,
@@ -823,13 +856,16 @@ export function humanoid(
       f.box(i * 0.042, 0.752, 0.264, 0.014, 0.03, 0.012, T.light, {
         hard: true,
       });
-  m.cyl(0, 0.92 * h, 0, 0.018 * w, 0.018 * w, 0.06 * h, 6, T.steel, {
-    mat: 'metal',
-  });
-  ell(m, 0, 0.98 * h, 0, 0.05 * w, 0.028 * h, 0.09 * d, T.red, {
-    seg: 8,
-    rings: 5,
-  });
+  if (full)
+    m.cyl(0, 0.92 * h, 0, 0.018 * w, 0.018 * w, 0.06 * h, 6, T.steel, {
+      mat: 'metal',
+    });
+  if (full)
+    ell(m, 0, 0.98 * h, 0, 0.05 * w, 0.028 * h, 0.09 * d, T.red, {
+      seg: 8,
+      rings: 5,
+    });
+  else f.box(0, 0.95, 0, 0.09, 0.05, 0.14, T.red);
   if (detail >= 1) {
     pod(
       m,
@@ -844,25 +880,28 @@ export function humanoid(
       0.85,
     );
     for (const sx of [-1, 1]) {
-      m.cyl(
-        sx * 0.11 * w,
-        0.66 * h,
-        zf(-0.4),
-        0.06 * w,
-        0.06 * w,
-        0.09 * h,
-        8,
-        T.steelDark,
-      );
-      ell(m, sx * 0.39 * w, 0.66 * h, 0, 0.1 * w, 0.055 * h, 0.22 * d, body, {
-        seg: 10,
-        rings: 5,
-        paint,
-      });
+      if (full) {
+        m.cyl(
+          sx * 0.11 * w,
+          0.66 * h,
+          zf(-0.4),
+          0.06 * w,
+          0.06 * w,
+          0.09 * h,
+          8,
+          T.steelDark,
+        );
+      }
+      if (full)
+        ell(m, sx * 0.39 * w, 0.66 * h, 0, 0.1 * w, 0.055 * h, 0.22 * d, body, {
+          seg: 10,
+          rings: 5,
+          paint,
+        });
     }
   }
   if (detail >= 2) {
-    for (const sx of [-1, 1]) {
+    for (const sx of full ? [-1, 1] : []) {
       // shoulder launchers and glowing knee lamps
       m.cyl(
         sx * 0.39 * w,
@@ -1059,7 +1098,8 @@ function raft(f: Frac, family: boolean): void {
   for (const x of family ? [-0.18, 0.18] : [0])
     f.box(x, 0.3, 0, 0.11, 0.36, 0.66, T.orange, { bevel: 0.1 });
   // a paddle across the boat
-  m.capsule(
+  stick(
+    m,
     [0.06 * w, 0.93 * h, -0.42 * d],
     [0.02 * w, 0.93 * h, 0.42 * d],
     0.035 * h,
@@ -1184,7 +1224,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
     f.box(-0.44, 0.58, 0, 0.1, 0.05, 0.84, T.dark);
     for (const sz of [-1, 1])
       f.box(-0.43, 0.44, sz * 0.28, 0.035, 0.15, 0.05, T.dark);
-    f.m.capsule(
+    stick(
+      f.m,
       [-0.34 * f.w, 0.45 * f.h, -0.3 * f.d],
       [-0.44 * f.w, 0.96 * f.h, -0.3 * f.d],
       0.012 * f.h,
@@ -1243,7 +1284,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       );
     for (const sx of [-1, 1]) {
       f.box(sx * 0.33, 0.24, 0, 0.07, 0.08, 0.66, T.steelDark);
-      m.capsule(
+      stick(
+        m,
         [sx * 0.33 * w, 0.28 * h, 0],
         [sx * 0.2 * w, 0.46 * h, 0],
         0.04 * h,
@@ -1269,6 +1311,7 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
   }),
   drone: mk((f) => {
     const { w, d, h, m } = f;
+    const full = m.lod === 0;
     ell(m, 0, 0.42 * h, 0, 0.17 * w, 0.24 * h, 0.17 * d, T.white, {
       seg: 14,
       rings: 8,
@@ -1277,16 +1320,19 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       seg: 10,
       rings: 6,
     });
-    ell(m, 0, 0.24 * h, 0.13 * d, 0.06 * w, 0.14 * h, 0.06 * d, T.dark, {
-      seg: 8,
-      rings: 5,
-    });
-    dot(m, 0, 0.24 * h, 0.195 * d, 0.03 * w, T.sky, 8);
+    if (full) {
+      ell(m, 0, 0.24 * h, 0.13 * d, 0.06 * w, 0.14 * h, 0.06 * d, T.dark, {
+        seg: 8,
+        rings: 5,
+      });
+      dot(m, 0, 0.24 * h, 0.195 * d, 0.03 * w, T.sky, 8);
+    }
     for (const sx of [-1, 1])
       for (const sz of [-1, 1]) {
         const x = sx * 0.33 * w;
         const z = sz * 0.33 * d;
-        m.capsule(
+        stick(
+          m,
           [sx * 0.1 * w, 0.42 * h, sz * 0.1 * d],
           [x, 0.46 * h, z],
           0.035 * w,
@@ -1299,16 +1345,23 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
           0.07 * w,
           0.08 * w,
           0.4 * h,
-          10,
+          full ? 10 : 5,
           sz > 0 ? T.red : T.dark,
         );
-        m.cyl(x, 0.72 * h, z, 0.018 * w, 0.018 * w, 0.14 * h, 6, T.steel);
+        if (full)
+          m.cyl(x, 0.72 * h, z, 0.018 * w, 0.018 * w, 0.14 * h, 6, T.steel);
         // two-bladed rotor
         m.xf(
           x,
           (0.84 + (sx * sz > 0 ? 0.03 : 0)) * h,
           z,
           () => {
+            if (!full) {
+              m.box(0, 0, 0, 0.34 * w, 0.02 * h, 0.05 * d, T.light, {
+                hard: true,
+              });
+              return;
+            }
             for (const k of [-1, 1])
               ell(
                 m,
@@ -1324,20 +1377,22 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
           },
           sx * sz * 0.55,
         );
-        ell(
-          m,
-          x,
-          (0.88 + (sx * sz > 0 ? 0.04 : 0)) * h,
-          z,
-          0.028 * w,
-          0.07 * h,
-          0.028 * d,
-          T.red,
-          { seg: 6, rings: 4 },
-        );
+        if (full)
+          ell(
+            m,
+            x,
+            (0.88 + (sx * sz > 0 ? 0.04 : 0)) * h,
+            z,
+            0.028 * w,
+            0.07 * h,
+            0.028 * d,
+            T.red,
+            { seg: 6, rings: 4 },
+          );
       }
     for (const sx of [-1, 1])
-      m.capsule(
+      stick(
+        m,
         [sx * 0.12 * w, 0.06 * h, -0.16 * d],
         [sx * 0.12 * w, 0.06 * h, 0.16 * d],
         0.018 * w,
@@ -1415,7 +1470,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
         T.rubber,
         { axis: 'z' },
       );
-      m.capsule(
+      stick(
+        m,
         [0.02 * w, 0.14 * h, sz * 0.12 * d],
         [0.05 * w, 0.34 * h, sz * 0.06 * d],
         0.025 * h,
@@ -1730,7 +1786,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
     // windscreen frame, seats, wheel, roll cage and a paint roof
     for (const sz of [-1, 1]) {
       f.box(0.08, 0.5, sz * 0.34, 0.035, 0.26, 0.05, T.dark);
-      m.capsule(
+      stick(
+        m,
         [-0.3 * w, 0.5 * h, sz * 0.34 * d],
         [-0.28 * w, 0.86 * h, sz * 0.34 * d],
         0.024 * h,
@@ -1845,7 +1902,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       0,
       0.22,
     );
-    m.capsule(
+    stick(
+      m,
       [0.14 * w, 0.3 * h, 0],
       [0.02 * w, 0.62 * h, 0],
       0.03 * h,
@@ -1873,7 +1931,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       false,
       0.8,
     );
-    m.capsule(
+    stick(
+      m,
       [-0.4 * w, 0.34 * h, -0.2 * d],
       [-0.48 * w, 0.62 * h, -0.2 * d],
       0.045 * h,
@@ -2031,14 +2090,16 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       );
       for (const k of [-1, 1])
         f.box(sx * 0.3 + k * 0.08, 0, 0.4, 0.09, 0.05, 0.2, T.yellow);
-      m.capsule(
+      stick(
+        m,
         [sx * 0.3 * w, 0.08 * h, -0.02 * d],
         [sx * 0.33 * w, 0.3 * h, 0.2 * d],
         0.05 * w,
         T.steel,
         { mat: 'metal' },
       );
-      m.capsule(
+      stick(
+        m,
         [sx * 0.33 * w, 0.3 * h, 0.2 * d],
         [sx * 0.26 * w, 0.52 * h, -0.06 * d],
         0.065 * w,
@@ -2210,7 +2271,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
           T.steelDark,
           { seg: 10, rings: 5 },
         );
-        m.capsule(
+        stick(
+          m,
           [x * w, 0.38 * h, sz * 0.34 * d],
           [(x + 0.02) * w, 0.07 * h, sz * 0.34 * d],
           0.04 * h,
@@ -2333,7 +2395,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       [-0.28, -0.2],
       [-0.28, 0.2],
     ]) {
-      m.capsule(
+      stick(
+        m,
         [x * w, 0.04 * h, z * d],
         [x * w, 0.34 * h, z * d],
         0.025 * h,
@@ -2520,7 +2583,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
     );
     star(m, 0, 0.4 * h, 0.43 * w, 0.13 * h, T.yellow);
     // a little spade stuck in the sand
-    m.capsule(
+    stick(
+      m,
       [0.14 * w, 0.66 * h, 0.06 * w],
       [0.3 * w, 0.98 * h, 0.08 * w],
       0.035 * w,
@@ -2666,7 +2730,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
     roll(f, 0.32, 0.23, 0, 0.23, 0.2, T.yellow);
     for (const sz of [-1, 1])
       roll(f, -0.34, 0.15, sz * 0.38, 0.15, 0.18, T.yellow);
-    m.capsule(
+    stick(
+      m,
       [-0.34 * w, 0.15 * h, -0.34 * d],
       [-0.34 * w, 0.15 * h, 0.34 * d],
       0.025 * h,
@@ -2685,7 +2750,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       8,
     );
     for (const sz of [-1, 1])
-      m.capsule(
+      stick(
+        m,
         [0.25 * w, 0.76 * h, sz * 0.12 * d],
         [0.32 * w, 0.24 * h, sz * 0.12 * d],
         0.028 * h,
@@ -2705,7 +2771,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       0.55,
     );
     f.box(-0.2, 0.3, 0, 0.05, 0.22, 0.09, T.steel);
-    m.capsule(
+    stick(
+      m,
       [0.24 * w, 0.88 * h, -0.4 * d],
       [0.24 * w, 0.88 * h, 0.4 * d],
       0.03 * h,
@@ -2713,7 +2780,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       { mat: 'metal' },
     );
     for (const sz of [-1, 1]) {
-      m.capsule(
+      stick(
+        m,
         [0.24 * w, 0.88 * h, sz * 0.3 * d],
         [0.24 * w, 0.88 * h, sz * 0.46 * d],
         0.048 * h,
@@ -2755,27 +2823,31 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       f.box(-0.24 + i * 0.13, 0.154, 0, 0.04, 0.008, 0.36, T.yellow, {
         hard: true,
       });
-    m.capsule(
+    stick(
+      m,
       [0.34 * w, 0.14 * h, 0],
       [0.38 * w, 0.92 * h, 0],
       0.03 * h,
       T.steel,
       { mat: 'metal' },
     );
-    m.capsule(
+    stick(
+      m,
       [0.28 * w, 0.11 * h, 0],
       [0.35 * w, 0.2 * h, 0],
       0.028 * h,
       T.blue,
     );
-    m.capsule(
+    stick(
+      m,
       [0.38 * w, 0.93 * h, -0.42 * d],
       [0.38 * w, 0.93 * h, 0.42 * d],
       0.028 * h,
       T.blue,
     );
     for (const sz of [-1, 1])
-      m.capsule(
+      stick(
+        m,
         [0.38 * w, 0.93 * h, sz * 0.3 * d],
         [0.38 * w, 0.93 * h, sz * 0.47 * d],
         0.045 * h,
@@ -2862,7 +2934,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
     // stabilisers
     for (const sz of [-1, 1]) {
       roll(f, -0.43, 0.09, sz * 0.34, 0.09, 0.14, T.yellow);
-      m.capsule(
+      stick(
+        m,
         [-0.34 * w, 0.27 * h, sz * 0.1 * d],
         [-0.43 * w, 0.09 * h, sz * 0.3 * d],
         0.018 * h,
@@ -2870,7 +2943,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       );
     }
     const rod = (a: [number, number], b: [number, number]) =>
-      m.capsule(
+      stick(
+        m,
         [a[0] * w, a[1] * h, 0.0],
         [b[0] * w, b[1] * h, 0.0],
         0.034 * h,
@@ -2895,21 +2969,24 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       0.8,
       0.5,
     );
-    m.capsule(
+    stick(
+      m,
       [0.22 * w, 0.88 * h, -0.4 * d],
       [0.22 * w, 0.88 * h, 0.4 * d],
       0.026 * h,
       T.steel,
       { mat: 'metal' },
     );
-    m.capsule(
+    stick(
+      m,
       [0.23 * w, 0.78 * h, 0],
       [0.22 * w, 0.88 * h, 0],
       0.028 * h,
       T.steel,
     );
     for (const sz of [-1, 1])
-      m.capsule(
+      stick(
+        m,
         [0.22 * w, 0.88 * h, sz * 0.3 * d],
         [0.22 * w, 0.88 * h, sz * 0.46 * d],
         0.045 * h,
@@ -2983,17 +3060,18 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
     const back = -0.4 * d;
     for (const sx of [-1, 1]) {
       const x = sx * 0.47 * w;
-      m.capsule([x, r, front], [x, 0.95 * h, front], r, T.white);
-      m.capsule([x, 0.92 * h, front - r], [x, r, back], r * 0.6, T.white);
-      m.capsule([x, r, front], [x, r, back], r * 0.6, T.white);
+      stick(m, [x, r, front], [x, 0.95 * h, front], r, T.white);
+      stick(m, [x, 0.92 * h, front - r], [x, r, back], r * 0.6, T.white);
+      stick(m, [x, r, front], [x, r, back], r * 0.6, T.white);
     }
-    m.capsule(
+    stick(
+      m,
       [-0.47 * w, 0.95 * h, front],
       [0.47 * w, 0.95 * h, front],
       r * 0.9,
       T.white,
     );
-    m.capsule([-0.47 * w, r, back], [0.47 * w, r, back], r * 0.78, T.white);
+    stick(m, [-0.47 * w, r, back], [0.47 * w, r, back], r * 0.78, T.white);
     // net: cords down the sloping back
     const n = m.lod === 0 ? 9 : 4;
     for (let i = 1; i < n; i++) {
@@ -3062,7 +3140,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
         false,
         0.8,
       );
-    m.capsule(
+    stick(
+      m,
       [0.06 * w, 0.86 * h, -0.46 * d],
       [-0.02 * w, 0.86 * h, 0.46 * d],
       0.04 * h,
@@ -3087,8 +3166,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       const a = (i / 6) * Math.PI * 2;
       const x = Math.cos(a) * 0.43 * w;
       const z = Math.sin(a) * 0.43 * w;
-      m.capsule([x, 0.03 * h, z], [x, 0.5 * h, z], 0.018 * w, T.steelDark);
-      m.capsule([x, 0.55 * h, z], [x, 0.96 * h, z], 0.022 * w, T.blue);
+      stick(m, [x, 0.03 * h, z], [x, 0.5 * h, z], 0.018 * w, T.steelDark);
+      stick(m, [x, 0.55 * h, z], [x, 0.96 * h, z], 0.022 * w, T.blue);
       ell(m, x, 0.96 * h, z, 0.03 * w, 0.06 * h, 0.03 * w, T.yellow, {
         seg: 8,
         rings: 4,
@@ -3106,13 +3185,15 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
     const { w, d, h, m } = f;
     // ladder, platform with rails, a curved blue chute
     for (const sz of [-1, 1]) {
-      m.capsule(
+      stick(
+        m,
         [-0.48 * w, 0.04 * h, sz * 0.3 * d],
         [-0.34 * w, 0.96 * h, sz * 0.3 * d],
         0.035 * h,
         T.yellow,
       );
-      m.capsule(
+      stick(
+        m,
         [-0.22 * w, 0.04 * h, sz * 0.3 * d],
         [-0.22 * w, 0.9 * h, sz * 0.3 * d],
         0.035 * h,
@@ -3161,7 +3242,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       );
     }
     for (const sz of [-1, 1])
-      m.capsule(
+      stick(
+        m,
         [0.4 * w, 0.02 * h, sz * 0.3 * d],
         [0.4 * w, 0.12 * h, sz * 0.3 * d],
         0.035 * h,
@@ -3335,7 +3417,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
       );
     }
     // blow spout
-    m.capsule(
+    stick(
+      m,
       [0.14 * w, 0.64 * h, 0],
       [0.14 * w, 0.86 * h, 0],
       0.045 * h,
@@ -3404,7 +3487,8 @@ export const TOYVEH_BUILDERS: Record<string, Builder> = {
     ]);
     // ladder
     for (const z of [-0.07, 0.07])
-      m.capsule(
+      stick(
+        m,
         [-0.49 * w, 0.02 * h, z * w],
         [-0.42 * w, 0.98 * h, z * w],
         0.012 * w,
@@ -3687,7 +3771,7 @@ function carousel(
           return;
         }
         ell(m, 0, 0, 0, s, s * 0.55, s * 0.48, c, { seg: 8, rings: 5 });
-        m.capsule([s * 0.6, s * 0.2, 0], [s * 0.95, s * 0.85, 0], s * 0.24, c, {
+        stick(m, [s * 0.6, s * 0.2, 0], [s * 0.95, s * 0.85, 0], s * 0.24, c, {
           seg: 6,
         });
         ell(m, s * 1.12, s * 0.86, 0, s * 0.4, s * 0.25, s * 0.25, c, {
@@ -3809,7 +3893,8 @@ function ferris(
   m.box(0, 0.045 * h, 0, 0.86 * w, 0.015 * h, 0.9 * d, T.steel);
   for (const sz of [-1, 1])
     for (const sx of [-1, 1])
-      m.capsule(
+      stick(
+        m,
         [sx * 0.24 * w, 0.05 * h, sz * 0.43 * d],
         [sx * 0.008 * w, hub, sz * 0.43 * d],
         0.014 * w,
@@ -3984,16 +4069,12 @@ function rocket(
     if (full)
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2;
-        ell(
-          m,
-          Math.cos(a) * r(k + 0.006),
+        m.xf(
+          Math.cos(a) * r(k + 0.008),
           (y + 0.011) * h,
-          Math.sin(a) * r(k + 0.006),
-          r(0.016),
-          r(0.016),
-          r(0.016),
-          T.steel,
-          { seg: 6, rings: 3 },
+          Math.sin(a) * r(k + 0.008),
+          () => dot(m, 0, 0, 0, r(0.017), T.steel, 6),
+          Math.PI / 2 - a,
         );
       }
   }
@@ -4046,7 +4127,8 @@ function rocket(
           r(0.07),
           T.red,
         );
-        m.capsule(
+        stick(
+          m,
           [r(0.66), 0.025 * h, 0],
           [r(0.66), 0.16 * h, 0],
           r(0.045),

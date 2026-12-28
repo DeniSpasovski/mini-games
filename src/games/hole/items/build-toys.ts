@@ -1689,7 +1689,7 @@ export const TOY_BUILDERS: Record<string, Builder> = {
     ];
     sets.forEach(([stock, sign], k) =>
       f.at((k - 1) / 3, 0, 0, () =>
-        shelfUnit(f.m, f.w / 3.01, f.d, f.h, 3, stock, T.light, sign, k, 1.3),
+        shelfUnit(f.m, f.w / 3.01, f.d, f.h, 3, stock, T.light, sign, k, 1.8),
       ),
     );
   }),
@@ -1714,7 +1714,7 @@ export const TOY_BUILDERS: Record<string, Builder> = {
                 T.light,
                 T.red,
                 k + (sz > 0 ? 1 : 0),
-                2.2,
+                3,
               ),
             ),
           ),
