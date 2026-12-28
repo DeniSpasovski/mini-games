@@ -40,6 +40,10 @@ export interface EngineDspConfig {
   /** Pulse length (deg): bigger cylinders blow down longer and softer. Front steepness (ms, scaled by load). */
   pulseDeg: number;
   attack: number;
+  /** Exhaust pulses on load: how much longer than `pulseDeg` (1 = not). */
+  stretch: number;
+  /** Strength of the header and the tail-pipe echo (1 = full). */
+  echo: [number, number];
   /** Cycle-to-cycle variation (0..1); main thread scales it up at idle. */
   jitter: number;
   seed: number;
@@ -202,8 +206,8 @@ export class EngineDsp {
     // Silencer chamber: ~0.45 m expansion box = notches every ~530 Hz.
     this.dc = Math.max(1, Math.round((0.9 / 480) * sr));
     // Reflections (negative: an area jump / open end): the collector, then the tip (a silencer soaks part of it up).
-    this.rh = -0.42;
-    this.rt = -0.5 * (1 - 0.45 * cfg.muffler);
+    this.rh = -0.42 * cfg.echo[0];
+    this.rt = -0.5 * (1 - 0.45 * cfg.muffler) * cfg.echo[1];
     const onePole = (hz: number) => 1 - Math.exp((-2 * Math.PI * hz) / sr);
     this.aLoss = onePole(3200);
     this.aTurb = onePole(1100);
@@ -340,7 +344,9 @@ export class EngineDsp {
         (0.22 + 0.78 * load) *
         Math.max(0.4, 1 + this.gauss() * (0.03 + 0.06 * v));
       const shape =
-        (1.3 - 0.4 * load) * Math.max(0.75, 1 + this.gauss() * 0.06 * v);
+        (1.3 - 0.4 * load) *
+        (1 + (cfg.stretch - 1) * load) *
+        Math.max(0.75, 1 + this.gauss() * 0.06 * v);
       const noise =
         (0.01 + 0.09 * cfg.rasp * load) *
         (1 + 0.4 * Math.abs(this.gauss()) * v);
@@ -624,7 +630,12 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
     headerDelay.push(f.headers[i] / 24000 + 0.0012 * uneven * rng.next());
   }
   const p = s.pipes;
-  const extra = p.layout === 'single' ? 0.06 : 0.6;
+  // A flat-plane V8's banks are two even fours: only a long difference keeps their deep note. A cross-plane's banks are
+  // uneven already: a little less keeps the burble and leaves its firing note in.
+  const extra =
+    p.layout === 'single' ? 0.06 : s.layout === 'v8flat' ? 0.6 : 0.45;
+  // An in-line four has one deep note, its firing: short pulses and strong pipe echoes lift the octave over it.
+  const four = s.layout === 'i4';
   // Narrow intake runners and an open airbox ring higher than a road car's big silenced box; a turbo car breathes
   // through the compressor, which muffles the pulses.
   const airbox =
@@ -640,6 +651,8 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
     cylShift,
     cylOverrun,
     pulseDeg: 32 + 78 * (s.displacement / n),
+    stretch: four ? 1.7 : 1,
+    echo: four ? [0.2, 0.8] : [1, 1],
     attack: Math.sqrt(s.displacement / n / 0.5),
     jitter: Math.min(1, 0.35 + rough * 4),
     seed: (Math.round(s.displacement * 977) + n * 131 + 7) ^ (id >>> 3),
@@ -649,7 +662,8 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
     cross: p.layout === 'single' ? 0.5 : p.layout === 'xpipe' ? 0.3 : 0,
     muffler: p.muffler,
     turbine: s.turbo ? 1 : 0,
-    rasp: s.exhaust,
+    // A four's longer pulses carry a longer burst of noise: less of it, or it hisses.
+    rasp: s.exhaust * (four ? 0.6 : 1),
     intake: s.intake * (s.turbo ? 0.45 : 1),
     airbox,
     jet: 0,

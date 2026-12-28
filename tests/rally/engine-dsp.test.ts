@@ -279,6 +279,40 @@ describe('engine dsp', () => {
     }
   });
 
+  test('an in-line four sings its firing note, not the octave over it', () => {
+    for (const car of ALL_CARS.filter((c) => c.sound.layout === 'i4')) {
+      const cfg = engineDspConfig(car, SR);
+      const at = [0.45, 0.55, 0.7, 0.8, 0.94];
+      let db = 0;
+      for (const share of at) {
+        const rpm = car.physics.engine.redlineRpm * share;
+        const x = render(cfg, rpm, 1);
+        db +=
+          (10 * Math.log10(power(x, rpm / 30) / power(x, rpm / 15))) /
+          at.length;
+      }
+      expect(db, car.id).toBeGreaterThan(3.5);
+    }
+  });
+
+  test('a road cross-plane V8 rumbles under its firing note, and the firing note stays over its octave', () => {
+    const cfg = engineDspConfig(getCar('audi_rs6'), SR);
+    const at = [0.6, 0.7, 0.8, 0.9];
+    let low = 0;
+    let octave = 0;
+    for (const share of at) {
+      const rpm = 6800 * share;
+      const x = render(cfg, rpm, 1);
+      const note = (order: number) => power(x, (rpm * order) / 120);
+      let under = 0;
+      for (let k = 1; k < 8; k++) under += note(k);
+      low += under / (under + note(8) + note(16) + note(24)) / at.length;
+      octave += (10 * Math.log10(note(8) / note(16))) / at.length;
+    }
+    expect(low).toBeGreaterThan(0.2);
+    expect(octave).toBeGreaterThan(4);
+  });
+
   test('two exhausts keep the deep note of one bank (equal ones cancel it: an octave too high)', () => {
     // Flat-plane race V8 on board, measured: one bank's firing note leads, both banks' note is 4-12 dB under it.
     const cfg = engineDspConfig(getCar('bimmer_gt2'), SR);
