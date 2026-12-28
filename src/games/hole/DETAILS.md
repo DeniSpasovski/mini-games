@@ -341,7 +341,7 @@ Design, roster and open tasks: [`CONSTRUCTION-SITE.md`](CONSTRUCTION-SITE.md).
 | Plan      | `map/construction/layout.ts`: 12 m gravel haul roads, 6 × 5 plots in 9 districts (`District` in `items/catalog-construction.ts`); the open-pit mine is one road-free area            |
 | Generator | `map/construction/generate.ts`: showpieces, per-tier point budget (`TIER_FRACTION`), small items round work spots, `ensureAllTypes`, start scatter, `balancePoints` (exactly 21 000) |
 | Movers    | workers `wander`; vans, pickups, dump and mixer trucks `drive` the road graph; haul trucks and forklifts `patrol` a reserved straight path                                           |
-| Ground    | `render/construction-ground.ts`: dirt base + checker, district rects, roads, mine terraces, skirt, hoarding (item material, low on the gate side), district names on the floor       |
+| Ground    | `render/construction-ground.ts`: textured dirt, district ground, roads and tracks, mine benches, skirt, hoarding (item material, low on the gate side), district names on the floor  |
 | Start     | the Site Gate plot                                                                                                                                                                   |
 
 Catalog: `items/catalog-construction.ts`, builders `build-site.ts` (materials, tools, crew, site furniture, heaps) and
