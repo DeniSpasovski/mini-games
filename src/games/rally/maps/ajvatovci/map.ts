@@ -716,6 +716,12 @@ export const ajvatovciBase: MapDef = {
         ],
         over: ['crop'],
       },
+      // The middle of the village (2 690 - 2 840 m): grass between the houses, not wheat.
+      {
+        cover: 'grass',
+        poly: rect([728, -270, 880, -62]),
+        over: ['crop'],
+      },
       // Where the stage enters the village (2 390 - 2 590 m): ends of wheat parcels cut off by the road, a few metres
       // across each. The fields that go on behind the road keep their wheat.
       ...[
