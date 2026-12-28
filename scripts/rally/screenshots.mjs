@@ -259,6 +259,8 @@ async function playGroup(group) {
           });
           await wait(700);
         }
+        // The ground's contact shade was moved here without being drawn (`noRender`): the next frame draws it anew.
+        if (g.groundAO) g.groundAO.cx = Number.NaN;
         // (a second each: a tree picked in one frame has faded in by the next, or the picture keeps its dither)
         g.frame(1);
         await wait(1500);
