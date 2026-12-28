@@ -221,9 +221,10 @@ export class GpuFarTrees {
     this.passes = [reset, walk, cap] as unknown as ComputeNode[];
 
     const read = storage(list, 'vec4').toReadOnly() as N;
+    const eye: N = uniformOf(treeUniforms.tlCam, 'vec3');
     const source: Source = () => {
       const t = treeRows(read, shapes, instanceIndex);
-      const away: N = t.origin.xz.sub(cam.xz).length();
+      const away: N = t.origin.xz.sub(eye.xz).length();
       return {
         ...t,
         // The other side of the trees' own dither: in where those dissolve out.

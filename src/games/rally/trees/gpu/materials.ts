@@ -40,6 +40,7 @@ import {
   positionView,
   positionViewDirection,
   reference,
+  renderGroup,
   select,
   smoothstep,
   step,
@@ -109,17 +110,20 @@ import { INCOMING, OUTGOING, SHAPE_ROWS, SOLID, TREE_ROWS } from './layout';
  * fog and wetness come from engine/gpu/ like every other material's (`dressNode`).
  */
 
-const num = (u: { value: unknown }): N => reference('value', 'float', u);
+/** In the group read once a render: a draw that is issued as it was (engine/gpu/unchanged.ts) has the values too. */
+const shared = (u: N): N => u.setGroup(renderGroup);
+const num = (u: { value: unknown }): N =>
+  shared(reference('value', 'float', u));
 /** The uniforms are the WebGL materials' own objects: one set of knobs drives both renderers. */
 const U = {
-  cam: uniform(treeUniforms.tlCam.value) as N,
+  cam: shared(uniform(treeUniforms.tlCam.value)),
   forest: num(treeUniforms.tlForest),
   gaps: num(treeUniforms.tlGaps),
   skyOn: num(treeUniforms.tlSkyOn),
-  sky: uniformArray(treeUniforms.tlSky.value) as N,
+  sky: shared(uniformArray(treeUniforms.tlSky.value)),
   time: num(worldUniforms.wsTime),
-  sunDir: uniform(worldUniforms.wsSunDir.value) as N,
-  wind: uniform(worldUniforms.wsWind.value) as N,
+  sunDir: shared(uniform(worldUniforms.wsSunDir.value)),
+  wind: shared(uniform(worldUniforms.wsWind.value)),
 };
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
 

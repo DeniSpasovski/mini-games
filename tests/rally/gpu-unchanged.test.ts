@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@rstest/core';
+import { describe, expect, it, rs } from '@rstest/core';
 import {
   BackSide,
   BoxGeometry,
@@ -9,6 +9,7 @@ import {
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
+  Texture,
   type Material,
 } from 'three';
 import {
@@ -126,6 +127,30 @@ describe('scenery drawn as it was', () => {
     expect(unchanged.stats.kept).toBe(1);
     frame();
     expect(unchanged.stats.kept).toBe(2);
+  });
+
+  it('goes the full way when its picture was drawn again', () => {
+    // (the start and finish clocks: tenths of a second on a canvas)
+    const map = new Texture();
+    const { frame, unchanged } = setup(new MeshStandardMaterial({ map }));
+    frame();
+    frame();
+    map.needsUpdate = true;
+    frame();
+    expect(unchanged.stats.kept).toBe(1);
+    frame();
+    expect(unchanged.stats.kept).toBe(2);
+  });
+
+  it('goes the full way again by the clock, however many pictures a frame draws', () => {
+    const { frame, unchanged } = setup(new MeshStandardMaterial());
+    const clock = rs.spyOn(performance, 'now').mockReturnValue(1000);
+    for (let i = 0; i < 200; i++) frame();
+    expect(unchanged.stats.kept).toBe(199);
+    clock.mockReturnValue(1900);
+    frame();
+    expect(unchanged.stats.kept).toBe(199);
+    clock.mockRestore();
   });
 
   it('draws both sides of a see-through, two-sided thing in every frame', () => {
