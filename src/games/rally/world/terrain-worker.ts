@@ -87,6 +87,7 @@ scope.onmessage = async (e) => {
         chunk!.normals.buffer as ArrayBuffer,
         chunk!.splat.buffer as ArrayBuffer,
         chunk!.ground.buffer as ArrayBuffer,
+        ...(chunk!.straw ? [chunk!.straw.buffer as ArrayBuffer] : []),
         sink!.buffer as ArrayBuffer,
       ]);
     } else if (job.kind === 'grass') {

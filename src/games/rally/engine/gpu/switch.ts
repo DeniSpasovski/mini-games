@@ -15,8 +15,11 @@ import {
 
 export * from '../../../../shared/gpu/switch';
 
+/** The renderer the address asks for; not `webgl2`, the other games' test mode: rally's trees need compute passes. */
+const ASKED = ASKED_RENDERER === 'webgl2' ? null : ASKED_RENDERER;
+
 /** Rally's own is WebGPU. What a page really draws with: `gpuBackend` (`prepareRenderer` may have to take WebGL). */
-export const RENDERER: RendererKind = ASKED_RENDERER ?? 'webgpu';
+export const RENDERER: RendererKind = ASKED ?? 'webgpu';
 
 /** Rally's WebGPU backend (engine/gpu/backend.ts), a chunk of its own, loaded only by a page that draws with it. */
 type Backend = typeof import('./backend');
@@ -50,7 +53,7 @@ async function unable(): Promise<string | null> {
   // The trees are indirect draws that start part way into a list.
   if (!adapter.features.has('indirect-first-instance'))
     return 'no WebGPU for the trees here';
-  if (ASKED_RENDERER) return null;
+  if (ASKED) return null;
   if (adapter.info.isFallbackAdapter) return 'WebGPU has no graphics card here';
   return lostDevice() ? 'WebGPU was lost in this tab' : null;
 }
@@ -64,7 +67,7 @@ export async function prepareRenderer(quality: {
 }): Promise<void> {
   if (RENDERER === 'webgl') return;
   try {
-    const why = RENDERER === 'webgpu' && !backend ? await unable() : null;
+    const why = backend ? null : await unable();
     if (why) throw new Error(why);
     const b = backend ?? (await import('./backend'));
     await b.prepare(quality.antialias);

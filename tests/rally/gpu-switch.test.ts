@@ -50,11 +50,14 @@ describe('the renderer a rally page draws with', () => {
     const shared = () => import('../../src/shared/gpu/switch');
     expect((await page('?stage=vodno')).RENDERER).toBe('webgpu');
     expect((await shared()).RENDERER).toBe('webgl');
-    for (const r of ['webgl', 'webgpu', 'webgl2'] as const) {
+    for (const r of ['webgl', 'webgpu'] as const) {
       expect((await page(`?renderer=${r}`)).RENDERER).toBe(r);
       expect((await shared()).RENDERER).toBe(r);
     }
-    expect((await page('?renderer=other')).RENDERER).toBe('webgpu');
+    // (`webgl2` is the other games' test mode: here nothing was asked for)
+    for (const r of ['webgl2', 'other'])
+      expect((await page(`?renderer=${r}`)).RENDERER).toBe('webgpu');
+    expect((await shared()).RENDERER).toBe('webgl');
   });
 
   test('is WebGL where WebGPU is missing, has no graphics card or does not start', async () => {
@@ -78,6 +81,11 @@ describe('the renderer a rally page draws with', () => {
       ],
       // (asked for, the software card gets as far as its device)
       ['?renderer=webgpu', adapter({ info: { isFallbackAdapter: true } }), ''],
+      [
+        '?renderer=webgl2',
+        adapter({ info: { isFallbackAdapter: true } }),
+        'WebGPU has no graphics card',
+      ],
       ['', adapter(), ''],
     ];
     for (const [search, gpu, why] of cases) {

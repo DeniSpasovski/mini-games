@@ -99,6 +99,10 @@ const gameMeta: Record<string, (page: string) => Record<string, string>> = {
     ...(page === 'index' ? { viewport: NO_ZOOM_VIEWPORT } : {}),
     'theme-color': '#bfdcea',
   }),
+  'click-click-connect': (page) => ({
+    ...(page === 'index' ? { viewport: NO_ZOOM_VIEWPORT } : {}),
+    'theme-color': '#4f9a4a',
+  }),
   // Only the play page locks zoom; the item / map viewer and balance pages are tools that need pinch zoom.
   hole: (page) => ({
     ...(page === 'index' ? { viewport: NO_ZOOM_VIEWPORT } : {}),

@@ -27,6 +27,7 @@ function thing(name: string, more: Partial<Drawn> = {}): Drawn & { n: number } {
     context,
     pipeline: own.pipeline,
     getIndirect: () => null,
+    getIndirectOffset: () => 0,
     getIndex: () => null,
     getBindings: () => [own.group],
     getVertexBuffers: () => [own.buffer],
@@ -46,7 +47,6 @@ beforeEach(() => {
   };
   data = new Map([[context, { currentPass: pass, currentSets: {} }]]);
   backend = {
-    isWebGPUBackend: true,
     get: (o: unknown) => data.get(o)!,
     draw: (o: Drawn) => log.push(o.object.name),
     finishRender: () => log.push('end'),
@@ -122,11 +122,33 @@ describe('recorded draws', () => {
 
   it('leaves alone what a recording cannot hold', () => {
     const stencil = thing('s', { material: { stencilWrite: true } as never });
-    const indirect = thing('i', { getIndirect: () => ({}) });
-    for (const o of [stencil, indirect]) {
-      expect(recorded.draw(o, info, null)).toBe(null);
-      expect(recorded.draw(o, info, null)).toBe(null);
-    }
-    expect(log).toEqual(['s', 's', 'i', 'i']);
+    for (let i = 0; i < 2; i++)
+      expect(recorded.draw(stencil, info, null)).toBe(null);
+    expect(log).toEqual(['s', 's']);
+  });
+
+  it('records an indirect draw, until its buffer or its offsets are others', () => {
+    const args = {};
+    data.set(args, { buffer: 'args' });
+    let offsets = [0, 20];
+    const o = thing('i', {
+      getIndirect: () => args,
+      getIndirectOffset: () => offsets,
+    });
+    let r: Recording | null = null;
+    const frame = () => {
+      r = recorded.draw(o, info, r);
+      backend.finishRender(context);
+    };
+    frame();
+    frame();
+    offsets = [40];
+    frame();
+    frame();
+    data.set(args, { buffer: 'more room' });
+    frame();
+    expect(log.filter((l) => l !== 'end')).toEqual([
+      ...['i', 'play i#1', 'i', 'play i#2', 'i'],
+    ]);
   });
 });

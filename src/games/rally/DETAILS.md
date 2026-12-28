@@ -101,7 +101,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   re-baked with `?bakecard=<stage id>&season=all` / `?bakecards=1&season=all` only when asked, one picture per
   season, each with a small copy in the JSON that shows until the full picture has loaded; `stageCardHash` covers only
   what the card draws, so text edits need no re-bake) -> **select car** ->
-  **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands in a 3D showroom (`game/showroom.ts`): car
+  **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands on the stages' gravel in a 3D showroom (`game/showroom.ts`, `groundFirst`): car
   screens add studio strip lights to the env map (`Environment` `studio`) and a shallow depth of field
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
 - **Options** (main and pause menu): quality, object distance, volume, gearbox, traction assist and ABS (each hidden for
@@ -248,7 +248,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   - the sun's shadow map ahead of the camera (`quality.shadowExtent`, snapped to texels), every frame. Trees cast into
     it within `quality.treeShadowDistance`; it fades out before a tree past that could shade the ground
     (`setNearShadowFade`, from `RallyGame.placeShadows`: the distance minus a crown shadow's reach at this sun height);
-  - the far shadow map (`world/far-shadow.ts`, `quality.farShadow*`, ~4x the box): terrain, static meshes
+  - the far shadow map (`world/far-shadow.ts`, `quality.farShadow*`, 4-5x the box): terrain, static meshes
     (`farShadowCaster`) and one hashed ellipsoid per tree crown, re-drawn only when its snapped box moves (~every
     25 m), from inside the main render (`trigger`). Covers only the disc where it has crowns (`setFarShadowDisc`);
     tree materials look it up at their shadow lookup point (out of their own crown, as in the sun's map). The sun's map
@@ -407,7 +407,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   WebGL has cards, spread evenly by a low-discrepancy sequence.
   Meadow patches (`world/meadow-patches.ts`, catalog `patches`): a seeded noise field makes the grass yellower / paler or deeper green in 5-30 m
   drifts (per-instance colour over the fine `tint` jitter) and picks the variant (0 = the drier look). `tall_grass` = knee-high seeding grass (the
-  scans drawn tall, straw stalks, a green base in the lush patches) on uncut verges and in fallow stands, summer and autumn (`seedingGrass`, `maps/shared/seasonal-grass.ts`).
+  scans drawn tall, a green base in lush patches) on uncut verges and in fallow stands, summer and autumn (`seedingGrass`, `maps/shared/seasonal-grass.ts`). `ScatterRule.stand`: no bald spots, blades only.
 - **Vineyards** (`engine/vines.ts`): canopy cards painted per season from the trees' lobed leaf sprays (`trees/leaftex.ts`)
   as canes rising from the cordon, in the trees' colours (`LEAF`); trunks and cordon arms wear the trees'
   scanned cedar bark (`vineBarkMaterial`).
@@ -477,7 +477,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Farm verge** (`RoadDef.verge`, `TerrainGen.carveRoad`, shape `FIELD_VERGE` in `world/verge-relief.ts`; Ajvatovci): past the
   shoulder the grass is not flat - hummocks (to ~10 cm), the ditch's spoil / plough's headland ridge (to 25 cm) on the field side in
   stretches, the road ditch silted or dug out along the road (`ditchVary`), filled in and worn on the inside of tight bends. Fades
-  out at side-road mouths, bridge ends, cuts and fills; built-up covers (`flat`) keep half-height hummocks only. The car feels it.
+  out at side-road mouths, bridge ends, cuts and fills; built-up covers (`flat`) keep half-height hummocks only. The car feels it. `straw`: dead grass mat at the asphalt, drawn only.
 - **Field relief** (`TerrainDef.fieldRelief`, `TerrainGen.fieldReliefAt`; Ajvatovci): swells ~9 m across (about +-5 cm); wheat parcels
   add the plough's lands (5 cm ridges ~14 m apart along the strips) and a +10 cm balk along parcel edges; meadow covers
   add tussocky hummocks 1.5 - 3 m across (about +-6 cm). Added before the roads are carved (stage line unchanged), flat on pads and near channels.
