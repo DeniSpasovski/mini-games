@@ -502,6 +502,7 @@ const NO_SHADOW_PARTS = new Set([
   'interiorgrey',
   'cage',
   'glass',
+  'gap',
   'lamphousing',
   'headled',
   'tailled',

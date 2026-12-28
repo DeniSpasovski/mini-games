@@ -1,7 +1,7 @@
 # Porsche 911 (930) (`porsche_911_930`)
 
-A 1975 911 Turbo from a **CC BY Sketchfab model**, used as it comes: the model has no livery, so it is mapped to game parts by
-material only (no cuts). In game it is **Porsche 911 (930)**: RWD, 1195 kg, 3.0 turbo flat-six, four gears, period road tyres. Released.
+A 1975 911 Turbo from a **CC BY Sketchfab model**: it has no livery, so it is mapped to game parts by material only, and its
+shut lines are rebuilt as panel gaps. In game it is **Porsche 911 (930)**: RWD, 1195 kg, 3.0 turbo flat-six, four gears, period road tyres. Released.
 
 - **Kept from the model:** the body with its whale tail and bumpers, the headlamps (with their own texture), the tail and indicator
   lenses (red / amber / white, with a faceted diamond weave drawn in `part-materials.ts`), the five-spoke rim (de-cambered, centred on
@@ -9,6 +9,9 @@ material only (no cuts). In game it is **Porsche 911 (930)**: RWD, 1195 kg, 3.0 
 - **Ours:** the bumper reflectors are dark red and never light on braking; the wheel arches are black (`arch` rule); the two
   tail pipes are rebuilt as hollow satin-steel tubes (`parts.tubes`, the source pipe was a bent single-faced shell).
 - **Dropped:** tyres, brake discs and the wheel nuts (a simpler rim), and no caliper is drawn (`rim.caliper: false`); the wordmark on the rear light strip is now a plain red lens.
+- **Panel gaps (ours):** the model's 2 mm shut lines are rebuilt as cut gaps with rolled edges and dark walls (`gaps` block in
+  `model.source.json`; run `scripts/car-model/panel-gaps.py` after `stl-to-glb.mjs` and
+  `glb-src-parts.py`).
 - **No interior:** the model is an empty shell, so the windows are tinted.
 - **Paint (ours):** factory colours, and two liveries with racing stripes (own shapes, no logos or lettering).
 
@@ -41,7 +44,7 @@ Power and torque are the published figures; gearbox ratios, tyre grip and brake 
 | `porsche-911-930.ts` | `CarDef`: physics, hull fitted to the model, rim, glTF                  |
 | `profile.ts`         | boxy side profile baked from the GLB: fallback body and city street car |
 | `livery.ts`          | body atlas painter: flat paint, racing stripes                          |
-| `model.source.json`  | converter settings (offset, atlas) and `gltf` rules (material -> part)  |
+| `model.source.json`  | converter settings (offset, atlas, `gaps`) and `gltf` material rules    |
 
 ## Credits and licence
 

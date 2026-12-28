@@ -74,8 +74,8 @@ const BRAKES: BrakeSet = {
 };
 
 /**
- * Porsche 911 (930) (`porsche_911_930`) - the 1975 911 Turbo: a CC BY Sketchfab model kept as it is (flat paint, own lamps
- * and rim, no interior: tinted glass), mapped to game parts by material only (model.source.json). Test car (release.ts).
+ * Porsche 911 (930) (`porsche_911_930`) - the 1975 911 Turbo: a CC BY Sketchfab model (flat paint, own lamps and rim, no
+ * interior: tinted glass), mapped to game parts by material, its shut lines rebuilt as panel gaps (model.source.json).
  */
 export const porsche911930: CarDef = {
   id: 'porsche_911_930',
