@@ -30,7 +30,7 @@ npm run dev     # /games/rally/car-viewer.html?car=zastava_rally
 | 0-100 km/h / 100-0 km/h | Tarmac | Dusty tarmac | Gravel | Loose gravel |
 | ----------------------- | ------ | ------------ | ------ | ------------ |
 | 0-100 km/h              | 6.1 s  | 7.0 s        | 7.5 s  | 8.4 s        |
-| 100-0 km/h, full brake  | 36 m   | 47 m         | 48 m   | 52 m         |
+| 100-0 km/h, full brake  | 38 m   | 43 m         | 46 m   | 51 m         |
 
 Flat ground, each surface on its own tyre and set-up (`straight()` in `integration-tests/rally/handling-harness.ts`).
 

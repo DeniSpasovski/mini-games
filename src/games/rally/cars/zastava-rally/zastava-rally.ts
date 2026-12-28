@@ -36,21 +36,24 @@ const REAR: AxleDef = {
   forceHeight: 0.32,
 };
 
-/** Competition brakes on the road car's layout: vented front discs, solid discs in place of the rear drums. */
+/**
+ * Competition brakes on the road car's layout: vented front discs, solid discs in place of the rear drums. Balance
+ * towards the rear: with more front brake the short, light car locks its front wheels into downhill hairpins.
+ */
 const BRAKES: BrakeSet = {
   front: {
     type: 'vented',
     diameter: 0.257,
     thickness: 0.022,
     pad: 'sport',
-    clamp: 11500,
+    clamp: 10000,
   },
   rear: {
     type: 'solid',
     diameter: 0.227,
     thickness: 0.011,
     pad: 'sport',
-    clamp: 3600,
+    clamp: 4200,
   },
 };
 
