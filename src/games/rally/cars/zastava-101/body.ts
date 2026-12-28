@@ -1087,7 +1087,7 @@ export function buildZastavaBody(): {
   const zp = onTail(0)(0.6, 0)[2];
   trimParts.push(box(0.5, 0.135, 0.01, 0, 0.6, zp - 0.003));
   bright.push(box(0.46, 0.105, 0.01, 0, 0.6, zp - 0.008));
-  trimParts.push(rbox(0.15, 0.024, 0.02, 0.008, 0, 0.722, zp - 0.006));
+  trimParts.push(rbox(0.15, 0.022, 0.02, 0.008, 0, 0.737, zp - 0.006));
   trimParts.push(cyl(0.024, 0.2, 10, 0.42, 0.262, -2.13, 'z'));
 
   const empty = emptyGeometry;

@@ -10,6 +10,9 @@ export const scuttle = (x: number) =>
 
 /** Top of the door frames. */
 const FRAME_Y = 1.29;
+/** The hatch's lower corners: half width, height. */
+const HATCH_X = 0.546;
+const HATCH_Y = 0.714;
 
 /** An open line with its inner corners rounded by `r`. */
 function rounded(pts: P2[], r: number): P2[] {
@@ -67,7 +70,10 @@ const bonnetRear: P2[] = Array.from({ length: 13 }, (_, i): P2 => {
   return [scuttle(x) + 0.07, x];
 });
 const hatchTop: P2[] = [
-  [B.Z_TAIL + 0.012, 0.6],
+  // In with the rounding of the tail corners, to end on the lip above the middle of the lamps.
+  [B.Z_TAIL - 0.03, HATCH_X],
+  [-2.085, HATCH_X],
+  [-2.02, 0.578],
   [-1.66, 0.625],
   [-1.26, 0.545],
   [-1.215, 0.5],
@@ -75,7 +81,17 @@ const hatchTop: P2[] = [
   [-1.215, -0.5],
   [-1.26, -0.545],
   [-1.66, -0.625],
-  [B.Z_TAIL + 0.012, -0.6],
+  [-2.02, -0.578],
+  [-2.085, -HATCH_X],
+  [B.Z_TAIL - 0.03, -HATCH_X],
+];
+
+/** The hatch's lower edge: across the tail at the height of the lamp tops, up to the lip at both ends. (x, y). */
+const hatchBottom: P2[] = [
+  [-HATCH_X, 0.78],
+  [-HATCH_X, HATCH_Y],
+  [HATCH_X, HATCH_Y],
+  [HATCH_X, 0.78],
 ];
 
 export function zastavaSeams(): Seam[] {
@@ -89,9 +105,17 @@ export function zastavaSeams(): Seam[] {
   const top = (path: P2[]): Seam => ({
     path,
     plane: ([x, , z]) => [z, x],
-    // The strip of the nose face under the bonnet's lip too: the bonnet's sides carry on down it.
-    on: ([, y, z], [, ny]) => y > 0.6 && (ny > 0.3 || z > B.Z_TIP - 0.03),
+    // The strips of the nose and tail faces under the lips too: the bonnet's and hatch's sides carry on down them.
+    on: ([, y, z], [, ny]) =>
+      (y > 0.6 && (ny > 0.3 || z > B.Z_TIP - 0.03)) ||
+      (y > 0.73 && z < B.Z_TAIL + 0.03),
   });
+  const tail: Seam = {
+    path: rounded(hatchBottom, 0.015),
+    plane: ([x, y]) => [x, y],
+    // The tail face only: the hatch's sloped skin would have the line run up it.
+    on: ([, y, z], [, , nz]) => y > 0.66 && z < B.Z_TAIL + 0.06 && nz < -0.7,
+  };
   return [
     ...[1, -1].flatMap((s) => [
       side(s, roundedPoly(DOORS[0].slice(0, -1), 0.035, 4), true),
@@ -102,5 +126,6 @@ export function zastavaSeams(): Seam[] {
     side(1, roundedPoly(FILLER, 0.02, 3), true),
     top(bonnetRear),
     top(rounded(hatchTop, 0.04)),
+    tail,
   ];
 }
