@@ -24,6 +24,8 @@ import { gpuBackend } from '../engine/gpu/switch';
 import type { PlantBlades } from '../engine/gpu/blades';
 import { mapSeason } from '../maps/shared/climate';
 import { plantHeight, type PlantKind } from './shader-grass';
+import { PlantSampler, type PlantBox } from './plant-samples';
+import type { TerrainJobs } from './terrain-jobs';
 import type { World } from './world';
 
 /** Wheat fades out between these (m from the camera), over the far wheat (engine/gpu/crop.ts). */
@@ -42,13 +44,16 @@ export interface Grid {
  * a quarter lower until the camera came near. The ground's height: twice as coarse past `near`.
  */
 export const GRIDS: { plants: Grid; near: Grid; wide: Grid } = {
-  plants: { texels: 384, texel: 1, reach: WIDE.far },
+  // (28 m past its reach: half a second at 200 km/h for the worker)
+  plants: { texels: 416, texel: 1, reach: WIDE.far },
   near: { texels: 128, texel: 1, reach: 56 },
   wide: { texels: 192, texel: 2, reach: WIDE.far },
 };
+/** Who samples the plants off the page's thread. */
+export type PlantJobs = Pick<TerrainJobs, 'ready' | 'failed' | 'plants'>;
 /** The maps follow the camera in steps of this many metres. */
 const STEP = 4;
-/** Texels of the plants' map sampled in one update while driving (a step straight ahead brings 1536 new ones). */
+/** Texels of the plants' map sampled in one update while driving (a step straight ahead brings 1664 new ones), without the worker. */
 const BUDGET = 300;
 const wrap = (v: number, n: number) => ((v % n) + n) % n;
 
@@ -93,56 +98,26 @@ const LOOK: PlantLook = {
 };
 
 /**
- * How steep the land is (1 - its normal's y) by heights `CELL` m apart, each worked out when first asked for. The 1 m
- * heightfield builds a whole chunk for one place it does not have yet, 10-25 ms: the terrain worker brings them near the
- * camera only.
+ * Which plants stand round the camera (world/plant-samples.ts), over one `Grid`. The terrain worker samples what comes in
+ * while driving: on the page's thread that took over a millisecond of every frame at speed.
  */
-class Steepness {
-  private static readonly CELL = 4;
-  private static readonly SIDE = 128;
-  private height = new Float32Array(Steepness.SIDE ** 2);
-  /** Which node each height is of. */
-  private node = new Float64Array(Steepness.SIDE ** 2).fill(Number.NaN);
-
-  constructor(private land: World['analytic']) {}
-
-  private at(i: number, j: number): number {
-    const { SIDE, CELL } = Steepness;
-    const k = wrap(j, SIDE) * SIDE + wrap(i, SIDE);
-    const id = j * 1e6 + i;
-    if (this.node[k] !== id) {
-      this.node[k] = id;
-      this.height[k] = this.land.height(i * CELL, j * CELL);
-    }
-    return this.height[k];
-  }
-
-  readonly of = (x: number, z: number): number => {
-    const { CELL } = Steepness;
-    const [i, j] = [Math.floor(x / CELL), Math.floor(z / CELL)];
-    const [a, b] = [this.at(i, j), this.at(i + 1, j)];
-    const [c, d] = [this.at(i, j + 1), this.at(i + 1, j + 1)];
-    const dx = (b + d - a - c) / 2 / CELL;
-    const dz = (c + d - a - b) / 2 / CELL;
-    return 1 - 1 / Math.sqrt(1 + dx * dx + dz * dz);
-  };
-}
-
-/** Which plants stand round the camera (r tall grass, g crop, b reeds: cover 0..1; a the tall grass's height / 2 m), over one `Grid`. */
 class PlantField {
   readonly texture: DataTexture;
   private data: Uint8Array;
   /** Waiting texels: where in the map, and their ground. */
   private queue: number[] = [];
+  /** What the worker has in hand. */
+  private coming = new Set<PlantBox>();
   private cx = Number.NaN;
   private cz = Number.NaN;
-  private out = new Float32Array(4);
+  private sampler: PlantSampler;
 
   constructor(
-    private world: World,
+    world: World,
     private grid: Grid,
-    private steep: Steepness,
+    private jobs?: PlantJobs,
   ) {
+    this.sampler = new PlantSampler(world);
     const n = grid.texels;
     this.data = new Uint8Array(n * n * 4);
     const t = new DataTexture(this.data, n, n, RGBAFormat);
@@ -152,8 +127,8 @@ class PlantField {
   }
 
   /**
-   * Follow the camera: what a step brings into the window (it wraps round) lies past the grid's reach until the next step, so
-   * it is spread over the frames between them and there by then at any speed.
+   * Follow the camera: what a step brings into the window (it wraps round) lies well past the grid's reach. The worker has
+   * until then for it; without one it is spread over the frames to the next step.
    */
   update(focus: Vector3): void {
     const cx = Math.round(focus.x / STEP) * STEP;
@@ -168,52 +143,123 @@ class PlantField {
       this.cx = cx;
       this.cz = cz;
       // (a start, from NaN, or a jump fills at once: ground within reach would be missing until it is all sampled)
-      if (!(Math.max(Math.abs(dx), Math.abs(dz)) <= half - reach - STEP))
-        budget = Infinity;
+      const jump = !(
+        Math.max(Math.abs(dx), Math.abs(dz)) <=
+        half - reach - STEP
+      );
+      if (jump) budget = Infinity;
       const x0 = cx - half;
       const z0 = cz - half;
       const x1 = cx + half;
       const z1 = cz + half;
-      if (!(Math.abs(dx) < 2 * half && Math.abs(dz) < 2 * half))
-        this.wait(x0, z0, x1, z1);
-      else {
-        if (dx) this.wait(dx > 0 ? x1 - dx : x0, z0, dx > 0 ? x1 : x0 - dx, z1);
+      if (!(Math.abs(dx) < 2 * half && Math.abs(dz) < 2 * half)) {
+        this.coming.clear();
+        this.need(x0, z0, x1, z1, jump);
+      } else {
+        if (dx)
+          this.need(dx > 0 ? x1 - dx : x0, z0, dx > 0 ? x1 : x0 - dx, z1, jump);
         // (the rest of the rows: the columns above have their ends)
         const [a, b] = dx > 0 ? [x0, x1 - dx] : [x0 - dx, x1];
-        if (dz) this.wait(a, dz > 0 ? z1 - dz : z0, b, dz > 0 ? z1 : z0 - dz);
+        if (dz)
+          this.need(a, dz > 0 ? z1 - dz : z0, b, dz > 0 ? z1 : z0 - dz, jump);
+        // The worker is late with these: they come into reach before the next step.
+        for (const box of this.coming)
+          if (this.away(box) < reach + STEP) {
+            this.coming.delete(box);
+            this.wait(box);
+            budget = Infinity;
+          }
       }
     }
     this.sample(budget);
   }
 
-  private wait(x0: number, z0: number, x1: number, z1: number): void {
+  /** How far a box is from the window's middle. */
+  private away({ x, z, nx, nz, texel }: PlantBox): number {
+    return Math.hypot(
+      Math.max(0, x - this.cx, this.cx - x - nx * texel),
+      Math.max(0, z - this.cz, this.cz - z - nz * texel),
+    );
+  }
+
+  /** New ground, x0 <= x < x1 and z0 <= z < z1: from the worker, or here (`now`: this frame). */
+  private need(
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    now: boolean,
+  ): void {
+    const { texel } = this.grid;
+    const box: PlantBox = {
+      x: x0,
+      z: z0,
+      nx: (x1 - x0) / texel,
+      nz: (z1 - z0) / texel,
+      texel,
+    };
+    const { jobs } = this;
+    if (!now && jobs?.ready && !jobs.failed) {
+      this.coming.add(box);
+      const sent = jobs.plants(box, (r) => {
+        // (not waited for any more: sampled here meanwhile, or the camera jumped)
+        if (!this.coming.delete(box)) return;
+        if (r?.plants) this.put(box, r.plants);
+        else this.wait(box);
+      });
+      if (sent) return;
+      this.coming.delete(box);
+    }
+    this.wait(box);
+  }
+
+  private inWindow(x: number, z: number): boolean {
+    const half = (this.grid.texels * this.grid.texel) / 2;
+    const [dx, dz] = [x - this.cx, z - this.cz];
+    return dx >= -half && dx < half && dz >= -half && dz < half;
+  }
+
+  /** The worker's texels, but for those the window has left since. */
+  private put(b: PlantBox, plants: Uint8Array): void {
     const { texels: n, texel } = this.grid;
-    for (let z = z0; z < z1; z += texel)
-      for (let x = x0; x < x1; x += texel)
-        this.queue.push(wrap(z / texel, n) * n + wrap(x / texel, n), x, z);
+    for (let j = 0, from = 0; j < b.nz; j++)
+      for (let i = 0; i < b.nx; i++, from += 4) {
+        const x = b.x + i * texel;
+        const z = b.z + j * texel;
+        if (!this.inWindow(x, z)) continue;
+        const at = (wrap(z / texel, n) * n + wrap(x / texel, n)) * 4;
+        for (let k = 0; k < 4; k++) this.data[at + k] = plants[from + k];
+      }
+    this.texture.needsUpdate = true;
+  }
+
+  private wait(b: PlantBox): void {
+    const { texels: n, texel } = this.grid;
+    for (let j = 0; j < b.nz; j++)
+      for (let i = 0; i < b.nx; i++) {
+        const x = b.x + i * texel;
+        const z = b.z + j * texel;
+        if (this.inWindow(x, z))
+          this.queue.push(wrap(z / texel, n) * n + wrap(x / texel, n), x, z);
+      }
   }
 
   /** Up to `left` waiting texels; the map goes to the graphics card with the last of them. */
   private sample(left: number): void {
     const q = this.queue;
     if (!q.length) return;
-    const middle = this.grid.texel / 2;
     while (q.length && left-- > 0) {
       const z = q.pop()!;
       const x = q.pop()!;
       const s = q.pop()!;
-      this.world.scatter.plantAt(
-        x + middle,
-        z + middle,
-        this.out,
-        this.steep.of,
-      );
-      const { data } = this;
-      const at = s * 4;
-      for (let k = 0; k < 4; k++)
-        data[at + k] = Math.round(Math.min(1, this.out[k]) * 255);
+      this.sampler.texel(x, z, this.grid.texel, this.data, s * 4);
     }
     if (!q.length) this.texture.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.coming.clear();
+    this.texture.dispose();
   }
 }
 
@@ -355,11 +401,13 @@ export class ShaderPlants {
   private near?: PlantGround;
   private wide?: PlantGround;
 
-  constructor(private world: World) {
+  constructor(
+    private world: World,
+    jobs?: PlantJobs,
+  ) {
     const rules = world.scatter.plantRules;
     if (!rules.length) return;
-    const steep = new Steepness(world.analytic);
-    this.field = new PlantField(world, GRIDS.plants, steep);
+    this.field = new PlantField(world, GRIDS.plants, jobs);
     uniforms.tPlants.value = this.field.texture;
     this.setLook(rules);
     this.near = new PlantGround(GRIDS.near);
@@ -455,7 +503,7 @@ export class ShaderPlants {
 
   dispose(): void {
     this.blades?.dispose();
-    this.field?.texture.dispose();
+    this.field?.dispose();
     this.near?.texture.dispose();
     this.wide?.texture.dispose();
   }

@@ -1,6 +1,7 @@
 import { WorkerPool } from '../../../shared/worker-pool';
 import type { Season } from '../season';
 import type { HeightArrays } from './heightfield';
+import type { PlantBox } from './plant-samples';
 import type { SkyTileJob } from './sky-bake';
 import type { ChunkMesh } from './v2/chunk-meshes';
 import type { NetGeometry, PackedGeometry } from './v2/net-geometry';
@@ -20,6 +21,8 @@ export type TerrainJob = { id: number; scope: TerrainScope } & (
   | { kind: 'warm' }
   | { kind: 'chunk'; cx: number; cz: number }
   | { kind: 'grass'; tx: number; tz: number }
+  /** What grows on a part of the map round the camera (world/shader-plants.ts). */
+  | { kind: 'plants'; box: PlantBox }
   /** The paving of a chunk of the road network (v2/net-chunks.ts). */
   | { kind: 'roads'; chunk: number }
   /** The roads the stage loads with (v2/mesh.ts `netGeometry`). */
@@ -50,6 +53,8 @@ export interface TerrainAnswer {
   sky?: Float32Array;
   /** A GPU grass tile (world/gpu-grass-field.ts). */
   grass?: Float32Array;
+  /** What grows, 4 bytes a texel (world/plant-samples.ts). */
+  plants?: Uint8Array;
   /** A road chunk's meshes. */
   roads?: ChunkMesh[];
   network?: NetGeometry<PackedGeometry>;
@@ -83,7 +88,7 @@ const waiting: Waiting[] = [];
 let inHand = 0;
 
 /**
- * Hands the worker its next jobs. Grass tiles go first: a few ms each, but behind a map's slow ground tiles (0.1 s and
+ * Hands the worker its next jobs. Grass tiles and plants go first: a few ms each, but behind a map's slow ground tiles (0.1 s and
  * more) they came after the car had passed.
  */
 function next(): void {
@@ -147,6 +152,10 @@ export class TerrainJobs {
     done: (r: TerrainAnswer | null) => void,
   ): boolean {
     return this.send({ kind: 'grass', tx, tz }, done, true);
+  }
+
+  plants(box: PlantBox, done: (r: TerrainAnswer | null) => void): boolean {
+    return this.send({ kind: 'plants', box }, done, true);
   }
 
   /** The road network the stage loads with, made while the page builds other things; null = the page draws it. */

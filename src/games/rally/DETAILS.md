@@ -1289,7 +1289,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - **Roads near the race first** (`NetworkDef.loadFirst`, an outline; Ajvatovci): only its roads are meshed at load. The rest
   is built in ~512 m chunks (`v2/net-chunks.ts`) by the terrain worker when the camera comes near (`world/far-roads.ts`:
   250 m in a race, 1.2 km in free drive), a mesh a frame. The network is solved whole: ground and drive never wait.
-- Every map samples its terrain tiles in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`), with its own `World` of the
+- Every map samples its terrain tiles and the map of its tall plants (`plant-samples.ts`) in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`), with its own `World` of the
   stage: the streamer's 1 m chunks (with their slab cut) and coarse tiles (`terrain-samples.ts`). The
   page samples inline until it is ready, for a near tile whose answer is late, and behind a loading screen (`LOADING_MS`) on a
   map without the low-detail ground below. The tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
