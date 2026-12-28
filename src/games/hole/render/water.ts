@@ -95,6 +95,42 @@ export function buildWater(map: MapData): {
   const rippleA = ripple(11, 22, WATER_Y + 0.004);
   const rippleB = ripple(29, 37, WATER_Y + 0.006);
 
+  // shallows: a band round the coast that runs from turquoise into the deep colour
+  const shallows = new Soup();
+  const BANDS: [number, number][] = [
+    [-0.2, 0x7fdbe0],
+    [-5, 0x63c4e2],
+    [-16, 0x4aa3df],
+  ];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    for (let b = 0; b < BANDS.length - 1; b++) {
+      const [in0, inColor] = BANDS[b];
+      const [out0, outColor] = BANDS[b + 1];
+      const y = WATER_Y + 0.002;
+      const p = (k: number, inset: number): [number, number, number] => {
+        const [x, z] = at(k, inset);
+        return [x, y, z];
+      };
+      shallows.blend(
+        [p(i, in0), p(j, in0), p(j, out0)],
+        [inColor, inColor, outColor],
+      );
+      shallows.blend(
+        [p(i, in0), p(j, out0), p(i, out0)],
+        [inColor, outColor, outColor],
+      );
+    }
+  }
+  const shallowMesh = new Mesh(
+    shallows.geometry(),
+    applyHoleCut(
+      new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }),
+    ),
+  );
+  shallowMesh.receiveShadow = false;
+  group.add(shallowMesh);
+
   const foam = new Soup();
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;

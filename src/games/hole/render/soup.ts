@@ -59,6 +59,16 @@ export class Soup {
     this.tri([x0, y, z0], [x1, y, z1], [x1, y, z0], color);
   }
 
+  /** A triangle with a colour per corner. */
+  blend(points: [V3, V3, V3], colors: [number, number, number]): void {
+    const at = this.col.length;
+    this.tri(points[0], points[1], points[2], colors[0]);
+    for (let k = 1; k < 3; k++) {
+      this.c.setHex(colors[k]);
+      this.col.splice(at + k * 3, 3, this.c.r, this.c.g, this.c.b);
+    }
+  }
+
   /** Any flat quad facing up (corners in order around it). */
   quad(p: [number, number][], y: number, color: number): void {
     const a: V3 = [p[0][0], y, p[0][1]];

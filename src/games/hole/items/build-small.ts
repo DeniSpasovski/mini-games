@@ -1,4 +1,5 @@
 import { Mesher, PAL as C, roundDetail, type BallOpts } from './kit';
+import { leafy, pineTier, trunk } from './kit-nature';
 
 /** Builder: (mesher, variant, w, d, h) in catalog metres. */
 export type Builder = (
@@ -48,8 +49,40 @@ function pine(
   colors: [number, number],
 ): void {
   for (let k = 0; k < n; k++)
-    m.cyl(0, y0 + k * step, 0, r0 - k * dr, 0.12, h, 8, colors[k % 2]);
+    pineTier(m, y0 + k * step, h, r0 - k * dr, colors[k % 2]);
 }
+
+/** The rounded pedestrian, as [radius, height] profiles. */
+const LEG: [number, number][] = [
+  [0.062, 0],
+  [0.07, 0.09],
+  [0.055, 0.4],
+  [0.07, 0.84],
+];
+const ARM: [number, number][] = [
+  [0, 0.83],
+  [0.05, 0.88],
+  [0.052, 1.3],
+  [0, 1.38],
+];
+const TORSO: [number, number][] = [
+  [0.13, 0.78],
+  [0.16, 0.95],
+  [0.18, 1.28],
+  [0.06, 1.43],
+];
+const HEAD: [number, number][] = [
+  [0.05, 1.41],
+  [0.12, 1.48],
+  [0.12, 1.58],
+  [0.07, 1.65],
+];
+const HAIR: [number, number][] = [
+  [0.128, 1.56],
+  [0.14, 1.63],
+  [0.1, 1.72],
+  [0, 1.75],
+];
 
 export const SMALL_BUILDERS: Record<string, Builder> = {
   // ---------------------------------------------------------------- litter
@@ -303,29 +336,74 @@ export const SMALL_BUILDERS: Record<string, Builder> = {
   },
   // ---------------------------------------------------------------- nature
   bush_small(m) {
-    blob(m, 0, 0, 0, 1.0, 0.7, 1.0, C.leafDark, { jitter: 0.05, seed: 1 });
-    blob(m, 0.18, 0.3, 0.12, 0.6, 0.5, 0.6, C.leaf, {
-      seg: 6,
-      rings: 4,
-      jitter: 0.05,
-      seed: 2,
-    });
+    blob(
+      m,
+      0,
+      0,
+      0,
+      1.0,
+      0.7,
+      1.0,
+      C.leafDark,
+      leafy(C.leafDark, { jitter: 0.05, seed: 1 }),
+    );
+    blob(
+      m,
+      0.18,
+      0.3,
+      0.12,
+      0.6,
+      0.5,
+      0.6,
+      C.leaf,
+      leafy(C.leaf, { seg: 6, rings: 4, jitter: 0.05, seed: 2 }),
+    );
   },
   bush_large(m) {
-    blob(m, 0, 0, 0, 1.4, 0.9, 1.4, C.leafDark, { jitter: 0.05, seed: 3 });
-    blob(m, 0.05, 0.5, -0.05, 1.0, 0.7, 1.0, C.leaf, { jitter: 0.05, seed: 4 });
-    blob(m, -0.4, 0.15, 0.4, 0.6, 0.55, 0.6, C.leaf, {
-      seg: 6,
-      rings: 4,
-      jitter: 0.05,
-      seed: 5,
-    });
-    blob(m, 0.45, 0.2, -0.35, 0.55, 0.5, 0.55, C.leafDark, {
-      seg: 6,
-      rings: 4,
-      jitter: 0.05,
-      seed: 6,
-    });
+    blob(
+      m,
+      0,
+      0,
+      0,
+      1.4,
+      0.9,
+      1.4,
+      C.leafDark,
+      leafy(C.leafDark, { jitter: 0.05, seed: 3 }),
+    );
+    blob(
+      m,
+      0.05,
+      0.5,
+      -0.05,
+      1.0,
+      0.7,
+      1.0,
+      C.leaf,
+      leafy(C.leaf, { jitter: 0.05, seed: 4 }),
+    );
+    blob(
+      m,
+      -0.4,
+      0.15,
+      0.4,
+      0.6,
+      0.55,
+      0.6,
+      C.leaf,
+      leafy(C.leaf, { seg: 6, rings: 4, jitter: 0.05, seed: 5 }),
+    );
+    blob(
+      m,
+      0.45,
+      0.2,
+      -0.35,
+      0.55,
+      0.5,
+      0.55,
+      C.leafDark,
+      leafy(C.leafDark, { seg: 6, rings: 4, jitter: 0.05, seed: 6 }),
+    );
   },
   flower_bed(m) {
     m.box(0, 0, 0, 1.2, 0.15, 1.2, C.woodDark);
@@ -345,41 +423,79 @@ export const SMALL_BUILDERS: Record<string, Builder> = {
       });
   },
   tree_small(m, v) {
-    m.box(0, 0, 0, 0.25, 1.5, 0.25, C.woodDark);
+    trunk(m, 0.25, 1.5, C.woodDark);
     if (v === 2) {
       // a small pine
       pine(m, 3, 0.9, 0.8, 1.0, 0.8, 0.2, [C.leafDark, C.leaf]);
     } else if (v === 0) {
       // one egg crown
-      blob(m, 0, 1.3, 0, 1.6, 2.2, 1.6, C.leaf, {
-        taper: 0.22,
-        jitter: 0.04,
-        seed: 7,
-      });
+      blob(
+        m,
+        0,
+        1.3,
+        0,
+        1.6,
+        2.2,
+        1.6,
+        C.leaf,
+        leafy(C.leaf, { taper: 0.22, jitter: 0.04, seed: 7 }),
+      );
     } else {
       // three balls
-      blob(m, 0, 1.2, 0, 1.5, 1.4, 1.5, C.leafDark, { jitter: 0.05, seed: 8 });
-      blob(m, 0.2, 2.1, 0.1, 1.2, 1.2, 1.2, C.leaf, { jitter: 0.05, seed: 9 });
-      blob(m, -0.25, 2.5, -0.15, 0.9, 1.0, 0.9, C.leaf, {
-        seg: 6,
-        rings: 4,
-        jitter: 0.05,
-        seed: 10,
-      });
+      blob(
+        m,
+        0,
+        1.2,
+        0,
+        1.5,
+        1.4,
+        1.5,
+        C.leafDark,
+        leafy(C.leafDark, { jitter: 0.05, seed: 8 }),
+      );
+      blob(
+        m,
+        0.2,
+        2.1,
+        0.1,
+        1.2,
+        1.2,
+        1.2,
+        C.leaf,
+        leafy(C.leaf, { jitter: 0.05, seed: 9 }),
+      );
+      blob(
+        m,
+        -0.25,
+        2.5,
+        -0.15,
+        0.9,
+        1.0,
+        0.9,
+        C.leaf,
+        leafy(C.leaf, { seg: 6, rings: 4, jitter: 0.05, seed: 10 }),
+      );
     }
   },
   palm_tree(m) {
-    for (let i = 0; i < 4; i++)
-      m.cyl(
-        i * 0.05,
-        i * 1.6,
-        0,
-        0.18 - i * 0.02,
-        0.16 - i * 0.02,
-        1.6,
-        6,
-        i % 2 ? C.woodDark : C.wood,
-      );
+    for (let i = 0; i < 4; i++) {
+      const r = 0.18 - i * 0.02;
+      const color = i % 2 ? C.woodDark : C.wood;
+      if (m.lod === 0)
+        m.lathe(
+          i * 0.05,
+          i * 1.6,
+          0,
+          [
+            [r * 1.12, 0],
+            [r, 0.2],
+            [r - 0.02, 1.6],
+          ],
+          color,
+          { seg: 9, surf: 'wood' },
+        );
+      else m.cyl(i * 0.05, i * 1.6, 0, r, r - 0.02, 1.6, 6, color);
+    }
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
       m.xf(
@@ -387,6 +503,20 @@ export const SMALL_BUILDERS: Record<string, Builder> = {
         6.4,
         0,
         () => {
+          if (m.lod === 0) {
+            // one curved blade from the crown to a drooping tip
+            m.loft(
+              [
+                { at: 0, w: 0.1, h: 0.08, y: 0.03 },
+                { at: 0.3, w: 0.34, h: 0.08, y: 0.11 },
+                { at: 0.55, w: 0.3, h: 0.06, y: 0.08 },
+                { at: 0.94, w: 0.02, h: 0.02, y: -0.24 },
+              ],
+              i % 2 ? C.leaf : C.leafDark,
+              { seg: 8 },
+            );
+            return;
+          }
           m.box(0.3, 0, 0, 0.6, 0.07, 0.3, C.leaf);
           m.xf(
             0.6,
@@ -416,67 +546,150 @@ export const SMALL_BUILDERS: Record<string, Builder> = {
       [0, C.leaf, 12],
       [0.55, C.leafDark, 13],
     ] as const)
-      blob(m, x, 0, 0, 1.0, 1.2, 0.8, c, {
-        seg: 8,
-        rings: 5,
-        jitter: 0.04,
-        seed: sd,
-      });
+      blob(
+        m,
+        x,
+        0,
+        0,
+        1.0,
+        1.2,
+        0.8,
+        c,
+        leafy(c, { seg: 8, rings: 5, jitter: 0.04, seed: sd, leaves: 0.09 }),
+      );
   },
   tree(m, v) {
-    m.box(0, 0, 0, 0.4, 2.4, 0.4, C.woodDark);
+    trunk(m, 0.4, 2.4, C.woodDark);
     if (v === 2) {
       // a pine: four cones
       pine(m, 4, 1.4, 1.0, 1.6, 1.3, 0.25, [C.leafDark, C.leaf]);
     } else if (v === 0) {
       // stacked balls, big to small
-      blob(m, 0, 1.9, 0, 2.6, 2.4, 2.6, C.leaf, { jitter: 0.04, seed: 14 });
-      blob(m, 0, 3.4, 0, 2.0, 1.8, 2.0, C.leafDark, { jitter: 0.04, seed: 15 });
-      blob(m, 0, 4.7, 0, 1.3, 1.3, 1.3, C.leaf, { jitter: 0.04, seed: 16 });
+      blob(
+        m,
+        0,
+        1.9,
+        0,
+        2.6,
+        2.4,
+        2.6,
+        C.leaf,
+        leafy(C.leaf, { jitter: 0.04, seed: 14 }),
+      );
+      blob(
+        m,
+        0,
+        3.4,
+        0,
+        2.0,
+        1.8,
+        2.0,
+        C.leafDark,
+        leafy(C.leafDark, { jitter: 0.04, seed: 15 }),
+      );
+      blob(
+        m,
+        0,
+        4.7,
+        0,
+        1.3,
+        1.3,
+        1.3,
+        C.leaf,
+        leafy(C.leaf, { jitter: 0.04, seed: 16 }),
+      );
     } else {
       // a cloud of four
-      blob(m, 0, 1.9, 0, 2.2, 2.4, 2.2, C.leafDark, { jitter: 0.05, seed: 17 });
-      blob(m, 0.4, 2.6, 0.2, 1.8, 2.2, 1.8, C.leaf, {
-        seg: 6,
-        rings: 4,
-        jitter: 0.05,
-        seed: 18,
-      });
-      blob(m, -0.4, 2.4, -0.25, 1.8, 2.0, 1.8, C.leaf, {
-        seg: 6,
-        rings: 4,
-        jitter: 0.05,
-        seed: 19,
-      });
-      blob(m, 0, 4.3, 0, 1.6, 1.7, 1.6, C.leafDark, { jitter: 0.05, seed: 20 });
+      blob(
+        m,
+        0,
+        1.9,
+        0,
+        2.2,
+        2.4,
+        2.2,
+        C.leafDark,
+        leafy(C.leafDark, { jitter: 0.05, seed: 17 }),
+      );
+      blob(
+        m,
+        0.4,
+        2.6,
+        0.2,
+        1.8,
+        2.2,
+        1.8,
+        C.leaf,
+        leafy(C.leaf, { seg: 6, rings: 4, jitter: 0.05, seed: 18 }),
+      );
+      blob(
+        m,
+        -0.4,
+        2.4,
+        -0.25,
+        1.8,
+        2.0,
+        1.8,
+        C.leaf,
+        leafy(C.leaf, { seg: 6, rings: 4, jitter: 0.05, seed: 19 }),
+      );
+      blob(
+        m,
+        0,
+        4.3,
+        0,
+        1.6,
+        1.7,
+        1.6,
+        C.leafDark,
+        leafy(C.leafDark, { jitter: 0.05, seed: 20 }),
+      );
     }
   },
   tree_big(m, v) {
-    m.box(0, 0, 0, 0.9, 4.2, 0.9, C.woodDark);
+    trunk(m, 0.9, 4.2, C.woodDark);
     if (v === 1) {
       // a big pine: five cones
       pine(m, 5, 2.2, 1.55, 1.6, 2.75, 0.45, [C.leafDark, C.leaf]);
       return;
     }
     m.box(0, 1.6, 0.45, 0.5, 0.9, 0.3, C.woodDark);
-    const o = (seed: number): BallOpts => ({
-      seg: 8,
-      rings: 5,
-      jitter: 0.04,
-      seed,
-    });
-    blob(m, 0, 3.0, 0, 5.5, 3.2, 5.5, C.leafDark, o(21));
-    blob(m, 0, 5.2, 0, 4.4, 3.0, 4.4, C.leaf, o(22));
-    blob(m, 0, 7.4, 0, 2.8, 2.6, 2.8, C.leafDark, o(23));
-    blob(m, 1.9, 3.3, 1.2, 1.7, 1.5, 1.7, C.leaf, {
-      seg: 6,
-      rings: 4,
-      jitter: 0.05,
-      seed: 24,
-    });
+    const o = (seed: number, color: number): BallOpts =>
+      leafy(color, { seg: 8, rings: 5, jitter: 0.04, seed });
+    blob(m, 0, 3.0, 0, 5.5, 3.2, 5.5, C.leafDark, o(21, C.leafDark));
+    blob(m, 0, 5.2, 0, 4.4, 3.0, 4.4, C.leaf, o(22, C.leaf));
+    blob(m, 0, 7.4, 0, 2.8, 2.6, 2.8, C.leafDark, o(23, C.leafDark));
+    blob(
+      m,
+      1.9,
+      3.3,
+      1.2,
+      1.7,
+      1.5,
+      1.7,
+      C.leaf,
+      leafy(C.leaf, { seg: 6, rings: 4, jitter: 0.05, seed: 24 }),
+    );
   },
   // ---------------------------------------------------------------- people
   pedestrian(m) {
+    if (m.lod === 0) {
+      const turned = (
+        x: number,
+        profile: [number, number][],
+        color: number,
+        seg: number,
+        paint = false,
+      ): void => m.lathe(x, 0, 0, profile, color, { seg, paint });
+      for (const sx of [-1, 1]) {
+        turned(sx * 0.07, LEG, C.darkBlue, 6);
+        turned(sx * 0.205, ARM, C.red, 6, true);
+      }
+      turned(0, TORSO, C.red, 8, true);
+      turned(0, HEAD, C.skin, 8);
+      turned(0, HAIR, C.hair, 8);
+      return;
+    }
     m.box(-0.07, 0, 0, 0.13, 0.8, 0.14, C.darkBlue);
     m.box(0.07, 0, 0, 0.13, 0.8, 0.14, C.darkBlue);
     m.box(0, 0.8, 0, 0.34, 0.6, 0.22, C.red, { paint: true });

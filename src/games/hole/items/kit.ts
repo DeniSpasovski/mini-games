@@ -94,6 +94,10 @@ export interface BallOpts extends PartOpts {
   seed?: number;
   /** Superellipse exponent: 2 = ellipsoid (default), 3..8 = a rounder and rounder box (pillows, plush heads). */
   square?: number;
+  /** Colour towards the top (and on the tips of `leaves`); `color` stays at the bottom. */
+  top?: number;
+  /** 0..~0.3: the full mesh is bumpy all over, like a cloud of leaves; the simple one stays round. */
+  leaves?: number;
 }
 
 export interface SweepOpts extends PartOpts {
@@ -170,6 +174,36 @@ export const BAY = 3;
 export const FLOOR = 3.2;
 
 const tmpColor = new Color();
+
+/** `a` -> `b` (0xRRGGBB) by `t`. */
+function mixHex(a: number, b: number, t: number): number {
+  const at = (shift: number): number =>
+    Math.round(((a >> shift) & 255) * (1 - t) + ((b >> shift) & 255) * t) <<
+    shift;
+  return at(16) | at(8) | at(0);
+}
+
+/** Twelve directions spread evenly round a ball, turned by the seed: where its clumps of leaves sit. */
+function clumpCentres(seed: number): Vec3[] {
+  const turn = hash2(seed, 7, 3) * Math.PI * 2;
+  return Array.from({ length: 12 }, (_, k): Vec3 => {
+    const y = 1 - ((k + 0.5) / 12) * 2;
+    const r = Math.sqrt(1 - y * y);
+    const a = k * 2.39996 + turn;
+    return [r * Math.cos(a), y, r * Math.sin(a)];
+  });
+}
+
+/** 0 between clumps .. 1 on the middle of one, for the unit direction (x, y, z). */
+function clump(centres: Vec3[], x: number, y: number, z: number): number {
+  let best = 0;
+  for (const c of centres) {
+    const angle = Math.acos(Math.min(1, c[0] * x + c[1] * y + c[2] * z));
+    const k = 1 - (angle / 0.75) ** 2;
+    if (k > best) best = k;
+  }
+  return Math.sqrt(best);
+}
 
 /** Distance (m) a coplanar face is pulled in by `Mesher.decoplanar`; above the clip checker's 4 mm. */
 const DECOPLANAR_GAP = 0.0058;
@@ -355,21 +389,21 @@ export class Mesher {
     paint = false,
     uvs: [number, number][] = [SOLID_UV, SOLID_UV, SOLID_UV],
     ns?: Vec3[],
+    cs?: number[],
   ): void {
     if (Mesher.trace) {
       this.sites.push(callSite());
       this.prims.push(this.primCount);
     }
     const n = cross(sub(b, a), sub(c, a));
-    if (dot(n, hint) < 0) {
-      this.push(a, color, paint, uvs[0], ns?.[0]);
-      this.push(c, color, paint, uvs[2], ns?.[2]);
-      this.push(b, color, paint, uvs[1], ns?.[1]);
-    } else {
-      this.push(a, color, paint, uvs[0], ns?.[0]);
-      this.push(b, color, paint, uvs[1], ns?.[1]);
-      this.push(c, color, paint, uvs[2], ns?.[2]);
-    }
+    for (const i of dot(n, hint) < 0 ? [0, 2, 1] : [0, 1, 2])
+      this.push(
+        i === 0 ? a : i === 1 ? b : c,
+        cs?.[i] ?? color,
+        paint,
+        uvs[i],
+        ns?.[i],
+      );
   }
 
   quad(
@@ -808,11 +842,13 @@ export class Mesher {
       rings: Math.max(2, o.rings ?? det.rings),
     };
     let { seg, rings } = simple;
+    const leaves = this.lod === 0 && !o.hard ? (o.leaves ?? 0) : 0;
     if (this.lod === 0 && !o.hard) {
       const full = roundDetail(r, 0);
-      seg = Math.max(seg, full.seg);
-      rings = Math.max(rings, full.rings);
+      seg = Math.max(seg, full.seg, leaves ? 13 : 0);
+      rings = Math.max(rings, full.rings, leaves ? 10 : 0);
     }
+    const clumps = leaves ? clumpCentres(o.seed ?? 1) : [];
     const taper = o.taper ?? 0;
     const jitter = o.jitter ?? 0;
     const seed = o.seed ?? 1;
@@ -850,6 +886,11 @@ export class Mesher {
       const a = (i / seg) * Math.PI * 2;
       let f = 1 - taper * (cp * 0.5 + 0.5);
       if (jitter > 0 && !isPole(k, rows)) f *= 1 + radial(k, i % seg);
+      if (leaves)
+        f *=
+          1 +
+          leaves *
+            (clump(clumps, sp * Math.cos(a), cp, sp * Math.sin(a)) - 0.6);
       let y = ry * pow(cp);
       if (jitter > 0 && isPole(k, rows))
         y *= 1 + (hash2(k === 0 ? 0 : rows1, 0, seed) - 0.5) * 2 * jitter;
@@ -878,7 +919,28 @@ export class Mesher {
         ],
         centre,
       );
-    const face = (p: Vec3, q: Vec3, t: Vec3): void =>
+    // a bumpy surface takes its normals from the neighbouring vertices
+    const bumpy = (k: number, i: number): Vec3 => {
+      if (k === 0) return [0, 1, 0];
+      if (k === rows && !o.half) return [0, -1, 0];
+      const n = cross(
+        sub(vert(k, i + 1), vert(k, i + seg - 1)),
+        sub(vert(Math.min(rows, k + 1), i), vert(k - 1, i)),
+      );
+      return dot(n, sub(vert(k, i), centre)) < 0 ? [-n[0], -n[1], -n[2]] : n;
+    };
+    const shadeAt = (p: Vec3): number => {
+      if (o.top === undefined || paint) return color;
+      const d = sub(p, centre);
+      const reach = Math.hypot(d[0] / rx, d[1] / ry, d[2] / rz);
+      // higher up is lighter, and so is the tip of a clump
+      const t = 0.5 + (d[1] / ry) * 0.5 + (leaves ? (reach - 1) * 2 : 0);
+      return mixHex(color, o.top, Math.max(0, Math.min(1, t)));
+    };
+    type At = [number, number];
+    const face = (a: At, b: At, c: At): void => {
+      const pts = [vert(...a), vert(...b), vert(...c)];
+      const [p, q, t] = pts;
       this.tri(
         p,
         q,
@@ -887,14 +949,20 @@ export class Mesher {
         out(p, q, t),
         paint,
         undefined,
-        o.hard ? undefined : [normal(p), normal(q), normal(t)],
+        o.hard
+          ? undefined
+          : leaves
+            ? [bumpy(...a), bumpy(...b), bumpy(...c)]
+            : [normal(p), normal(q), normal(t)],
+        pts.map(shadeAt),
       );
+    };
     for (let k = 0; k < rows; k++) {
       for (let i = 0; i < seg; i++) {
-        const a = vert(k, i);
-        const b = vert(k, i + 1);
-        const c = vert(k + 1, i + 1);
-        const d = vert(k + 1, i);
+        const a: At = [k, i];
+        const b: At = [k, i + 1];
+        const c: At = [k + 1, i + 1];
+        const d: At = [k + 1, i];
         if (k === 0) face(a, c, d);
         else if (k === rows - 1 && !o.half && rows > 1) face(a, b, d);
         else {

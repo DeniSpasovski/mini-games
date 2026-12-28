@@ -1,5 +1,6 @@
 import type { Builder } from './build-small';
 import { Mesher, PAL as C } from './kit';
+import { LEAF_TOP, leafy, trunk } from './kit-nature';
 
 /**
  * Animal Island scenery: flora, rocks and hills. Every builder is `fitted` to its catalog box, so the
@@ -11,6 +12,7 @@ const GRASS = 0x6fbf55;
 const EARTH = 0x8a6a4a;
 const ROCK = 0x9a9a96;
 const ROCK_DARK = 0x7a7a78;
+const ROCK_LIGHT = 0xb9b9b1;
 const SAND = 0xe6d29a;
 
 /** Builder from a recipe designed in a w x d x h box; the result is scaled to exactly that box. */
@@ -43,41 +45,22 @@ function crown(
   c2: number,
   seed = 1,
 ) {
-  blob(f, 0, y0, 0, w, h * 0.62, w, c1, { jitter: 0.06, seed });
-  blob(f, w * 0.2, y0 + h * 0.3, w * 0.12, w * 0.62, h * 0.55, w * 0.62, c2, {
-    jitter: 0.06,
-    seed: seed + 1,
-    seg: 8,
-    rings: 5,
-  });
-  blob(
-    f,
-    -w * 0.18,
-    y0 + h * 0.32,
-    -w * 0.15,
-    w * 0.58,
-    h * 0.5,
-    w * 0.58,
-    c1,
-    { jitter: 0.06, seed: seed + 2, seg: 8, rings: 5 },
-  );
-  blob(f, 0, y0 + h * 0.55, 0, w * 0.5, h * 0.45, w * 0.5, c2, {
-    jitter: 0.06,
-    seed: seed + 3,
-    seg: 8,
-    rings: 5,
-  });
+  blob(f, 0, y0, 0, w, h * 0.62, w, c1, leafy(c1, { jitter: 0.06, seed }));
+  const o = (color: number, k: number) =>
+    leafy(color, { jitter: 0.06, seed: seed + k, seg: 8, rings: 5 });
+  const s = w * 0.62;
+  blob(f, w * 0.2, y0 + h * 0.3, w * 0.12, s, h * 0.55, s, c2, o(c2, 1));
+  const l = w * 0.58;
+  blob(f, -w * 0.18, y0 + h * 0.32, -w * 0.15, l, h * 0.5, l, c1, o(c1, 2));
+  const t = w * 0.5;
+  blob(f, 0, y0 + h * 0.55, 0, t, h * 0.45, t, c2, o(c2, 3));
 }
 
 /** Small tree for hill tops: trunk + 1-2 crown balls, sized by `s`. */
 function miniTree(f: F, x: number, y: number, z: number, s: number) {
   f.cyl(x, y - s * 0.3, z, s * 0.1, s * 0.07, s * 1.5, 5, C.woodDark);
-  f.ball(x, y + s * 1.35, z, s * 0.5, s * 0.55, s * 0.5, C.leaf, {
-    jitter: 0.06,
-    seed: 5,
-    seg: 8,
-    rings: 5,
-  });
+  const o = leafy(C.leaf, { jitter: 0.06, seed: 5, seg: 8, rings: 5 });
+  f.ball(x, y + s * 1.35, z, s * 0.5, s * 0.55, s * 0.5, C.leaf, o);
 }
 
 const B: Record<string, Builder> = {};
@@ -314,25 +297,41 @@ B.flower_patch = fit((f, _v, w, d, h) => {
   });
 });
 B.berry_bush = fit((f, _v, w, d, h) => {
-  blob(f, 0, 0, 0, w, h * 0.75, d, C.leafDark, {
-    jitter: 0.06,
-    seed: 6,
-    seg: 8,
-    rings: 5,
-  });
-  blob(f, w * 0.12, h * 0.3, -w * 0.08, w * 0.62, h * 0.7, d * 0.62, C.leaf, {
-    jitter: 0.06,
-    seed: 7,
-    seg: 8,
-    rings: 5,
-  });
+  blob(
+    f,
+    0,
+    0,
+    0,
+    w,
+    h * 0.75,
+    d,
+    C.leafDark,
+    leafy(C.leafDark, {
+      leaves: 0.05,
+      jitter: 0.06,
+      seed: 6,
+      seg: 8,
+      rings: 5,
+    }),
+  );
+  blob(
+    f,
+    w * 0.12,
+    h * 0.3,
+    -w * 0.08,
+    w * 0.62,
+    h * 0.7,
+    d * 0.62,
+    C.leaf,
+    leafy(C.leaf, { leaves: 0.05, jitter: 0.06, seed: 7, seg: 8, rings: 5 }),
+  );
   for (const [x, y, z] of [
     [0.38, 0.5, 0.2],
     [-0.35, 0.45, 0.25],
     [0.1, 0.8, 0.3],
     [-0.2, 0.7, -0.3],
-    [0.3, 0.6, -0.3],
-    [-0.4, 0.3, -0.1],
+    [0.34, 0.6, -0.34],
+    [-0.46, 0.34, -0.12],
   ] as const)
     f.ball(x * w, y * h, z * d, w * 0.06, w * 0.06, w * 0.06, 0xd94a3a, {
       paint: true,
@@ -388,17 +387,25 @@ B.bamboo_grove = fit((f, _v, w, d, h) => {
       0x6a9a3a,
     );
   }
-  blob(f, 0, h * 0.78, 0, w * 0.5, h * 0.22, d * 0.5, C.leaf, {
-    jitter: 0.08,
-    seed: 9,
-    seg: 8,
-    rings: 5,
-  });
+  blob(
+    f,
+    0,
+    h * 0.78,
+    0,
+    w * 0.5,
+    h * 0.22,
+    d * 0.5,
+    C.leaf,
+    leafy(C.leaf, { jitter: 0.08, seed: 9, seg: 8, rings: 5 }),
+  );
 });
 
 // ------------------------------------------------------------------------------------------ logs, stumps, rocks
 B.log = fit((f, _v, w, _d, h) => {
-  f.cyl(0, h * 0.5, 0, h * 0.5, h * 0.5, w, 7, C.woodDark, { axis: 'x' });
+  f.cyl(0, h * 0.5, 0, h * 0.5, h * 0.5, w, 7, C.woodDark, {
+    axis: 'x',
+    surf: 'wood',
+  });
   for (const sx of [-1, 1])
     f.cyl(
       sx * (w / 2 + h * 0.03),
@@ -413,7 +420,10 @@ B.log = fit((f, _v, w, _d, h) => {
     );
 });
 B.fallen_log = fit((f, _v, w, _d, h) => {
-  f.cyl(0, h * 0.5, 0, h * 0.5, h * 0.5, w, 7, C.woodDark, { axis: 'x' });
+  f.cyl(0, h * 0.5, 0, h * 0.5, h * 0.5, w, 7, C.woodDark, {
+    axis: 'x',
+    surf: 'wood',
+  });
   for (const sx of [-1, 1])
     f.cyl(
       sx * (w / 2 + h * 0.03),
@@ -465,6 +475,7 @@ const rock = (
   fit((f) => {
     parts.forEach(([x, y, z, rw, rh, rd, k], i) =>
       f.ball(x, y, z, rw, rh, rd, k ? ROCK_DARK : ROCK + tint, {
+        top: k ? ROCK : ROCK_LIGHT,
         jitter: 0.12,
         seed: 10 + i,
         half: false,
@@ -537,7 +548,7 @@ B.rock_arch = fit((f, _v, w, d, h) => {
 
 // ------------------------------------------------------------------------------------------ big trees
 B.oak = fit((f, v, w, _d, h) => {
-  f.box(0, 0, 0, w * 0.14, h * 0.5, w * 0.14, C.woodDark, { taper: 0.75 });
+  trunk(f, w * 0.14, h * 0.5, C.woodDark, 0.75);
   f.box(w * 0.1, h * 0.28, 0, w * 0.2, h * 0.04, w * 0.05, C.woodDark);
   crown(
     f,
@@ -550,20 +561,30 @@ B.oak = fit((f, v, w, _d, h) => {
   );
 });
 B.acacia = fit((f, _v, w, _d, h) => {
-  f.box(0, 0, 0, w * 0.1, h * 0.7, w * 0.1, 0x7a5a3a, { taper: 0.7 });
+  trunk(f, w * 0.1, h * 0.7, 0x7a5a3a, 0.7);
   f.box(w * 0.14, h * 0.5, 0, w * 0.3, h * 0.04, w * 0.05, 0x7a5a3a);
-  blob(f, 0, h * 0.64, 0, w, h * 0.22, w, 0x8aa84a, {
-    jitter: 0.06,
-    seed: 40,
-    seg: 10,
-    rings: 5,
-  });
-  blob(f, w * 0.18, h * 0.8, w * 0.1, w * 0.62, h * 0.2, w * 0.62, 0x9ab85a, {
-    jitter: 0.06,
-    seed: 41,
-    seg: 8,
-    rings: 5,
-  });
+  blob(
+    f,
+    0,
+    h * 0.64,
+    0,
+    w,
+    h * 0.22,
+    w,
+    0x8aa84a,
+    leafy(0x8aa84a, { leaves: 0.1, jitter: 0.06, seed: 40, seg: 10, rings: 5 }),
+  );
+  blob(
+    f,
+    w * 0.18,
+    h * 0.8,
+    w * 0.1,
+    w * 0.62,
+    h * 0.2,
+    w * 0.62,
+    0x9ab85a,
+    leafy(0x9ab85a, { leaves: 0.1, jitter: 0.06, seed: 41, seg: 8, rings: 5 }),
+  );
 });
 B.baobab = fit((f, _v, w, _d, h) => {
   f.cyl(0, 0, 0, w * 0.34, w * 0.2, h * 0.7, 8, 0x9a8a7a);
@@ -578,18 +599,28 @@ B.baobab = fit((f, _v, w, _d, h) => {
       Math.sin(a) * 0.5,
       -Math.cos(a) * 0.5,
     );
-  blob(f, 0, h * 0.78, 0, w * 0.9, h * 0.22, w * 0.9, 0x6a9a3a, {
-    jitter: 0.08,
-    seed: 50,
-    seg: 10,
-    rings: 5,
-  });
-  blob(f, w * 0.3, h * 0.7, w * 0.1, w * 0.4, h * 0.14, w * 0.4, 0x7aaa4a, {
-    jitter: 0.08,
-    seed: 51,
-    seg: 8,
-    rings: 5,
-  });
+  blob(
+    f,
+    0,
+    h * 0.78,
+    0,
+    w * 0.9,
+    h * 0.22,
+    w * 0.9,
+    0x6a9a3a,
+    leafy(0x6a9a3a, { jitter: 0.08, seed: 50, seg: 10, rings: 5 }),
+  );
+  blob(
+    f,
+    w * 0.3,
+    h * 0.7,
+    w * 0.1,
+    w * 0.4,
+    h * 0.14,
+    w * 0.4,
+    0x7aaa4a,
+    leafy(0x7aaa4a, { jitter: 0.08, seed: 51, seg: 8, rings: 5 }),
+  );
 });
 B.jungle_tree = fit((f, _v, w, _d, h) => {
   f.cyl(0, 0, 0, w * 0.1, w * 0.06, h * 0.7, 7, 0x6a4a2a);
@@ -602,18 +633,28 @@ B.jungle_tree = fit((f, _v, w, _d, h) => {
         f.box(0, 0, 0, w * 0.3, h * 0.2, w * 0.03, 0x6a4a2a, { taper: 0.2 }),
       -a,
     );
-  blob(f, 0, h * 0.5, 0, w, h * 0.35, w, 0x2f7a3a, {
-    jitter: 0.06,
-    seed: 60,
-    seg: 10,
-    rings: 6,
-  });
-  blob(f, w * 0.12, h * 0.68, w * 0.1, w * 0.7, h * 0.3, w * 0.7, 0x3c8a3e, {
-    jitter: 0.06,
-    seed: 61,
-    seg: 8,
-    rings: 5,
-  });
+  blob(
+    f,
+    0,
+    h * 0.5,
+    0,
+    w,
+    h * 0.35,
+    w,
+    0x2f7a3a,
+    leafy(0x2f7a3a, { jitter: 0.06, seed: 60, seg: 10, rings: 6 }),
+  );
+  blob(
+    f,
+    w * 0.12,
+    h * 0.68,
+    w * 0.1,
+    w * 0.7,
+    h * 0.3,
+    w * 0.7,
+    0x3c8a3e,
+    leafy(0x3c8a3e, { jitter: 0.06, seed: 61, seg: 8, rings: 5 }),
+  );
   blob(
     f,
     -w * 0.15,
@@ -623,7 +664,7 @@ B.jungle_tree = fit((f, _v, w, _d, h) => {
     h * 0.26,
     w * 0.55,
     0x2f7a3a,
-    { jitter: 0.06, seed: 62, seg: 8, rings: 5 },
+    leafy(0x2f7a3a, { jitter: 0.06, seed: 62, seg: 8, rings: 5 }),
   );
 });
 B.redwood = fit((f, _v, w, _d, h) => {
@@ -644,7 +685,13 @@ B.redwood = fit((f, _v, w, _d, h) => {
       h * th * 0.9,
       w * rw * 1.3,
       i % 2 ? 0x2f6a3a : 0x3a7a42,
-      { jitter: 0.06, seed: 70 + i, seg: 8, rings: 5 },
+      leafy(0x3a7a42, {
+        leaves: 0.08,
+        jitter: 0.06,
+        seed: 70 + i,
+        seg: 8,
+        rings: 5,
+      }),
     ),
   );
 });
@@ -702,11 +749,14 @@ B.log_bridge = fit((f, _v, w, d, h) => {
 function hill(f: F, v: number, w: number, d: number, h: number, seed: number) {
   f.ball(0, 0, 0, w * 0.6, h * 0.2, d * 0.6, EARTH, {
     half: true,
+    surf: 'dirt',
     seg: 10,
     rings: 4,
   });
   f.ball(0, 0, 0, w * 0.5, h, d * 0.5, GRASS, {
     half: true,
+    surf: 'grass',
+    top: LEAF_TOP,
     jitter: 0.03,
     seed,
     seg: 12,
@@ -784,6 +834,7 @@ for (const [id, seed] of [
 B.molehill = fit((f, v, w, d, h) => {
   f.ball(0, 0, 0, w * 0.5, h, d * 0.5, 0x7a5a3a, {
     half: true,
+    surf: 'dirt',
     jitter: 0.08,
     seed: 120,
     seg: 8,
@@ -808,6 +859,7 @@ B.molehill = fit((f, v, w, d, h) => {
 B.anthill = fit((f, _v, w, d, h) => {
   f.ball(0, 0, 0, w * 0.5, h * 0.55, d * 0.5, SAND, {
     half: true,
+    surf: 'sand',
     jitter: 0.06,
     seed: 121,
     seg: 8,
@@ -828,6 +880,7 @@ B.anthill = fit((f, _v, w, d, h) => {
 B.dirt_mound = fit((f, _v, w, d, h) => {
   f.ball(0, 0, 0, w * 0.5, h, d * 0.5, 0x8a6a4a, {
     half: true,
+    surf: 'dirt',
     jitter: 0.08,
     seed: 123,
     seg: 8,

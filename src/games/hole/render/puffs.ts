@@ -2,9 +2,10 @@ import {
   BoxGeometry,
   Color,
   Group,
+  IcosahedronGeometry,
   InstancedMesh,
   Matrix4,
-  MeshBasicMaterial,
+  MeshLambertMaterial,
   Quaternion,
   Vector3,
 } from 'three';
@@ -29,12 +30,14 @@ const PALETTES = Object.fromEntries(
 const GRAVITY = 9;
 
 /**
- * Swallow puff: a few blocky dust cubes that pop up where an item falls in.
- * One pooled InstancedMesh (ring buffer), no allocation per puff.
+ * Swallow puff: a few soft dust balls (confetti flakes in the toy store) that pop up where an item falls in.
+ * Two pooled InstancedMeshes sharing one ring buffer, no allocation per puff.
  */
 export class Puffs {
   readonly group = new Group();
-  private mesh: InstancedMesh;
+  /** Balls, flakes. */
+  private meshes: [InstancedMesh, InstancedMesh];
+  private flake = new Uint8Array(MAX);
   private rng = new Rng(4242);
   private palette = PALETTES.dust;
   private next = 0;
@@ -53,20 +56,30 @@ export class Puffs {
   private p = new Vector3();
   private s = new Vector3();
   private up = new Vector3(0, 1, 0);
+  private tumble = new Vector3(0.6, 0.5, 0.62).normalize();
 
   constructor() {
-    this.mesh = new InstancedMesh(
-      new BoxGeometry(1, 1, 1),
-      new MeshBasicMaterial({ toneMapped: false }),
-      MAX,
-    );
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 10;
-    for (let i = 0; i < MAX; i++) {
-      this.mesh.setColorAt(i, PALETTES.dust[0]);
-      this.mesh.setMatrixAt(i, this.m.makeScale(0, 0, 0));
-    }
-    this.group.add(this.mesh);
+    // a touch of their own light, so the shaded side stays soft
+    const material = new MeshLambertMaterial({
+      emissive: 0x404040,
+      flatShading: false,
+    });
+    const make = (geometry: IcosahedronGeometry | BoxGeometry) => {
+      const mesh = new InstancedMesh(geometry, material, MAX);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 10;
+      mesh.visible = false;
+      for (let i = 0; i < MAX; i++) {
+        mesh.setColorAt(i, PALETTES.dust[0]);
+        mesh.setMatrixAt(i, this.m.makeScale(0, 0, 0));
+      }
+      this.group.add(mesh);
+      return mesh;
+    };
+    this.meshes = [
+      make(new IcosahedronGeometry(0.62, 1)),
+      make(new BoxGeometry(1.1, 0.22, 0.8)),
+    ];
   }
 
   /** The colours of ordinary puffs on this map. */
@@ -97,36 +110,54 @@ export class Puffs {
       this.age[i] = 0;
       this.size[i] = cube * (0.6 + r.next() * 0.8);
       this.spin[i] = r.next() * Math.PI * 2;
-      this.mesh.setColorAt(i, colors[Math.floor(r.next() * colors.length)]);
+      const flake = colors === PALETTES.confetti ? 1 : 0;
+      const other = this.meshes[1 - flake];
+      other.setMatrixAt(i, this.m.makeScale(0, 0, 0));
+      other.instanceMatrix.needsUpdate = true;
+      this.flake[i] = flake;
+      const mesh = this.meshes[flake];
+      mesh.visible = true;
+      mesh.setColorAt(i, colors[Math.floor(r.next() * colors.length)]);
+      mesh.instanceColor!.needsUpdate = true;
     }
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 
   update(dt: number): void {
-    let any = false;
+    const moved = [false, false];
+    const alive = [false, false];
     for (let i = 0; i < MAX; i++) {
       if (this.age[i] >= this.life[i]) continue;
-      any = true;
+      const flake = this.flake[i];
+      const mesh = this.meshes[flake];
+      moved[flake] = true;
       this.age[i] += dt;
       if (this.age[i] >= this.life[i]) {
-        this.mesh.setMatrixAt(i, this.m.makeScale(0, 0, 0));
+        mesh.setMatrixAt(i, this.m.makeScale(0, 0, 0));
         continue;
       }
+      alive[flake] = true;
       this.vy[i] -= GRAVITY * dt;
       this.px[i] += this.vx[i] * dt;
       this.py[i] = Math.max(0.02, this.py[i] + this.vy[i] * dt);
       this.pz[i] += this.vz[i] * dt;
       const k = 1 - this.age[i] / this.life[i];
-      this.q.setFromAxisAngle(this.up, this.spin[i] + this.age[i] * 4);
+      // flakes tumble, balls just turn
+      this.q.setFromAxisAngle(
+        flake ? this.tumble : this.up,
+        this.spin[i] + this.age[i] * (flake ? 9 : 4),
+      );
       this.p.set(this.px[i], this.py[i], this.pz[i]);
       this.s.setScalar(this.size[i] * Math.min(1, k * 2.5));
-      this.mesh.setMatrixAt(i, this.m.compose(this.p, this.q, this.s));
+      mesh.setMatrixAt(i, this.m.compose(this.p, this.q, this.s));
     }
-    if (any) this.mesh.instanceMatrix.needsUpdate = true;
+    this.meshes.forEach((mesh, k) => {
+      if (moved[k]) mesh.instanceMatrix.needsUpdate = true;
+      mesh.visible = alive[k]; // nothing to draw between bursts
+    });
   }
 
   dispose(): void {
-    this.mesh.geometry.dispose();
-    (this.mesh.material as MeshBasicMaterial).dispose();
+    for (const mesh of this.meshes) mesh.geometry.dispose();
+    (this.meshes[0].material as MeshLambertMaterial).dispose();
   }
 }

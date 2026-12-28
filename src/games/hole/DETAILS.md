@@ -402,8 +402,10 @@ m.lathe(0, 0, 0, [[0.3, 0], [0.4, 0.2], [0.15, 0.6], [0, 0.65]], PAL.blue); // [
 m.capsule([0, 0, 0], [0, 0.6, 0.2], 0.1, PAL.skin); // limbs, pipes, handles
 m.loft([{ at: -1, w: 0.6, h: 0.3 }, { at: 0, w: 0.9, h: 0.7 }, { at: 1, w: 0.5, h: 0.2 }], PAL.green); // hulls
 m.vault(0, 2, 0, 3, 2, 0.8, PAL.roof, { surf: 'roof', endColor: PAL.cream }); // barrel roof
+m.ball(0, 3, 0, 1, 0.8, 1, PAL.leaf, { leaves: 0.14, top: LEAF_TOP }); // crown: leaf clumps, lit top
 ```
 
+- Trees and plants: `leafy()`, `trunk()` and `pineTier()` (`items/kit-nature.ts`).
 - Ground: set `soup.surf = 'grass'` (`render/soup.ts`) before the triangles and draw with `createGroundMaterial()`.
 - Models: `scripts/hole/models/<set>.py` makes the meshes in Blender, `bake.py` (its header has the format) writes
   `items/models/<set>.bin`; a model replaces the builder of the same item id and is scaled to the catalog size.
@@ -517,30 +519,30 @@ All of the City dressing is **render-only**: `render/city-decor.ts` derives it f
 so it never changes placements or points. Curbs and decals are stencil-cut ground, built as 96 m chunks so the camera
 only draws the cells it sees.
 
-| Asset            | Notes                                                                                                                                                          |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Island ground    | one merged mesh: grass + 10 m checker, sand band, coast skirt, stencil-cut material (`render/ground.ts`; other maps: `render/map-ground.ts` picks the builder) |
-| Roads            | asphalt, yellow dashes, zebra crossings at both ends of every road arm                                                                                         |
-| Curbs            | an 11 cm raised kerb on the road side of every sidewalk                                                                                                        |
-| Roundabouts      | grass island + plaza ring + dashed lane ring on the four-arm crossings nearest the centre                                                                      |
-| Road decals      | stop lines, lane arrows before crossings (right-hand traffic), manholes, parking-bay ticks around curb-parked cars                                             |
-| Sidewalks / lots | flat rects: sidewalk, plaza / concrete / lawn / park lots, park paths, play sand, harbour quay                                                                 |
-| Coast            | low-poly rocks (one instanced mesh) along the coast except at the harbour, and a plank pier off the quay                                                       |
-| Water            | flat plane below the skirt, two drifting ripple layers and a breathing foam ring (`render/water.ts`, `userData.animate(seconds)` every frame)                  |
-| Sky              | outdoor maps: gradient dome (`Environment.dome`, horizon = fog colour, re-centred on the camera). The toy store has none                                       |
+| Asset            | Notes                                                                                                                                                                             |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Island ground    | one merged mesh: grass + 10 m checker, sand band, coast skirt, stencil-cut material (`render/ground.ts`; other maps: `render/map-ground.ts` picks the builder)                    |
+| Roads            | asphalt, yellow dashes, zebra crossings at both ends of every road arm                                                                                                            |
+| Curbs            | an 11 cm raised kerb on the road side of every sidewalk                                                                                                                           |
+| Roundabouts      | grass island + plaza ring + dashed lane ring on the four-arm crossings nearest the centre                                                                                         |
+| Road decals      | stop lines, lane arrows before crossings (right-hand traffic), manholes, parking-bay ticks around curb-parked cars                                                                |
+| Sidewalks / lots | flat rects: sidewalk, plaza / concrete / lawn / park lots, park paths, play sand, harbour quay                                                                                    |
+| Coast            | low-poly rocks (one instanced mesh) along the coast except at the harbour, and a plank pier off the quay                                                                          |
+| Water            | flat plane below the skirt, turquoise shallows round the coast, two drifting ripple layers and a breathing foam ring (`render/water.ts`, `userData.animate(seconds)` every frame) |
+| Sky              | outdoor maps: gradient dome (`Environment.dome`, horizon = fog colour, re-centred on the camera). The toy store has none                                                          |
 
 ### The hole
 
-| Part              | Notes                                                                                                                                                                                        |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stencil mask disc | writes stencil = 1 at ground level, no colour or depth (`render/hole-mesh.ts`, `createMaskMaterial`)                                                                                         |
-| Interior walls    | open cylinder (BackSide), depth `1.5 + 0.8·D`: a thin soil lip, then the hole colour fading to black; a black bottom disc                                                                    |
-| Rim ring          | flat ring in the chosen colour just above the ground (width capped in metres, so big holes keep a slim rim) plus an always-on-top overlay; breathes and glows, kicks on every item swallowed |
-| Level-up          | two rings expand and fade, the glow flashes, a pale disc fades out over the hole (`flash`)                                                                                                   |
-| Swallow puff      | 6-12 cubes where an item falls in, sized by the item (`render/puffs.ts`, one pooled InstancedMesh, ring buffer)                                                                              |
-| Building fade     | surfaces nearer the camera than the hole and within 1.8× its screen radius dither out (`FADE_FRAGMENT`, uniforms from `render/hole-fade.ts`). Off in the menu                                |
-| Score pop-up      | DOM "+N" at the projected item position, coloured by tier                                                                                                                                    |
-| Colour presets    | Ocean `#2f80ff` · Lime `#7ed321` · Pink `#ff3d9a` · Orange `#ff8a00` · Violet `#8b5cf6` · Cyan `#19d3da` · Red `#ff3b30` · Gold `#ffc800`                                                    |
+| Part              | Notes                                                                                                                                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stencil mask disc | writes stencil = 1 at ground level, no colour or depth (`render/hole-mesh.ts`, `createMaskMaterial`)                                                                                     |
+| Interior walls    | open cylinder (BackSide), depth `1.5 + 0.8·D`: a thin soil lip, then the hole colour fading to black; a black bottom disc                                                                |
+| Rim ring          | ring in the chosen colour shaded as a glossy lip (width capped in metres, so big holes keep a slim rim) plus an always-on-top overlay; breathes and glows, kicks on every item swallowed |
+| Level-up          | two rings expand and fade, the glow flashes, a pale disc fades out over the hole (`flash`)                                                                                               |
+| Swallow puff      | 6-12 soft balls (flakes for confetti) where an item falls in, sized by the item (`render/puffs.ts`, two pooled InstancedMeshes on one ring buffer)                                       |
+| Building fade     | surfaces nearer the camera than the hole and within 1.8× its screen radius dither out (`FADE_FRAGMENT`, uniforms from `render/hole-fade.ts`). Off in the menu                            |
+| Score pop-up      | DOM "+N" at the projected item position, coloured by tier                                                                                                                                |
+| Colour presets    | Ocean `#2f80ff` · Lime `#7ed321` · Pink `#ff3d9a` · Orange `#ff8a00` · Violet `#8b5cf6` · Cyan `#19d3da` · Red `#ff3b30` · Gold `#ffc800`                                                |
 
 **How the hole is drawn (stencil):** (1) the mask disc writes stencil 1 inside the hole circle. (2) **Every ground
 material** draws only where stencil ≠ 1 (`applyHoleCut` in `render/materials.ts`), cutting a real opening; that includes
@@ -665,6 +667,7 @@ src/games/hole/
     catalog.ts                 ItemDef table (City) + per-map lists; size / tier / level / points derived
     catalog-toy|animal|construction.ts   the other maps' catalogs
     kit.ts                     Mesher (soft box / cyl / ball / lathe / loft ..., materials, two details) + palette
+    kit-nature.ts              trunks, pine tiers and the leafy look
     surfaces.ts, models.ts     surface tile names; baked Blender models (models/<set>.bin)
     kit-toy.ts, kit-site.ts    fraction-based recipe helpers
     build-*.ts                 procedural builders (City: small, vehicles, buildings; toy: plush, toys, toyveh,
