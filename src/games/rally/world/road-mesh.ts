@@ -81,11 +81,17 @@ import {
 } from './v2/stage-line-shader';
 import {
   mudTracksMesh,
-  netMeshJob,
+  netGeometry,
+  netMeshes,
   plainTwin,
   stageEdges,
   turnTracksMesh,
 } from './v2/mesh';
+import {
+  type NetGeometry,
+  type PackedGeometry,
+  unpackNetwork,
+} from './v2/net-geometry';
 import { reedBedMeshJob } from './reed-bed';
 import type { World } from './world';
 import { GroundTerrain } from './heightfield';
@@ -371,24 +377,43 @@ export function buildRoadMesh(world: World): Group {
   return r.value;
 }
 
+/** The road network's geometry on its way from a worker (`TerrainJobs.network`); null = it could not make it. */
+export type NetFromWorker = Promise<NetGeometry<PackedGeometry> | null>;
+/** Longer than the page would take to make the network itself, even on a slow phone. */
+const WORKER_WAIT_MS = 60_000;
+
 /**
  * buildRoadMesh in slices of about `sliceMs` with `pause` awaited between them (the game's load, the map viewer): the
  * loading bar keeps moving and no single task freezes the tab. Same meshes as buildRoadMesh; with `first`, without the
- * roads that wait for the car to come near (`NetworkDef.loadFirst`, world/far-roads.ts).
+ * roads that wait for the car to come near (`NetworkDef.loadFirst`, world/far-roads.ts). `net`: that first part of the
+ * network as a worker makes it.
  */
 export async function buildRoadMeshSliced(
   world: World,
   pause: () => Promise<void>,
   first = false,
+  net?: NetFromWorker,
   sliceMs = 25,
 ): Promise<Group> {
   // (the street space's baked heights, loading since the world was made)
   await world.streetSpaceReady;
-  const job = roadMeshJob(world, first);
+  const job = roadMeshJob(world, first, net);
   let r = job.next();
   while (!r.done) {
+    if (r.value) {
+      // (nothing left to do here but wait for the worker: the bar keeps moving. One that stays silent is given up on)
+      let ready = false;
+      const wait = r.value.then(() => (ready = true));
+      const giveUp = performance.now() + WORKER_WAIT_MS;
+      while (!ready && performance.now() < giveUp) {
+        await Promise.race([wait, new Promise((go) => setTimeout(go, 100))]);
+        await pause();
+      }
+      r = job.next();
+      continue;
+    }
     const until = performance.now() + sliceMs;
-    while (!r.done && performance.now() < until) r = job.next();
+    while (!r.done && !r.value && performance.now() < until) r = job.next();
     if (!r.done) await pause();
   }
   return r.value;
@@ -856,7 +881,6 @@ function besideLanes(world: World, s: RoadSample): [boolean, boolean] {
   return out;
 }
 
-/** buildRoadMesh as a time-sliced job: yields after every road segment / side road. */
 /** Metres the driven line moves into a bend per 1/m of curvature (a 30 m radius bend: ~1 m towards the inside). */
 const LINE_GAIN = 32;
 
@@ -908,31 +932,64 @@ function drivenLine(samples: readonly RoadSample[]): Float32Array {
 const v1Ribbons = (world: World): boolean =>
   !!world.gen.net?.pathsKept || !!world.map.network?.farPaths;
 
+/** The road mesh in steps; a promise among them is the wait for `net` (only when one is given). */
+export function roadMeshJob(world: World): Generator<void, Group>;
+export function roadMeshJob(
+  world: World,
+  first: boolean,
+  net?: NetFromWorker,
+): Generator<void | Promise<void>, Group>;
 export function* roadMeshJob(
   world: World,
   first = false,
-): Generator<void, Group> {
-  const group = new Group();
-  group.name = 'road';
-  // Road engine v2 (MapDef.network): one job draws every road, junction, wall and structure (world/v2/mesh.ts); the
-  // stage road and path ribbons below are left out.
-  if (world.gen.net) {
-    const net = yield* timed('net', netMeshJob(world, undefined, first));
-    if (net) group.add(net);
-    // (`NetworkDef.stageRibbon`: the map's own stage ribbon on the network's surface)
-    if (world.gen.net.stageRibbon) yield* stageRoadJob(world, group);
-  } else yield* stageRoadJob(world, group);
+  net?: NetFromWorker,
+): Generator<void | Promise<void>, Group> {
+  world.analytic.remember(true);
+  try {
+    return yield* roadJob(world, first, net);
+  } finally {
+    world.analytic.remember(false);
+  }
+}
+
+function* roadJob(
+  world: World,
+  first: boolean,
+  fromWorker?: NetFromWorker,
+): Generator<void | Promise<void>, Group> {
+  // Road engine v2 (MapDef.network): the network draws every road, junction, wall and structure (world/v2/mesh.ts); the
+  // stage road and path ribbons are left out, unless the map keeps its own stage ribbon on the network's surface
+  // (`NetworkDef.stageRibbon`). A worker may still be at the network, so it comes last.
+  const net = world.gen.net;
+  const ribbons = new Group();
+  if (!net || net.stageRibbon) yield* stageRoadJob(world, ribbons);
   // (`NetworkDef.pathsKept` / `farPaths`: the v1 ribbons too, where no network way covers them)
   const paths =
-    world.gen.net && !v1Ribbons(world)
-      ? undefined
-      : yield* timed('paths', pathMeshesJob(world));
-  if (paths) group.add(paths);
+    !net || v1Ribbons(world)
+      ? yield* timed('paths', pathMeshesJob(world))
+      : undefined;
+  if (paths) ribbons.add(paths);
+  const rest = new Group();
+  yield* restJob(world, rest);
+  const group = new Group();
+  group.name = 'road';
+  if (net) {
+    const got: { made?: NetGeometry | null } = {};
+    if (fromWorker)
+      yield fromWorker.then((r) => {
+        got.made = r && unpackNetwork(r);
+        if (r?.edges) net.worn?.take(r.edges);
+      });
+    const made = got.made ?? (yield* timed('net', netGeometry(world, first)));
+    if (made) group.add(yield* timed('netMeshes', netMeshes(net, made)));
+  }
+  for (const m of [...ribbons.children]) group.add(m);
   // (the wheel tracks of turning cars, on all of them: `NetworkDef.wornJunctions`)
   for (const m of turnTracksMesh(world, group)) group.add(m);
+  yield;
   // (and the dirt out of the unpaved lanes)
   for (const m of mudTracksMesh(world, group)) group.add(m);
-  yield* restJob(world, group);
+  for (const m of [...rest.children]) group.add(m);
   return group;
 }
 

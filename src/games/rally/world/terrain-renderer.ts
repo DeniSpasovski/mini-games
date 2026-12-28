@@ -20,7 +20,11 @@ import {
   setBankShade,
   setGroundMoisture,
   setGroundTint,
+  setPlough,
+  setTurfLook,
 } from './terrain-material';
+import { shaderGrass } from './shader-grass';
+import { ShaderPlants } from './shader-plants';
 import { RENDER_MARGIN, type World } from './world';
 
 /**
@@ -121,6 +125,8 @@ export class TerrainRenderer {
   /** Released geometries by tile key + LOD (insertion order = least recently released first). */
   private spare = new Map<string, BufferGeometry>();
   private indexCache = new Map<number, BufferAttribute>();
+  /** Tall grass, wheat and reeds (world/shader-plants.ts). */
+  private plants?: ShaderPlants;
   /** The load's disk cache of coarse tiles (world/gen-cache.ts); unset: always sampled. */
   cache?: GenCache;
   private lodDistances: [number, number, number];
@@ -176,6 +182,13 @@ export class TerrainRenderer {
       world.map.environment.groundTint,
       mapSeason(world.map.environment),
     );
+    const fields = world.map.landcover?.fields;
+    setPlough(fields?.ploughed && fields.angle);
+    setTurfLook(world.map.grassCover?.turf);
+    if (shaderGrass()) {
+      this.plants = new ShaderPlants(this.world, this.opts.jobs);
+      if (this.plants.blades) this.group.add(this.plants.blades.group);
+    }
     setGroundMoisture(opts.deferMoisture ? null : world.moisture);
     setBankShade(
       world.map.terrain.bankShade ?? 0,
@@ -249,6 +262,7 @@ export class TerrainRenderer {
       for (const t of this.tiles.values()) this.coverTile(t);
     }
     if (this.far && jobsOn) this.far.update();
+    this.plants?.update(focus);
     if (moved) {
       const mx = focus.x - p.x;
       const mz = focus.z - p.z;
@@ -783,6 +797,7 @@ export class TerrainRenderer {
       if (old.mesh.castShadow)
         old.mesh.customDepthMaterial = plainDepthMaterial(mat);
       old.lod = w.lod;
+      this.plants?.attach(old.mesh, w.lod);
       return;
     }
     const mesh = new Mesh(
@@ -806,6 +821,7 @@ export class TerrainRenderer {
     mesh.name = `terrain ${w.cx},${w.cz}${w.span > 1 ? ` x${w.span}` : ''}`;
     mesh.renderOrder = GROUND_ORDER;
     this.group.add(mesh);
+    this.plants?.attach(mesh, w.lod);
     const tile = { cx: w.cx, cz: w.cz, span: w.span, lod: w.lod, mesh };
     this.tiles.set(k, tile);
     this.coverTile(tile);
@@ -948,6 +964,7 @@ export class TerrainRenderer {
 
   private disposeTile(t: Tile): void {
     this.group.remove(t.mesh);
+    this.plants?.forget(t.mesh);
     // (the WebGPU renderer keeps what it knows of a mesh until it hears this)
     t.mesh.dispatchEvent({ type: 'dispose' } as never);
     this.keep(t);
@@ -977,6 +994,7 @@ export class TerrainRenderer {
   }
 
   dispose(): void {
+    this.plants?.dispose();
     if (this.far) {
       this.group.remove(this.far.mesh);
       this.far.dispose();

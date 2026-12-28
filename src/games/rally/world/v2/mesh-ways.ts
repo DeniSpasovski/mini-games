@@ -1044,7 +1044,7 @@ const sideStones = new WeakMap<GravelStone, GravelStone>();
  * The side roads' stone on a surveyed stage's map: the stage road's own crushed stone (the same quarry), a shade darker
  * and browner (less traffic: more fines and loose stone on top). Undefined elsewhere (v1's gravel scan).
  */
-function sideStone(net: Network): GravelStone | undefined {
+export function sideStone(net: Network): GravelStone | undefined {
   const st = net.stage.relief?.stone;
   if (!st) return undefined;
   let s = sideStones.get(st);

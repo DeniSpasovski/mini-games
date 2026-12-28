@@ -83,6 +83,7 @@ export const bimmerM3: CarDef = {
   id: 'bimmer_m3',
   name: 'Bimmer M3',
   className: 'GT · RWD V8',
+  pictureRoad: 'tarmac',
   description:
     'Lowered E46 coupe in race trim: V8 up front, all the power to the rear wheels.',
   sources: [
@@ -116,6 +117,7 @@ export const bimmerM3: CarDef = {
     penumbra: 0.7,
     spill: 0.22,
   },
+  cameras: { hood: [1.11, 0.93], bumper: [0.53, 2.23] },
   // Flat-plane race V8 (S65 / P65 style, ~4 l: a high howl, not a burble), open race exhaust, individual throttle bodies, sequential race box.
   sound: {
     layout: 'v8flat',

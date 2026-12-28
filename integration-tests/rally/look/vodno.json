@@ -13,7 +13,7 @@
     "paths": "31 meshes 84390 tris 75588475090dacbb",
     "railways": "12 meshes 12588 tris c6f1b71f9ae8e4e9",
     "road-markings": "5 meshes 272 tris c06f57c41b45bbc6",
-    "rock-cuts": "14 meshes 3480 tris ebf10d6fbec4aa6b",
+    "rock-cuts": "14 meshes 3480 tris 429e4c8f892afeb7",
     "stage-signs": "10 meshes 25272 tris 8e768822a500f447",
     "stage:wear": "3 meshes 5750 tris ac823c6543f8f0c0",
     "street-detail": "23 meshes 18546 tris 967f49da3b0903ff",
@@ -31,7 +31,7 @@
     "vodno-outposts": "2 meshes 1372 tris 36f05c0dfe0a08b8",
     "vodno-park-houses": "7 meshes 2712 tris 2e62d0ae4637d892",
     "vodno-picnic": "3 meshes 3964 tris d10c94f3ffe559ed",
-    "vodno-pulloff-gazebo": "3 meshes 17328 tris fc6de73e41170af9",
+    "vodno-pulloff-gazebo": "3 meshes 20510 tris b100f894e1ddd75a",
     "vodno-residence-roof": "1 meshes 184 tris f85fde83711606b2",
     "vodno-restaurant": "6 meshes 21106 tris 91e0f3c83e4dfd60",
     "vodno-roadside-gazebo": "1 meshes 698 tris 219699239cd16593",
@@ -48,5 +48,5 @@
   },
   "ground": "acf0663407825652",
   "tiles": "a46965785a4fb7b8",
-  "scatter": "82a43f980a6264b7"
+  "scatter": "4f7915f85755e7c1"
 }

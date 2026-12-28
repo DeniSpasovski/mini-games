@@ -286,5 +286,122 @@
     "spawn": 0,
     "note": "Portal home page 1200x630 (after the cover)",
     "kind": "og"
+  },
+  {
+    "id": "car-audi_rs6",
+    "kind": "car",
+    "car": "audi_rs6",
+    "file": "src/games/rally/cars/audi-rs6/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-bimmer_gt2",
+    "kind": "car",
+    "car": "bimmer_gt2",
+    "file": "src/games/rally/cars/bimmer-gt2/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-bimmer_m3",
+    "kind": "car",
+    "car": "bimmer_m3",
+    "file": "src/games/rally/cars/bimmer-m3/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-citroen_c4",
+    "kind": "car",
+    "car": "citroen_c4",
+    "file": "src/games/rally/cars/citroen-c4/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-fiesta",
+    "kind": "car",
+    "car": "fiesta",
+    "file": "src/games/rally/cars/fiesta/screenshots",
+    "views": ["front-34", "rear-34", "cockpit"]
+  },
+  {
+    "id": "car-ford_gt3",
+    "kind": "car",
+    "car": "ford_gt3",
+    "file": "src/games/rally/cars/ford-gt3/screenshots",
+    "views": ["front-34", "rear-34", "cockpit"]
+  },
+  {
+    "id": "car-lancer_evo_6",
+    "kind": "car",
+    "car": "lancer_evo_6",
+    "file": "src/games/rally/cars/lancer-evo-6/screenshots",
+    "views": ["front-34", "rear-34", "cockpit"]
+  },
+  {
+    "id": "car-merc_190",
+    "kind": "car",
+    "car": "merc_190",
+    "file": "src/games/rally/cars/merc-190/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-norma_m20_fc",
+    "kind": "car",
+    "car": "norma_m20_fc",
+    "file": "src/games/rally/cars/norma-m20-fc/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-peugeot_206",
+    "kind": "car",
+    "car": "peugeot_206",
+    "file": "src/games/rally/cars/peugeot-206/screenshots",
+    "views": ["front-34", "rear-34", "cockpit"]
+  },
+  {
+    "id": "car-pezetka",
+    "kind": "car",
+    "car": "pezetka",
+    "file": "src/games/rally/cars/pezetka/screenshots",
+    "views": ["front-34", "rear-34", "side"],
+    "fov": {
+      "front-34": 23,
+      "rear-34": 23,
+      "side": 28
+    }
+  },
+  {
+    "id": "car-porsche_911_930",
+    "kind": "car",
+    "car": "porsche_911_930",
+    "file": "src/games/rally/cars/porsche-911-930/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-skoda_rally",
+    "kind": "car",
+    "car": "skoda_rally",
+    "file": "src/games/rally/cars/skoda-rally/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-subie_22b",
+    "kind": "car",
+    "car": "subie_22b",
+    "file": "src/games/rally/cars/subie-22b/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-subie_wrx_sti",
+    "kind": "car",
+    "car": "subie_wrx_sti",
+    "file": "src/games/rally/cars/subie-wrx-sti/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-zastava_101",
+    "kind": "car",
+    "car": "zastava_101",
+    "file": "src/games/rally/cars/zastava-101/screenshots",
+    "views": ["front-34", "rear-34", "side"]
   }
 ]

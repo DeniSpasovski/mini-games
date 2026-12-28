@@ -90,7 +90,7 @@ import {
   type SpikeFrame,
   type TreeBenchReport,
 } from './tree-bench';
-import { buildRoadMeshSliced } from '../world/road-mesh';
+import { buildRoadMeshSliced, type NetFromWorker } from '../world/road-mesh';
 import { SkyGrid } from '../world/sky-grid';
 import { TerrainJobs } from '../world/terrain-jobs';
 import { TerrainRenderer } from '../world/terrain-renderer';
@@ -98,6 +98,7 @@ import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import type { GpuGrass } from '../engine/gpu/grass';
 import { GrassField } from '../world/gpu-grass-field';
 import { setGpuGrass } from '../world/scatter';
+import { shaderGrass } from '../world/shader-grass';
 import { CanopyShadows } from '../world/canopy-shadows';
 import { TrunkShade } from '../world/trunk-shade';
 import { CarSurround } from '../world/car-surround';
@@ -336,6 +337,8 @@ export class RallyGame {
   terrain!: TerrainRenderer;
   /** Terrain samples built in a worker (its own World of the stage, built while this load runs). */
   private terrainJobs?: TerrainJobs;
+  /** The roads the stage loads with, made in the terrain worker from the start of the load. */
+  private roadNetwork?: NetFromWorker;
   /** WebGPU: the grass, placed and culled on the GPU (engine/gpu/grass.ts). */
   grass?: GpuGrass;
   /** The far shadow map past the sun's (world/far-shadow.ts); null on quality presets without one. */
@@ -544,6 +547,15 @@ export class RallyGame {
     this.freeDrive = opts.spawn !== 'start';
     const gpuGrass = !!gpuBackend()?.canCompute(this.renderer);
     setGpuGrass(gpuGrass);
+    // (before this page's own world: the worker builds its one meanwhile, then the roads the stage loads with)
+    this.terrainJobs = new TerrainJobs({
+      map: opts.map.id,
+      stage: stage.id,
+      season: this.season,
+      gpuGrass,
+      shaderGrass: shaderGrass(),
+    });
+    if (opts.map.network) this.roadNetwork = this.terrainJobs.network();
     // (the crowd dresses for the hour and weather of the run)
     this.world = new World(
       mapInSeason(opts.map, this.season),
@@ -563,18 +575,13 @@ export class RallyGame {
     // The stage's generated chunks from an earlier visit of this build: read while the load's first phases run. Free
     // drive where the woods are thinned generates its scatter (it keeps every tree; the cached chunks are thinned).
     setGenCacheEnabled(opts.settings.stageCache);
+    // (WebGL's grass cards are part of the scattered chunks)
     this.genCache = new GenCache(
-      `${opts.map.id}|${this.world.stageDef.id}|${this.season}`,
+      `${opts.map.id}|${this.world.stageDef.id}|${this.season}${shaderGrass() ? '' : '|cards'}`,
     );
     this.world.heightfield.cache = this.genCache;
     if (!(this.freeDrive && this.world.scatter.marksDeep))
       this.world.scatter.cache = this.genCache;
-    this.terrainJobs = new TerrainJobs({
-      map: opts.map.id,
-      stage: this.world.stageDef.id,
-      season: this.season,
-      gpuGrass,
-    });
     this.car = getCar(opts.carId);
     const look = weatherLook(weatherParam(urlParam('weather')), stage.weather);
     this.soundWeather = { rain: look.rain, wet: look.wet };
@@ -588,7 +595,7 @@ export class RallyGame {
     const q = this.opts.quality;
     const loadStart = performance.now();
     // Textures and the people the first frame needs are made by workers while the rest loads.
-    prefetchTextures(map.id);
+    prefetchTextures(map.id, !!map.network);
     const objectScale =
       q.lodScale * OBJECT_DISTANCE[this.opts.settings.objectDistance];
     const spawnAt = this.world.spawn(this.opts.spawn).position;
@@ -638,14 +645,22 @@ export class RallyGame {
     await paint();
     // The bar creeps towards the terrain step (the job's length is not known up front).
     let slices = 0;
+    let painted = performance.now();
     const road = await buildRoadMeshSliced(
       this.world,
       () => {
-        progress(0.15 + 0.14 * (1 - 20 / (20 + ++slices)), 'Road');
-        return frame();
+        slices++;
+        // (a frame's wait after every slice was a third of the step: the bar moves ten times a second)
+        if (performance.now() - painted < 100) return breathe();
+        progress(0.15 + 0.14 * (1 - 20 / (20 + slices)), 'Road');
+        return frame().then(() => {
+          painted = performance.now();
+        });
       },
       true,
+      this.roadNetwork,
     );
+    this.roadNetwork = undefined;
     this.scene.add(road);
     this.roadGroup = road;
     // Whole-map static meshes (the stage road's chunks, path / building tiles, walls, rails ...): one multi-draw per
@@ -725,7 +740,6 @@ export class RallyGame {
         this.world.scatter.springGrass(),
         this.terrainJobs,
       );
-      this.scene.add(this.grass.group);
     }
     await this.streamer.updateSliced(spawn.position, frame);
     // The map may end its trees sooner (MapDef.forestDistance: a flat closed forest); the far forest follows.
@@ -1023,7 +1037,11 @@ export class RallyGame {
       this.gravel.points,
       this.forceLines.lines,
     );
-    this.rig = new CameraRig(this.camera, (x, z) => this.world.heightAt(x, z));
+    this.rig = new CameraRig(
+      this.camera,
+      (x, z) => this.world.heightAt(x, z),
+      this.car,
+    );
     this.hud = new Hud(
       this.container,
       `${this.world.stageDef.name} · ${this.car.name}`,
@@ -1228,7 +1246,6 @@ export class RallyGame {
 
   /** WebGPU lists the grass and trees `camera` and the shadow maps see right before a frame is drawn. */
   private placePlants(camera: PerspectiveCamera, trees = true): void {
-    this.grass?.place(camera);
     if (!trees) return;
     this.trees.place(camera, [
       this.env.sun,
@@ -1875,7 +1892,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       throw new Error('run longer than the replay limit');
     if (!file && this.replayHeader) this.finishReplay();
     const f = file ?? (await this.currentReplay());
-    const session = await ReplaySession.open(f, this.world, this.camera);
+    const session = await ReplaySession.open(
+      f,
+      this.world,
+      this.camera,
+      this.car,
+    );
     const h = session.track.header;
     if (h.stage !== this.world.stageDef.id || h.car !== this.car.id)
       throw new Error(
@@ -3394,6 +3416,18 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
 async function paint(): Promise<void> {
   await frame();
   await new Promise<void>((r) => setTimeout(r));
+}
+
+/** Let waiting input and worker messages in, without a frame's wait (a chain of timers waits 4 ms each). */
+function breathe(): Promise<void> {
+  return new Promise((r) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      r();
+    };
+    port2.postMessage(0);
+  });
 }
 
 /** Yield to the browser (next frame, or a timer when the tab is hidden and rAF is paused). */

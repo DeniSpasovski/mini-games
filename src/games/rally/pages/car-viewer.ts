@@ -31,6 +31,7 @@ import { BACKDROPS, StageBackdrop } from '../debug/stage-backdrop';
 import { DEFAULT_SEASON, SEASONS, SEASON_LABELS, type Season } from '../season';
 import { Rain, RAIN_DROPS } from '../game/rain';
 import { LampReflections } from '../game/lamp-reflections';
+import { inCarView, IN_CAR_FOV, NEAR } from '../game/camera-rig';
 import { Color, Group, Vector3 } from 'three';
 import { peakPower, sampleTorque } from '../physics/drivetrain';
 import { axleRadius, tyreSizeFor } from '../physics/car-tyres';
@@ -40,6 +41,7 @@ import { rimRadius } from '../cars/shared/tyre-mesh';
 
 /**
  * Car viewer: inspect and iterate on car models.
+ * `view=hood` / `view=bumper` = the game's in-car cameras on this car.
  *   car-viewer.html?car=skoda_rally&livery=3&paint=%23ff0000&steer=0.5&susp=0.3&hull=1&wire=1&view=side&num=7&rally=petralica
  * `num` = door plate car number (0 = no plate), `rally` = map id whose name is on the plate.
  * Every variable in the left panel is mirrored into the URL.
@@ -97,7 +99,7 @@ const DEFAULTS = {
   weather: 'dry',
   /** Where the car stands (`debug/stage-backdrop.ts`): studio grass, or a short road of a stage surface with trees. */
   backdrop: 'studio',
-  /** Season of the backdrop's trees. */
+  /** Season of the grass and the backdrop's trees. */
   season: DEFAULT_SEASON as Season,
   /** Backdrop trees shown. */
   trees: true,
@@ -144,7 +146,10 @@ state.backdrop = paramOneOf(
 );
 const spot = BACKDROPS.find((b) => b.id === state.backdrop)!;
 await prepareRenderer(loadQuality());
-const shell = new ViewerShell({ title: 'Car viewer' });
+const shell = new ViewerShell({
+  title: 'Car viewer',
+  season: paramOneOf(state.season, SEASONS, DEFAULT_SEASON),
+});
 const { scene, camera, controls } = shell;
 let model: CarModel | undefined;
 let crew: CarCrew | undefined;
@@ -166,9 +171,16 @@ const VIEWS: Record<string, [number, number, number]> = {
   top: [0.01, 8, 0],
   low: [3.5, 0.35, 3.5],
 };
+/** Camera presets that follow the car (`inCarPose`). */
+const IN_CAR_VIEWS = ['hood', 'bumper'];
+type Vec3 = [number, number, number];
 
 const WHEEL_CAMS = ['off', 'FL', 'FR', 'RL', 'RR'];
-state.view = paramOneOf(state.view, Object.keys(VIEWS), DEFAULTS.view);
+state.view = paramOneOf(
+  state.view,
+  [...Object.keys(VIEWS), ...IN_CAR_VIEWS],
+  DEFAULTS.view,
+);
 state.wcam = paramOneOf(state.wcam, WHEEL_CAMS, DEFAULTS.wcam);
 
 /** Near-orthographic view straight along a wheel's axle (from 20 m outside, ~1 m tall frame). */
@@ -190,12 +202,27 @@ function setWheelCam(name: string): void {
   camera.updateProjectionMatrix();
 }
 
+/** The game's in-car cameras (camera-rig.ts) on the car at rest: same eye, aim, field of view and near plane. */
+function inCarPose(name: string): { eye: Vec3; look: Vec3 } | undefined {
+  if (name !== 'hood' && name !== 'bumper') return undefined;
+  const car = getCar(state.car);
+  const { eye, aim } = inCarView(car, name);
+  const com = car.physics.comHeight + (model?.tyreLift ?? 0);
+  const y = com + eye[1];
+  return { eye: [eye[0], y, eye[2]], look: [eye[0], y + aim, eye[2] + 10] };
+}
+
 function setView(name: string): void {
-  const p = parseVec3(state.cam) ?? VIEWS[name] ?? VIEWS['three-quarter'];
+  const inCar = state.cam ? undefined : inCarPose(name);
+  const p =
+    parseVec3(state.cam) ?? inCar?.eye ?? VIEWS[name] ?? VIEWS['three-quarter'];
   camera.position.set(...p);
-  controls.target.set(...(parseVec3(state.look) ?? [0, 0.6, 0]));
+  controls.target.set(
+    ...(parseVec3(state.look) ?? inCar?.look ?? ([0, 0.6, 0] as const)),
+  );
   toFrame();
-  camera.fov = state.fov > 0 ? state.fov : 45;
+  camera.fov = state.fov > 0 ? state.fov : inCar ? IN_CAR_FOV : 45;
+  camera.near = inCar ? NEAR.car : 0.05;
   camera.updateProjectionMatrix();
 }
 
@@ -220,6 +247,9 @@ pick.list(
     sync(true);
     trackCar();
     rebuild();
+    // The in-car views sit on the car: move them onto the picked one.
+    if (IN_CAR_VIEWS.includes(state.view) && !state.cam && state.wcam === 'off')
+      setView(state.view);
   },
   { chips: ['All', 'AWD', 'FWD', 'RWD'] },
 );
@@ -300,24 +330,29 @@ const VIEW_LABELS: Record<string, string> = {
   side: 'Side',
   top: 'Top',
   low: 'Low',
+  hood: 'Hood',
+  bumper: 'Bumper',
 };
-const viewNames = Object.keys(VIEWS);
-const viewButtons = [viewNames.slice(0, 3), viewNames.slice(3)].flatMap(
-  (names) =>
-    camSec.buttons(
-      names.map((v) => [
-        VIEW_LABELS[v],
-        () => {
-          state.view = v;
-          state.wcam = 'off';
-          wcamCtl.set('off');
-          ViewerShell.clearCameraLink(state);
-          sync();
-          setView(v);
-          markView();
-        },
-      ]),
-    ),
+const viewNames = [...Object.keys(VIEWS), ...IN_CAR_VIEWS];
+const viewButtons = [
+  viewNames.slice(0, 3),
+  viewNames.slice(3, 6),
+  viewNames.slice(6),
+].flatMap((names) =>
+  camSec.buttons(
+    names.map((v) => [
+      VIEW_LABELS[v],
+      () => {
+        state.view = v;
+        state.wcam = 'off';
+        wcamCtl.set('off');
+        ViewerShell.clearCameraLink(state);
+        sync();
+        setView(v);
+        markView();
+      },
+    ]),
+  ),
 );
 /** The preset in use is the active button (none while a camera link or an axle camera holds the view). */
 function markView(): void {
@@ -376,17 +411,17 @@ sceneSec.select(
     reload();
   },
 );
+state.season = paramOneOf(state.season, SEASONS, DEFAULT_SEASON);
+sceneSec.select(
+  'Season',
+  state.season,
+  SEASONS.map((v) => ({ value: v, label: SEASON_LABELS[v] })),
+  (v) => {
+    state.season = v as Season;
+    reload();
+  },
+);
 if (spot.surface) {
-  state.season = paramOneOf(state.season, SEASONS, DEFAULT_SEASON);
-  sceneSec.select(
-    'Season',
-    state.season,
-    SEASONS.map((v) => ({ value: v, label: SEASON_LABELS[v] })),
-    (v) => {
-      state.season = v as Season;
-      reload();
-    },
-  );
   sceneSec.checkbox('Trees', state.trees, (v) => {
     state.trees = v;
     sync();
@@ -396,7 +431,7 @@ if (spot.surface) {
 const reloaders = [
   ...(weathers.length > 1 ? ['weather'] : []),
   'backdrop',
-  ...(spot.surface ? ['season'] : []),
+  'season',
 ];
 sceneSec.note(
   `Changing ${reloaders.slice(0, -1).join(', ')}${reloaders.length > 1 ? ' or ' : ''}${reloaders[reloaders.length - 1]} reloads the page.`,

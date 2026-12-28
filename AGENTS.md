@@ -66,7 +66,7 @@ into `DETAILS.md`, never up.
 - Open work = short checkboxes in `TASKS.md` / `TODO.md` (local, git-ignored); when done, delete it and document only what changed how things work.
 - Update docs (README / DETAILS / skill) in the same change as the behaviour; keep skill links to `DETAILS.md` valid.
 - **Screenshots**: `screenshots/` next to the README, taken in game (car / map viewer or game page), 16:9 jpg, 1280-1536 px wide,
-  no debug panels; retake when the look changes (rally: `scripts/rally/screenshots.mjs`, spots in rally `DETAILS.md`).
+  no debug panels; retake when the look changes (rally: `scripts/rally/screenshots.mjs`, spots in rally `DETAILS.md`; hole: `scripts/hole/screenshots.mjs`).
 
 ## Project map
 
@@ -97,7 +97,8 @@ into `DETAILS.md`, never up.
   `asphalt`, `crew` (the race suit and helmet of the crew in the cars), `ground`, `facades` (tiles baked from Poly Haven scans), `kaboom` (HDRIs, textures), `people`, `props` (straw, piles, SimReady props), `rocks`, `trees` (pack trees, bark, leaves),
   `particles`, `plants`, `crops`, `rally/night-sky-data.py`, `rally/sky-targets.py` + `rally/sky-check.mjs` (real clear-sky colour targets from CC0 HDRIs, numbers only; the atmosphere against them), `portal` (wordmarks, link preview), `data/data-bin.mjs` (moves a baked `*.data.ts`'s packed meshes into `<name>.data.bin`; every mesh baker runs it last),
   `realmap` (the real-map bake: OSM, elevation, buildings, lidar, canopy, road network, satellite check). Baked models and textures from third-party scans get their licence row (see above).
-- `scripts/rally/screenshots.mjs` + `screenshots.json`: retakes every rally README / map / cover picture and the link preview from a stage, car, spot, season and hour (dev server running; table in rally `DETAILS.md` -> Screenshots)
+- `scripts/hole/screenshots.mjs` + `screenshots.json`: retakes every Hole Island README / menu / cover picture from a map and hole spot (dev server running)
+- `scripts/rally/screenshots.mjs` + `screenshots.json`: retakes every rally README / map / car / cover picture and the link preview from a stage, car, spot, season and hour (dev server running; table in rally `DETAILS.md` -> Screenshots)
 - `scripts/rally/verify.mjs` + `verify-spots.json`: the same views as proof of a change (before | after sheet, console errors, draw calls, triangles); add a spot for a feature worth re-checking
 
 ## Skills - read before these tasks (`.claude/skills/<name>/SKILL.md`)

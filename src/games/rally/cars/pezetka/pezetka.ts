@@ -77,6 +77,7 @@ export const pezetka: CarDef = {
   id: 'pezetka',
   name: 'Fiat 126p',
   className: 'Historic · RWD',
+  pictureRoad: 'tarmac',
   description:
     'The Polish "Maluch": 600 kg, a 652 cc two-cylinder behind the rear axle and no driver aids. Slow, so carry every bit of speed and mind the tail.',
   sources: [
@@ -105,6 +106,7 @@ export const pezetka: CarDef = {
     penumbra: 0.9,
     spill: 0.32,
   },
+  cameras: { hood: [0.99, 0.93], bumper: [0.51, 1.66] },
   // Air-cooled 652 cc parallel twin on a small silencer: a buzzy, sewing-machine note.
   sound: {
     layout: 'i2',

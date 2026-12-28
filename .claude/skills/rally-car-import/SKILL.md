@@ -410,11 +410,8 @@ re-route the faces with a `chartBoxes` entry (rebuild the GLB, verify the geomet
 - **Blank / white viewer page, `__carViewer` undefined**: the dev build is failing, usually because ANOTHER session's file is
   broken or half-written (a map `data.json` truncated while a bake writes it, an import of a file not created yet). `preview_logs`
   (`level: error`, grep the "File:" lines), wait until the file is valid (`python -c "json.load(...)"`), reload. Not yours to fix.
-- **README screenshots as files** (1280 x 720): the pane screenshot is not saved, so read the canvas: `shell.renderer.setSize(1280, 720)`,
-  set the camera, `shell.env.update(controls.target); shell.env.follow(camera.position)` (else no shadow - the loop is paused while
-  the pane is hidden), render twice, `toDataURL('image/jpeg', 0.88)` and POST it to a throwaway node http receiver in the
-  scratchpad that writes the file. Bimmer cameras (look 0, 0.55, 0): front 3/4 `4.2,1.5,5.2` fov 32, rear 3/4 `-4.6,1.5,-5` fov 32,
-  side `6.8,0.9,0` fov 38.
+- **README screenshots** (1280 x 720): set the car's `pictureRoad` (`gravel` / `tarmac`), add a `kind: "car"` row to
+  `scripts/rally/screenshots.json`, then `node scripts/rally/screenshots.mjs --only car-<id>` (dev server up).
 - **Screenshot timeouts ("pane is not displayed")**: `tabs_select` the tab; if the pane was hidden or closed, `preview_start`
   with a `url` reopens it (new tab id - pass it explicitly). A hung `navigate` means the same; do not retry in a loop.
 - **Converter changes (`stl-to-glb.mjs`, `chartBoxes`) must not move geometry**: after a rebuild compare the sorted vertex
@@ -466,6 +463,8 @@ script and to `PARK_CAR_IDS` in `world/park-cars.ts`. Re-run it whenever the GLB
   piece or black disc is a source part that was not dropped or recoloured: find its island (`glb-to-parts-stl.py` warning, or
   bbox of the part around the hub) and drop it.
 - Boxy profile baked and wired (step 6c): fallback body and street car checked.
+- `cameras` in the car's `.ts` (hood and bumper eye, model space): check `car-viewer.html?car=<id>&view=hood` and `view=bumper`;
+  `tests/rally/car-cameras.test.ts` keeps the body out of both.
 - `npm run check`, `npm run test`.
 - Car `README.md` (high level: description, 3 screenshots, credits + licence) and a **short** `DETAILS.md` (sources + links tables, the few
   measured numbers the code does not show, rebuild commands (orient -> segment -> convert -> view-glb), one line per non-obvious

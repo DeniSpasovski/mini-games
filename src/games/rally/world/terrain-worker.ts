@@ -24,6 +24,10 @@ const modules = Promise.all([
   import('./scatter'),
   import('./gpu-grass-field'),
   import('./v2/chunk-meshes'),
+  import('./v2/mesh'),
+  import('./v2/net-geometry'),
+  import('./shader-grass'),
+  import('./plant-samples'),
 ]);
 
 type World = InstanceType<Awaited<typeof modules>[2]['World']>;
@@ -35,20 +39,38 @@ const grassFields = new WeakMap<
   import('./gpu-grass-field').GrassField
 >();
 
+const plantSamplers = new WeakMap<
+  World,
+  import('./plant-samples').PlantSampler
+>();
+
 /** The stage's world, one at a time (a new stage drops the old one). */
 function worldFor(s: TerrainScope): Promise<World> {
-  const key = `${s.map}|${s.stage}|${s.season}|${!!s.gpuGrass}`;
+  const key = `${s.map}|${s.stage}|${s.season}|${!!s.gpuGrass}|${!!s.shaderGrass}`;
   if (current?.key !== key) {
     current = {
       key,
-      world: modules.then(async ([maps, season, { World }, , , scatter]) => {
+      world: modules.then(async (m) => {
+        const [maps, season, { World }, , , scatter, , , , , grass] = m;
         const map = await maps.loadMapDef(s.map);
         scatter.setGpuGrass(!!s.gpuGrass);
+        grass.tellShaderGrass(!!s.shaderGrass);
         return new World(season.mapInSeason(map, s.season), s.stage);
       }),
     };
   }
   return current.world;
+}
+
+/** Runs a job to its end, letting other jobs in every few ms (the terrain's do not wait for a whole chunk of roads). */
+async function sliced<T>(job: Generator<void, T>): Promise<T> {
+  let until = performance.now() + 8;
+  for (let r = job.next(); ; r = job.next()) {
+    if (r.done) return r.value;
+    if (performance.now() < until) continue;
+    await new Promise((go) => setTimeout(go));
+    until = performance.now() + 8;
+  }
 }
 
 scope.onmessage = async (e) => {
@@ -74,11 +96,20 @@ scope.onmessage = async (e) => {
           world,
           (grass = new field.GrassField(world.scatter, world.gen)),
         );
-      const out = new Float32Array(field.tileFloats(job.window));
-      const steps = grass.fill(job.window, job.tx, job.tz, out);
+      const out = new Float32Array(field.TILE_FLOATS);
+      const steps = grass.tile(job.tx, job.tz, out);
       while (!steps.next().done);
       scope.postMessage({ id: job.id, grass: out } satisfies TerrainAnswer, [
         out.buffer as ArrayBuffer,
+      ]);
+    } else if (job.kind === 'plants') {
+      const { PlantSampler } = (await modules)[11];
+      let sampler = plantSamplers.get(world);
+      if (!sampler)
+        plantSamplers.set(world, (sampler = new PlantSampler(world)));
+      const plants = sampler.box(job.box);
+      scope.postMessage({ id: job.id, plants } satisfies TerrainAnswer, [
+        plants.buffer as ArrayBuffer,
       ]);
     } else if (job.kind === 'sky') {
       const height = (x: number, z: number) => world.analytic.height(x, z);
@@ -95,16 +126,25 @@ scope.onmessage = async (e) => {
       ]);
     } else if (job.kind === 'roads') {
       const [, , , , , , , { chunkArrays, chunkBuffers }] = await modules;
-      const slices = chunkArrays(world, job.chunk);
-      let r = slices.next();
-      while (!r.done) {
-        // (the terrain's jobs do not wait for the whole chunk)
-        await new Promise((go) => setTimeout(go));
-        r = slices.next();
-      }
+      const roads = await sliced(chunkArrays(world, job.chunk));
       scope.postMessage(
-        { id: job.id, roads: r.value } satisfies TerrainAnswer,
-        chunkBuffers(r.value),
+        { id: job.id, roads } satisfies TerrainAnswer,
+        chunkBuffers(roads),
+      );
+    } else if (job.kind === 'network') {
+      const [, , , , , , , , mesh, { packNetwork }] = await modules;
+      await world.streetSpaceReady;
+      world.analytic.remember(true);
+      const made = await sliced(mesh.netGeometry(world, true)).finally(() =>
+        world.analytic.remember(false),
+      );
+      const { network, buffers } = packNetwork({
+        ...made!,
+        edges: world.gen.net?.worn?.pack(),
+      });
+      scope.postMessage(
+        { id: job.id, network } satisfies TerrainAnswer,
+        buffers,
       );
     } else {
       const tile = tileSamples(world, job);

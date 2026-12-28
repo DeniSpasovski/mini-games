@@ -19,13 +19,28 @@ export interface CarDef {
   /** e.g. "Group N AWD", shown in menus. */
   className: string;
   description: string;
+  /** The short road its README pictures are taken on (car viewer backdrop, `scripts/rally/screenshots.mjs`). */
+  pictureRoad: 'gravel' | 'tarmac';
   /** External resources used (models, references; shown on the About screen). Keep public/models/CREDITS.md in sync. */
   sources?: SourceLink[];
   physics: CarPhysicsDef;
   model: CarModelDef;
+  /** Where the hood and bumper cameras sit on this car's model. */
+  cameras: CarCamerasDef;
   sound: CarSoundDef;
   /** Night headlights (game/headlights.ts); omitted = the default modern halogen. */
   headlights?: CarHeadlightsDef;
+}
+
+/** The in-car cameras in model space (m): y = up from the ground, z = towards the nose (`cam=` in the car viewer). */
+export interface CarCamerasDef {
+  /**
+   * Hood camera, [y, z]: ahead of the cockpit at the foot of the windscreen, about 0.18 m over the bonnet. Check it in
+   * the car viewer (`view=hood`); tests/rally/car-cameras.test.ts keeps the bodywork out of it.
+   */
+  hood: [number, number];
+  /** Bumper camera, [y, z]: just ahead of the nose. */
+  bumper: [number, number];
 }
 
 /** How a car's headlights look at night: old halogens are dim, warm and wide; modern LEDs bright, white and tight. */

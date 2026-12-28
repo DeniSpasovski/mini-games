@@ -327,8 +327,9 @@ export interface ApproachSite {
 const DECK_LAP = 2;
 /** ... from this far inside the deck's edge (m). */
 const DECK_IN = 0.2;
-/** `drivenGround` keeps this many metre points before it starts over. */
-const DRIVEN_POINTS = 400_000;
+/** `drivenGround` keeps its metre points in tiles this wide (2^n m), at most this many before it starts over. */
+const DRIVEN_TILE = 6;
+const DRIVEN_TILES = 1024;
 /** A drop inside one grid cell (m), and how close under its high side a road along it lies (m): `drivenGround`. */
 const DROP = 0.5;
 const LEVEL_TO = 0.2;
@@ -341,13 +342,31 @@ const LEVEL_TO = 0.2;
 function drivenGround(
   gen: TerrainGenerator,
 ): (x: number, z: number, level?: number) => number {
-  const at = new Map<number, number>();
+  const n = 1 << DRIVEN_TILE;
+  const tiles = new Map<number, Float32Array>();
+  // (the tile asked last: the next point is nearly always in it)
+  let tile: Float32Array = new Float32Array(0);
+  let at = NaN;
   const h = (i: number, j: number): number => {
-    const k = (i + 65536) * 131072 + j + 65536;
-    let v = at.get(k);
-    if (v === undefined) {
-      if (at.size > DRIVEN_POINTS) at.clear();
-      at.set(k, (v = Math.fround(gen.height(i, j))));
+    // (tile numbers under 2^15 either way: the key stays a small integer)
+    const k =
+      (((i >> DRIVEN_TILE) + 16384) << 15) | ((j >> DRIVEN_TILE) + 16384);
+    if (k !== at) {
+      let t = tiles.get(k);
+      if (!t) {
+        if (tiles.size >= DRIVEN_TILES) tiles.clear();
+        tiles.set(k, (t = new Float32Array(n * n).fill(NaN)));
+      }
+      tile = t;
+      at = k;
+    }
+    const o = (j & (n - 1)) * n + (i & (n - 1));
+    let v = tile[o];
+    if (v !== v) {
+      const own = tile;
+      own[o] = gen.height(i, j);
+      // (as the float it is kept as)
+      v = own[o];
     }
     return v;
   };
@@ -709,7 +728,11 @@ export class TerrainGenerator {
       // v2: the network owns the ground under the roads (world/v2/); the stage road's heights come from it.
       // (`carvedLand`: the land as the v1 rules carve it for the stage road, its profile the Road's own)
       const natural = map.network.carvedLand
-        ? (x: number, z: number) => this.heightUncapped(x, z)
+        ? (x: number, z: number) => {
+            const h = this.heightUncapped(x, z);
+            this.carvedAt = [x, z, h];
+            return h;
+          }
         : (x: number, z: number) => this.naturalHeight(x, z);
       const net = (this.net = new Network(
         map.network,
@@ -3113,8 +3136,12 @@ export class TerrainGenerator {
     return !!this.map.network?.stageKept;
   }
 
+  /** Of a `netGround` call: where it last asked for the carved land, and its height there. */
+  private carvedAt = [NaN, NaN, NaN];
+
   /** The network's ground (`NetField.ground`). */
   private netGround(x: number, z: number): number {
+    this.carvedAt[0] = NaN;
     const g = this.netField!.ground(x, z);
     // (`carvedLand`: the map's pads - a building's terrace, a lot - hold their level over a network way's bank, never
     // over its formation; a street's fill ran up the corner house's wall)
@@ -3126,8 +3153,14 @@ export class TerrainGenerator {
     ) {
       const k = 1 - (this.pads.apply(x, z, 1) - this.pads.apply(x, z, 0));
       // (a trail's bed lies on the land: a pad holds over it too)
-      if (k > 0.001 && !this.netField!.occupied(x, z, 0.3, false, false, true))
-        return g + (this.heightUncapped(x, z) - g) * Math.min(1, k);
+      if (
+        k > 0.001 &&
+        !this.netField!.occupied(x, z, 0.3, false, false, true)
+      ) {
+        const [cx, cz, ch] = this.carvedAt;
+        const h = cx === x && cz === z ? ch : this.heightUncapped(x, z);
+        return g + (h - g) * Math.min(1, k);
+      }
     }
     return g;
   }
@@ -3939,8 +3972,17 @@ export class TerrainGenerator {
           (across / 14) * Math.PI * 2 + 1.7 * nz.noise2(along / 60, 3.1),
         );
       // the balk between parcels: a weedy raised strip the plough leaves
-      const edge = this.parcelAt(x, z).edge;
+      const { entry, edge } = this.parcelAt(x, z);
       v += 0.1 * Math.max(0, 1 - (edge / 1.3) ** 2) ** 2;
+      // ploughed land: the passes' ridges and open furrows, heaved clods between
+      if (f.ploughed?.includes(entry))
+        v +=
+          smoothstep(1, 3, edge) *
+          (0.06 *
+            Math.sin(
+              (across / 3.3) * Math.PI * 2 + 2.2 * nz.noise2(along / 14, 8.7),
+            ) +
+            0.16 * nz.fbm(x / 2.9 + 11.7, z / 2.9 + 5.3, 2));
     } else {
       // tussocks and hummocks, 1.5 - 3 m across
       v += 0.18 * nz.fbm(x / 2.3 - 7.7, z / 2.3 + 3.3, 2);
@@ -4149,6 +4191,7 @@ export class TerrainGenerator {
       if (near) this.paintLitter(x, z, roadDist - roadHw, gravel, out);
       if (near) this.paintSoftVerge(x, z, roadDist - roadHw, out);
       if (near) this.paintGravelVerge(x, z, roadDist - roadHw, out);
+      this.markPloughed(x, z, out);
       return;
     }
     let dirt = smoothstep(0.15, 0.55, n) * 0.85;
@@ -4887,6 +4930,14 @@ export class TerrainGenerator {
     const o = this.parcelTmp;
     o.entry = hash3(col * 4 + sub, row, 11, seed) % f.palette.length;
     o.edge = Math.min(fu * w, (1 - fu) * w, fv * L, (1 - fv) * L);
+    if (f.ploughed && f.ploughedRound) {
+      // (the parcel's middle, its wavy edges left out)
+      const [px, pz, r] = f.ploughedRound;
+      const cu = (col + (sub + 0.5) / k) * band;
+      const cv = (row + 0.5 - h01(col, sub, 7)) * L;
+      if (Math.hypot(cv * ca - cu * sa - px, cv * sa + cu * ca - pz) < r)
+        o.entry = f.ploughed[0];
+    }
     return o;
   }
 
@@ -4902,6 +4953,28 @@ export class TerrainGenerator {
     o[2] = p[2] * (1 - m);
     o[3] = p[3] * (1 - m);
     return o;
+  }
+
+  /**
+   * Ploughed land (`landcover.fields.ploughed`) tells the ground shader and the wheels so by weights that add up to 1.1
+   * (any other ground: 1 at most).
+   */
+  private markPloughed(
+    x: number,
+    z: number,
+    out: Float32Array | number[],
+  ): void {
+    const ploughed = this.map.landcover!.fields?.ploughed;
+    const dirt = out[SPLAT_DIRT];
+    if (!ploughed || dirt < 0.4) return;
+    const zone = this.landcover!.zoneAt(x, z);
+    if (zone < 0 || !this.fieldZones![zone]) return;
+    const { entry, edge } = this.parcelAt(x, z);
+    if (!ploughed.includes(entry)) return;
+    const k = smoothstep(0.4, 0.65, dirt) * smoothstep(0.8, 2, edge);
+    for (let i = 0; i < 4; i++) out[i] *= 1 - k;
+    out[SPLAT_DIRT] += k;
+    out[SPLAT_GRASS] += 0.1 * k;
   }
 
   /** Distance (m) from (x, z) to the edge of its field parcel (`landcover.fields`), undefined off the field covers. */
@@ -4969,7 +5042,14 @@ export class TerrainGenerator {
       : best === SPLAT_ROCK
         ? 'rock'
         : best === SPLAT_DIRT
-          ? 'dirt'
+          ? // (`markPloughed`)
+            bestW +
+              splat[SPLAT_GRASS] +
+              splat[SPLAT_ROCK] +
+              splat[SPLAT_GRAVEL] >
+            1.04
+            ? 'plough'
+            : 'dirt'
           : 'grass';
   }
 }

@@ -181,8 +181,7 @@ export function lotAsphalt(
   const at = (i: number, k: number) => {
     const key = `${i},${k}`;
     let y = seen.get(key);
-    if (y === undefined)
-      seen.set(key, (y = hf.height(i * hf.cell, k * hf.cell) + lift));
+    if (y === undefined) seen.set(key, (y = hf.nodeHeight(i, k) + lift));
     return y;
   };
   return gridAsphalt(
