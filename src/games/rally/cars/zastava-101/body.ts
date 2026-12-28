@@ -186,7 +186,7 @@ function colAt(col: V3[], y: number): V3 {
   return col[TOP];
 }
 /** Half width of the body side at (z, y) below the shoulder (for parts mounted on it). */
-const sideX = (z: number, y: number) => colAt(sideColumn(z), y)[0];
+export const sideX = (z: number, y: number) => colAt(sideColumn(z), y)[0];
 
 /** A line across a top surface: its end on the body-side edge (left) and its centre point. */
 interface TopRow {
@@ -234,7 +234,7 @@ function roofRow(z: number): TopRow {
 }
 
 /** Height of the bonnet surface at (x, z). */
-function bonnetY(x: number, z: number): number {
+export function bonnetY(x: number, z: number): number {
   let ze = z;
   let u = 0;
   for (let i = 0; i < 4; i++) {
@@ -257,7 +257,12 @@ const addV = (p: V3, d: V3, k: number): V3 => [
  */
 export const SEAT_DROP = 0.15;
 
-export function buildZastavaBody(): {
+/**
+ * `rally`: the shell for the Rally Edition (cars/zastava-rally), which fits its own nose (grille, lamps, valance),
+ * bucket seats and exhaust: leaves out the road car's grille and headlamps, front bumper, seats and rear bench,
+ * tail number plate and exhaust pipe.
+ */
+export function buildZastavaBody(rally = false): {
   paint: BufferGeometry;
   parts: CarPartGeometry;
 } {
@@ -725,135 +730,139 @@ export function buildZastavaBody(): {
   trimParts.push(wheelAt(cap).toNonIndexed());
   cap.dispose();
   // Front seats: cushion, backrest, head rest, lowered as a whole (`SEAT_DROP`) into the floor.
-  for (const x of [0.34, -0.34])
+  for (const x of rally ? [] : [0.34, -0.34])
     cabinParts.push(
       rbox(0.48, 0.14, 0.5, 0.05, x, 0.5 - SEAT_DROP, -0.16),
       rbox(0.46, 0.56, 0.12, 0.05, x, 0.8 - SEAT_DROP, -0.44, -0.2),
       rbox(0.24, 0.15, 0.09, 0.035, x, 1.16 - SEAT_DROP, -0.515, -0.2),
     );
-  cabinParts.push(
-    rbox(1.26, 0.14, 0.46, 0.05, 0, 0.52, -1.0),
-    rbox(1.26, 0.5, 0.12, 0.05, 0, 0.78, -1.27, -0.24),
-  );
+  if (!rally)
+    cabinParts.push(
+      rbox(1.26, 0.14, 0.46, 0.05, 0, 0.52, -1.0),
+      rbox(1.26, 0.5, 0.12, 0.05, 0, 0.78, -1.27, -0.24),
+    );
 
   // --- nose: grille, headlamps, indicators (ref-09 / ref-13) -----------------------------------------
-  const cl = Math.cos(B.NOSE_LEAN);
-  const sl = Math.sin(B.NOSE_LEAN);
-  // Grille plane: the leaning nose face (linear above y = 0.5); b = metres up the face from y = 0.6.
-  const nose = plane(
-    [0, 0.6, noseZ(0.6)],
-    [1, 0, 0],
-    [0, cl, sl],
-    [0, -sl, cl],
-  );
-  const nb = (y: number) => (y - 0.6) / cl;
-  const gB0 = nb(B.GRILLE_Y0);
-  const gB1 = nb(B.GRILLE_Y1);
-  const gC = (gB0 + gB1) / 2;
-  const gH = gB1 - gB0;
-  const opening = rrect(0, gC, 2 * B.GRILLE_X, gH, 0);
-  // Body-coloured lip round the opening, then the black surround and the back of the grille.
-  walls(
-    paint,
-    { ...nose, uv: ([x, y]) => uvFront(x, y) },
-    opening,
-    -0.012,
-    0,
-    true,
-  );
-  const surround = rrect(0, gC, 2 * B.GRILLE_X - 0.032, gH - 0.032, 0.014);
-  face(trim, nose, opening, [surround], -0.009);
-  walls(trim, nose, surround, -0.009, -0.046, true);
-  face(trim, nose, surround, [], -0.046);
-  // Slats in front of fine vertical bars, between the headlamps.
-  const LAMP_A = 0.47;
-  const gIn = LAMP_A - 0.093 - 0.01;
-  const sb0 = gC - (gH - 0.032) / 2;
-  const sb1 = gC + (gH - 0.032) / 2;
-  for (let k = 1; k < 8; k++) {
-    const b = lerp(sb0, sb1, k / 8);
-    slab(trim, nose, -gIn, gIn, b - 0.0035, b + 0.0035, -0.042, -0.013);
-  }
-  for (let a = -0.34; a <= 0.3401; a += 0.04)
-    slab(trim, nose, a - 0.0025, a + 0.0025, sb0, sb1, -0.045, -0.022);
-  // Blank badge on the top slat.
-  frame(
-    chrome,
-    nose,
-    rrect(0, sb1 - 0.018, 0.124, 0.028, 0.005),
-    rrect(0, sb1 - 0.018, 0.11, 0.016, 0.003),
-    -0.016,
-    -0.008,
-    -0.012,
-  );
-  face(trim, nose, rrect(0, sb1 - 0.018, 0.11, 0.016, 0.003), [], -0.011);
-  for (const s of [1, -1]) {
-    // Headlamp: chrome bezel, concave chrome reflector + bulb, fluted clear lens.
-    const ca = s * LAMP_A;
-    // Black lamp body back to the grille back plate, chrome bezel face + inner lip.
-    const bezel = rrect(ca, gC, 0.186, 0.166, 0.026);
-    const bezelIn = rrect(ca, gC, 0.162, 0.142, 0.02);
-    walls(trim, nose, bezel, -0.046, -0.007);
-    walls(chrome, nose, bezel, -0.007, -0.005);
-    face(chrome, nose, bezel, [bezelIn], -0.005);
-    walls(chrome, nose, bezelIn, -0.005, -0.014, true);
-    dish(headDish, nose, ca, gC, 0.162, 0.142, 0.02, -0.014, 0.028);
-    lightParts.push(bulb(nose, ca, gC, -0.03, 0.013));
-    slab(
-      lens,
-      nose,
-      ca - 0.081,
-      ca + 0.081,
-      gC - 0.071,
-      gC + 0.071,
-      -0.012,
-      -0.008,
-      {
-        along: 'b',
-        pitch: 0.008,
-        amp: 0.0018,
-      },
+  const nose101 = () => {
+    const cl = Math.cos(B.NOSE_LEAN);
+    const sl = Math.sin(B.NOSE_LEAN);
+    // Grille plane: the leaning nose face (linear above y = 0.5); b = metres up the face from y = 0.6.
+    const nose = plane(
+      [0, 0.6, noseZ(0.6)],
+      [1, 0, 0],
+      [0, cl, sl],
+      [0, -sl, cl],
     );
-    // Indicator / side light in the bumper: black housing, chrome rim, amber outboard, clear inboard.
-    const fb = plane([0, 0.455, B.BUMPER_F], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
-    const ia = s * LAMP_A;
-    slab(trim, fb, ia - 0.072, ia + 0.072, -0.034, 0.022, -0.004, 0.006);
+    const nb = (y: number) => (y - 0.6) / cl;
+    const gB0 = nb(B.GRILLE_Y0);
+    const gB1 = nb(B.GRILLE_Y1);
+    const gC = (gB0 + gB1) / 2;
+    const gH = gB1 - gB0;
+    const opening = rrect(0, gC, 2 * B.GRILLE_X, gH, 0);
+    // Body-coloured lip round the opening, then the black surround and the back of the grille.
+    walls(
+      paint,
+      { ...nose, uv: ([x, y]) => uvFront(x, y) },
+      opening,
+      -0.012,
+      0,
+      true,
+    );
+    const surround = rrect(0, gC, 2 * B.GRILLE_X - 0.032, gH - 0.032, 0.014);
+    face(trim, nose, opening, [surround], -0.009);
+    walls(trim, nose, surround, -0.009, -0.046, true);
+    face(trim, nose, surround, [], -0.046);
+    // Slats in front of fine vertical bars, between the headlamps.
+    const LAMP_A = 0.47;
+    const gIn = LAMP_A - 0.093 - 0.01;
+    const sb0 = gC - (gH - 0.032) / 2;
+    const sb1 = gC + (gH - 0.032) / 2;
+    for (let k = 1; k < 8; k++) {
+      const b = lerp(sb0, sb1, k / 8);
+      slab(trim, nose, -gIn, gIn, b - 0.0035, b + 0.0035, -0.042, -0.013);
+    }
+    for (let a = -0.34; a <= 0.3401; a += 0.04)
+      slab(trim, nose, a - 0.0025, a + 0.0025, sb0, sb1, -0.045, -0.022);
+    // Blank badge on the top slat.
     frame(
       chrome,
-      fb,
-      rrect(ia, 0.002, 0.13, 0.042, 0.006),
-      rrect(ia, 0.002, 0.118, 0.03, 0.004),
-      0.004,
-      0.0095,
-      0.003,
+      nose,
+      rrect(0, sb1 - 0.018, 0.124, 0.028, 0.005),
+      rrect(0, sb1 - 0.018, 0.11, 0.016, 0.003),
+      -0.016,
+      -0.008,
+      -0.012,
     );
-    const [o0, o1] =
-      s > 0 ? [ia + 0.001, ia + 0.059] : [ia - 0.059, ia - 0.001];
-    const [i0, i1] =
-      s > 0 ? [ia - 0.059, ia - 0.001] : [ia + 0.001, ia + 0.059];
-    const ribs = { along: 'b' as const, pitch: 0.007, amp: 0.0008 };
-    slab(amberSoup, fb, o0, o1, -0.013, 0.017, 0.002, 0.0075, ribs);
-    slab(lightSoup, fb, i0, i1, -0.013, 0.017, 0.001, 0.003);
-    slab(lens, fb, i0, i1, -0.013, 0.017, 0.003, 0.0075, ribs);
-    // Repeater on the wing, ahead of the arch.
-    const zr = 1.39;
-    const sr = plane(
-      [s * sideX(zr, 0.625), 0.625, zr],
-      [0, 0, 1],
-      [0, 1, 0],
-      [s, 0, 0],
-    );
-    frame(
-      trim,
-      sr,
-      rrect(0, 0, 0.082, 0.03, 0.012),
-      rrect(0, 0, 0.07, 0.02, 0.008),
-      -0.003,
-      0.004,
-      -0.002,
-    );
-    slab(amberSoup, sr, -0.034, 0.034, -0.009, 0.009, -0.002, 0.0055, ribs);
-  }
+    face(trim, nose, rrect(0, sb1 - 0.018, 0.11, 0.016, 0.003), [], -0.011);
+    for (const s of [1, -1]) {
+      // Headlamp: chrome bezel, concave chrome reflector + bulb, fluted clear lens.
+      const ca = s * LAMP_A;
+      // Black lamp body back to the grille back plate, chrome bezel face + inner lip.
+      const bezel = rrect(ca, gC, 0.186, 0.166, 0.026);
+      const bezelIn = rrect(ca, gC, 0.162, 0.142, 0.02);
+      walls(trim, nose, bezel, -0.046, -0.007);
+      walls(chrome, nose, bezel, -0.007, -0.005);
+      face(chrome, nose, bezel, [bezelIn], -0.005);
+      walls(chrome, nose, bezelIn, -0.005, -0.014, true);
+      dish(headDish, nose, ca, gC, 0.162, 0.142, 0.02, -0.014, 0.028);
+      lightParts.push(bulb(nose, ca, gC, -0.03, 0.013));
+      slab(
+        lens,
+        nose,
+        ca - 0.081,
+        ca + 0.081,
+        gC - 0.071,
+        gC + 0.071,
+        -0.012,
+        -0.008,
+        {
+          along: 'b',
+          pitch: 0.008,
+          amp: 0.0018,
+        },
+      );
+      // Indicator / side light in the bumper: black housing, chrome rim, amber outboard, clear inboard.
+      const fb = plane([0, 0.455, B.BUMPER_F], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
+      const ia = s * LAMP_A;
+      slab(trim, fb, ia - 0.072, ia + 0.072, -0.034, 0.022, -0.004, 0.006);
+      frame(
+        chrome,
+        fb,
+        rrect(ia, 0.002, 0.13, 0.042, 0.006),
+        rrect(ia, 0.002, 0.118, 0.03, 0.004),
+        0.004,
+        0.0095,
+        0.003,
+      );
+      const [o0, o1] =
+        s > 0 ? [ia + 0.001, ia + 0.059] : [ia - 0.059, ia - 0.001];
+      const [i0, i1] =
+        s > 0 ? [ia - 0.059, ia - 0.001] : [ia + 0.001, ia + 0.059];
+      const ribs = { along: 'b' as const, pitch: 0.007, amp: 0.0008 };
+      slab(amberSoup, fb, o0, o1, -0.013, 0.017, 0.002, 0.0075, ribs);
+      slab(lightSoup, fb, i0, i1, -0.013, 0.017, 0.001, 0.003);
+      slab(lens, fb, i0, i1, -0.013, 0.017, 0.003, 0.0075, ribs);
+      // Repeater on the wing, ahead of the arch.
+      const zr = 1.39;
+      const sr = plane(
+        [s * sideX(zr, 0.625), 0.625, zr],
+        [0, 0, 1],
+        [0, 1, 0],
+        [s, 0, 0],
+      );
+      frame(
+        trim,
+        sr,
+        rrect(0, 0, 0.082, 0.03, 0.012),
+        rrect(0, 0, 0.07, 0.02, 0.008),
+        -0.003,
+        0.004,
+        -0.002,
+      );
+      slab(amberSoup, sr, -0.034, 0.034, -0.009, 0.009, -0.002, 0.0055, ribs);
+    }
+  };
+  if (!rally) nose101();
   /** Bumper bar wrapped round the corners: `zFace` = outer face, sides back / forward to `zEnd`. */
   const bumper = (
     zFace: number,
@@ -894,7 +903,7 @@ export function buildZastavaBody(): {
       ],
     );
   };
-  bumper(B.BUMPER_F, 1.335, 0.435, 0.705, 0.13);
+  if (!rally) bumper(B.BUMPER_F, 1.335, 0.435, 0.705, 0.13);
   bumper(B.BUMPER_R, -1.93, 0.4, 0.69, 0.125);
 
   // --- bonnet: vents, wipers -----------------------------------------------------------------------------
@@ -1079,10 +1088,12 @@ export function buildZastavaBody(): {
   }
   amber.push(amberSoup.geometry(30));
   const zp = onTail(0)(0.6, 0)[2];
-  trimParts.push(box(0.5, 0.135, 0.01, 0, 0.6, zp - 0.003));
-  bright.push(box(0.46, 0.105, 0.01, 0, 0.6, zp - 0.008));
+  if (!rally) {
+    trimParts.push(box(0.5, 0.135, 0.01, 0, 0.6, zp - 0.003));
+    bright.push(box(0.46, 0.105, 0.01, 0, 0.6, zp - 0.008));
+  }
   trimParts.push(rbox(0.15, 0.024, 0.02, 0.008, 0, 0.722, zp - 0.006));
-  trimParts.push(cyl(0.024, 0.2, 10, 0.42, 0.262, -2.13, 'z'));
+  if (!rally) trimParts.push(cyl(0.024, 0.2, 10, 0.42, 0.262, -2.13, 'z'));
 
   const empty = emptyGeometry;
   return {

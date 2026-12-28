@@ -20,7 +20,7 @@ import type { CarDef } from './types';
  *
  * The plate is a decal projected onto the painted body (any body: procedural
  * loft, hand-built shell or imported GLB), so it follows the door's curvature.
- * Placement: `CarModelDef.doorBadge` (model space, metres).
+ * Placement: `CarModelDef.doorBadge` (model space, metres). `doorBadge.round` = the older kind, a number disc.
  */
 export interface RallyBadge {
   /** Car (start) number, 1..99 - player option. */
@@ -61,13 +61,13 @@ export function badgePlacement(def: CarDef): {
   width: number;
   height: number;
 } {
-  const { z, y, tilt = 0 } = def.model.doorBadge;
+  const { z, y, tilt = 0, round } = def.model.doorBadge;
   return {
     z,
     y,
     tilt: (tilt * Math.PI) / 180,
-    width: BADGE_WIDTH,
-    height: (BADGE_WIDTH * CANVAS_H) / CANVAS_W,
+    width: round?.size ?? BADGE_WIDTH,
+    height: round?.size ?? (BADGE_WIDTH * CANVAS_H) / CANVAS_W,
   };
 }
 
@@ -149,6 +149,32 @@ export function paintBadge(
   ctx.restore();
 }
 
+/** The number disc: white, a black ring, the number (transparent outside). */
+export function paintRoundel(
+  ctx: CanvasRenderingContext2D,
+  badge: RallyBadge,
+): void {
+  const S = ctx.canvas.width;
+  ctx.clearRect(0, 0, S, S);
+  ctx.beginPath();
+  ctx.arc(S / 2, S / 2, S * 0.49, 0, Math.PI * 2);
+  ctx.fillStyle = INK;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(S / 2, S / 2, S * 0.462, 0, Math.PI * 2);
+  ctx.fillStyle = '#f7f7f4';
+  ctx.fill();
+  fitText(
+    ctx,
+    String(badge.number),
+    S / 2,
+    S * 0.53,
+    S * 0.66,
+    Math.round(S * 0.62),
+    INK,
+  );
+}
+
 /** Bold condensed text centred on (x, y), squeezed horizontally to fit maxW. */
 function fitText(
   ctx: CanvasRenderingContext2D,
@@ -189,11 +215,14 @@ function roundRect(
 }
 
 /** Badge material (owns its texture: dispose both). */
-export function badgeMaterial(badge: RallyBadge): MeshStandardMaterial {
+export function badgeMaterial(
+  badge: RallyBadge,
+  round = false,
+): MeshStandardMaterial {
   const canvas = document.createElement('canvas');
-  canvas.width = CANVAS_W;
+  canvas.width = round ? CANVAS_H : CANVAS_W;
   canvas.height = CANVAS_H;
-  paintBadge(canvas.getContext('2d')!, badge);
+  (round ? paintRoundel : paintBadge)(canvas.getContext('2d')!, badge);
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 8;
@@ -342,5 +371,70 @@ export function buildBadgeGeometry(
       dn.setXYZ(i, avg.x, avg.y, avg.z);
     }
   }
+  return decal;
+}
+
+/**
+ * The number disc on the bonnet or the tail (`doorBadge.round.extra`), in body space: projected straight down, or
+ * straight forward onto the tail.
+ */
+export function buildRoundelGeometry(
+  targets: BadgeTarget[],
+  disc: NonNullable<
+    NonNullable<CarDef['model']['doorBadge']['round']>['extra']
+  >[number],
+): BufferGeometry {
+  const { face, at, size } = disc;
+  const out = face === 'top' ? new Vector3(0, 1, 0) : new Vector3(0, 0, -1);
+  const reach = size / 2 + 0.05;
+  const pos: number[] = [];
+  const nrm: number[] = [];
+  const v = [new Vector3(), new Vector3(), new Vector3()];
+  const n = new Vector3();
+  const e1 = new Vector3();
+  const e2 = new Vector3();
+  const centre = new Vector3(...at);
+  for (const t of targets) {
+    const p = t.geometry.getAttribute('position');
+    if (!p) continue;
+    const idx = t.geometry.index;
+    const count = idx ? idx.count : p.count;
+    for (let i = 0; i + 2 < count; i += 3) {
+      for (let k = 0; k < 3; k++)
+        v[k]
+          .fromBufferAttribute(p, idx ? idx.getX(i + k) : i + k)
+          .applyMatrix4(t.matrix);
+      // Only the skin that faces the disc and passes close to it (never the far end of the car).
+      n.crossVectors(
+        e1.subVectors(v[1], v[0]),
+        e2.subVectors(v[2], v[0]),
+      ).normalize();
+      if (n.dot(out) < 0.35) continue;
+      if (v.every((c) => c.distanceTo(centre) > reach * 3)) continue;
+      for (const c of v) {
+        pos.push(c.x, c.y, c.z);
+        nrm.push(n.x, n.y, n.z);
+      }
+    }
+  }
+  if (!pos.length) return new BufferGeometry();
+  const near = new BufferGeometry();
+  near.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  near.setAttribute('normal', new Float32BufferAttribute(nrm, 3));
+  const decal = new DecalGeometry(
+    new Mesh(near),
+    centre,
+    face === 'top' ? new Euler(-Math.PI / 2, 0, 0) : new Euler(0, Math.PI, 0),
+    new Vector3(size, size, 0.16),
+  );
+  near.dispose();
+  const dp = decal.getAttribute('position');
+  for (let i = 0; i < dp.count; i++)
+    dp.setXYZ(
+      i,
+      dp.getX(i) + out.x * LIFT,
+      dp.getY(i) + out.y * LIFT,
+      dp.getZ(i) + out.z * LIFT,
+    );
   return decal;
 }

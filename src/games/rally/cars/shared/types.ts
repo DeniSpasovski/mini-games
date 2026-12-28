@@ -166,6 +166,18 @@ export interface CarModelDef {
     /** Roll in the door plane, degrees, + = front edge down (a car whose lines slope). */ tilt?: number;
     /** Imported parts the plate also covers (material names, e.g. a `trim` moulding running across the door). */
     over?: string[];
+    /**
+     * A period start-number disc instead of the plate (white, black ring, the number; no rally name): its diameter on the
+     * doors, plus discs facing up (bonnet) or back (tail) at a point of the body.
+     */
+    round?: {
+      size: number;
+      extra?: {
+        face: 'top' | 'rear';
+        at: [number, number, number];
+        size: number;
+      }[];
+    };
   };
   /**
    * Hand-built body (see cars/zastava-101/body.ts). A car needs this or `profile`: it is the body when there is

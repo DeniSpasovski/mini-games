@@ -88,6 +88,7 @@ import {
 import {
   badgeMaterial,
   buildBadgeGeometry,
+  buildRoundelGeometry,
   type BadgeTarget,
   type RallyBadge,
 } from './rally-badge';
@@ -1039,10 +1040,16 @@ export class CarModel {
     void this.paintTargets.then((targets) => {
       if (this.disposed || this.badgeKey !== key) return;
       this.clearBadge();
-      const mat = badgeMaterial(badge);
+      const { round } = this.def.model.doorBadge;
+      const mat = badgeMaterial(badge, !!round);
       carEnv(mat);
-      for (const side of [1, -1] as const) {
-        const g = buildBadgeGeometry(targets, this.def, side);
+      const plates = [
+        ...([1, -1] as const).map((side) =>
+          buildBadgeGeometry(targets, this.def, side),
+        ),
+        ...(round?.extra ?? []).map((d) => buildRoundelGeometry(targets, d)),
+      ];
+      for (const g of plates) {
         if (!g.getAttribute('position')?.count) {
           g.dispose();
           continue;
