@@ -40,6 +40,7 @@ import {
   positionView,
   positionViewDirection,
   reference,
+  renderGroup,
   select,
   smoothstep,
   step,
@@ -109,17 +110,20 @@ import { INCOMING, OUTGOING, SHAPE_ROWS, SOLID, TREE_ROWS } from './layout';
  * fog and wetness come from engine/gpu/ like every other material's (`dressNode`).
  */
 
-const num = (u: { value: unknown }): N => reference('value', 'float', u);
+/** In the group read once a render: a draw that is issued as it was (engine/gpu/unchanged.ts) has the values too. */
+const shared = (u: N): N => u.setGroup(renderGroup);
+const num = (u: { value: unknown }): N =>
+  shared(reference('value', 'float', u));
 /** The uniforms are the WebGL materials' own objects: one set of knobs drives both renderers. */
 const U = {
-  cam: uniform(treeUniforms.tlCam.value) as N,
+  cam: shared(uniform(treeUniforms.tlCam.value)),
   forest: num(treeUniforms.tlForest),
   gaps: num(treeUniforms.tlGaps),
   skyOn: num(treeUniforms.tlSkyOn),
-  sky: uniformArray(treeUniforms.tlSky.value) as N,
+  sky: shared(uniformArray(treeUniforms.tlSky.value)),
   time: num(worldUniforms.wsTime),
-  sunDir: uniform(worldUniforms.wsSunDir.value) as N,
-  wind: uniform(worldUniforms.wsWind.value) as N,
+  sunDir: shared(uniform(worldUniforms.wsSunDir.value)),
+  wind: shared(uniform(worldUniforms.wsWind.value)),
 };
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
 
@@ -845,17 +849,20 @@ export function leafNode(
     'TREE_SPRITE',
   );
   if (!prepass) m.alphaToCoverage = farLeafCoverage();
-  else {
-    m.depthFunc = LessEqualDepth;
-    m.depthWrite = false;
-    m.polygonOffset = true;
-    m.polygonOffsetFactor = -1;
-    m.polygonOffsetUnits = -2;
-  }
+  else overDepth(m);
   return m;
 }
 
-/** The near sprites' depth, before their lit pass: each covered pixel is lit once. */
+/** Lit only where its own depth pass has drawn the surface in front; `units`: how far a last bit may be off. */
+function overDepth(m: Material, units = 2): void {
+  m.depthFunc = LessEqualDepth;
+  m.depthWrite = false;
+  m.polygonOffset = true;
+  m.polygonOffsetFactor = -1;
+  m.polygonOffsetUnits = -units;
+}
+
+/** The sprites' depth, before their lit pass: each covered pixel is lit once. */
 export function leafDepthNode(
   source: Source,
   style: LeafStyle,
@@ -950,12 +957,18 @@ const vAt: N = varyingProperty('vec3', 'vTiWorld');
 /** Leaf sprays a metre on a far tree seen close (`large`). */
 const FAR_SPRAY = 3;
 
+/** `pass`: the depth alone, or lit where that depth has been drawn (a far forest stands many layers deep). */
 export function impostorNode(
   source: Source,
   atlas: DataArrayTexture,
   flat: boolean,
+  pass?: 'depth' | 'lit',
 ): Material {
-  const m = new MeshLambertNodeMaterial();
+  const m =
+    pass === 'depth'
+      ? new MeshBasicNodeMaterial({ colorWrite: false })
+      : new MeshLambertNodeMaterial();
+  if (pass) m.contextNode = context({ invariant: true }) as never;
   const noise = proxyHoleTexture();
   m.name = flat ? 'gpu tree impostors far' : 'gpu tree impostors';
   m.positionNode = Fn(() => {
@@ -1076,17 +1089,26 @@ export function impostorNode(
       .div(PROXY_HOLE_CELLS)
       .add(0.37),
   ).r;
-  const rough: N = spray
-    .mul(0.55)
-    .add(leaflet.mul(0.45))
-    .sub(0.5)
-    .mul(large)
-    .mul(saturate(ta.z))
-    .toVar();
+  // (far ones are never `large`: the noise and `ta` are not read before the cut)
+  const rough: N = flat
+    ? float(0)
+    : spray
+        .mul(0.55)
+        .add(leaflet.mul(0.45))
+        .sub(0.5)
+        .mul(large)
+        .mul(saturate(ta.z))
+        .toVar();
 
   m.maskNode = kept().and(
     albedo.a.add(rough.mul(1.5)).greaterThanEqual(ALPHA_TEST),
   );
+  if (pass === 'depth') {
+    m.fog = false;
+    return m;
+  }
+  // (kilometres off, a step in depth is metres: the least there is, or the tree behind is lit too)
+  if (pass === 'lit') overDepth(m, 1);
   m.colorNode = Fn(() => {
     const s: N = albedo.rgb.div(max(albedo.a, 1e-3)).toVar();
     const linear: N = mix(
