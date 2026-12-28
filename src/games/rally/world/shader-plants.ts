@@ -73,6 +73,8 @@ export const uniforms = {
   uPlMix: { value: new Vector4() },
   /** Distance between the stems against the usual 58 mm (`grassCover.mix.fine`; WebGPU). */
   uPlFine: { value: 1 },
+  /** x share of the seed heads that are nodding oats, y share of dark dead stalks (`grassCover.mix`; WebGPU). */
+  uPlDry: { value: new Vector2() },
   uPlTall: { value: new Color() },
   uPlSeed: { value: new Color(0.3, 0.235, 0.1) },
   uPlCrop: { value: new Color() },
@@ -452,6 +454,11 @@ export class ShaderPlants {
       mix?.uneven ?? 0,
     );
     u.uPlFine.value = mix?.fine ?? 1;
+    const spring = mapSeason(this.world.map.environment) === 'spring';
+    u.uPlDry.value.set(
+      spring ? 0 : (mix?.oats ?? 0),
+      spring ? 0 : (mix?.dead ?? 0),
+    );
     if (reed > 0) u.uPlReedH.value = reedH / reed;
     const straw = reed > 0 ? dry / reed : 0;
     u.uPlReed.value
