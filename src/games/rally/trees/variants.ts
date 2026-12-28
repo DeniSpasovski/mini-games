@@ -156,6 +156,7 @@ function generateFine(fine: SpeciesDef, index: number): GeneratedVariant {
   const limbs = isShrub(fine.fine!.plain) ? 1 : 2;
   const plain = generateVariant(plainOf(fine), index, limbs);
   const { seed, height, radius, capsules } = plain.info;
+  const { share, dense } = fine.fine!.clumps ?? { share: 1, dense: 1 };
   const own = regrown(fine);
   let def = fine;
   if (own) {
@@ -163,7 +164,7 @@ function generateFine(fine: SpeciesDef, index: number): GeneratedVariant {
     def = { ...fine, lengthScale: (fine.lengthScale * height) / h };
   }
   // (a structured clone keeps shared objects shared)
-  const same = !own && fine.bark === fine.fine!.plain.bark;
+  const same = !own && !fine.form && fine.bark === fine.fine!.plain.bark;
   const far = same ? plain : generateVariant(farOf(def), index, limbs);
   const sk = buildSkeleton(derive(def, seed), def);
   const meshes = buildMeshes(refine(sk, def, seed), def, seed);
@@ -180,7 +181,9 @@ function generateFine(fine: SpeciesDef, index: number): GeneratedVariant {
       shadeCrown: meshes.shadeCrown,
       farShare: Math.min(
         1,
-        plain.meshes.sprites.count / Math.max(1, meshes.sprites.count),
+        // (a crown with gaps between its clumps is as thin far off)
+        (Math.min(1, share * dense) * plain.meshes.sprites.count) /
+          Math.max(1, meshes.sprites.count),
       ),
     },
     meshes,
