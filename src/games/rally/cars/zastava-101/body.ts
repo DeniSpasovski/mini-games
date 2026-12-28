@@ -265,8 +265,8 @@ const shellCut: Grooved[] = [];
 
 /**
  * `rally`: the shell for the Rally Edition (cars/zastava-rally), which fits its own nose (grille, lamps, valance),
- * bucket seats and exhaust, and has two doors: leaves out the road car's grille and headlamps, front bumper, seats and rear bench,
- * bonnet vents, tail number plate and exhaust pipe, and has a slim chrome rear bumper.
+ * bucket seats, bumpers and exhaust, and has two doors: leaves out the road car's grille and headlamps, seats and rear bench,
+ * bonnet vents, bumpers, tail number plate and exhaust pipe.
  */
 export function buildZastavaBody(rally = false): {
   paint: BufferGeometry;
@@ -931,29 +931,6 @@ export function buildZastavaBody(rally = false): {
   if (!rally) bumper(trim, B.BUMPER_F, 1.335, 0.435, 0.705, 0.13);
   // Wide enough that the rear wings stay inside it.
   if (!rally) bumper(trim, B.BUMPER_R, -1.93, 0.4, 0.718, 0.125);
-  else {
-    // The early car's chrome blade, half round, with a rubber strip along its middle.
-    const blade = Array.from({ length: 13 }, (_, i): P2 => {
-      const a = ((i / 12) * 2 - 1) * (Math.PI / 2);
-      return [0.032 * Math.cos(a) - 0.005, 0.047 * Math.sin(a)];
-    });
-    // (Wound the other way round: chrome is drawn one-sided.)
-    bumper(
-      chrome,
-      B.BUMPER_R,
-      -1.93,
-      0.405,
-      0.718,
-      0,
-      [[-0.03, -0.04] as P2, ...blade, [-0.03, 0.04] as P2].reverse(),
-    );
-    bumper(trim, B.BUMPER_R, -1.93, 0.405, 0.718, 0, [
-      [0.02, -0.011],
-      [0.03, -0.009],
-      [0.03, 0.009],
-      [0.02, 0.011],
-    ]);
-  }
 
   // --- bonnet: vents, wipers -----------------------------------------------------------------------------
   for (const s of rally ? [] : [1, -1]) {
@@ -1146,6 +1123,7 @@ export function buildZastavaBody(rally = false): {
     };
     rim([corner[0], tip], [y0, y0 + 0.003], [y1, y1 - 0.003], 4);
     rim([onTail(0.436), onTail(0.429)], [0.528, 0.528], [0.702, 0.702], 4);
+    if (rally) continue;
     // Reflector set into the bumper with its black housing (ref-10).
     const ca = s * 0.52;
     slab(trim, rb, ca - 0.06, ca + 0.06, -0.03, 0.016, -0.004, 0.005);

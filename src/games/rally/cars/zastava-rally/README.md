@@ -2,8 +2,8 @@
 
 The [Zastava 101](../zastava-101/) as a two-door historic rally car, a test car for now. It is the road car's own
 hand-built shell, panel gaps included, 10 cm shorter and without the rear doors, with the rally kit added **in code**:
-wide riveted arches with open vents behind the rear wheels, air dam and splitter, canards, side skirts, a big rear wing,
-a diffuser with twin pipes, the round-lamp nose with four covered driving lamps, bonnet louvres, scoops, a roll cage and
+wide riveted arches with open mesh vents behind the rear wheels, air dam and splitter, canards, side skirts, a
+fibreglass rear bumper, a big rear wing, a diffuser with twin pipes, the round-lamp nose with four covered driving lamps, bonnet louvres, scoops, a roll cage and
 bucket seats. Pearl white with blue, yellow and red stripes. A Fiat 1.4 turbo in an 810 kg car: it pulls from 3,000 rpm.
 
 ![Front three-quarter](screenshots/front-34.jpg)
@@ -44,8 +44,8 @@ Flat ground, each surface on its own tyre and set-up (`straight()` in `integrati
 
 ## Files
 
-| File               | What                                                                                                 |
-| ------------------ | ---------------------------------------------------------------------------------------------------- |
-| `zastava-rally.ts` | `CarDef`: physics, hull, paints, wheels                                                              |
-| `body.ts`          | the rally kit on `buildZastavaBody(true)` (the shell without the road car's nose, seats, rear doors) |
-| `paint.ts`         | stripes, sun strip, dust and the mud flaps' rubber on the road car's atlas                           |
+| File               | What                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `zastava-rally.ts` | `CarDef`: physics, hull, paints, wheels                                                                       |
+| `body.ts`          | the rally kit on `buildZastavaBody(true)` (the shell without the road car's nose, bumpers, seats, rear doors) |
+| `paint.ts`         | stripes, sun strip, dust and the mud flaps' rubber on the road car's atlas                                    |

@@ -87,7 +87,7 @@ export const zastavaRally: CarDef = {
   sound: {
     layout: 'i4',
     displacement: 1.4,
-    turbo: { antiLag: false },
+    turbo: { antiLag: false, bov: 'flutter' },
     exhaust: 0.85,
     intake: 0.7,
     pops: 0.6,
@@ -95,6 +95,14 @@ export const zastavaRally: CarDef = {
     gearbox: 'manual',
     cam: 0.25,
     roughness: 0.1,
+    pipes: {
+      header: 0.35,
+      tail: 3,
+      layout: 'single',
+      muffler: 0.3,
+      exit: 'rear',
+    },
+    cabin: 'stripped',
   },
   physics: {
     noTractionControl: true,

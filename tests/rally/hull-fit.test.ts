@@ -19,7 +19,7 @@ type P = [number, number, number];
 /** Hanging rubber: it bends over a bump instead of scraping, so the hull stops at the body above it. */
 const isRubber = (car: CarDef, [x, y, z]: P): boolean =>
   car.id === 'zastava_rally' &&
-  Math.abs(Math.abs(x) - 0.73) < 0.11 &&
+  Math.abs(Math.abs(x) - 0.72) < 0.13 &&
   MUD_FLAPS.some(([fz, , y1]) => Math.abs(z - shorten(fz)) < 0.05 && y < y1);
 
 /** Body vertices in model space (y = 0 = ground at the standard ride height, z forward). */

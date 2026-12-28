@@ -48,9 +48,9 @@ const aLine = (y: number, off: number) => {
  * Listed from the foot of its rear edge to the head, so the rounding leaves both square: the gaps meet the rear
  * door's in a T.
  */
-const frontDoor = (rear: number): P2[] => [
-  [rear, B.DOOR_BOTTOM],
-  [B.SEAM_FRONT, B.DOOR_BOTTOM],
+const frontDoor = (rear: number, bottom = B.DOOR_BOTTOM): P2[] => [
+  [rear, bottom],
+  [B.SEAM_FRONT, bottom],
   [B.SEAM_FRONT, 0.86],
   [aLine(0.9, 0.105), 0.9],
   [aLine(FRAME_Y, 0.11), FRAME_Y],
@@ -156,7 +156,11 @@ export function zastavaSeams(rally = false): Seam[] {
         ...side(
           s,
           rally
-            ? roundedPoly(frontDoor(B.TWO_DOOR.seam), 0.035, 4)
+            ? roundedPoly(
+                frontDoor(B.TWO_DOOR.seam, B.TWO_DOOR.bottom),
+                0.035,
+                4,
+              )
             : rounded(DOORS[0], 0.035),
           true,
         ),

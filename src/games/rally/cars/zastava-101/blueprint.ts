@@ -291,6 +291,8 @@ export const DOOR_BOTTOM = 0.32;
 /** The two-door body (the Rally Edition): a longer front door, then a fixed side window. */
 export const TWO_DOOR = {
   seam: -0.66,
+  /** Its lower edge, clear of the side skirt. */
+  bottom: 0.352,
   windows: [
     [
       [0.339, 0.897],
