@@ -8,6 +8,7 @@ import {
   type InstancedMesh,
   type Material,
   type Matrix4,
+  type MeshStandardMaterial,
   type Scene,
 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
@@ -20,14 +21,14 @@ import { batchList, batchPlaces, cullBatch, quickBatch } from './batches';
  * three goes through every uniform, texture, buffer and pipeline setting of every node material for every draw. A piece
  * of the world needs none of it from one frame to the next: what moves (camera, light, wind, wetness) is in the uniforms
  * all shaders share. So a draw is kept, and issued as it is while its matrix, geometry, buffers and material are the
- * same (buffers that were only rewritten, like people turning, are uploaded); every few frames, at a different one for
- * each object, it goes three's full way all the same.
+ * same (buffers that were only rewritten, like people turning, are uploaded); every half second or so, at a different
+ * time for each object, it goes three's full way all the same.
  */
 
 /** The groups of the scene that hold scenery, by name. */
-const SCENERY = new Set(['road', 'terrain', 'scatter']);
-/** Frames between two full refreshes of an object: this to twice this. */
-const REFRESH = 24;
+const SCENERY = new Set(['road', 'terrain', 'scatter', 'trees']);
+/** Time between two full refreshes of an object (ms): this to twice this. (Not counted in pictures: a frame draws several.) */
+const REFRESH = 400;
 
 interface Kept {
   o: RenderObject;
@@ -40,6 +41,8 @@ interface Kept {
   geometry: BufferGeometry;
   attributes: (BufferAttribute | null)[];
   versions: number[];
+  /** Its picture may be drawn again (the start and finish clocks): that needs an upload. */
+  picture: number;
   matrix: Float64Array;
   /** Has its instances' places bound as vertex buffers: rewritten, they need no more than an upload. */
   uploads: boolean;
@@ -188,7 +191,8 @@ export class Unchanged {
       k.geometry !== geometry ||
       k.sourceVersion !== k.source.version ||
       (k.over && k.overVersion !== k.over.version) ||
-      this.r._nodes.nodeFrame.frameId >= k.until
+      k.picture !== pictureOf(k.source) ||
+      this.now() >= k.until
     )
       return false;
     if (
@@ -225,6 +229,18 @@ export class Unchanged {
       this.r._geometries.updateForRender(k.o);
     }
     return true;
+  }
+
+  private clock = 0;
+  private clockAt = -1;
+  /** The time, read once a picture. */
+  private now(): number {
+    const { frameId } = this.r._nodes.nodeFrame;
+    if (frameId !== this.clockAt) {
+      this.clockAt = frameId;
+      this.clock = performance.now();
+    }
+    return this.clock;
   }
 
   /** Keeps a draw three has just made. */
@@ -286,6 +302,7 @@ export class Unchanged {
       over,
       sourceVersion: source.version,
       overVersion: over?.version ?? 0,
+      picture: pictureOf(source),
       context,
       lights,
       geometry,
@@ -308,8 +325,7 @@ export class Unchanged {
             }
           : null,
       epoch: this.epoch,
-      until:
-        r._nodes.nodeFrame.frameId + REFRESH + (this.serial++ % (REFRESH + 1)),
+      until: this.now() + REFRESH * (1 + (this.serial++ % 25) / 24),
     });
     k.matrix.set((object.matrixWorld as Matrix4).elements);
     k.attributes.length = k.versions.length = 0;
@@ -323,6 +339,12 @@ export class Unchanged {
       k.versions.push(versionOf(b as BufferAttribute));
     }
   }
+}
+
+/** The version of a material's own pictures. */
+function pictureOf(m: Material): number {
+  const { map, emissiveMap } = m as MeshStandardMaterial;
+  return (map?.version ?? 0) + (emissiveMap?.version ?? 0);
 }
 
 function versionOf(

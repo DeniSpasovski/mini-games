@@ -178,9 +178,12 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
     const rubble = float(0).toVar();
     const stone = float(0).toVar();
     let bank: F = float(0) as unknown as F;
+    /** Pale matted dead grass beside the road (`RoadDef.verge.straw`). */
+    const mat = float(0).toVar();
     if (!far) {
-      const baked = attribute('ground', 'vec2').toVarying('vGround');
+      const baked = attribute('ground', 'vec4').toVarying('vGround');
       bank = baked.y.mul(num('uBankShade')).toVar() as unknown as F;
+      mat.assign(baked.z);
       If(baked.x.greaterThan(0.004), () => {
         const n = noise(p, 0.37, 0.11)
           .mul(0.6)
@@ -392,6 +395,25 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
         w.y.addAssign(open);
       });
     }
+    if (!far) {
+      If(mat.greaterThan(0.004), () => {
+        // (in tatters towards its edges, not a painted band)
+        const torn = noise(p, 1.7, 0.83)
+          .sub(0.5)
+          .add(noise(p, 0.47, 0.29).sub(0.5).mul(0.7));
+        mat.assign(
+          smoothstep(0.1, 0.6, mat.add(torn.mul(0.7))).mul(min(1, mat.mul(4))),
+        );
+        const soil = w.y.add(w.w).mul(mat).toVar();
+        w.y.mulAssign(float(1).sub(mat));
+        w.w.mulAssign(float(1).sub(mat));
+        w.x.addAssign(soil);
+        // (the stalks themselves: the strewn needles' scan, drawn large and bleached)
+        litter.assign(max(litter, mat.mul(0.8)));
+        // (trodden flat: little of the short turf stands up from it)
+        blades.x.mulAssign(float(1).sub(mat.mul(0.6)));
+      });
+    }
     const rest = float(1).sub(litter).mul(float(1).sub(rubble)).toVar();
     w.mulAssign(rest);
     crop.mulAssign(rest);
@@ -442,13 +464,22 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       );
       const lush = c.mul(w3(0.62, 1, 0.5));
       const dry = w3(1.9, 1.45, 0.62).mul(luma(c as unknown as V3));
-      return mix(
+      const living = mix(
         c,
         damp.greaterThan(0).select(lush, dry),
         damp.greaterThan(0).select(min(1, damp.mul(1.15)), damp.mul(-0.55)),
       ) as unknown as V3;
+      if (far) return living;
+      // (the mat's ground: bleached)
+      const bleached = w3(0.3, 0.23, 0.11).mul(
+        clamp(l.div(0.09), 0.2, 2).mul(0.45).add(0.55),
+      );
+      return mix(living, bleached, mat.mul(0.9)) as unknown as V3;
     };
-    const strewn = needle.greaterThan(noise(p, 0.71, 0.37)).toVar();
+    const strewn = needle
+      .greaterThan(noise(p, 0.71, 0.37))
+      .or(mat.greaterThan(0.2))
+      .toVar();
     const needles = scanOf('needles');
     const leaves = scanOf('litter');
     const layers: ScanLayer[] = [
@@ -508,10 +539,9 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
             float(needles.layer as number),
             float(leaves.layer as number),
           ) as unknown as F,
-          size: strewn.select(
-            float(needles.size as number),
-            float(leaves.size as number),
-          ) as unknown as F,
+          size: strewn
+            .select(float(needles.size as number), float(leaves.size as number))
+            .mul(mat.greaterThan(0.2).select(1.6, 1)) as unknown as F,
           mean: strewn.select(
             float(needles.mean as number),
             float(leaves.mean as number),
@@ -539,6 +569,17 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
                 ),
               );
             out.assign(mix(out, leaf, k.mul(0.9)));
+          });
+          If(mat.greaterThan(0), () => {
+            const l = luma(c).div(float(needles.mean as number));
+            out.assign(
+              mix(
+                out,
+                // (the scan is soft: its stalks and the gaps between set apart)
+                w3(0.34, 0.26, 0.12).mul(clamp(l.mul(l), 0.3, 2.4)),
+                min(1, mat.mul(1.3)),
+              ),
+            );
           });
           return out as unknown as V3;
         },

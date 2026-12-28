@@ -109,6 +109,7 @@ export const RECIPES: Record<string, Recipe> = {
   steel: applied(props.steel),
   verge: applied(props.verge),
   paving: applied(props.paving),
+  lawn: applied(props.lawn),
   'edge kerb': applied(props.edgeKerb),
   ballast: applied(props.ballast),
   'hand flag': applied(props.handFlag),

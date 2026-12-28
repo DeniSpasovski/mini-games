@@ -4576,6 +4576,40 @@ export class TerrainGenerator {
   }
 
   /**
+   * The dead matted grass beside the road (`RoadDef.verge.straw`), 0..1 at a point `roadDist` m from the stage road's
+   * line: a channel of its own for the ground shader, so the splat and the wheels are untouched.
+   */
+  strawAt(x: number, z: number, roadDist: number, roadHw: number): number {
+    const vg = this.map.road.verge;
+    const edge = roadDist - roadHw;
+    if (!vg?.straw || !(edge > 0.1 && edge < vg.straw + 1.6)) return 0;
+    if (mapSeason(this.map.environment) === 'spring') return 0;
+    if (this.vergeFlatAt(x, z, vg.flat)) return 0;
+    if (this.underStageDeck(x, z, edge)) return 0;
+    if (this.pads && this.pads.gravel(x, z) > 0.1) return 0;
+    const pq = this.paths?.query(x, z, this.pq, undefined, this.onGround);
+    // (the mouth of a side road or a track stays its own surface)
+    if (pq?.found && pq.distance < pq.halfWidth + 0.4) return 0;
+    const q = this.road.query(x, z, this.sq);
+    if (!q.found) return 0;
+    // (4 m in from either end of the verge; `to` is open ended)
+    const ends = Math.max(
+      0,
+      Math.min(
+        1,
+        Math.min(q.along - (vg.from ?? -4), (vg.to ?? Infinity) - q.along) / 4,
+      ),
+    );
+    // (ragged on both sides: a thin line of grit at the asphalt, thinning into the soil under the stand)
+    const n = this.detailNoise.noise2(x / 2.2 + 57, z / 2.2 - 23);
+    return (
+      ends *
+      smoothstep(0.15, 0.6, edge + 0.18 * n) *
+      (1 - smoothstep(vg.straw - 0.6, vg.straw + 0.9, edge + 0.6 * n))
+    );
+  }
+
+  /**
    * 0..1: a patch of broken stone (`terrain.rubble`, the terrain material's rubble scan) at (x, z), `roadDist` m from the
    * stage road's centre (half width `roadHw`): the chips fallen off a cut bank, lying on its foot and the lowest
    * metre of its face, in patches of 2 - 6 m (the shader rags their edges). Not on the road's gravel.

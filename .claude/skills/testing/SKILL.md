@@ -7,16 +7,17 @@ description: Where a test goes (tests/ vs integration-tests/<game>), which npm s
 
 Regular tests are fast (the whole `tests/` folder runs in about a minute); integration tests are slow playtests.
 
-| Kind                                                       | Folder                      | Script                            |
-| ---------------------------------------------------------- | --------------------------- | --------------------------------- |
-| Unit / data / content checks for rally                     | `tests/rally/`              | `npm run test:rally`              |
-| Unit / data / content checks for hole                      | `tests/hole/`               | `npm run test:hole`               |
-| Unit / data / content checks for kaboom                    | `tests/kaboom/`             | `npm run test:kaboom`             |
-| Portal / shared (analytics, consent, dom, site config ...) | `tests/*.test.ts`           | `npm run test:shared`             |
-| Rally playtests                                            | `integration-tests/rally/`  | `npm run test:integration:rally`  |
-| Hole playtests                                             | `integration-tests/hole/`   | `npm run test:integration:hole`   |
-| Kaboom bot playtests                                       | `integration-tests/kaboom/` | `npm run test:integration:kaboom` |
-| Browser smoke (each game's pages, console + WebGL)         | `scripts/smoke.mjs`         | `npm run test:smoke`              |
+| Kind                                                       | Folder                       | Script                             |
+| ---------------------------------------------------------- | ---------------------------- | ---------------------------------- |
+| Unit / data / content checks for rally                     | `tests/rally/`               | `npm run test:rally`               |
+| Unit / data / content checks for hole                      | `tests/hole/`                | `npm run test:hole`                |
+| Unit / data / content checks for kaboom                    | `tests/kaboom/`              | `npm run test:kaboom`              |
+| Unit checks for click click connect                        | `tests/click-click-connect/` | `npm run test:click-click-connect` |
+| Portal / shared (analytics, consent, dom, site config ...) | `tests/*.test.ts`            | `npm run test:shared`              |
+| Rally playtests                                            | `integration-tests/rally/`   | `npm run test:integration:rally`   |
+| Hole playtests                                             | `integration-tests/hole/`    | `npm run test:integration:hole`    |
+| Kaboom bot playtests                                       | `integration-tests/kaboom/`  | `npm run test:integration:kaboom`  |
+| Browser smoke (each game's pages, console + WebGL)         | `scripts/smoke.mjs`          | `npm run test:smoke`               |
 
 `npm run test` = every regular test (no integration); `npm run test:integration` = every playtest.
 
@@ -31,7 +32,7 @@ stay next to the tests that use them. A new game gets its own `tests/<id>/`, `in
 
 ## CI (`.github/workflows/ci.yml`)
 
-Runs on pull requests and on pushes to `main`; `changes` picks the integration tests, the other jobs run in parallel: rally tests, rally integration tests, hole tests, kaboom tests, kaboom integration tests,
+Runs on pull requests and on pushes to `main`; `changes` picks the integration tests, the other jobs run in parallel: rally tests, rally integration tests, hole tests, kaboom tests, click click connect tests, kaboom integration tests,
 hole integration tests, a shared job (`npm run typecheck` for `src`, `tests/` and `integration-tests/`, lint, Prettier check, `test:shared`; locally `npm run check`) and the browser smoke test (dev server + headless
 Chrome on the SwiftShader GPU). A new script or folder needs a CI step in the same change, otherwise it silently never runs.
 
@@ -42,7 +43,7 @@ that). A new slow test file: refresh the weights (steps in the script header). L
 
 **Browser smoke** (`npm run test:smoke`, against `npm run dev:noreload`: HMR reloads from other sessions cause false failures;
 `--base <url>`, `--stage`, `--car`, `--games rally,hole`, `--renderer webgl|webgpu`, `--dist dist` for a build): drives a rally stage on autopilot, then loads
-the rally, Hole Island and Kaboom play / tool pages in a fresh profile, and fails on any console error, exception, WebGL error
+the rally, Hole Island, Kaboom and Click Click Connect play / tool pages in a fresh profile, and fails on any console error, exception, WebGL error
 or failed same-origin request. `--profile <dir>` (or `SMOKE_PROFILE`) reuses a profile folder. Run it before calling rendering,
 shader, loading or viewer work done. CI runs only the affected games' pages and skips it when none is affected (`smoke`
 output of `scripts/ci-affected.mjs`).

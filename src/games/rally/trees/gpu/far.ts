@@ -41,7 +41,7 @@ import type { TreeLibrary } from '../load';
 import { treeUniforms } from '../materials';
 import { CullView, type N } from './cull';
 import { shapeRows } from './forest';
-import { SHAPE_ROWS, TREE_ROWS } from './layout';
+import { FAR_ORDER, SHAPE_ROWS, TREE_ROWS } from './layout';
 import { forestEdge, impostorNode, treeRows, type Source } from './materials';
 
 /** What world/far-forest.ts lets the far trees grow by. */
@@ -68,8 +68,8 @@ export interface FarTreesData {
   spreads: number[];
 }
 
-/** Trees in view at most (3.5 km² of closed forest): past it, which ones are left out changes from frame to frame. */
-const ROOM = 96 * 1024;
+/** Trees in view at most (6 km² of closed forest): past it, which ones are left out changes from frame to frame. */
+const ROOM = 160 * 1024;
 
 /** `ftHash` of world/far-forest.ts: the same trees stand with either renderer. */
 const rand = (c: N, k: number): N => {
@@ -90,6 +90,7 @@ const rand = (c: N, k: number): N => {
  */
 export class GpuFarTrees {
   readonly mesh: Mesh;
+  private readonly depth: Mesh;
   private readonly passes: ComputeNode[];
   private readonly buffers: StorageBufferAttribute[];
   private readonly view = new CullView();
@@ -221,9 +222,10 @@ export class GpuFarTrees {
     this.passes = [reset, walk, cap] as unknown as ComputeNode[];
 
     const read = storage(list, 'vec4').toReadOnly() as N;
+    const eye: N = uniformOf(treeUniforms.tlCam, 'vec3');
     const source: Source = () => {
       const t = treeRows(read, shapes, instanceIndex);
-      const away: N = t.origin.xz.sub(cam.xz).length();
+      const away: N = t.origin.xz.sub(eye.xz).length();
       return {
         ...t,
         // The other side of the trees' own dither: in where those dissolve out.
@@ -242,7 +244,15 @@ export class GpuFarTrees {
       g.setAttribute(name, a);
     g.setIndex(quad.index);
     g.setIndirect(args);
-    this.mesh = new Mesh(g, impostorNode(source, imp.atlas, true));
+    this.mesh = new Mesh(g, impostorNode(source, imp.atlas, true, 'lit'));
+    this.depth = new Mesh(g, impostorNode(source, imp.atlas, true, 'depth'));
+    this.depth.name = 'far trees depth';
+    this.depth.frustumCulled = false;
+    this.depth.matrixAutoUpdate = false;
+    // (after the forest's: its trees hide most of these)
+    this.depth.renderOrder = FAR_ORDER + 1;
+    this.mesh.renderOrder = FAR_ORDER + 2;
+    this.mesh.add(this.depth);
     this.mesh.name = 'far trees';
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
@@ -264,6 +274,6 @@ export class GpuFarTrees {
     for (const p of this.passes) p.dispose();
     for (const a of this.buffers) a.dispose();
     this.mesh.geometry.dispose();
-    (this.mesh.material as Material).dispose();
+    for (const m of [this.mesh, this.depth]) (m.material as Material).dispose();
   }
 }
