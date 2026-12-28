@@ -55,6 +55,7 @@ export interface Drawn {
   context: unknown;
   pipeline: unknown;
   getIndirect(): unknown;
+  getIndirectOffset(): unknown;
   getIndex(): unknown;
   getBindings(): unknown[];
   getVertexBuffers(): unknown[];
@@ -116,7 +117,6 @@ export class Recorded {
       !params ||
       material.stencilWrite ||
       material.blending === CustomBlending ||
-      o.getIndirect() !== null ||
       this.probing(o)
     ) {
       backend.draw(o, info);
@@ -141,7 +141,9 @@ export class Recorded {
     }
     was.bundle ??= this.record(o, params, pass);
     (pass.waiting ??= []).push(was.bundle);
-    info.update(o.object, params.vertexCount, params.instanceCount);
+    // (how much an indirect draw draws is known to the graphics card only)
+    if (o.getIndirect() === null)
+      info.update(o.object, params.vertexCount, params.instanceCount);
     return was;
   }
 
@@ -177,9 +179,12 @@ export class Recorded {
   private partsOf(o: Drawn): unknown[] {
     const { backend } = this;
     const index = o.getIndex();
+    const indirect = o.getIndirect();
     return [
       backend.get(o.pipeline).pipeline,
       index && backend.get(index).buffer,
+      indirect && backend.get(indirect).buffer,
+      indirect && o.getIndirectOffset(),
       ...o.getBindings().map((b) => backend.get(b).group),
       ...o.getVertexBuffers().map((b) => backend.get(b).buffer),
     ];
@@ -189,12 +194,15 @@ export class Recorded {
   private unchanged(o: Drawn, parts: unknown[]): boolean {
     const { backend } = this;
     const index = o.getIndex();
+    const indirect = o.getIndirect();
     if (
       parts[0] !== backend.get(o.pipeline).pipeline ||
-      parts[1] !== (index && backend.get(index).buffer)
+      parts[1] !== (index && backend.get(index).buffer) ||
+      parts[2] !== (indirect && backend.get(indirect).buffer) ||
+      parts[3] !== (indirect && o.getIndirectOffset())
     )
       return false;
-    let i = 2;
+    let i = 4;
     for (const b of o.getBindings())
       if (parts[i++] !== backend.get(b).group) return false;
     for (const b of o.getVertexBuffers())
