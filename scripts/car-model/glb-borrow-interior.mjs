@@ -13,8 +13,9 @@
  *   shift    [{ x, y, z, by, fade }]  borrowed vertices in the box move by `by` (x: outwards), those up to `fade` m from it less
  *            and less: where the other car is wider or longer than ours and would poke through the glass or the skin
  *   lining   { from, boxes, inset, middle, material }  triangles of our own parts `from` with their centre in a box, turned
- *            inside out and moved `inset` m (a box may have its own) towards the cabin's middle line (x 0, y `middle`): door cards, pillar trim and
- *            headliner in the shape of this body
+ *            inside out and moved `inset` m (or [[z, m], ...], even changes in between) towards the cabin's middle line (x 0,
+ *            y `middle`): door cards, pillar trim and headliner in the shape of this body. A box may have its own `from`
+ *            and `inset`. A step in the inset opens a crack.
  *
  * Writes the same GLB with one more primitive per material. It does not run twice on one file.
  */
@@ -406,27 +407,43 @@ for (const part of IN.parts) {
   add(part.material, small);
 }
 
+/** An inset: metres, or [[z, metres], ...] with even changes in between, so that no step opens along the car. */
+function insetAt(inset, z) {
+  if (typeof inset === 'number') return inset;
+  const k = inset.findIndex(([at]) => at >= z);
+  if (k <= 0) return inset[k < 0 ? inset.length - 1 : 0][1];
+  const [[z0, a], [z1, b]] = [inset[k - 1], inset[k]];
+  return a + ((b - a) * (z - z0)) / (z1 - z0);
+}
+
 if (IN.lining) {
   const L = IN.lining;
   const inPos = [];
   const inNor = [];
-  for (const { pos, nor, index } of L.from.map(ours))
+  const from = [
+    ...new Set([...L.from, ...L.boxes.flatMap((b) => b.from ?? [])]),
+  ];
+  for (const name of from) {
+    const { pos, nor, index } = ours(name);
+    const boxes = L.boxes.filter((b) => (b.from ?? L.from).includes(name));
     for (let t = 0; t < index.length; t += 3) {
       const corners = [index[t], index[t + 2], index[t + 1]]; // turned inside out
       const centre = [0, 1, 2].map(
         (k) => corners.reduce((s, v) => s + pos[v * 3 + k], 0) / 3,
       );
-      const box = L.boxes.find((b) => outside(b, ...centre) === 0);
+      const box = boxes.find((b) => outside(b, ...centre) === 0);
       if (!box) continue;
       for (const v of corners) {
         // Towards the cabin's middle line, not along the normals: the walls of a panel gap would come out beside it.
         const dx = pos[v * 3];
         const dy = pos[v * 3 + 1] - L.middle;
-        const by = (box.inset ?? L.inset) / Math.hypot(dx, dy);
+        const by =
+          insetAt(box.inset ?? L.inset, pos[v * 3 + 2]) / Math.hypot(dx, dy);
         inPos.push(dx - dx * by, pos[v * 3 + 1] - dy * by, pos[v * 3 + 2]);
         inNor.push(-nor[v * 3], -nor[v * 3 + 1], -nor[v * 3 + 2]);
       }
     }
+  }
   const lining = simplify({
     pos: Float32Array.from(inPos),
     nor: Float32Array.from(inNor),
