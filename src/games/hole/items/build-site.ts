@@ -333,7 +333,7 @@ function cabinShell(
   }
 }
 
-export const SITE_BUILDERS: Record<string, Builder> = {
+const BUILDERS: Record<string, Builder> = {
   // ---------------------------------------------------------------- tier 1
   brick(m) {
     m.box(0, 0, 0, 0.24, 0.074, 0.12, S.brick, { paint: true, bevel: 0.008 });
@@ -366,7 +366,7 @@ export const SITE_BUILDERS: Record<string, Builder> = {
     m.cyl(0, 0.3, 0, 0.14, 0.14, 0.012, 12, W, P);
     m.box(-0.07, 0.2, 0.128, 0.04, 0.105, 0.018, W, P);
     m.box(0.02, 0.09, 0.143, 0.12, 0.1, 0.012, S.white);
-    for (const s of [-1, 1]) {
+    for (const s of m.lod === 0 ? [-1, 1] : []) {
       beam(
         m,
         s * 0.146,
@@ -570,7 +570,7 @@ export const SITE_BUILDERS: Record<string, Builder> = {
     pod(m, -0.14, 0.2, 0.4, 0.56, 0.32, S.red, { soft: 0.07 });
     m.cyl(0.03, 0.56, 0.07, 0.05, 0.05, 0.035, 10, S.black);
     exhaust(m, 0.16, 0.54, -0.1, 0.18, 0.022);
-    for (const s of [-1, 1])
+    for (const s of m.lod === 0 ? [-1, 1] : [1])
       bar(m, -0.14, 0.35, -0.47, 0.97, s * 0.17, 0.035, 0.035, S.dark);
     m.cyl(-0.475, 0.975, 0, 0.026, 0.026, 0.46, 8, S.black, { axis: 'z' });
   },
@@ -602,13 +602,13 @@ export const SITE_BUILDERS: Record<string, Builder> = {
       S.steel,
       { mat: 'metal' },
     );
-    for (const s of [-1, 1])
+    for (const s of m.lod === 0 ? [-1, 1] : [])
       m.box(0.37, 0.022, s * 0.108, 0.17, 0.03, 0.012, S.steelDark);
     m.cyl(0.23, 0.038, 0, 0.026, 0.02, 0.1, 8, S.steelDark, { axis: 'x' });
     m.cyl(-0.11, 0.038, 0, 0.019, 0.019, 0.6, 8, S.timber, { axis: 'x' });
     // D grip
     m.box(-0.485, 0.02, 0, 0.035, 0.036, 0.13, S.hivis);
-    for (const s of [-1, 1])
+    for (const s of m.lod === 0 ? [-1, 1] : [])
       beam(
         m,
         -0.4,
@@ -631,7 +631,7 @@ export const SITE_BUILDERS: Record<string, Builder> = {
     for (const z of [-0.0825, -0.0275, 0.0275, 0.0825])
       bars.push([0.078, z, 1]);
     for (const z of [-0.05, 0.005, 0.06]) bars.push([0.128, z, 0]);
-    for (const [y, z, k] of bars)
+    for (const [y, z, k] of bars.filter((_, i) => m.lod === 0 || i % 2 === 0))
       m.cyl(
         k ? 0.015 : -0.01,
         y,
@@ -639,7 +639,7 @@ export const SITE_BUILDERS: Record<string, Builder> = {
         0.026,
         0.026,
         0.99,
-        6,
+        m.lod === 0 ? 6 : 4,
         k ? 0x8a4a2e : S.rust,
         {
           axis: 'x',
@@ -712,6 +712,10 @@ export const SITE_BUILDERS: Record<string, Builder> = {
   generator(m) {
     // an open frame round the engine block
     for (const s of [-1, 1]) {
+      if (m.lod > 0) {
+        m.box(0, 0.05, s * 0.3, 1.14, 0.725, 0.04, S.dark);
+        continue;
+      }
       m.box(0, 0.02, s * 0.3, 1.16, 0.07, 0.07, S.steelDark);
       for (const x of [-0.545, 0.545]) {
         m.box(x, 0, s * 0.3, 0.1, 0.02, 0.12, S.rubber);
@@ -970,7 +974,7 @@ export const SITE_BUILDERS: Record<string, Builder> = {
     for (const sx of [-1, 1])
       for (const sz of [-1, 1]) {
         m.box(sx * 0.7, 0, sz * 0.7, 0.14, 0.15, 0.09, S.black);
-        m.cyl(sx * a, 0.15, sz * a, 0.032, 0.032, 4.05, 8, S.galv, {
+        m.cyl(sx * a, 0.15, sz * a, 0.037, 0.037, 4.05, 8, S.galv, {
           mat: 'metal',
         });
       }
@@ -1497,7 +1501,7 @@ export const SITE_BUILDERS: Record<string, Builder> = {
   fence_panel(m) {
     for (const s of [-1, 1]) {
       m.box(s * 1.6, 0, 0, 0.3, 0.14, 0.7, S.dark, { bevel: 0.05 });
-      m.cyl(s * 1.7, 0.08, 0, 0.032, 0.032, 1.94, 8, S.galv, { mat: 'metal' });
+      m.cyl(s * 1.7, 0.08, 0, 0.04, 0.04, 1.94, 8, S.galv, { mat: 'metal' });
     }
     m.box(0, 1.96, 0, 3.45, 0.055, 0.055, S.galv);
     m.box(0, 0.12, 0, 3.4, 0.055, 0.055, S.galv);
@@ -1806,3 +1810,49 @@ export const SITE_BUILDERS: Record<string, Builder> = {
     hazardZ(m, 0, 0.1, 0.29, 0.25, 0.9, 6);
   },
 };
+
+/**
+ * The simple mesh (shadows, far items) of these small, numerous pieces: fewer sides on round parts, and no thin
+ * plates or tiny fittings.
+ */
+const lean =
+  (build: Builder): Builder =>
+  (m, v, w, d, h) => {
+    if (m.lod === 0) return build(m, v, w, d, h);
+    const { ball, box, cyl } = m;
+    m.ball = (x, y, z, rx, ry, rz, color, o) =>
+      ball.call(m, x, y, z, rx, ry, rz, color, {
+        ...o,
+        seg: Math.min(o?.seg ?? 6, 6),
+        rings: Math.min(o?.rings ?? 3, 3),
+      });
+    m.cyl = (x, y0, z, r0, r1, hh, sides, color, o) => {
+      const r = Math.max(r0, r1);
+      if (r < 0.05 && hh < 0.12) return;
+      cyl.call(
+        m,
+        x,
+        y0,
+        z,
+        r0,
+        r1,
+        hh,
+        Math.min(sides, r > 0.3 ? 10 : r > 0.12 ? 6 : 5),
+        color,
+        o,
+      );
+    };
+    m.box = (x, y0, z, bw, bh, bd, color, o) => {
+      const [a, b, c] = [bw, bh, bd].sort((p, q) => p - q);
+      if (!o?.paint && (c < 0.12 || (a < 0.03 && b < 0.2))) return;
+      box.call(m, x, y0, z, bw, bh, bd, color, o);
+    };
+    build(m, v, w, d, h);
+    m.ball = ball;
+    m.box = box;
+    m.cyl = cyl;
+  };
+
+export const SITE_BUILDERS: Record<string, Builder> = Object.fromEntries(
+  Object.entries(BUILDERS).map(([id, build]) => [id, lean(build)]),
+);
