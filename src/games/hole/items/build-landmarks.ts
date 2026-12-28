@@ -1,9 +1,19 @@
 import type { Builder } from './build-small';
-import { castle } from './build-toys';
+import { castle, dino } from './build-toys';
 import { plushToy } from './build-plush';
-import type { Mesher, Vec3 } from './kit';
 import { humanoid } from './build-toyveh';
-import { F, STOCK, T, studs, type Frac } from './kit-toy';
+import {
+  F,
+  STOCK,
+  T,
+  dot,
+  ell,
+  shade,
+  star,
+  studs,
+  tube,
+  type Frac,
+} from './kit-toy';
 
 /** Toy Emporium landmarks: the atrium centrepieces (tiers 18-25, one or two copies each). */
 const mk =
@@ -31,22 +41,13 @@ function layers(
   }
 }
 
-/** A flat five-pointed star facing +Z. */
-function star(
-  m: Mesher,
-  x: number,
-  y: number,
-  z: number,
-  r: number,
-  color: number,
-): void {
-  const at = (i: number): Vec3 => {
-    const a = (i / 10) * Math.PI * 2;
-    const k = i % 2 ? r * 0.45 : r;
-    return [x + Math.sin(a) * k, y + Math.cos(a) * k, z];
-  };
-  for (let i = 0; i < 10; i++)
-    m.tri([x, y, z], at(i), at(i + 1), color, [0, 0, 1]);
+/** A dinosaur on a stone plinth. */
+function statue(f: Frac, color: number, plates: number): void {
+  const { m, w, d, h } = f;
+  f.box(0, 0, 0, 1, 0.1, 1, T.stone, { bevel: h * 0.025 });
+  m.xf(0, 0.09 * h, 0, () =>
+    dino(m, 0.96 * w, d * 0.95, 0.91 * h, color, plates),
+  );
 }
 
 export const LANDMARK_BUILDERS: Record<string, Builder> = {
@@ -74,36 +75,141 @@ export const LANDMARK_BUILDERS: Record<string, Builder> = {
     castle(f, T.sand, T.red, 2);
   }),
   giant_gift_box: mk((f) => {
-    f.box(0, 0, 0, 1, 0.88, 1, T.red);
-    f.box(0, 0.88, 0, 1.04, 0.12, 1.04, T.darkRed);
-    f.box(0, 0.0, 0, 0.14, 0.88, 1.03, T.yellow);
-    f.box(0, 0.0, 0, 1.03, 0.88, 0.14, T.yellow);
-    f.box(0, 0.98, 0, 0.14, 0.02, 1.06, T.yellow);
-  }),
-  dino_statue_trex: mk((f) => {
-    f.box(0, 0, 0, 1, 0.1, 1, T.stone);
-    f.box(0.0, 0.1, 0, 0.55, 0.45, 0.5, T.green);
-    f.box(-0.38, 0.14, 0, 0.3, 0.26, 0.3, T.darkGreen, { taper: 0.3 });
-    f.box(0.26, 0.45, 0, 0.3, 0.5, 0.4, T.green);
-    f.box(0.4, 0.62, 0, 0.2, 0.3, 0.44, T.green);
-    for (const z of [-1, 1]) {
-      f.box(0.0, 0.1, z * 0.28, 0.2, 0.36, 0.2, T.darkGreen);
-      f.box(0.26, 0.46, z * 0.22, 0.1, 0.16, 0.1, T.darkGreen);
+    const { m, w, d, h } = f;
+    f.box(0, 0, 0, 0.96, 0.74, 0.96, T.red, { bevel: h * 0.03 });
+    f.box(0, 0.7, 0, 1, 0.14, 1, T.darkRed, { bevel: h * 0.03 });
+    // ribbon round the box and over the lid, spots in between
+    f.box(0, 0.01, 0, 0.15, 0.85, 1.02, T.yellow);
+    f.box(0, 0.015, 0, 1.02, 0.84, 0.15, T.yellow);
+    for (const x of [-0.3, 0.3])
+      for (const y of [0.18, 0.46])
+        dot(
+          m,
+          x * w,
+          (y + (x > 0 ? 0.08 : 0)) * h,
+          0.48 * d + 0.012,
+          0.065 * w,
+          T.white,
+          10,
+        );
+    // a big bow: two loops, two tails and a knot
+    for (const sx of [-1, 1]) {
+      ell(
+        m,
+        sx * 0.19 * w,
+        0.93 * h,
+        0,
+        0.2 * w,
+        0.055 * h,
+        0.13 * d,
+        T.yellow,
+        { seg: 12, rings: 6, rz: sx * 0.35 },
+      );
+      tube(
+        m,
+        [
+          [0, 0.87 * h, 0],
+          [sx * 0.18 * w, 0.875 * h, 0.2 * d],
+          [sx * 0.27 * w, 0.87 * h, 0.4 * d],
+        ],
+        [0.02 * h, 0.022 * h, 0.012 * h],
+        T.yellow,
+        6,
+      );
     }
-    f.box(0.38, 0.88, 0.2 + 0.01 / f.d, 0.04, 0.06, 0.03, T.white);
-    for (let i = 0; i < 5; i++)
-      f.box(-0.2 + i * 0.12, 0.52, 0, 0.05, 0.14, 0.08, T.orange);
+    ell(m, 0, 0.93 * h, 0, 0.09 * w, 0.07 * h, 0.09 * d, T.gold, {
+      seg: 10,
+      rings: 6,
+    });
   }),
+  dino_statue_trex: mk((f) => statue(f, T.green, T.orange)),
   dino_statue_brachio: mk((f) => {
-    f.box(0, 0, 0, 1, 0.1, 1, T.stone);
-    f.box(-0.08, 0.1, 0, 0.5, 0.3, 0.7, T.darkGreen);
-    f.box(0.3, 0.3, 0, 0.12, 0.7, 0.3, T.darkGreen, { taper: 0.5 });
-    f.box(0.4, 0.88, 0, 0.18, 0.1, 0.34, T.darkGreen);
-    f.box(-0.42, 0.1, 0, 0.3, 0.16, 0.34, T.green, { taper: 0.3 });
-    for (const x of [-0.2, 0.15])
-      for (const z of [-1, 1]) f.box(x, 0.1, z * 0.3, 0.14, 0.26, 0.2, T.green);
-    for (let i = 0; i < 4; i++)
-      f.box(-0.2 + i * 0.1, 0.38, 0, 0.05, 0.08, 0.06, T.orange);
+    const { m, w, d, h } = f;
+    const c = T.teal;
+    const dark = shade(c, 0.72);
+    f.box(0, 0, 0, 1, 0.09, 1, T.stone, { bevel: h * 0.025 });
+    ell(m, -0.1 * w, 0.34 * h, 0, 0.26 * w, 0.17 * h, 0.36 * d, c, {
+      seg: 14,
+      rings: 8,
+    });
+    ell(m, -0.08 * w, 0.3 * h, 0, 0.2 * w, 0.12 * h, 0.37 * d, T.cream, {
+      seg: 10,
+      rings: 6,
+    });
+    tube(
+      m,
+      [
+        [0.08 * w, 0.4 * h, 0],
+        [0.22 * w, 0.55 * h, 0],
+        [0.28 * w, 0.74 * h, 0],
+        [0.33 * w, 0.89 * h, 0],
+      ],
+      [0.12 * h, 0.075 * h, 0.055 * h, 0.05 * h],
+      c,
+      10,
+    );
+    ell(m, 0.38 * w, 0.92 * h, 0, 0.11 * w, 0.075 * h, 0.2 * d, c, {
+      seg: 12,
+      rings: 7,
+    });
+    tube(
+      m,
+      [
+        [-0.3 * w, 0.34 * h, 0],
+        [-0.42 * w, 0.24 * h, 0],
+        [-0.49 * w, 0.14 * h, 0],
+      ],
+      [0.11 * h, 0.06 * h, 0],
+      c,
+      8,
+    );
+    for (const sz of [-1, 1]) {
+      for (const x of [-0.24, 0.05])
+        m.cyl(
+          x * w,
+          0.08 * h,
+          sz * 0.26 * d,
+          0.06 * w,
+          0.048 * w,
+          0.24 * h,
+          10,
+          dark,
+        );
+      ell(
+        m,
+        0.41 * w,
+        0.945 * h,
+        sz * 0.18 * d,
+        0.022 * w,
+        0.025 * h,
+        0.03 * d,
+        T.white,
+        { seg: 8, rings: 5 },
+      );
+      ell(
+        m,
+        0.425 * w,
+        0.945 * h,
+        sz * 0.205 * d,
+        0.011 * w,
+        0.014 * h,
+        0.012 * d,
+        T.black,
+        { seg: 6, rings: 4 },
+      );
+    }
+    for (let i = 0; i < 5; i++)
+      ell(
+        m,
+        (-0.24 + i * 0.075) * w,
+        (0.47 + Math.sin((i / 4) * Math.PI) * 0.04) * h,
+        0,
+        0.026 * w,
+        0.038 * h,
+        0.07 * d,
+        T.yellow,
+        { seg: 8, rings: 4 },
+      );
   }),
   robot_colossus: mk((f) =>
     humanoid(f, T.blue, T.steelDark, T.yellow, false, 2),

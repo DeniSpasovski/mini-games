@@ -730,3 +730,218 @@ export function goods(
     }
   }
 }
+
+/** Rounded body along X: `w` long, `h` tall, `d` deep, standing on y0. A soft box on the simple mesh. */
+export function pill(
+  m: Mesher,
+  x: number,
+  y0: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  color: number,
+  paint = false,
+  round = 0.4,
+  nose = 0.7,
+): void {
+  if (m.lod === 1) {
+    m.box(x, y0, z, w * 0.96, h, d * 0.96, color, { paint });
+    return;
+  }
+  const e = Math.min(w * 0.18, h * 0.4, d * 0.4);
+  const sec = (at: number, k: number) => ({
+    at,
+    w: d * k,
+    h: h * k,
+    y: y0 + (h * (1 - k)) / 2,
+    round,
+    side: z,
+  });
+  m.loft(
+    [
+      sec(x - w / 2, nose),
+      sec(x - w / 2 + e * 0.35, 0.93),
+      sec(x - w / 2 + e, 1),
+      sec(x + w / 2 - e, 1),
+      sec(x + w / 2 - e * 0.35, 0.93),
+      sec(x + w / 2, nose),
+    ],
+    color,
+    { axis: 'x', seg: 12, paint },
+  );
+}
+
+/** Rounded block built bottom to top (torsos, heads): `w` x `d`, the top `top` times as wide. */
+export function pod(
+  m: Mesher,
+  x: number,
+  y0: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  color: number,
+  paint = false,
+  top = 1,
+  round = 0.4,
+): void {
+  if (m.lod === 1) {
+    m.box(x, y0, z, w * 0.96, h, d * 0.96, color, { paint, taper: top });
+    return;
+  }
+  const sec = (t: number, k: number) => ({
+    at: y0 + h * t,
+    w: w * k * (1 + (top - 1) * t),
+    h: d * k * (1 + (top - 1) * t),
+    y: z,
+    round,
+    side: x,
+  });
+  m.loft(
+    [
+      sec(0, 0.72),
+      sec(0.07, 0.93),
+      sec(0.18, 1),
+      sec(0.82, 1),
+      sec(0.93, 0.93),
+      sec(1, 0.72),
+    ],
+    color,
+    { axis: 'y', seg: 12, paint },
+  );
+}
+
+/** A flat convex outline in x / y, `t` thick around z (fins, wings, stars). */
+export function prism(
+  m: Mesher,
+  pts: [number, number][],
+  t: number,
+  color: number,
+  paint = false,
+): void {
+  const n = pts.length;
+  const cx = pts.reduce((a, p) => a + p[0], 0) / n;
+  const cy = pts.reduce((a, p) => a + p[1], 0) / n;
+  const at = (i: number, z: number): Vec3 => [pts[i % n][0], pts[i % n][1], z];
+  for (const s of [-1, 1])
+    for (let i = 0; i < n; i++)
+      m.tri(
+        [cx, cy, (s * t) / 2],
+        at(i, (s * t) / 2),
+        at(i + 1, (s * t) / 2),
+        color,
+        [0, 0, s],
+        paint,
+      );
+  for (let i = 0; i < n; i++) {
+    const hint: Vec3 = [
+      (pts[i][0] + pts[(i + 1) % n][0]) / 2 - cx,
+      (pts[i][1] + pts[(i + 1) % n][1]) / 2 - cy,
+      0,
+    ];
+    m.quad(
+      at(i, -t / 2),
+      at(i + 1, -t / 2),
+      at(i + 1, t / 2),
+      at(i, t / 2),
+      color,
+      hint,
+      paint,
+    );
+  }
+}
+
+/** Five-point sticker facing +Z (or lying flat with `up`). Full mesh only. */
+export function star(
+  m: Mesher,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  color: number,
+  up = false,
+): void {
+  if (m.lod === 1) return;
+  const at = (i: number): Vec3 => {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+    const k = i % 2 ? r * 0.45 : r;
+    return up
+      ? [x + Math.cos(a) * k, y, z - Math.sin(a) * k]
+      : [x + Math.cos(a) * k, y + Math.sin(a) * k, z];
+  };
+  for (let i = 0; i < 10; i++)
+    m.tri([x, y, z], at(i), at(i + 1), color, up ? [0, 1, 0] : [0, 0, 1]);
+}
+
+/** A capsule on the full mesh, an open five-sided stick on the simple one. */
+export function stick(
+  m: Mesher,
+  a: Vec3,
+  b: Vec3,
+  r: number,
+  color: number,
+  o: { paint?: boolean; mat?: 'metal'; seg?: number } = {},
+): void {
+  if (m.lod === 0) {
+    m.capsule(a, b, r, color, o);
+    return;
+  }
+  const v: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const len = Math.hypot(...v);
+  m.xf(
+    a[0],
+    a[1],
+    a[2],
+    () => m.cyl(0, 0, 0, r, r, len, 4, color, { ...o, caps: false }),
+    Math.atan2(v[0], v[2]),
+    Math.acos(v[1] / len),
+  );
+}
+
+/**
+ * Inflated ring lying flat: ring radius `R`, tube `a` across and `b` tall, centre height `y`.
+ * `color(i)` per segment round the ring gives stripes and icing.
+ */
+export function torus(
+  m: Mesher,
+  cx: number,
+  y: number,
+  cz: number,
+  R: number,
+  a: number,
+  b: number,
+  color: (i: number, j: number) => number,
+  paint: (i: number, j: number) => boolean = () => false,
+): void {
+  const nu = m.lod === 0 ? 24 : 10;
+  const nv = m.lod === 0 ? 8 : 4;
+  const at = (i: number, j: number): [Vec3, Vec3] => {
+    const u = (i / nu) * Math.PI * 2;
+    const v = (j / nv) * Math.PI * 2;
+    const rr = R + Math.cos(v) * a;
+    return [
+      [cx + Math.cos(u) * rr, y + Math.sin(v) * b, cz + Math.sin(u) * rr],
+      [
+        (Math.cos(u) * Math.cos(v)) / a,
+        Math.sin(v) / b,
+        (Math.sin(u) * Math.cos(v)) / a,
+      ],
+    ];
+  };
+  for (let i = 0; i < nu; i++)
+    for (let j = 0; j < nv; j++) {
+      const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+      const hint = at(i + 0.5, j + 0.5)[1];
+      const col = color(Math.floor((i * 24) / nu), Math.floor((j * 8) / nv));
+      const pa = paint(Math.floor((i * 24) / nu), Math.floor((j * 8) / nv));
+      const face = (x: number, k: number, z: number): void =>
+        m.tri(q[x][0], q[k][0], q[z][0], col, hint, pa, undefined, [
+          q[x][1],
+          q[k][1],
+          q[z][1],
+        ]);
+      face(0, 1, 2);
+      face(0, 2, 3);
+    }
+}
