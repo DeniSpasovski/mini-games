@@ -1,3 +1,4 @@
+import { uniformOf } from '../../engine/gpu/world';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -665,6 +666,10 @@ export class TreePieces {
     const entry = (): N => listIn.element(instanceIndex).toVar();
     const source = sourceOf(b, () => entry().x);
     const sizes: N = uniformArray(SIDES, 'uint');
+    // (the passes' own uniforms are read a dispatch, these a render)
+    const eye: N = uniformOf(treeUniforms.tlCam, 'vec3');
+    const px: N = uniformOf(treeUniforms.tlPx, 'float');
+    const high: N = uniformOf(this.height, 'float');
     const ring: Shape = () => {
       const e: N = entry();
       const size: N = uint(vertexIndex).div(uint(SIZE)).toVar();
@@ -677,12 +682,12 @@ export class TreePieces {
       const tree: N = e.x.bitAnd(uint(0xffffff)).mul(TREE_ROWS);
       const t0: N = treesB.element(tree).toVar();
       const q: N = treesB.element(tree.add(1)).toVar();
-      const toCam: N = cam.sub(t0.xyz.add(turn(q, mid.mul(t0.w)))).toVar();
+      const toCam: N = eye.sub(t0.xyz.add(turn(q, mid.mul(t0.w)))).toVar();
       // Metres of the tree a tube WIDE pixels across has from its middle to its side.
       const least: N = toCam
         .length()
         .mul(WIDE / 2)
-        .div(treePx.mul(this.height).mul(t0.w))
+        .div(px.mul(high).mul(t0.w))
         .toVar();
       const own: N = uint(c.w).toVar();
       // The ring's other end (a strip has two corners at each), and which of its own corners this one is.

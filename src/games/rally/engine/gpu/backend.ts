@@ -78,7 +78,7 @@ import { GroundOcclusion } from './ground-ao';
 import { isScreen, outputKey, shareScreen } from './output';
 import { PlantBlades } from './blades';
 import { GpuDepthOfField, GpuPostFx } from './post';
-import { gpuRecipe, RENDERER } from './switch';
+import { gpuRecipe } from './switch';
 import {
   fogScene,
   syncWorldTextures,
@@ -251,7 +251,6 @@ function make(
   const r = new RallyRenderer({
     antialias,
     powerPreference: 'high-performance',
-    forceWebGL: RENDERER === 'webgl2',
     requiredLimits,
   });
   const lib = new RallyNodeLibrary();
@@ -265,15 +264,14 @@ function make(
     tones.set(k, graded(f as unknown as Tone));
   (r as unknown as { library: unknown }).library = lib;
   // No device: `init` fails, and the page takes `WebGLRenderer` (`prepareRenderer`).
-  if (RENDERER === 'webgpu')
-    (r as unknown as { _getFallback: unknown })._getFallback = null;
+  (r as unknown as { _getFallback: unknown })._getFallback = null;
   return r;
 }
 
 /** Makes and starts the page's next renderer (`createRenderer` is synchronous, a WebGPU device is not). */
 export async function prepare(antialias: boolean): Promise<void> {
   if (spare?.antialias === antialias) return;
-  const r = make(antialias, RENDERER === 'webgl2' ? {} : await limits());
+  const r = make(antialias, await limits());
   await r.init();
   freeWhenLeft(r);
   packBuffers(r);

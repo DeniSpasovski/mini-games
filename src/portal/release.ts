@@ -15,4 +15,5 @@ export const GAME_LIST: readonly ReleaseEntry[] = [
   { id: 'hole' },
   { id: 'kaboom' },
   { id: 'ballistic-chess' },
+  { id: 'click-click-connect', hideInProd: true },
 ];

@@ -50,3 +50,5 @@ export const MAX_TREES = 1 << 24;
 export const PREPASS_ORDER = -0.25;
 /** Far crowns and impostors come after the ground (world/terrain-renderer.ts GROUND_ORDER): a hill hides most of them. */
 export const FAR_ORDER = 60;
+/** Their depth, before they are lit. */
+export const FAR_DEPTH_ORDER = FAR_ORDER - 1;
