@@ -486,3 +486,291 @@ export function shade(color: number, k: number): number {
     Math.max(0, Math.min(255, Math.round(((color >> s) & 255) * k)));
   return (c(16) << 16) | (c(8) << 8) | c(0);
 }
+
+// ---------------------------------------------------------------- flat prints and shop stock
+/** A flat rectangle facing +Z, centred on (x, y) at depth z (labels, stickers, screens). */
+export function print(
+  m: Mesher,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  color: number,
+  paint = false,
+): void {
+  const [a, b] = [w / 2, h / 2];
+  m.quad(
+    [x - a, y - b, z],
+    [x + a, y - b, z],
+    [x + a, y + b, z],
+    [x - a, y + b, z],
+    color,
+    [0, 0, 1],
+    paint,
+  );
+}
+
+/** A flat rectangle facing up. */
+export function topPrint(
+  m: Mesher,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  d: number,
+  color: number,
+): void {
+  const [a, b] = [w / 2, d / 2];
+  m.quad(
+    [x - a, y, z - b],
+    [x + a, y, z - b],
+    [x + a, y, z + b],
+    [x - a, y, z + b],
+    color,
+    [0, 1, 0],
+  );
+}
+
+/** A flat n-gon facing +Z (or up with `up`): round stickers, dials, button caps. */
+export function dot(
+  m: Mesher,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  color: number,
+  n = 8,
+  up = false,
+): void {
+  const at = (i: number): Vec3 => {
+    const a = (i / n) * Math.PI * 2;
+    return up
+      ? [x + Math.cos(a) * r, y, z - Math.sin(a) * r]
+      : [x + Math.cos(a) * r, y + Math.sin(a) * r, z];
+  };
+  for (let i = 0; i < n; i++)
+    m.tri([x, y, z], at(i), at(i + 1), color, up ? [0, 1, 0] : [0, 0, 1]);
+}
+
+export type Goods =
+  | 'box'
+  | 'ball'
+  | 'teddy'
+  | 'jar'
+  | 'rings'
+  | 'rocket'
+  | 'robot'
+  | 'car'
+  | 'game';
+
+const FUR = [0xb4793f, 0xf7f5f0, 0xe86aa6, 0x9aa3ad, 0xe8ad55, 0x7cc8f0];
+
+/**
+ * One toy standing on a shelf: it fills `w` x `h` x `d` with its front at `z + d / 2`, base at `y`.
+ * `c` = its colour, `i` varies the print. About 20-150 triangles (a box of 10 on the simple mesh).
+ */
+export function goods(
+  m: Mesher,
+  kind: Goods,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  c: number,
+  i: number,
+): void {
+  const full = m.lod === 0;
+  const front = z + d / 2;
+  const r = Math.min(w, h, d) / 2;
+  const alt = STOCK[(i * 3 + 2) % STOCK.length];
+  const other = alt === c ? T.white : alt;
+  if (kind === 'box') {
+    m.box(x, y, z, w, h, d, c, { hard: true });
+    if (!full) return;
+    // a window with the toy in it, a name band, a stripe on the lid
+    print(m, x, y + h * 0.38, front + 0.006, w * 0.76, h * 0.56, T.white);
+    dot(m, x, y + h * 0.36, front + 0.012, Math.min(w, h) * 0.22, other, 7);
+    print(m, x, y + h * 0.83, front + 0.006, w * 0.86, h * 0.18, T.yellow);
+    topPrint(m, x, y + h + 0.006, z, w * 0.3, d * 0.92, T.white);
+    return;
+  }
+  if (kind === 'game') {
+    // a flat game box lid facing the shopper, two or three stacked
+    const n = 2 + (i % 2);
+    for (let k = 0; k < (full ? n : 1); k++) {
+      const bh = full ? h / n : h;
+      const col = k % 2 ? other : c;
+      m.box(x, y + k * bh, z, w * (1 - k * 0.06), bh * 0.94, d, col, {
+        hard: true,
+      });
+      if (full)
+        print(
+          m,
+          x - w * 0.12,
+          y + (k + 0.47) * bh,
+          front + 0.006,
+          w * 0.45,
+          bh * 0.45,
+          T.white,
+        );
+    }
+    return;
+  }
+  if (!full) {
+    const fur = kind === 'teddy' ? FUR[i % FUR.length] : c;
+    m.box(
+      x,
+      y,
+      z,
+      w * 0.72,
+      h * (kind === 'teddy' ? 0.55 : 0.8),
+      d * 0.6,
+      fur,
+      {
+        hard: true,
+      },
+    );
+    if (kind === 'teddy')
+      m.box(x, y + h * 0.55, z, w * 0.6, h * 0.4, d * 0.55, fur, {
+        hard: true,
+      });
+    return;
+  }
+  if (kind === 'ball') {
+    ell(m, x, y + r, z, r, r, r, c, { seg: 8, rings: 5, mat: 'plastic' });
+    dot(m, x, y + r, z + r * 1.01, r * 0.42, T.white, 7);
+  } else if (kind === 'teddy') {
+    const fur = FUR[i % FUR.length];
+    const s = Math.min(h, w * 1.25);
+    const soft = { seg: 7, rings: 4, mat: 'plush' as const };
+    const tiny = { seg: 5, rings: 3, mat: 'plush' as const };
+    ell(m, x, y + s * 0.26, z, s * 0.27, s * 0.28, s * 0.23, fur, {
+      ...soft,
+      rings: 3,
+    });
+    ell(m, x, y + s * 0.66, z, s * 0.31, s * 0.25, s * 0.25, fur, soft);
+    for (const sx of [-1, 1]) {
+      ell(
+        m,
+        x + sx * s * 0.23,
+        y + s * 0.88,
+        z,
+        s * 0.11,
+        s * 0.11,
+        s * 0.07,
+        fur,
+        tiny,
+      );
+      ell(
+        m,
+        x + sx * s * 0.2,
+        y + s * 0.08,
+        z + s * 0.17,
+        s * 0.1,
+        s * 0.09,
+        s * 0.16,
+        fur,
+        tiny,
+      );
+      dot(
+        m,
+        x + sx * s * 0.12,
+        y + s * 0.71,
+        z + s * 0.262,
+        s * 0.045,
+        T.black,
+        5,
+      );
+    }
+    ell(
+      m,
+      x,
+      y + s * 0.59,
+      z + s * 0.23,
+      s * 0.13,
+      s * 0.09,
+      s * 0.08,
+      T.tan,
+      tiny,
+    );
+    dot(m, x, y + s * 0.62, z + s * 0.316, s * 0.042, T.black, 5);
+  } else if (kind === 'jar') {
+    m.cyl(x, y, z, r, r, h * 0.72, 7, c, { hard: true, mat: 'glass' });
+    m.cyl(x, y + h * 0.72, z, r * 0.8, r * 0.8, h * 0.14, 7, T.red, {
+      hard: true,
+    });
+    print(m, x, y + h * 0.36, z + r * 0.96, r * 1.1, h * 0.28, T.white);
+  } else if (kind === 'rings') {
+    for (let k = 0; k < 4; k++) {
+      const rr = r * (1 - k * 0.17);
+      m.cyl(
+        x,
+        y + k * h * 0.21,
+        z,
+        rr,
+        rr * 0.9,
+        h * 0.2,
+        7,
+        STOCK[(i + k * 2) % 8],
+        {
+          hard: true,
+        },
+      );
+    }
+    ell(m, x, y + h * 0.88, z, r * 0.25, h * 0.09, r * 0.25, T.yellow, {
+      seg: 6,
+      rings: 3,
+    });
+  } else if (kind === 'rocket') {
+    m.cyl(x, y + h * 0.14, z, r * 0.62, r * 0.62, h * 0.54, 8, T.white);
+    m.cyl(x, y + h * 0.68, z, r * 0.62, 0, h * 0.32, 8, c, { bevel: 0 });
+    for (const sx of [-1, 1])
+      m.box(x + sx * r * 0.65, y, z, r * 0.3, h * 0.36, r * 0.25, c, {
+        hard: true,
+        taper: 0.4,
+      });
+    dot(m, x, y + h * 0.45, z + r * 0.66, r * 0.3, T.sky, 7);
+  } else if (kind === 'robot') {
+    m.box(x, y, z, w * 0.3, h * 0.14, d * 0.5, T.steelDark, { hard: true });
+    m.box(x, y + h * 0.14, z, w * 0.66, h * 0.46, d * 0.6, c, { hard: true });
+    m.box(x, y + h * 0.6, z, w * 0.5, h * 0.32, d * 0.5, T.light, {
+      hard: true,
+    });
+    const f = z + d * 0.25 + 0.006;
+    for (const sx of [-1, 1])
+      dot(m, x + sx * w * 0.11, y + h * 0.77, f, w * 0.06, T.navy, 6);
+    print(m, x, y + h * 0.37, z + d * 0.3 + 0.006, w * 0.3, h * 0.2, T.yellow);
+    m.box(x, y + h * 0.92, z, w * 0.07, h * 0.08, w * 0.07, T.red, {
+      hard: true,
+    });
+  } else {
+    // a little car, side on
+    m.box(x, y + h * 0.14, z, w, h * 0.34, d * 0.7, c, { bevel: h * 0.12 });
+    m.box(x - w * 0.06, y + h * 0.48, z, w * 0.52, h * 0.3, d * 0.62, T.sky, {
+      bevel: h * 0.1,
+    });
+    for (const sx of [-1, 1]) {
+      dot(
+        m,
+        x + sx * w * 0.29,
+        y + h * 0.17,
+        z + d * 0.35 + 0.006,
+        h * 0.17,
+        T.rubber,
+        8,
+      );
+      dot(
+        m,
+        x + sx * w * 0.29,
+        y + h * 0.17,
+        z + d * 0.35 + 0.013,
+        h * 0.07,
+        T.light,
+        6,
+      );
+    }
+  }
+}

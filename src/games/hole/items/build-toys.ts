@@ -1,5 +1,20 @@
 import type { Builder } from './build-small';
-import { F, STOCK, T, studs, wheel, type Frac } from './kit-toy';
+import type { Mesher, Vec3 } from './kit';
+import {
+  F,
+  STOCK,
+  T,
+  dot,
+  ell,
+  goods,
+  print,
+  studs,
+  topPrint,
+  tube,
+  wheel,
+  type Frac,
+  type Goods,
+} from './kit-toy';
 
 /**
  * Toy Emporium builders, part 1: bricks, figures, small toys, games, dolls and
@@ -11,60 +26,182 @@ const mk =
   (m, v, w, d, h) =>
     fn(F(m, w, d, h), v);
 
+/** What a shelf unit carries: the goods of each row, cycled. */
+type Stock = 'mixed' | 'games' | 'teddies' | 'machines' | 'dolls' | 'boxes';
+
+const STOCKS: Record<Stock, { rows: Goods[][]; colors: number[] }> = {
+  mixed: {
+    rows: [
+      ['box', 'box', 'ball', 'box', 'rings'],
+      ['car', 'box', 'teddy', 'jar', 'box'],
+      ['ball', 'rocket', 'box', 'box', 'teddy'],
+    ],
+    colors: [T.red, T.blue, T.yellow, T.green, T.orange, T.purple],
+  },
+  games: {
+    rows: [['game'], ['game', 'game', 'box'], ['game']],
+    colors: [T.blue, T.red, T.green, T.purple, T.teal, T.orange],
+  },
+  teddies: {
+    rows: [['teddy']],
+    colors: [T.pink, T.blue, T.yellow],
+  },
+  machines: {
+    rows: [
+      ['robot', 'box', 'rocket'],
+      ['car', 'robot', 'box'],
+      ['box', 'car', 'box'],
+    ],
+    colors: [T.teal, T.red, T.yellow, T.navy, T.green, T.orange],
+  },
+  dolls: {
+    rows: [
+      ['box', 'teddy', 'box'],
+      ['jar', 'box', 'box', 'rings'],
+    ],
+    colors: [T.hotPink, T.purple, T.pink, T.sky, T.teal],
+  },
+  boxes: {
+    rows: [['box']],
+    colors: STOCK,
+  },
+};
+
 /**
- * Shelf unit facing +Z: back panel, uprights, boards, and stock blocks on each board. The unit is
- * **terraced** (every higher board is set back by `step`) and the top cap only covers the top board, so
- * the top-down game camera sees the stock of every row, not just a roof.
+ * Shelf unit facing +Z, standing from y0 and filling w x h x d (m): back with a header sign, rounded
+ * end panels and terraced boards (each higher one set back), so the camera looking down sees toys on
+ * every row and on the top deck, not a roof. The simple mesh shows each row as three blocks.
  */
-function shelf(
-  f: Frac,
+function shelfUnit(
+  m: Mesher,
+  w: number,
+  d: number,
+  h: number,
   rows: number,
-  kind: 'box' | 'tall' | 'plush' | 'flat',
-  palette: number[],
-  frame: number = T.light,
-  cap: number = T.steel,
+  stock: Stock,
+  frame: number,
+  sign: number,
+  seed = 0,
+  /** Slot width factor: long runs carry bigger, fewer goods. */
+  roomy = 1,
 ): void {
-  const n = Math.max(
-    2,
-    Math.min(10, Math.round(f.w / (kind === 'plush' ? 0.7 : 0.4))),
-  );
-  const step = Math.min(0.16, 0.46 / rows);
-  const front = (r: number) => 0.47 - r * step;
-  f.box(0, 0.02, -0.43, 0.98, 0.98, 0.1, frame);
-  f.box(0, 0, 0, 0.96, 0.07, 0.94, T.dark);
-  for (const sx of [-1, 1]) f.box(sx * 0.48, 0, 0, 0.04, 1, 1, frame);
-  // the cap sits on the top board only (from the back panel to just past that board's front edge)
-  const capFront = front(rows - 1) + 0.03;
-  f.box(0, 0.96, (capFront - 0.49) / 2, 0.92, 0.04, capFront + 0.49, cap);
-  const usable = 0.86;
+  const { rows: kinds, colors } = STOCKS[stock];
+  const full = m.lod === 0;
+  const side = Math.min(0.09, w * 0.05);
+  const inner = w - side * 2;
+  const back = -d / 2 + d * 0.11;
+  const deck = h * 0.74;
+  const rh = (deck - h * 0.07) / (rows - 1);
+  const step = Math.min(d * 0.2, (d * 0.6) / (rows - 1));
+  m.box(0, 0, -d / 2 + d * 0.06, w - side, h * 0.93, d * 0.1, frame, {
+    hard: true,
+  });
+  m.box(0, 0, 0, inner, h * 0.07, d * 0.94, T.dark, { hard: true });
+  for (const sx of [-1, 1])
+    m.box(sx * (w / 2 - side / 2), 0, 0, side, h * 0.6, d, frame, {
+      bevel: side * 0.4,
+    });
+  // header sign with a row of bright dots
+  m.box(0, h * 0.86, -d / 2 + d * 0.08, w, h * 0.14, d * 0.16, sign, {
+    bevel: h * 0.03,
+  });
+  if (full)
+    for (let k = -2; k <= 2; k++)
+      dot(
+        m,
+        k * w * 0.15,
+        h * 0.93,
+        -d / 2 + d * 0.16 + 0.008,
+        h * 0.035,
+        k % 2 ? T.white : T.yellow,
+        6,
+      );
   for (let r = 0; r < rows; r++) {
-    const y0 = 0.09 + (r * usable) / rows;
-    const rh = usable / rows;
-    const fz = front(r);
-    const dep = fz + 0.38; // board: from just in front of the back panel to its front edge
-    f.box(0, y0, (fz - 0.38) / 2, 0.92, 0.03, dep, T.white);
+    const top = r === rows - 1;
+    const y = h * 0.07 + r * rh;
+    const front = d * 0.47 - r * step;
+    const depth = front - back;
+    if (r > 0) {
+      m.box(
+        0,
+        y - h * 0.025,
+        (front + back) / 2,
+        inner,
+        h * 0.025,
+        depth,
+        T.white,
+        {
+          hard: true,
+        },
+      );
+      if (full)
+        print(m, 0, y - h * 0.0125, front + 0.007, inner, h * 0.02, sign);
+    }
+    const room = top ? h - y - h * 0.03 : rh - h * 0.045;
+    const list = kinds[(r + seed) % kinds.length];
+    const wide = list[0] === 'game' ? 0.55 : list[0] === 'teddy' ? 0.5 : 0.42;
+    const n = full
+      ? Math.max(2, Math.min(top ? 7 : 8, Math.round(inner / (wide * roomy))))
+      : 3;
+    const slot = inner / n;
     for (let i = 0; i < n; i++) {
-      const cx = -0.44 + ((i + 0.5) * 0.88) / n;
-      const col = palette[(i * 3 + r) % palette.length];
-      const bh = rh * (kind === 'tall' ? 0.78 : 0.5 + ((i + r) % 3) * 0.12);
-      const bw = (0.88 / n) * (kind === 'plush' ? 0.9 : 0.78);
-      const dd = Math.min(0.4 + ((i + r) % 3) * 0.05, dep - 0.08);
-      const zc = fz - 0.04 - dd / 2; // stock stands at the front of its board
-      if (kind === 'plush')
-        f.puff(
-          cx,
-          y0 + 0.03,
-          fz - 0.04 - (dep - 0.08) / 2,
-          bw,
-          rh * 0.8,
-          dep - 0.08,
-          col,
-        );
-      else if (kind === 'flat')
-        f.box(cx, y0 + 0.03, fz - 0.04 - dd * 0.2, bw, bh, dd * 0.4, col);
-      else f.box(cx, y0 + 0.03, zc, bw, bh, dd, col);
+      const at = i + r * 2 + seed;
+      const kind = full ? list[at % list.length] : 'box';
+      const bw = slot * (full ? 0.86 : 0.93);
+      const bh = room * (0.72 + ((at * 5) % 4) * 0.08);
+      const bd = Math.min(depth - d * 0.05, bw * (kind === 'game' ? 0.7 : 0.9));
+      goods(
+        m,
+        kind,
+        -inner / 2 + slot * (i + 0.5),
+        y,
+        front - d * 0.04 - bd / 2,
+        bw,
+        bh,
+        bd,
+        colors[(i * 5 + r * 3 + seed) % colors.length],
+        at,
+      );
     }
   }
+}
+
+const shelf = (
+  f: Frac,
+  rows: number,
+  stock: Stock,
+  frame: number = T.light,
+  sign: number = T.red,
+  seed = 0,
+): void => shelfUnit(f.m, f.w, f.d, f.h, rows, stock, frame, sign, seed);
+
+/** A cardboard parcel (or a gift in `color` without the label): tape over the top and down the front. */
+function parcel(
+  m: Mesher,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  color: number,
+  label = true,
+): void {
+  m.box(x, y, z, w, h, d, color, { bevel: Math.min(w, h, d) * 0.06 });
+  if (m.lod === 1) return;
+  const tape = label ? 0xe8d9a8 : T.white;
+  topPrint(m, x, y + h + 0.006, z, w * 0.14, d * 0.86, tape);
+  print(m, x, y + h * 0.5, z + d / 2 + 0.006, w * 0.14, h * 0.86, tape);
+  if (label)
+    print(
+      m,
+      x + w * 0.27,
+      y + h * 0.3,
+      z + d / 2 + 0.006,
+      w * 0.26,
+      h * 0.24,
+      T.white,
+    );
 }
 
 function openCrate(f: Frac, wall: number, inner: number): void {
@@ -324,15 +461,7 @@ export const TOY_BUILDERS: Record<string, Builder> = {
         );
     }
   }),
-  figure_shelf: mk((f) =>
-    shelf(
-      f,
-      3,
-      'tall',
-      [T.red, T.blue, T.yellow, T.green, T.orange],
-      T.woodDark,
-    ),
-  ),
+  figure_shelf: mk((f) => shelf(f, 3, 'machines', T.woodDark, T.orange)),
   dino_figure_big: mk((f) => {
     f.box(0, 0.12, 0, 0.5, 0.38, 0.6, T.green);
     f.box(-0.38, 0.14, 0, 0.26, 0.16, 0.26, T.darkGreen, { taper: 0.4 });
@@ -351,16 +480,7 @@ export const TOY_BUILDERS: Record<string, Builder> = {
         T.orange,
       );
   }),
-  figure_gondola: mk((f) =>
-    shelf(
-      f,
-      4,
-      'tall',
-      [T.red, T.blue, T.yellow, T.green, T.purple, T.orange],
-      T.light,
-      T.red,
-    ),
-  ),
+  figure_gondola: mk((f) => shelf(f, 4, 'machines', T.light, T.red, 1)),
   figure_pyramid: mk((f) => {
     f.box(0, 0, 0, 1, 0.3, 1, T.blue);
     f.box(0, 0.3, 0, 0.72, 0.3, 0.72, T.red);
@@ -402,10 +522,33 @@ export const TOY_BUILDERS: Record<string, Builder> = {
       f.box(0.38, 0.72, 0.15 + sz * 0.085, 0.03, 0.04, 0.02, T.black);
   }),
   // ---------------------------------------------------------------- small toys
-  bouncy_ball: mk((f) => {
-    f.puff(0, 0, 0, 1, 1, 1, T.red, true);
-    f.box(0, 0.4, 0, 1.02, 0.18, 0.7, T.white);
-  }),
+  bouncy_ball: (m, _v, w) => {
+    const r = w / 2;
+    m.ball(0, r, 0, r, r, r, T.red, { paint: true, seg: 8, rings: 5 });
+    if (m.lod === 1) return;
+    // a white star on the crown
+    for (let i = 0; i < 5; i++) {
+      const at = (k: number, rr: number): Vec3 => {
+        const a = (k / 10) * Math.PI * 2;
+        return [Math.sin(a) * rr, r * 2 + 0.002, Math.cos(a) * rr];
+      };
+      const k = i * 2;
+      m.tri(
+        at(k - 1, r * 0.22),
+        at(k, r * 0.55),
+        at(k + 1, r * 0.22),
+        T.white,
+        [0, 1, 0],
+      );
+      m.tri(
+        [0, r * 2 + 0.002, 0],
+        at(k - 1, r * 0.22),
+        at(k + 1, r * 0.22),
+        T.white,
+        [0, 1, 0],
+      );
+    }
+  },
   alphabet_block: mk((f) => {
     f.box(0, 0, 0, 1, 1, 1, T.yellow);
     f.box(0, 0.3, 0.5 + 0.012 / f.d, 0.4, 0.4, 0.03, T.red);
@@ -418,36 +561,47 @@ export const TOY_BUILDERS: Record<string, Builder> = {
     f.box(0.38, 0.74, 0.3 + 0.01 / f.d, 0.08, 0.1, 0.04, T.black);
     f.box(-0.45, 0.2, 0, 0.1, 0.2, 0.4, T.yellow, { taper: 0.6 });
   }),
-  packing_peanuts: mk((f) => {
-    f.box(0, 0, 0, 1, 0.3, 1, T.cream);
-    for (let i = 0; i < 9; i++)
-      f.at(
-        ((i % 3) - 1) * 0.3,
-        0.3,
-        (Math.floor(i / 3) - 1) * 0.3,
-        () =>
-          f.m.box(
-            0,
-            0,
-            0,
-            0.22 * f.w,
-            (0.5 + (i % 3) * 0.1) * f.h,
-            0.12 * f.d,
-            i % 2 ? T.white : T.light,
-          ),
-        i * 0.7,
-      );
-  }),
+  packing_peanuts: (m, _v, w, d, h) =>
+    m.fitted(w, d, h, (m) => {
+      const r = h * 0.28;
+      for (let i = 0; i < (m.lod === 0 ? 9 : 5); i++) {
+        const a = i * 2.4;
+        const k = 0.34 * Math.sqrt(i / 8);
+        const x = Math.cos(a) * k * w;
+        const z = Math.sin(a) * k * d;
+        const lift = i < 3 ? h - r * 2 : i < 5 ? (h - r * 2) * 0.5 : 0;
+        const y = r + lift + i * 0.007;
+        const dx = Math.cos(i * 1.9) * w * 0.1;
+        const dz = Math.sin(i * 1.9) * d * 0.1;
+        m.capsule(
+          [x - dx, y, z - dz],
+          [x + dx, y, z + dz],
+          r,
+          i % 3 ? T.white : 0xf6ecd4,
+          { seg: 6, mat: 'matte' },
+        );
+      }
+    }),
   confetti_pile: mk((f) => {
-    f.box(0, 0, 0, 1, 0.2, 1, T.pink);
-    for (let i = 0; i < 6; i++)
+    // loose paper squares and curls
+    for (let i = 0; i < (f.m.lod === 0 ? 16 : 7); i++) {
+      const a = i * 2.4;
+      const r = 0.42 * Math.sqrt((i + 0.5) / 16);
       f.at(
-        ((i % 3) - 1) * 0.3,
-        0.2,
-        (Math.floor(i / 3) - 0.5) * 0.5,
-        () => f.m.box(0, 0, 0, 0.22 * f.w, 0.8 * f.h, 0.22 * f.d, STOCK[i]),
-        i,
+        Math.cos(a) * r,
+        (i % 4) * 0.2,
+        Math.sin(a) * r,
+        () =>
+          f.m.box(0, 0, 0, 0.15 * f.w, 0.28 * f.h, 0.085 * f.d, STOCK[i % 8], {
+            hard: true,
+          }),
+        i * 1.7,
       );
+    }
+    for (const sx of [-1, 1])
+      f.box(sx * 0.44, 0, sx * 0.1, 0.1, 1, 0.1, T.gold, { hard: true });
+    for (const sz of [-1, 1])
+      f.box(sz * 0.05, 0, sz * 0.44, 0.1, 0.7, 0.1, T.pink, { hard: true });
   }),
   balloon_bunch: mk((f) => {
     f.box(0, 0, 0, 0.3, 0.1, 0.3, T.dark);
@@ -503,17 +657,103 @@ export const TOY_BUILDERS: Record<string, Builder> = {
     f.cyl(0, 0.9, 0, 0.14, 0.12, 0.1, 8, T.red);
   }),
   toy_basket: mk((f) => {
-    f.box(0, 0, 0, 1, 0.4, 0.8, T.red, { taper: 1.1 });
-    f.box(0, 0.4, 0, 0.12, 0.6, 0.04, T.dark);
-    f.box(0, 0.94, 0, 0.9, 0.06, 0.1, T.dark);
-    f.box(-0.2, 0.4, 0, 0.3, 0.3, 0.4, T.blue);
-    f.puff(0.2, 0.4, 0, 0.3, 0.3, 0.4, T.pink);
+    const { m, w, d, h } = f;
+    const full = m.lod === 0;
+    // a woven basket with two painted bands, full of toys
+    const wall = (at: number, k: number, hh: number) => ({
+      at,
+      w: w * k,
+      h: d * k,
+      round: hh,
+    });
+    m.loft([wall(0, 0.82, 0.35), wall(h * 0.45, 0.97, 0.35)], 0xc8904e, {
+      axis: 'y',
+      seg: 14,
+    });
+    m.loft([wall(h * 0.38, 0.99, 0.35), wall(h * 0.47, 1, 0.35)], T.red, {
+      axis: 'y',
+      seg: 14,
+      caps: false,
+    });
+    if (full)
+      for (let i = -2; i <= 2; i++)
+        print(m, i * w * 0.16, h * 0.2, d * 0.462, w * 0.05, h * 0.3, 0xa9743a);
+    // handle arching over
+    const arch = Array.from({ length: 9 }, (_, i): Vec3 => {
+      const a = (i / 8) * Math.PI;
+      return [
+        -Math.cos(a) * w * 0.45,
+        h * 0.44 + Math.sin(a) * h * 0.53,
+        -d * 0.12,
+      ];
+    });
+    tube(
+      m,
+      arch,
+      arch.map(() => h * 0.035),
+      0x9c6a34,
+      6,
+    );
+    const top = h * 0.45;
+    ell(
+      m,
+      w * 0.22,
+      top + h * 0.1,
+      -d * 0.1,
+      h * 0.22,
+      h * 0.22,
+      h * 0.22,
+      T.blue,
+      {
+        seg: 8,
+        rings: 5,
+        mat: 'plastic',
+      },
+    );
+    goods(
+      m,
+      'teddy',
+      -w * 0.18,
+      top - h * 0.1,
+      0,
+      w * 0.34,
+      h * 0.55,
+      d * 0.3,
+      T.brown,
+      0,
+    );
+    f.at(
+      0.14,
+      0.45,
+      0.2,
+      () => m.box(0, 0, 0, h * 0.26, h * 0.26, h * 0.26, T.yellow),
+      0.5,
+    );
   }),
   price_standee: mk((f) => {
-    f.box(0, 0, 0, 0.8, 0.06, 1, T.dark);
-    f.box(0, 0.06, -0.2, 0.1, 0.4, 0.14, T.steel);
-    f.box(0, 0.4, -0.2, 1, 0.6, 0.12, T.yellow);
-    f.box(0, 0.5, -0.2 + 0.07 + 0.01 / f.d, 0.7, 0.34, 0.03, T.red);
+    const { m, w, d, h } = f;
+    const full = m.lod === 0;
+    m.cyl(0, 0, 0, w * 0.34, w * 0.3, h * 0.05, 10, T.steelDark);
+    m.cyl(0, h * 0.05, -d * 0.2, w * 0.045, w * 0.045, h * 0.55, 6, T.chrome);
+    // a round sale sign with a burst
+    const y = h - w * 0.5;
+    const z = -d * 0.2;
+    m.cyl(0, y, z, w * 0.5, w * 0.5, d * 0.16, 14, T.red, { axis: 'z' });
+    const front = z + d * 0.08 + 0.008;
+    dot(m, 0, y, front, w * 0.38, T.yellow, full ? 14 : 8);
+    if (!full) return;
+    dot(m, -w * 0.13, y + w * 0.12, front + 0.006, w * 0.09, T.red, 8);
+    dot(m, w * 0.13, y - w * 0.12, front + 0.006, w * 0.09, T.red, 8);
+    f.at(0, y / h, (front + 0.006) / d, () =>
+      m.quad(
+        [-w * 0.2, -w * 0.24, 0],
+        [-w * 0.12, -w * 0.24, 0],
+        [w * 0.2, w * 0.24, 0],
+        [w * 0.12, w * 0.24, 0],
+        T.red,
+        [0, 0, 1],
+      ),
+    );
   }),
   spinner_rack: mk((f) => {
     f.cyl(0, 0, 0, 0.5, 0.5, 0.06, 8, T.dark);
@@ -700,16 +940,7 @@ export const TOY_BUILDERS: Record<string, Builder> = {
     f.box(-0.3, 0.88, 0.1, 0.1, 0.12, 0.1, T.red);
     f.box(0.3, 0.88, -0.1, 0.1, 0.12, 0.1, T.yellow);
   }),
-  game_shelf: mk((f) =>
-    shelf(
-      f,
-      4,
-      'flat',
-      [T.red, T.blue, T.green, T.yellow, T.purple],
-      T.woodDark,
-      T.wood,
-    ),
-  ),
+  game_shelf: mk((f) => shelf(f, 4, 'games', T.woodDark, T.navy)),
   ball_pit: mk((f) => {
     f.box(0, 0, 0, 1, 0.44, 1, T.blue);
     f.box(0, 0.1, 0, 0.9, 0.5, 0.9, T.sky);
@@ -846,9 +1077,40 @@ export const TOY_BUILDERS: Record<string, Builder> = {
   play_castle_big: mk((f) => castle(f, T.sand, T.blue, 2)),
   // ---------------------------------------------------------------- store fixtures
   cardboard_box: mk((f) => {
-    f.box(0, 0, 0, 1, 0.9, 1, T.cardboard);
-    f.box(0, 0.9, 0, 1, 0.1, 0.4, T.cardboardDark);
-    f.box(0, 0.4, 0.5 + 0.01 / f.d, 0.4, 0.2, 0.03, T.white);
+    parcel(f.m, 0, 0, 0, f.w, f.h * 0.86, f.d, T.cardboard);
+    // one flap stands open
+    f.at(
+      0,
+      0.86,
+      -0.5,
+      () =>
+        f.m.box(
+          0,
+          0,
+          0.05 * f.d,
+          f.w * 0.9,
+          0.05 * f.h,
+          f.d * 0.14,
+          T.cardboardDark,
+          {
+            hard: true,
+          },
+        ),
+      0,
+      -1.1,
+    );
+    goods(
+      f.m,
+      'ball',
+      0.2 * f.w,
+      f.h * 0.7,
+      0,
+      f.w * 0.3,
+      f.h * 0.3,
+      f.d * 0.3,
+      T.red,
+      0,
+    );
   }),
   hand_truck: mk((f) => {
     f.box(0, 0.1, 0.3, 0.9, 0.04, 0.4, T.steel);
@@ -858,45 +1120,264 @@ export const TOY_BUILDERS: Record<string, Builder> = {
     wheel(f, 0, 0.1, 0.0, 0.1, 0.6, T.rubber, T.steel);
   }),
   shopping_cart_toys: mk((f) => {
-    f.box(0, 0.35, 0, 1, 0.4, 0.8, T.steel, { taper: 1.1 });
-    f.box(0, 0.35, 0, 0.9, 0.42, 0.7, T.light, { taper: 1.1, hard: true });
-    f.box(-0.44, 0.75, 0, 0.06, 0.25, 0.8, T.red);
-    f.box(0.0, 0.1, 0, 0.8, 0.05, 0.6, T.steel);
-    f.puff(-0.15, 0.7, 0, 0.3, 0.2, 0.4, T.brown);
-    f.box(0.2, 0.7, 0.05, 0.3, 0.14, 0.3, T.blue);
-    for (const x of [-0.35, 0.35])
-      for (const z of [-1, 1]) f.box(x, 0, z * 0.32, 0.12, 0.12, 0.12, T.dark);
+    const { m, w, d, h } = f;
+    const full = m.lod === 0;
+    const wire = (a: Vec3, b: Vec3, r = h * 0.022) =>
+      full
+        ? tube(m, [a, b], [r, r], T.chrome, 5)
+        : m.box(
+            (a[0] + b[0]) / 2,
+            Math.min(a[1], b[1]),
+            (a[2] + b[2]) / 2,
+            Math.abs(a[0] - b[0]) + r * 2,
+            Math.abs(a[1] - b[1]) + r * 2,
+            Math.abs(a[2] - b[2]) + r * 2,
+            T.chrome,
+            { hard: true },
+          );
+    const [y0, y1] = [h * 0.36, h * 0.74];
+    m.box(0, y0 - h * 0.03, 0, w * 0.84, h * 0.05, d * 0.74, T.steel, {
+      hard: true,
+    });
+    for (const sz of [-1, 1]) {
+      wire(
+        [-w * 0.46, y1, sz * d * 0.44],
+        [w * 0.46, y1, sz * d * 0.44],
+        h * 0.035,
+      );
+      for (let i = 0; full && i < 4; i++) {
+        const x = -w * 0.4 + (i / 3) * w * 0.8;
+        wire([x, y0, sz * d * 0.38], [x * 1.12, y1, sz * d * 0.44]);
+      }
+      wire(
+        [-w * 0.34, h * 0.12, sz * d * 0.36],
+        [-w * 0.34, y0, sz * d * 0.36],
+      );
+      wire([w * 0.34, h * 0.12, sz * d * 0.36], [w * 0.34, y0, sz * d * 0.36]);
+      for (const sx of [-1, 1]) {
+        if (!full)
+          m.box(
+            sx * w * 0.36,
+            0,
+            sz * d * 0.4,
+            h * 0.14,
+            h * 0.16,
+            d * 0.12,
+            T.dark,
+            { hard: true },
+          );
+        else
+          m.cyl(
+            sx * w * 0.36,
+            h * 0.08,
+            sz * d * 0.4,
+            h * 0.08,
+            h * 0.08,
+            d * 0.12,
+            9,
+            T.dark,
+            {
+              axis: 'z',
+            },
+          );
+      }
+    }
+    for (const sx of [-1, 1])
+      wire(
+        [sx * w * 0.46, y1, -d * 0.44],
+        [sx * w * 0.46, y1, d * 0.44],
+        h * 0.035,
+      );
+    // red push handle
+    for (const sz of [-1, 1])
+      wire([-w * 0.46, y1, sz * d * 0.4], [-w * 0.48, h * 0.96, sz * d * 0.4]);
+    m.capsule(
+      [-w * 0.48, h * 0.96, -d * 0.44],
+      [-w * 0.48, h * 0.96, d * 0.44],
+      h * 0.04,
+      T.red,
+      {
+        seg: 6,
+      },
+    );
+    // the haul
+    goods(
+      m,
+      'teddy',
+      -w * 0.2,
+      y0,
+      -d * 0.02,
+      w * 0.34,
+      h * 0.62,
+      d * 0.4,
+      T.brown,
+      0,
+    );
+    goods(
+      m,
+      'box',
+      w * 0.2,
+      y0,
+      -d * 0.1,
+      w * 0.3,
+      h * 0.5,
+      d * 0.34,
+      T.blue,
+      1,
+    );
+    ell(
+      m,
+      w * 0.14,
+      y0 + h * 0.16,
+      d * 0.2,
+      h * 0.16,
+      h * 0.16,
+      h * 0.16,
+      T.red,
+      {
+        seg: 8,
+        rings: 5,
+        mat: 'plastic',
+      },
+    );
   }),
   box_stack: mk((f) => {
-    f.box(0, 0, 0, 1, 0.34, 1, T.cardboard);
-    f.box(0.02, 0.34, 0.02, 0.9, 0.33, 0.9, T.cardboardDark);
-    f.box(-0.06, 0.67, -0.03, 0.8, 0.3, 0.76, T.cardboard);
-    f.box(0.1, 0.97, 0.1, 0.4, 0.03, 0.4, T.white);
+    const { m, w, d, h } = f;
+    parcel(m, 0, 0, 0, w, h * 0.38, d, T.cardboard);
+    f.at(
+      0.03,
+      0.38,
+      0.02,
+      () => parcel(m, 0, 0, 0, w * 0.84, h * 0.34, d * 0.84, T.cardboardDark),
+      0.18,
+    );
+    f.at(
+      -0.04,
+      0.72,
+      -0.03,
+      () => parcel(m, 0, 0, 0, w * 0.68, h * 0.28, d * 0.66, T.cardboard),
+      -0.22,
+    );
   }),
   pallet_boxes: mk((f) => {
-    f.box(0, 0, 0, 1, 0.1, 1, T.woodDark);
-    f.box(0, 0.1, 0, 0.96, 0.05, 0.96, T.wood);
-    f.box(-0.02, 0.15, 0, 0.94, 0.5, 0.94, T.cardboard);
-    f.box(0.04, 0.65, 0.02, 0.8, 0.35, 0.8, T.cardboardDark);
-    f.box(0.3, 0.65, 0.5, 0.2, 0.2, 0.03, T.white);
+    const { m, w, d, h } = f;
+    for (let i = -2; i <= 2; i++)
+      f.box(0, 0.08, i * 0.215, 1, 0.05, 0.14, T.wood, { hard: true });
+    for (const sx of [-1, 0, 1])
+      f.box(sx * 0.42, 0, 0, 0.12, 0.08, 0.96, T.woodDark, { hard: true });
+    for (const sx of [-1, 1])
+      parcel(
+        m,
+        sx * w * 0.245,
+        h * 0.13,
+        0,
+        w * 0.47,
+        h * 0.5,
+        d * 0.92,
+        sx > 0 ? T.cardboard : T.cardboardDark,
+      );
+    f.at(
+      0.02,
+      0.63,
+      0,
+      () => parcel(m, 0, 0, 0, w * 0.7, h * 0.37, d * 0.7, T.cardboard),
+      0.15,
+    );
   }),
-  end_cap_display: mk((f) => shelf(f, 3, 'box', STOCK, T.red, T.yellow)),
+  end_cap_display: mk((f) => shelf(f, 3, 'mixed', T.red, T.yellow)),
   display_table: mk((f) => {
-    f.box(0, 0.4, 0, 1, 0.1, 1, T.woodDark);
+    const { m, w, d, h } = f;
+    const top = h * 0.52;
     for (const sx of [-1, 1])
       for (const sz of [-1, 1])
-        f.box(sx * 0.44, 0, sz * 0.44, 0.1, 0.4, 0.1, T.dark);
-    f.box(0, 0.5, 0, 0.96, 0.06, 0.96, T.red);
-    for (let i = 0; i < 6; i++)
-      f.box(
-        ((i % 3) - 1) * 0.3,
-        0.56,
-        (Math.floor(i / 3) - 0.5) * 0.4,
-        0.22,
-        0.28 + (i % 3) * 0.1,
-        0.22,
-        STOCK[i],
-      );
+        m.box(
+          sx * w * 0.4,
+          0,
+          sz * d * 0.4,
+          w * 0.07,
+          top,
+          d * 0.08,
+          T.woodDark,
+          { hard: true },
+        );
+    // cloth with a scalloped hem
+    m.box(0, top * 0.55, 0, w * 0.97, top * 0.45, d * 0.97, T.red, {
+      bevel: h * 0.03,
+    });
+    m.box(0, top, 0, w, h * 0.07, d, T.white, { bevel: h * 0.025 });
+    if (m.lod === 0)
+      for (let i = 0; i < 7; i++)
+        dot(
+          m,
+          (i - 3) * w * 0.135,
+          top * 0.55,
+          d * 0.485 + 0.008,
+          w * 0.06,
+          T.red,
+          8,
+        );
+    const y = top + h * 0.07;
+    goods(m, 'teddy', 0, y, -d * 0.12, w * 0.3, h - y, d * 0.3, T.brown, 0);
+    goods(
+      m,
+      'box',
+      -w * 0.31,
+      y,
+      -d * 0.2,
+      w * 0.26,
+      h * 0.3,
+      d * 0.3,
+      T.blue,
+      2,
+    );
+    goods(
+      m,
+      'box',
+      w * 0.32,
+      y,
+      -d * 0.18,
+      w * 0.24,
+      h * 0.36,
+      d * 0.28,
+      T.green,
+      3,
+    );
+    goods(
+      m,
+      'car',
+      -w * 0.24,
+      y,
+      d * 0.24,
+      w * 0.3,
+      h * 0.18,
+      d * 0.2,
+      T.yellow,
+      1,
+    );
+    goods(
+      m,
+      'ball',
+      w * 0.08,
+      y,
+      d * 0.26,
+      w * 0.16,
+      h * 0.2,
+      d * 0.2,
+      T.purple,
+      1,
+    );
+    goods(
+      m,
+      'rings',
+      w * 0.34,
+      y,
+      d * 0.2,
+      w * 0.16,
+      h * 0.3,
+      d * 0.2,
+      T.teal,
+      4,
+    );
   }),
   shipping_crate: mk((f) => {
     f.box(0, 0, 0, 1, 1, 1, T.wood);
@@ -906,29 +1387,115 @@ export const TOY_BUILDERS: Record<string, Builder> = {
     f.box(0, 0.3, 0.5 + 0.03, 0.5, 0.3, 0.02, T.white);
   }),
   gondola_shelf: mk((f, v) => {
-    const sets: ['box' | 'tall' | 'plush' | 'flat', number[]][] = [
-      ['box', [T.red, T.blue, T.yellow, T.green, T.orange, T.purple]],
-      ['tall', [T.green, T.navy, T.red, T.yellow, T.teal]],
-      ['plush', [T.brown, T.panda, T.gray, T.pink, T.orange]],
-      ['flat', [T.blue, T.red, T.green, T.yellow, T.purple]],
-      ['tall', [T.hotPink, T.purple, T.pink, T.sky, T.white]],
+    const sets: [Stock, number, number][] = [
+      ['mixed', T.light, T.red],
+      ['machines', T.sky, T.navy],
+      ['teddies', T.plastic, T.orange],
+      ['games', T.light, T.green],
+      ['dolls', T.pink, T.hotPink],
     ];
-    const [kind, pal] = sets[v % sets.length];
-    shelf(f, 4, kind, pal);
+    const [stock, frame, sign] = sets[v % sets.length];
+    shelf(f, 4, stock, frame, sign, v);
   }),
   checkout_counter: mk((f) => {
-    f.box(0, 0, 0, 1, 0.8, 0.9, T.blue);
-    f.box(0, 0.8, 0, 1.02, 0.06, 0.94, T.white);
-    f.box(0.25, 0.86, -0.1, 0.24, 0.14, 0.26, T.dark);
-    f.box(0.25, 0.9, 0.04, 0.2, 0.1, 0.03, T.glass);
-    f.box(-0.28, 0.86, 0.0, 0.3, 0.1, 0.4, T.red);
-    f.box(0.3, 0.2, 0.46, 0.3, 0.26, 0.03, T.yellow);
+    const { m, w, d, h } = f;
+    m.box(0, 0, 0, w * 0.98, h * 0.08, d * 0.84, T.dark, { hard: true });
+    m.box(0, h * 0.08, 0, w, h * 0.6, d * 0.9, T.blue, { bevel: h * 0.08 });
+    m.box(0, h * 0.68, 0, w * 1.0, h * 0.08, d, T.white, { bevel: h * 0.03 });
+    const y = h * 0.76;
+    print(m, 0, h * 0.4, d * 0.45 + 0.008, w * 0.92, h * 0.12, T.yellow);
+    for (let i = -2; i <= 2; i++)
+      dot(m, i * w * 0.17, h * 0.4, d * 0.45 + 0.016, h * 0.045, T.red, 6);
+    // belt, goods on it, till with a lit screen, bag, sweets
+    m.box(-w * 0.2, y, d * 0.05, w * 0.5, h * 0.025, d * 0.62, T.dark, {
+      hard: true,
+    });
+    goods(
+      m,
+      'box',
+      -w * 0.34,
+      y + h * 0.025,
+      d * 0.04,
+      w * 0.14,
+      h * 0.2,
+      d * 0.36,
+      T.orange,
+      1,
+    );
+    goods(
+      m,
+      'ball',
+      -w * 0.14,
+      y + h * 0.025,
+      d * 0.08,
+      w * 0.1,
+      h * 0.2,
+      d * 0.3,
+      T.green,
+      0,
+    );
+    m.box(w * 0.16, y, -d * 0.1, w * 0.17, h * 0.09, d * 0.5, T.steelDark);
+    m.box(
+      w * 0.16,
+      y + h * 0.1,
+      -d * 0.24,
+      w * 0.16,
+      h * 0.14,
+      d * 0.1,
+      T.dark,
+    );
+    print(
+      m,
+      w * 0.16,
+      y + h * 0.17,
+      -d * 0.19 + 0.008,
+      w * 0.13,
+      h * 0.09,
+      0x57d3ff,
+    );
+    for (let i = 0; i < 6; i++)
+      dot(
+        m,
+        w * (0.11 + (i % 3) * 0.05),
+        y + h * 0.09 + 0.008,
+        -d * 0.02 + Math.floor(i / 3) * d * 0.14,
+        w * 0.014,
+        i ? T.white : T.red,
+        6,
+        true,
+      );
+    goods(
+      m,
+      'jar',
+      w * 0.4,
+      y,
+      d * 0.1,
+      w * 0.12,
+      h * 0.24,
+      d * 0.34,
+      T.pink,
+      0,
+    );
   }),
   box_pyramid: mk((f) => {
-    f.box(0, 0, 0, 1, 0.34, 1, T.cardboard);
-    f.box(-0.02, 0.34, 0.02, 0.7, 0.33, 0.7, T.cardboardDark);
-    f.box(0.02, 0.67, -0.02, 0.4, 0.33, 0.4, T.cardboard);
-    f.box(0.36, 0.34, 0.3, 0.14, 0.2, 0.16, T.cardboardDark);
+    const { m, w, d, h } = f;
+    const bh = h / 3;
+    for (let row = 0; row < 3; row++) {
+      const n = 3 - row;
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < (row === 2 ? 1 : 2); j++)
+          parcel(
+            m,
+            (i - (n - 1) / 2) * w * 0.335,
+            row * bh,
+            row === 2 ? 0 : (j - 0.5) * d * 0.5,
+            w * 0.32,
+            bh,
+            d * (row === 2 ? 0.5 : 0.49),
+            STOCK[(i * 3 + row * 2 + j) % 8],
+            false,
+          );
+    }
   }),
   forklift: mk((f) => {
     f.box(-0.1, 0.14, 0, 0.6, 0.3, 0.8, T.yellow);
@@ -951,39 +1518,49 @@ export const TOY_BUILDERS: Record<string, Builder> = {
     f.box(0, 0.5, 0.2, 0.7, 0.14, 0.3, T.hotPink);
     f.box(0.3, 0.5, -0.2, 0.2, 0.2, 0.2, T.blue);
   }),
-  shelf_run: mk((f) => shelf(f, 3, 'box', STOCK, T.light, T.blue)),
+  shelf_run: mk((f) => {
+    // three gondolas joined, each with its own goods
+    const sets: [Stock, number][] = [
+      ['mixed', T.blue],
+      ['machines', T.red],
+      ['games', T.green],
+    ];
+    sets.forEach(([stock, sign], k) =>
+      f.at((k - 1) / 3, 0, 0, () =>
+        shelfUnit(f.m, f.w / 3.01, f.d, f.h, 3, stock, T.light, sign, k),
+      ),
+    );
+  }),
   aisle_shelf_double: mk((f) => {
-    f.box(0, 0, 0, 1, 0.1, 1, T.dark);
-    for (const sz of [-1, 1]) {
-      f.box(0, 0.1, sz * 0.46, 1, 0.9, 0.06, T.light);
-      for (let r = 0; r < 4; r++) {
-        f.box(0, 0.18 + r * 0.2, sz * 0.3, 0.98, 0.03, 0.34, T.white);
-        for (let i = 0; i < 8; i++)
-          f.box(
-            -0.44 + i * 0.125,
-            0.21 + r * 0.2,
-            sz * 0.32,
-            0.1,
-            0.12 + ((i + r) % 3) * 0.02,
-            0.2,
-            STOCK[(i + r * 3 + (sz > 0 ? 1 : 0)) % 8],
-          );
-      }
-    }
-    f.box(0, 0.94, 0, 0.9, 0.06, 0.4, T.red);
-    f.box(0, 0.1, 0, 0.1, 0.84, 0.3, T.steel);
+    // two runs back to back
+    const stocks = ['mixed', 'machines', 'games'] as const;
+    for (const sz of [-1, 1])
+      f.at(
+        0,
+        0,
+        sz * 0.25,
+        () =>
+          stocks.forEach((_, k) =>
+            f.m.xf(((k - 1) * f.w) / 3, 0, 0, () =>
+              shelfUnit(
+                f.m,
+                f.w / 3.01,
+                f.d * 0.497,
+                f.h,
+                3,
+                stocks[(k + (sz > 0 ? 0 : 1)) % 3],
+                T.light,
+                T.red,
+                k + (sz > 0 ? 1 : 0),
+                1.8,
+              ),
+            ),
+          ),
+        sz > 0 ? 0 : Math.PI,
+      );
   }),
   // plush fixtures
-  plush_wall_shelf: mk((f) =>
-    shelf(
-      f,
-      3,
-      'plush',
-      [T.brown, T.panda, T.gray, T.pink, T.orange, T.blue],
-      T.pink,
-      T.hotPink,
-    ),
-  ),
+  plush_wall_shelf: mk((f) => shelf(f, 3, 'teddies', T.pink, T.hotPink)),
   plush_pyramid: mk((f) => {
     f.box(0, 0, 0, 1, 0.18, 1, T.pink);
     f.box(0, 0.18, 0, 0.66, 0.1, 0.66, T.hotPink);
