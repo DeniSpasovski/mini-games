@@ -450,22 +450,13 @@ cutting items**. 97 of the 192 types move.
 | 25   | 50  | L15 | `lab_hq`          | P0  | lab      | Lab                       | 34×30×22       | 34    | -       | the secret laboratory, 1 copy                                                    |
 | 25   | 50  | L15 | `hill_great`      | P1  | hills    | Highlands                 | 35×32×10       | 35    | -       | highest hill, river source on top, 1 copy                                        |
 
-### 6.3 Rigs (`items/build-animals.ts`)
+### 6.3 Animals (`scripts/hole/models/animal.py`)
 
-One parametric rig per body plan, like `build-plush.ts`: a family = proportions (body / head / leg / tail parts as
-fractions of w x d x h), palette, pattern (stripes, spots, patches as vertex-colour boxes 1-3 cm proud), extras (horns,
-mane, trunk, shell, antlers, comb). Sizes are fractions of the catalog size, so the built size equals the catalog size.
-
-| Rig         | Families                                                                                                                                                                                                                                         |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `quadruped` | fox, raccoon, wolf, deer, goat, sheep, lamb, pig, boar, cow, horse, zebra, camel, lion, tiger, leopard, bear, panda, rhino, hippo, elephant, giraffe, moose, bison, antelope, alpaca, warthog, mouse, hedgehog, squirrel, beaver, otter, meerkat |
-| `hopper`    | rabbit, frog, kangaroo, grasshopper                                                                                                                                                                                                              |
-| `bird`      | chick, hen, rooster, duck, duckling, seagull, penguin, parrot, flamingo, ostrich, heron, owl                                                                                                                                                     |
-| `insect`    | ant (+ soldier), beetle, ladybug, bee, butterfly, dragonfly, spider (8 legs)                                                                                                                                                                     |
-| `reptile`   | crocodile, tortoise (shell), seal / sea mammal low body                                                                                                                                                                                          |
-| `ape`       | gorilla, monkey                                                                                                                                                                                                                                  |
-| `slug`      | snail, caterpillar                                                                                                                                                                                                                               |
-| `crab`      | crab (sideways)                                                                                                                                                                                                                                  |
+Every animal is a baked model: `python3 scripts/hole/models/bake.py animal` writes `items/models/animal.bin`
+(keep it under 1.5 MB; needs `bpy` and `scikit-image`). One generator per family: a smooth one-piece skin (signed
+distance shapes, meshed, decimated, markings cut along their borders), plus separate legs, ears, horns, eyes and, on
+lab-grown sizes, a glowing collar and a number patch. Ids of like proportions share one mesh, which the game scales to
+the catalog size. `items/build-animals.ts` holds the code rigs a model replaces.
 
 **Round shapes (D14)** use the Mesher's `ball()` (DETAILS.md "Round parts"), with detail by size so small things stay
 cheap:
