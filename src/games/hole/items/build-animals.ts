@@ -1256,9 +1256,9 @@ function bird(f: F, s: Bird, w: number, d: number, h: number, cx: Ctx): void {
       );
     eye(
       f,
-      hx + headR * (s.bigEyes ? 0.82 : 0.65),
+      hx + headR * (s.bigEyes ? 0.82 : 0.66),
       hy + headR * 0.2,
-      sz * headR * (s.bigEyes ? 0.52 : 0.55),
+      sz * headR * (s.bigEyes ? 0.52 : 0.57),
       er,
     );
     if (s.tufts)

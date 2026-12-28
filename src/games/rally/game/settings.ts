@@ -19,7 +19,7 @@ export interface RallySettings {
   traction: boolean;
   /** Anti-lock brakes at the start of a stage (B toggles in game). */
   abs: boolean;
-  /** Start number on the rally door plates (1..99; the rally name comes from the map). */
+  /** Start number on the door plates and some race liveries' bonnets (1..99; the rally name comes from the map). */
   carNumber: number;
   /** Starting camera (C cycles in game). */
   camera: CameraMode;
