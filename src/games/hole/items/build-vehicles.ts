@@ -70,13 +70,7 @@ function lamps(
 }
 
 /** Bumpers, grille, plates (full detail). `back` / `front` are the body's end planes. */
-function trim(
-  m: Mesher,
-  back: number,
-  front: number,
-  wid: number,
-  y: number,
-) {
+function trim(m: Mesher, back: number, front: number, wid: number, y: number) {
   if (m.lod) return;
   for (const [x, s] of [
     [back, -1],
@@ -254,9 +248,18 @@ function panes(
   const step = (x1 - x0) / n;
   for (const s of SIDES)
     for (let i = 0; i < n; i++)
-      m.box(x0 + step * (i + 0.5), y, s * z, step - 0.14, h, 0.05, C.glassDark, {
-        hard: true,
-      });
+      m.box(
+        x0 + step * (i + 0.5),
+        y,
+        s * z,
+        step - 0.14,
+        h,
+        0.05,
+        C.glassDark,
+        {
+          hard: true,
+        },
+      );
 }
 
 export const VEHICLE_BUILDERS: Record<string, Builder> = {
@@ -673,9 +676,18 @@ export const VEHICLE_BUILDERS: Record<string, Builder> = {
       m.box(-0.6, 2.62, z, 6.4, 0.14, 0.12, C.chrome, HARD);
     const rungs = m.lod ? 5 : 12;
     for (let i = 0; i < rungs; i++)
-      m.box(-3.6 + (i * 5.75) / (rungs - 1), 2.65, 0, 0.09, 0.06, 0.8, C.chrome, {
-        hard: true,
-      });
+      m.box(
+        -3.6 + (i * 5.75) / (rungs - 1),
+        2.65,
+        0,
+        0.09,
+        0.06,
+        0.8,
+        C.chrome,
+        {
+          hard: true,
+        },
+      );
     m.cyl(-2.4, 2.34, 0, 0.5, 0.5, 0.3, 10, C.dark);
     m.box(3.05, 2.83, 0, 0.42, 0.2, 1.7, C.blue, { glow: true, bevel: 0.06 });
     lamps(m, -4.09, 4.2, 2.3, 1.05, 0.18);
@@ -877,8 +889,7 @@ export const VEHICLE_BUILDERS: Record<string, Builder> = {
   },
   // ---------------------------------------------------------------- street / residential props that are not vehicles
   fence_section(m) {
-    for (const x of [-1.0, 1.0])
-      m.box(x, 0, 0, 0.11, 1.2, 0.11, C.white, HARD);
+    for (const x of [-1.0, 1.0]) m.box(x, 0, 0, 0.11, 1.2, 0.11, C.white, HARD);
     for (const y of [0.3, 0.8]) m.box(0, y, 0, 2.0, 0.09, 0.06, C.white, HARD);
     // the simple mesh has fewer, wider pickets: a map holds hundreds of these
     const n = m.lod ? 4 : 8;
@@ -894,30 +905,83 @@ export const VEHICLE_BUILDERS: Record<string, Builder> = {
     }
   },
   garden_shed(m) {
-    m.box(0, 0, 0, 3.8, 2.2, 2.8, C.cream, { paint: true });
-    m.gable(0, 2.2, 0, 4.0, 3.0, 0.6, C.roofGrey, false, C.cream);
-    m.box(-0.8, 0, 1.41, 1.0, 1.7, 0.04, C.woodDark);
-    m.box(0.9, 1.0, 1.41, 0.9, 0.7, 0.04, C.glass);
-    m.box(0.9, 0.95, 1.43, 1.0, 0.06, 0.06, C.white);
-    for (let i = 0; i < 6; i++) {
-      const x = -1.6 + i * 0.64;
-      // battens only where there is bare wall (not behind the door or the window)
-      if (Math.abs(x + 0.8) < 0.7 || Math.abs(x - 0.9) < 0.6) continue;
-      m.box(x, 0.02, 1.41, 0.04, 2.1, 0.02, C.woodDark);
-    }
+    m.box(0, 0, 0, 3.7, 2.15, 2.7, C.cream, { paint: true, surf: 'wood' });
+    // tiled pitched roof with gable ends
+    const a = Math.atan2(0.62, 1.35);
+    for (const s of SIDES)
+      m.xf(
+        0,
+        2.4,
+        s * 0.77,
+        () =>
+          m.box(0, 0, 0, 4.0, 0.1, 1.68, C.roofGrey, {
+            surf: 'roof',
+            hard: true,
+            bottom: true,
+          }),
+        0,
+        s * a,
+      );
+    for (const x of [-1.85, 1.85])
+      m.tri(
+        [x, 2.15, -1.35],
+        [x, 2.15, 1.35],
+        [x, 2.75, 0],
+        C.cream,
+        [x, 0, 0],
+        true,
+      );
+    m.box(0, 2.77, 0, 4.06, 0.1, 0.22, C.dark, HARD);
+    m.box(-0.8, 0, 1.36, 1.0, 1.75, 0.05, C.woodDark, {
+      surf: 'wood',
+      hard: true,
+    });
+    m.box(0.85, 0.95, 1.36, 0.95, 0.75, 0.04, C.glass, HARD);
+    m.box(0.85, 0.88, 1.42, 1.15, 0.08, 0.14, C.white, HARD);
+    for (const x of [-1.82, 1.82])
+      for (const z of [-1.33, 1.33])
+        m.box(x, 0, z, 0.12, 2.14, 0.12, C.white, HARD);
+    if (m.lod) return;
+    m.box(0.85, 0.95, 1.385, 0.05, 0.73, 0.02, C.white, HARD);
+    m.box(0.85, 1.3, 1.39, 0.93, 0.05, 0.02, C.white, HARD);
+    m.box(-0.45, 0.85, 1.41, 0.07, 0.18, 0.05, C.chrome, HARD);
+    // tools against the wall and a water barrel
+    m.cyl(1.66, 0, 1.45, 0.02, 0.02, 1.5, 6, C.wood);
+    m.box(1.66, 1.45, 1.45, 0.3, 0.06, 0.08, C.grey, HARD);
+    m.cyl(-1.62, 0, 1.45, 0.14, 0.14, 0.7, 10, C.blue, { mat: 'plastic' });
   },
   billboard(m, v) {
-    for (const x of [-1.2, 1.2]) m.box(x, 0, 0, 0.3, 4.2, 0.3, C.dark);
-    m.box(0, 4.0, 0.1, 4.0, 2.0, 0.25, C.white);
-    const sets = [
-      [C.red, C.yellow, C.white],
-      [C.blue, C.white, C.green],
-      [C.orange, C.dark, C.light],
+    for (const x of [-1.2, 1.2])
+      m.box(x, 0, 0, 0.26, 4.0, 0.26, C.dark, { mat: 'metal' });
+    m.box(0, 3.9, 0.05, 4.0, 2.05, 0.22, C.white);
+    const [sky, hill, sun] = [
+      [0x8fd0f0, 0x6bbd5a, C.yellow],
+      [C.orange, 0x9c4a6e, C.cream],
+      [C.darkBlue, 0x3f7f8c, C.white],
     ][v % 3];
-    m.box(-0.9, 4.1, 0.25, 1.9, 1.8, 0.04, sets[0]);
-    m.box(0.8, 4.4, 0.25, 1.4, 0.6, 0.04, sets[1]);
-    m.box(0.8, 4.1, 0.25, 1.4, 0.2, 0.04, sets[2]);
-    m.box(0, 3.85, 0.3, 4.0, 0.12, 0.6, C.grey);
-    m.box(0, 5.95, 0.1, 4.06, 0.08, 0.3, C.dark);
+    // the poster: a sky, two hills and a sun
+    m.box(0, 4.02, 0.17, 3.74, 1.8, 0.03, sky, HARD);
+    for (const [x, r, z] of [
+      [-0.9, 0.9, 0.2],
+      [0.55, 1.25, 0.215],
+    ])
+      m.tri(
+        [x - r, 4.02, z],
+        [x + r, 4.02, z],
+        [x, 4.02 + r * 0.8, z],
+        hill,
+        [0, 0, 1],
+      );
+    m.cyl(-0.9, 5.3, 0.2, 0.34, 0.34, 0.03, m.lod ? 8 : 16, sun, { axis: 'z' });
+    m.box(0, 3.72, 0.28, 3.9, 0.1, 0.56, C.grey, HARD);
+    m.box(0, 5.92, 0.05, 4.04, 0.08, 0.28, C.dark, HARD);
+    if (m.lod) return;
+    for (const x of [-1.3, 0, 1.3]) {
+      m.box(x, 5.94, 0.28, 0.06, 0.05, 0.4, C.dark, HARD);
+      m.box(x, 5.9, 0.46, 0.3, 0.08, 0.14, C.lamp, { glow: true, hard: true });
+    }
+    for (let i = 0; i < 6; i++)
+      m.box(-1.8 + i * 0.72, 3.82, 0.52, 0.05, 0.36, 0.05, C.grey, HARD);
+    m.box(0, 4.16, 0.528, 3.7, 0.05, 0.05, C.grey, HARD);
   },
 };
