@@ -20,6 +20,13 @@ import { ajvatovciInfo as info } from './info';
 import { HILLTOP_FLATS, HILLTOP_PADS } from './hilltop';
 import { GATES, inPolygon, PARKING } from './hilltop/yard';
 import { FORECOURT as PETROL_FORECOURT } from './petrol/site';
+import {
+  GROUNDS as RESORT_GROUNDS,
+  POND as RESORT_POND,
+  POND_Y as RESORT_POND_Y,
+  poolPad as resortPoolPad,
+  RESORT_LAWNS,
+} from './resort/site';
 import { STATION_FLAT } from './station';
 import { fieldLinkPads, fieldLotPad, startLotPad } from './service-park';
 import { startRowPads } from './start-row';
@@ -631,6 +638,11 @@ export const ajvatovciBase: MapDef = {
     'ajvatovci-station',
     'ajvatovci-village-farms',
     'ajvatovci-petrol',
+    'ajvatovci-resort',
+  ],
+  // The pond by the hotel (./resort).
+  lakes: [
+    { kind: 'pond', area: 1500, pts: RESORT_POND, level: RESORT_POND_Y + 232 },
   ],
   // Far land around the map (terrain + land cover) as a backdrop: scripts/realmap/horizon.py.
   horizon: horizon as HorizonDef,
@@ -659,7 +671,11 @@ export const ajvatovciBase: MapDef = {
       ...villageFarmPads(),
       // Level ground under the garden pools.
       ...villagePoolPads(),
+      // The empty swimming pool by the hotel, sunk into the land.
+      resortPoolPad(),
     ],
+    // The hotel's grounds and the old camp's lawns.
+    lawns: RESORT_LAWNS,
     ditches: DITCHES,
     // Wheat and grass fields are not flat: plough lands, balks between parcels, tussocks and hummocks in the meadows.
     fieldRelief: { meadowCovers: ['grass', 'shrub'] },
@@ -700,6 +716,8 @@ export const ajvatovciBase: MapDef = {
       },
       // The young orchard at ~3 620 m (./village.ts): its own rows of young trees in dry grass.
       { cover: 'young_orchard', angle: ORCHARD_ANGLE, poly: ORCHARD_POLY },
+      // The hotel's grounds by the A2 (./resort): lawns and park, not the fields the land cover reads there.
+      { cover: 'garden', poly: RESORT_GROUNDS.flat() },
       // Ajvatovci's own gardens (the one baked built-up zone also covers Ilinden and Marino): far more trees.
       {
         cover: 'garden',
