@@ -1,4 +1,5 @@
 import { gpuCopy } from '../../engine/gpu/switch';
+import { SHADOW_ONLY_LAYER } from '../../engine/layers';
 import { dirtyCar, wetCar } from '../../engine/world-shading';
 import type { MotionSpin, MotionWheel } from '../../engine/motion-blur';
 import { CornerSuspension } from './corner-suspension';
@@ -478,6 +479,23 @@ function castWhole(body: Object3D): void {
   });
 }
 
+const bootMat = new MeshBasicMaterial({ shadowSide: DoubleSide });
+
+/**
+ * A block in the boot, between the rear wheels, for the shadow maps only: glass casts nothing, so the sun came in by the
+ * rear window and out under the bumper, as a lit patch on the road.
+ */
+function shadowBoot(p: CarDef['physics']): Mesh {
+  const r = p.wheelRadius;
+  const g = new BoxGeometry(p.rear.track - p.wheelWidth, r * 1.4, r * 2);
+  const mesh = new Mesh(g, bootMat);
+  mesh.name = 'shadow boot';
+  mesh.position.set(0, r * 1.3, p.rear.z);
+  mesh.castShadow = true;
+  mesh.layers.set(SHADOW_ONLY_LAYER);
+  return mesh;
+}
+
 /** Imported-model parts that never cast a shadow (hidden by the body's own shadow or too small to show). */
 const NO_SHADOW_PARTS = new Set([
   'interior',
@@ -879,7 +897,9 @@ export class CarModel {
               matrix: m.matrixWorld.clone(),
             }));
             castWhole(obj);
-            this.body.add(obj);
+            const boot = shadowBoot(p);
+            this.owned.push(boot.geometry);
+            this.body.add(obj, boot);
             this.brakeLamps = undefined;
             this.setBrake(Math.max(0, this.brakeLevel), this.reversing); // keep the lamp state set before the import landed
             for (const m of procedural) m.visible = false;
