@@ -49,14 +49,39 @@ export function textTexture(
   if (bg) {
     g.fillStyle = bg;
     g.beginPath();
-    g.roundRect(8, 8, W - 16, H - 16, 36);
+    g.roundRect(8, 8, W - 16, H - 16, 70);
     g.fill();
+    // a soft top light, a stitched inner border and a star at each end
+    const gloss = g.createLinearGradient(0, 8, 0, H - 8);
+    gloss.addColorStop(0, 'rgba(255,255,255,0.28)');
+    gloss.addColorStop(0.5, 'rgba(255,255,255,0)');
+    gloss.addColorStop(1, 'rgba(0,0,0,0.18)');
+    g.fillStyle = gloss;
+    g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.85)';
+    g.lineWidth = 7;
+    g.setLineDash([24, 16]);
+    g.beginPath();
+    g.roundRect(28, 28, W - 56, H - 56, 52);
+    g.stroke();
+    g.setLineDash([]);
+    for (const x of [82, W - 82]) {
+      g.fillStyle = '#ffd84a';
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        const r = i % 2 ? 17 : 38;
+        g.lineTo(x + Math.cos(a) * r, H / 2 + Math.sin(a) * r);
+      }
+      g.closePath();
+      g.fill();
+    }
   }
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   let size = 170;
   g.font = `900 ${size}px system-ui, "Arial Black", sans-serif`;
-  const max = W - 110;
+  const max = bg ? W - 270 : W - 110;
   const w = g.measureText(text).width;
   if (w > max) {
     size = Math.floor((size * max) / w);
