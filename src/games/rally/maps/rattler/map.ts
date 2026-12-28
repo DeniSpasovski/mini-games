@@ -395,6 +395,14 @@ export const rattlerMap: MapDef = {
   // Flat closed forest: past 250 m the trees stand behind the first rows (the meadows' tree lines are 40 - 100 m out);
   // the far forest takes over there.
   forestDistance: 250,
+  // Lush July grass (an old field here stands 0.3 - 0.9 m): a mown strip along the gravel, then clumps of timothy, loose
+  // plumes, leafy forbs and white flowers; short under the crowns.
+  grassCover: {
+    density: 1.15,
+    mown: 2,
+    turf: { height: 0.22, tufts: 0.15, shade: 0.6 },
+    mix: { forbs: 0.3, flowers: 0.25, spikes: 0.45, uneven: 0.85 },
+  },
   scatter: thinWoods([
     // Northern hardwoods: tall pole timber of beech, maple (beech stands in), oak and birch, thin straight trunks with
     // their crowns 15 - 25 m up and open underneath (the onboard at 300 m); hornbeam only as the young growth below.
@@ -913,7 +921,8 @@ export const rattlerMap: MapDef = {
       cover: ['wetmeadow'],
       density: 260,
       detail: true,
-      minRoadDist: 0.2,
+      // (past the mown strip along the gravel: the 5 488 m onboard)
+      minRoadDist: 1.1,
       maxSlope: 0.6,
       scale: [1.6, 2.4],
     },
@@ -969,6 +978,66 @@ export const rattlerMap: MapDef = {
       young: ['beech_tree', 'hornbeam_tree', 'birch_tree'],
       open: ['shrub', 'meadow'],
     }).flatMap((r) => (r.cover?.includes('trees') ? byBrush(r) : [r])),
+    // the tall forbs past the mown strip, in drifts along the verge: nettle-like stands and flowering ones (white and
+    // yellow heads; the onboards' 4 337 m verge). Last in the list, so the earlier rules keep their placement.
+    ...(
+      [
+        ['green_weeds', 650, { scale: 9, threshold: 0, group: 13 }],
+        ['flower_weeds', 400, { scale: 7, threshold: 0.1, group: 14 }],
+      ] as const
+    ).map(([asset, density, mask]): ScatterRule => ({
+      asset,
+      season: ['summer', 'autumn'],
+      cover: [...WOODS, 'regrowth', 'grass', 'shrub', 'meadow'],
+      density,
+      detail: true,
+      mask,
+      minRoadDist: 1.3,
+      maxRoadDist: 3.8,
+      maxSlope: 0.6,
+      scale: [0.8, 1.2],
+    })),
+    // the finish meadow's wall of stalks past the mown strip (the onboards at 5 488: cattails and reeds head high from
+    // about 1.5 m off the gravel); the stands further out stay as thin as above
+    ...(
+      [
+        ['reeds', 'summer', 1500],
+        ['cattails', 'summer', 900],
+        ['reeds_dry', 'autumn', 1500],
+        ['cattails_dry', 'autumn', 900],
+      ] as const
+    ).map(([asset, season, density]): ScatterRule => ({
+      asset,
+      season: [season],
+      cover: ['wetmeadow'],
+      density,
+      detail: true,
+      minRoadDist: 1.5,
+      // (a front row only: stands behind it are hidden, and each card drawn over another costs fill)
+      maxRoadDist: 4.5,
+      maxSlope: 0.5,
+      scale: [0.6, 0.8],
+    })),
+    // The uncut grass at the wood's edge past the mown strip, knee high with seed heads over it, in stands (1 763 m and
+    // 4 927 m onboards).
+    ...(
+      [
+        ['spring_grass', 260, [1.4, 1.9]],
+        ['tall_grass', 110, [0.8, 1.15]],
+      ] as const
+    ).map(([asset, density, scale]): ScatterRule => ({
+      asset,
+      season: ['summer', 'autumn'],
+      cover: [...WOODS, 'regrowth', 'young', 'grass'],
+      density,
+      detail: true,
+      mask: { scale: 13, threshold: -0.12, group: 15 },
+      minRoadDist: 1.4,
+      maxRoadDist: 6,
+      maxSlope: 0.6,
+      scale: [scale[0], scale[1]],
+      ...(asset === 'tall_grass' ? { tint: MEADOW_STRAW } : {}),
+    })),
   ]),
   // (low limbs over the gravel: the few trees that would hang into the cars' way take another pose)
   treeCrownClear: 1.2,

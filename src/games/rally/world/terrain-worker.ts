@@ -26,6 +26,7 @@ const modules = Promise.all([
   import('./v2/chunk-meshes'),
   import('./v2/mesh'),
   import('./v2/net-geometry'),
+  import('./shader-grass'),
 ]);
 
 type World = InstanceType<Awaited<typeof modules>[2]['World']>;
@@ -39,13 +40,15 @@ const grassFields = new WeakMap<
 
 /** The stage's world, one at a time (a new stage drops the old one). */
 function worldFor(s: TerrainScope): Promise<World> {
-  const key = `${s.map}|${s.stage}|${s.season}|${!!s.gpuGrass}`;
+  const key = `${s.map}|${s.stage}|${s.season}|${!!s.gpuGrass}|${!!s.shaderGrass}`;
   if (current?.key !== key) {
     current = {
       key,
-      world: modules.then(async ([maps, season, { World }, , , scatter]) => {
+      world: modules.then(async (m) => {
+        const [maps, season, { World }, , , scatter, , , , , grass] = m;
         const map = await maps.loadMapDef(s.map);
         scatter.setGpuGrass(!!s.gpuGrass);
+        grass.tellShaderGrass(!!s.shaderGrass);
         return new World(season.mapInSeason(map, s.season), s.stage);
       }),
     };
@@ -87,8 +90,8 @@ scope.onmessage = async (e) => {
           world,
           (grass = new field.GrassField(world.scatter, world.gen)),
         );
-      const out = new Float32Array(field.tileFloats(job.window));
-      const steps = grass.fill(job.window, job.tx, job.tz, out);
+      const out = new Float32Array(field.TILE_FLOATS);
+      const steps = grass.tile(job.tx, job.tz, out);
       while (!steps.next().done);
       scope.postMessage({ id: job.id, grass: out } satisfies TerrainAnswer, [
         out.buffer as ArrayBuffer,

@@ -24,7 +24,6 @@ import {
   renderGroup,
   cameraPosition,
   smoothstep,
-  sqrt,
   texture,
   uint,
   uniformArray,
@@ -54,7 +53,7 @@ import type { Footing } from './ground';
 import { mapOf, uniformOf, type F, type V2, type V3, type V4 } from './world';
 
 /**
- * Grass past the cards of engine/gpu/grass.ts, to a kilometre, without geometry: the ground's own shader follows the
+ * Grass past the blades (turf.ts, blades.ts), to a kilometre, without geometry: the ground's own shader follows the
  * view ray back from where it met the ground, through the layer the grass stands in, and draws the first plants it
  * passes: the same sheets, sizes, tints and cover as the cards. Where a plant is no taller than a pixel only their mean
  * is left: how much of the ground grass hides at that angle, and its colour.
@@ -224,9 +223,9 @@ export function looksAt(
 
 /** Set by the grass (engine/gpu/grass.ts) for the stage; read by the terrain. */
 export const swardUniforms = {
-  /** Tall straw, plants and straw per m², metres clear of the road, `WIDE_TEXEL` apart, round the camera. */
+  /** Tall straw, plants and straw per m², metres inside a crop, `WIDE_TEXEL` apart, round the camera. */
   cover: { value: null as Texture | null },
-  /** Takes over from the cards between x and y (m from the camera), ends between z and w. */
+  /** Takes over from the blades between x and y (m from the camera), ends between z and w. */
   range: { value: new Vector4(1e9, 1e9, 1e9, 1e9) },
   /** Tint and size of each sort (`looksAt`), as far apart. */
   looks: { value: null as Texture | null },
@@ -234,7 +233,7 @@ export const swardUniforms = {
   density: { value: new Vector4(1, 0, 0, 0) },
 };
 /** What a shader is made for: plants followed through a cell grid, 0 = their mean only (weak devices). */
-export const swardLook = { steps: 0, on: false, spring: false };
+export const swardLook = { steps: 0, on: false, spring: false, crop: false };
 
 /** Side of a cell (m): one plant each, on two grids turned against each other. */
 const CELL = 2.1;
@@ -310,13 +309,21 @@ export function sward(p: V2, g: Footing, away: F): V4 {
           ) as unknown as T;
         const mean = average((k) => looks[k].w.mul(TALL[k] * 1.1) as F).toVar();
 
-        // The ray over the slope it meets: how fast it falls for a metre along the ground.
+        // The ray over the slope it meets: how far it falls towards the ground for a level metre.
         const v = normalize(positionWorld.sub(cameraPosition)).toVar();
-        const fall = max(dot(v, normalize(normalWorldGeometry)).negate(), 1e-3);
-        const steep = fall
-          .div(sqrt(max(float(1).sub(fall.mul(fall)), 1e-4)))
+        const n = normalize(normalWorldGeometry).toVar();
+        const up = max(n.y, 0.2).toVar();
+        const steep = max(dot(v, n).negate(), 1e-3)
+          .div(max(length(v.xz), 1e-2).mul(up))
           .toVar();
         const dir = normalize(v.xz.add(vec2(1e-6, 0))).toVar();
+        // How the ground rises across the view: a plant to the side has its foot that much higher or lower.
+        const tilt = n.x
+          .mul(dir.y)
+          .sub(n.z.mul(dir.x))
+          .div(up)
+          .negate()
+          .toVar();
         // A pixel's width on a card (m).
         const pixel = max(
           min(length(g.dx), length(g.dy)),
@@ -359,7 +366,10 @@ export function sward(p: V2, g: Footing, away: F): V4 {
             const top = mean.mul(1.45).toVar();
             const reach = CELL * (steps - 1) * 0.8;
             const slope = max(steep, top.div(reach)).toVar();
-            const back = min(top.div(slope), reach).toVar();
+            const back = min(
+              top.add(abs(tilt).mul(WIDE * 0.67)).div(slope),
+              reach,
+            ).toVar();
             for (const [cs, sn, move, seed] of [
               [0.94, 0.342, 0, 40],
               [0.5, -0.866, 713.3, 60],
@@ -412,13 +422,14 @@ export function sward(p: V2, g: Footing, away: F): V4 {
                     .mul(CELL)
                     .sub(o)
                     .toVar();
-                  const y = dot(rel, d).negate().mul(slope).div(high).toVar();
-                  const x = rel.x
-                    .mul(d.y)
-                    .sub(rel.y.mul(d.x))
-                    .div(tuft.mul(WIDE))
-                    .add(0.5)
+                  const side = rel.x.mul(d.y).sub(rel.y.mul(d.x)).toVar();
+                  const y = dot(rel, d)
+                    .negate()
+                    .mul(slope)
+                    .sub(side.mul(tilt))
+                    .div(high)
                     .toVar();
+                  const x = side.div(tuft.mul(WIDE)).add(0.5).toVar();
                   If(
                     y
                       .greaterThan(0)

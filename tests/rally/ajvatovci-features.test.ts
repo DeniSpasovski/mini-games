@@ -1,4 +1,6 @@
 import { describe, expect, test } from '@rstest/core';
+import { Vector3 } from 'three';
+import { ALL_CARS } from '../../src/games/rally/cars';
 import { ajvatovciMap } from '../../src/games/rally/maps/ajvatovci/map';
 import { fitOf } from '../../src/games/rally/maps/ajvatovci/farms';
 import { FARMS } from '../../src/games/rally/maps/ajvatovci/farms/models';
@@ -7,6 +9,8 @@ import {
   VILLAGE_FIX,
   VILLAGE_POOLS,
 } from '../../src/games/rally/maps/ajvatovci/village';
+import { SURFACES } from '../../src/games/rally/physics/surfaces';
+import { PHYSICS_HZ, Vehicle } from '../../src/games/rally/physics/vehicle';
 import { newRoadQuery } from '../../src/games/rally/world/road';
 import { World } from '../../src/games/rally/world/world';
 
@@ -200,5 +204,46 @@ describe('ajvatovci', () => {
     const covers = new Set(village.map((b) => lc.coverAt(b.x, b.z)));
     expect(covers.has('garden')).toBe(true);
     expect(lc.coverAt(5000, 5000)).not.toBe('garden');
+  });
+});
+
+describe('ploughed fields round the first split', () => {
+  const at = (along: number, side: number) => {
+    const p = world.stageRoad.at(along);
+    return [p.x - p.tz * side, p.z + p.tx * side] as const;
+  };
+  const ground = (x: number, z: number) =>
+    world.sampleGround(x, z, {
+      height: 0,
+      normal: new Vector3(),
+      surface: SURFACES.tarmac,
+    });
+
+  test('most of the land beside the road is ploughed, both sides', () => {
+    let ploughed = 0;
+    let all = 0;
+    for (let along = 850; along <= 1200; along += 25)
+      for (let side = 10; side <= 90; side += 8)
+        for (const s of [side, -side]) {
+          all++;
+          if (ground(...at(along, s)).surface.id === 'plough') ploughed++;
+        }
+    expect(ploughed / all).toBeGreaterThan(0.75);
+  });
+
+  test('it slows a car down but never holds it', () => {
+    const v = new Vehicle(
+      ALL_CARS.find((c) => c.id === 'skoda_rally')!.physics,
+      world,
+    );
+    const [x, z] = at(900, 40);
+    v.reset(new Vector3(x, ground(x, z).height, z), 0);
+    v.controls.throttle = 1;
+    for (let i = 0; i < 4 * PHYSICS_HZ; i++) v.step(1 / PHYSICS_HZ);
+    const fast = v.speed;
+    expect(fast * 3.6).toBeGreaterThan(35);
+    v.controls.throttle = 0;
+    for (let i = 0; i < 3 * PHYSICS_HZ; i++) v.step(1 / PHYSICS_HZ);
+    expect(v.speed).toBeLessThan(fast * 0.75);
   });
 });
