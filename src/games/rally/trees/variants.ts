@@ -164,7 +164,7 @@ function generateFine(fine: SpeciesDef, index: number): GeneratedVariant {
     def = { ...fine, lengthScale: (fine.lengthScale * height) / h };
   }
   // (a structured clone keeps shared objects shared)
-  const same = !own && fine.bark === fine.fine!.plain.bark;
+  const same = !own && !fine.form && fine.bark === fine.fine!.plain.bark;
   const far = same ? plain : generateVariant(farOf(def), index, limbs);
   const sk = buildSkeleton(derive(def, seed), def);
   const meshes = buildMeshes(refine(sk, def, seed), def, seed);

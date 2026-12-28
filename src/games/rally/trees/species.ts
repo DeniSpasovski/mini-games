@@ -193,6 +193,11 @@ export interface SpeciesDef {
   /** How much sky a closed stand's canopy takes from the wood under it and the crown's underside (0..1, trees/mesh.ts
    * `occlusion`); not part of the variant seed, so it keeps the same trees. */
   shade?: number;
+  /**
+   * A broadleaf's build in the fine shapes (trees/refine.ts `FORM`). `sag`: the most its limbs point below level (deg).
+   * `fork`: what a stem keeps of its radius up to where it splits, so it does not neck in below the fork.
+   */
+  form?: { sag?: number; fork: number };
   /** Grown with the fine shapes (trees/refine.ts `fineOf`), and what the plain species has in their place. */
   fine?: {
     version: number;

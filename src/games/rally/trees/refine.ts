@@ -58,6 +58,15 @@ const RAGGED = 0.35;
 /** A late-autumn crown has shed most of its leaves by itself. */
 const SHED = 0.5;
 
+/** A broadleaf tree's `form` (trees/species.ts). A willow's shoots hang. */
+const FORM = { sag: 5, fork: 0.88 };
+const formOf = (def: SpeciesDef): SpeciesDef['form'] =>
+  isShrub(def) || def.foliage.kind !== 'broadleaf'
+    ? undefined
+    : def.name === 'Willow'
+      ? { fork: FORM.fork }
+      : FORM;
+
 interface Boughs {
   /** The painted bough and its length on a long limb (m). */
   leaf: 'fir' | 'bough' | 'whitepine';
@@ -244,6 +253,7 @@ export function fineOf(def: SpeciesDef, kind?: Kind): SpeciesDef {
     out = {
       ...def,
       ...FINE_GROWN[def.name],
+      ...(formOf(def) && { form: formOf(def) }),
       twigRadius: Math.min(twigRadius, FINE_TWIG),
       maxBranchTriangles: Math.max(
         maxBranchTriangles,
@@ -287,7 +297,7 @@ export function fineOf(def: SpeciesDef, kind?: Kind): SpeciesDef {
 /** The plain species a fine one was made from (a copy: a worker has only what it was sent). */
 export function plainOf(def: SpeciesDef): SpeciesDef {
   if (!def.fine) return def;
-  const { fine, ...rest } = def;
+  const { fine, form: _form, ...rest } = def;
   const { leaf, spriteSize, ...own } = fine.plain;
   return {
     ...rest,
@@ -304,8 +314,16 @@ export const regrown = (def: SpeciesDef): boolean =>
 
 /** The plain tree as the far levels show it: a fine species' crown and bark on the plain budget. */
 export function farOf(def: SpeciesDef): SpeciesDef {
-  const { axiom, rules, iterations, bark, lengthScale } = def;
-  return { ...plainOf(def), axiom, rules, iterations, bark, lengthScale };
+  const { axiom, rules, iterations, bark, lengthScale, form } = def;
+  return {
+    ...plainOf(def),
+    axiom,
+    rules,
+    iterations,
+    bark,
+    lengthScale,
+    ...(form && { form }),
+  };
 }
 
 const jitter = (s: number, i: number): V3 => [
@@ -591,6 +609,8 @@ export function refine(sk: Skeleton, def: SpeciesDef, seed: number): Skeleton {
     const side = madd(scale(l.up, tcos(phi)), left, tsin(phi));
     // Broadleaf branchlets splay round the twig, needle ones run on along it.
     let h = norm(madd(l.heading, side, needles ? 0.25 : 0.8));
+    // (a tuft hangs less far below a limb than it stands above it)
+    if (def.form?.sag && h[1] < 0) h = norm([h[0], h[1] * 0.5, h[2]]);
     const step = (size * (needles ? 0.55 : 0.62) * (0.8 + 0.4 * r(2))) / NODES;
     let p = needles ? madd(l.pos, l.heading, -0.45 * size) : l.pos;
     let parent = l.segment < 0 ? -1 : last[l.segment];
