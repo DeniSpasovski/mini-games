@@ -23,14 +23,18 @@ body {
   gap: 6px;
   padding: calc(var(--hg-top) + 8px) calc(var(--hg-right) + 8px)
     calc(var(--hg-bottom) + 8px) calc(var(--hg-left) + 8px);
-  /* light and shade of the felt (one tile for every colour), over the colour */
+  /* light and shade of the felt (one tile per card set, for every colour), over the colour */
+  --felt: radial-gradient(
+    ellipse at 50% 40%,
+    var(--ccc-felt) 35%,
+    var(--ccc-felt-2) 115%
+  );
   background:
     url('../assets/table.webp') 50% 50% / 512px,
-    radial-gradient(
-      ellipse at 50% 40%,
-      var(--ccc-felt) 35%,
-      var(--ccc-felt-2) 115%
-    );
+    var(--felt);
+}
+[data-cards='cars'] .ccc-root {
+  background-image: url('../assets/table-cars.webp'), var(--felt);
 }
 
 /* ------------------------------------------------------------------ HUD */
@@ -399,6 +403,9 @@ body {
     var(--ccc-felt);
   cursor: pointer;
   touch-action: manipulation;
+}
+[data-cards='cars'] .ccc-table {
+  background-image: url('../assets/table-cars.webp');
 }
 /* a finger's height, also where the button is drawn lower */
 .ccc-set::after,

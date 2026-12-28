@@ -28,7 +28,7 @@
 | `game/menu.ts`         | start, how to play, about, pause and result cards                               |
 | `game/sets.ts`         | the card sets the player picks from (animals, cars) and their texts             |
 | `game/animals.ts`      | the 36 animals: Hole Island item id, name, card colour                          |
-| `game/cars.ts`         | the 36 cars: Gravel Rally car, livery, name, card colour; the models' credits   |
+| `game/cars.ts`         | the 36 cars: Gravel Rally car, livery or team, name, card colour; the credits   |
 | `game/pictures.ts`     | the card pictures' addresses; the picked set is fetched ahead                   |
 | `game/audio.ts`        | synth sounds                                                                    |
 
@@ -36,7 +36,9 @@
 - **Shared with Hole Island:** the UI tokens and fonts, `el` / `button` / storage. The game itself uses no three.js: the
   cards are ready-made pictures, so a card costs the same whatever detail its model has.
 - **Table:** `--ccc-felt` / `--ccc-felt-2` per `[data-table]` in `game/ui-tokens.css`, picked on the start and pause cards, kept in
-  `connect.settings` (`TABLES` in `game/settings.ts`). `assets/table.webp` holds only light and shade, so a new colour is two values.
+  `connect.settings` (`TABLES` in `game/settings.ts`). The felt tiles hold
+  only light and shade, so a new colour is two values: `assets/table.webp` under the animals, `table-cars.webp` under the cars
+  (`[data-cards]` on the page).
 
 ## Animals
 
@@ -45,18 +47,19 @@ at once, and look rough close up.
 
 - `scripts/click-click-connect/animals.py`: one function per animal, on the kit in `kit.py` (soft shapes blended together, painted by
   position, grown over with hair). `bake-cards.py [id ...]` renders them with Blender into `assets/animals/<id>.webp`.
-- `scripts/click-click-connect/table.py` makes the felt tile.
+- `scripts/click-click-connect/table.py` makes the felt tiles: leaves and paws, or tyre tracks, wheels, nuts, bolts and spanners.
 - **They must be told apart at about 40 px:** give a new one its own shape or colour, and similar shapes different card
   colours. Look at it at that size before keeping it.
 
 ## Cars
 
-Gravel Rally's 15 released cars, most in two or three liveries, cut out of its car viewer.
+Gravel Rally's 15 released cars in one to three looks each, cut out of its car viewer: their liveries, the colours of the service
+park teams (`team` rows, `rally/assets/builders/teams.ts`), and plain colours for the rest.
 
 - One line per card in `game/cars.ts`; `node scripts/click-click-connect/bake-cars.mjs [car or card id ...]` (dev server running)
-  draws them into `assets/cars/<car>-<livery>.webp`. Livery numbers never move (`cars/shared/livery.ts` of Gravel Rally).
-- The liveries of one car stand on different card colours, two of them facing opposite ways; keep a new one apart from every car in the
-  same colour too.
+  draws them into `assets/cars/<car>-<livery>.webp` or `<car>-team-<n>.webp`. Livery numbers never move (`cars/shared/livery.ts` of Gravel Rally).
+- **No two may look alike:** a livery that several cars share is on one of them only, at most one plain car per colour, and no two
+  yellow, orange or green ones. Cars that come close stand on different card colours, facing opposite ways.
 - A new car needs its model in `CAR_CREDITS` (the About screen) - a test checks it, and that test cars stay out.
 - A repaint in Gravel Rally does not change the cards until they are drawn again.
 

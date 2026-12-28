@@ -1,6 +1,6 @@
 /**
- * Renders the car cards: Gravel Rally's released cars in the liveries of `CARS` (game/cars.ts), from its car viewer, cut out
- * with a soft shadow under them -> src/games/click-click-connect/assets/cars/<id>.webp.
+ * Renders the car cards: Gravel Rally's released cars in the liveries and team colours of `CARS` (game/cars.ts), from its car
+ * viewer, cut out with a soft shadow under them -> src/games/click-click-connect/assets/cars/<id>.webp.
  *
  *   npm run dev:noreload                                   (dev server on http://localhost:3000)
  *   node scripts/click-click-connect/bake-cars.mjs [id ...] [--base <url>] [--out <dir>]
@@ -26,16 +26,26 @@ const out = opt('out', path.join(game, 'assets/cars'));
 const DRAW = 1024;
 const SIZE = 256;
 
-// `car('<rally car id>', <livery number>, ...)` rows of game/cars.ts
+/** The colours of Gravel Rally's service park teams. */
+const teams = [
+  ...readFileSync(
+    path.join(game, '../rally/assets/builders/teams.ts'),
+    'utf8',
+  ).matchAll(/base: '(#\w+)',\s+accent: '(#\w+)',\s+accent2: '(#\w+)'/g),
+].map(([, base, accent, accent2]) => ({ base, accent, accent2 }));
+
+// `car('<rally car id>', <livery number>, ...)` and `team('<rally car id>', <team number>, ...)` rows of game/cars.ts
 const cars = [
   ...readFileSync(path.join(game, 'game/cars.ts'), 'utf8').matchAll(
-    /^ {2}car\('(\w+)', (\d+), '(\w+)',/gm,
+    /^ {2}(car|team)\('(\w+)', (\d+), '(\w+)',/gm,
   ),
 ]
-  .map(([, car, livery, side]) => ({
-    id: `${car}-${livery}`,
+  .map(([, kind, car, n, side]) => ({
+    id: kind === 'team' ? `${car}-team-${n}` : `${car}-${n}`,
     car,
-    livery,
+    // a team car is its first livery, repainted
+    livery: kind === 'team' ? '0' : n,
+    team: kind === 'team' ? teams[n] : null,
     side: side === 'left' ? 1 : -1,
   }))
   .filter((c) => !args.length || args.includes(c.id) || args.includes(c.car));
@@ -84,8 +94,6 @@ async function cutOut({ size, side }) {
   );
   camera.lookAt(0, 0.6, 0);
   camera.updateMatrixWorld();
-  window.exposure ??= renderer.toneMappingExposure;
-  renderer.toneMappingExposure = window.exposure * 1.5; // brighter than on a stage: it is a small picture
   // the floor under the car, for its shadow
   model.root.updateWorldMatrix(true, true);
   const V = camera.position.constructor;
@@ -180,6 +188,7 @@ async function cutOut({ size, side }) {
   const c = new OffscreenCanvas(size, size);
   const g = c.getContext('2d');
   g.imageSmoothingQuality = 'high';
+  g.filter = 'saturate(1.2)'; // the paint tells small cars apart
   const k = (size - 4) / Math.max(x1 - x0, y1 - y0);
   g.drawImage(
     full,
@@ -193,6 +202,22 @@ async function cutOut({ size, side }) {
     (y1 - y0) * k,
   );
   return url(c);
+}
+
+/** In the page: paints the car in a team's colours, as Gravel Rally does for its service park (world/park-car-mesh.ts). */
+function paintTeam(colours) {
+  const { model } = window.__carViewer;
+  const maps = new Set();
+  model.root.traverse((o) => {
+    if (o.material?.userData?.carPaint) maps.add(o.material.map);
+  });
+  if (!maps.size) throw new Error('no painted body');
+  for (const map of maps) {
+    const g = map.image.getContext('2d');
+    g.reset();
+    model.def.model.gltf.atlas.paint(g, { ...colours, design: 'team' });
+    map.needsUpdate = true;
+  }
 }
 
 /** One page per car: its liveries are picked in the viewer's own menu. */
@@ -227,6 +252,10 @@ for (const id of new Set(cars.map((c) => c.car))) {
       menu.value = livery;
       menu.dispatchEvent(new Event('change', { bubbles: true }));
     }, c.livery);
+    if (c.team) {
+      await page.evaluate(() => window.__carViewer.model.ready);
+      await page.evaluate(paintTeam, c.team);
+    }
     const data = await page.evaluate(cutOut, { size: SIZE, side: c.side });
     writeFileSync(path.join(out, `${c.id}.webp`), Buffer.from(data, 'base64'));
     console.log(c.id);

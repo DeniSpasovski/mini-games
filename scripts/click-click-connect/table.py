@@ -1,8 +1,9 @@
 """
-Makes the Click Click Connect table texture: felt with leaves and paw prints pressed into it, a tile that repeats without a seam.
-It is only light and shade (white or black with alpha), so one file goes over every table colour (game/connect.css).
+Makes the Click Click Connect table textures: felt with shapes pressed into it, a tile that repeats without a seam. Leaves and
+paw prints lie under the animal cards, tyre tracks, wheels, nuts, bolts and spanners under the cars.
+They are only light and shade (white or black with alpha), so each goes over every table colour (game/connect.css).
 
-    python3 scripts/click-click-connect/table.py        -> src/games/click-click-connect/assets/table.webp
+    python3 scripts/click-click-connect/table.py        -> src/games/click-click-connect/assets/table{,-cars}.webp
 
 Needs numpy, scipy and pillow. Made from code; nothing is downloaded.
 """
@@ -14,7 +15,7 @@ from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 N = 640
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/games/click-click-connect/assets/table.webp')
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/games/click-click-connect/assets')
 rng = np.random.default_rng(12)
 yy, xx = np.mgrid[0:N, 0:N].astype(float)
 
@@ -53,21 +54,81 @@ def frond(u, v):
     return m
 
 
-mask = np.zeros((N, N), bool)
-spots = []
-for size, make, count in ((92, frond, 5), (74, leaf, 8), (34, paw, 9), (46, leaf, 10)):
-    for _ in range(4000):
-        if count == 0:
-            break
-        x, y = rng.uniform(0, N, 2)
-        if all(math.hypot((x - a + N / 2) % N - N / 2, (y - b + N / 2) % N - N / 2) > (size + s) * 0.86 for a, b, s in spots):
-            spots.append((x, y, size))
-            mask |= make(*local(x, y, rng.uniform(0, 6.28), size))
-            count -= 1
+def ring(d, r, w):
+    return np.abs(d - r) < w / 2
 
-big = np.tile(mask, (3, 3))
-inside = distance_transform_edt(big)[N:2 * N, N:2 * N]
-height = gaussian_filter(np.minimum(inside, 7.0) / 7, 1.4, mode='wrap')
+
+def wheel(u, v):
+    """A tyre with tread blocks round it, and a five spoke rim with its nuts."""
+    d, a = np.hypot(u, v), np.arctan2(v, u)
+    edge = (d > 0.9) & ((a / math.tau * 30 + (d - 0.9) * 2) % 1 < 0.24)
+    m = (d < 0.98) & (d > 0.63) & ~edge & (np.abs(d - 0.8) > 0.018)
+    turn = (a / math.tau * 5 % 1 - 0.5) * math.tau / 5
+    m |= ring(d, 0.545, 0.07) | (np.abs(d * np.sin(turn)) < 0.115 - 0.06 * d) & (d < 0.55)
+    m |= d < 0.24
+    m &= np.hypot(u, v) > 0.07
+    for i in range(5):
+        x, y = 0.155 * math.cos(math.tau * i / 5), 0.155 * math.sin(math.tau * i / 5)
+        m &= np.hypot(u - x, v - y) > 0.035
+    return m
+
+
+def hexagon(u, v, r):
+    return np.maximum(np.abs(u), np.abs(u) * 0.5 + np.abs(v) * 0.866) < r
+
+
+def nut(u, v):
+    return hexagon(u, v, 0.8) & (np.hypot(u, v) > 0.42)
+
+
+def bolt(u, v):
+    """A bolt from the side: a head and a threaded shank."""
+    shank = (np.abs(u) < 0.23) & (v > -0.42) & (v < 0.95)
+    thread = (v > 0.0) & (np.abs(u) > 0.11) & (v * 6 % 1 < 0.45)
+    head = (np.abs(u) < 0.46) & (v > -0.9) & (v < -0.48) & (np.abs(np.abs(u) - 0.21) > 0.025)
+    return head | (shank & ~thread)
+
+
+def spanner(u, v):
+    """An open end above, a ring end below."""
+    m = (np.abs(u) < 0.115) & (np.abs(v) < 0.6)
+    top, low = np.hypot(u, v + 0.7), np.hypot(u, v - 0.72)
+    m |= (top < 0.29) & ~((np.abs(u) < 0.125) & (v < -0.66))
+    return (m | (low < 0.25)) & ~hexagon(u, v - 0.72, 0.135)
+
+
+def track(shift, half=32):
+    """A tyre track that winds from corner to corner and meets itself at the edges: (its tread, how far each pixel is from it)."""
+    bend, k = 46.0, math.tau / N
+    slope = 1 + bend * k * np.cos(k * yy)
+    across = ((xx - yy - bend * np.sin(k * yy) - shift + N / 2) % N - N / 2) / np.sqrt(1 + slope**2)
+    step = np.sqrt(1 + (1 + bend * k * np.cos(k * np.arange(N))) ** 2)
+    along = (np.cumsum(step) / step.sum() * 34)[:, None] + across * slope / np.sqrt(1 + slope**2) * 34 / step.sum()
+    u = across / half
+    blocks = (along + np.abs(u) * 0.9) % 1 < 0.64
+    grooves = (np.abs(u) < 0.06) | (np.abs(np.abs(u) - 0.6) < 0.05)
+    return (np.abs(u) < 1) & blocks & ~grooves, np.abs(across) - half
+
+
+def scatter(rng, shapes, mask, free, apart=0.86):
+    """Lays `shapes` (size, shape, count) at random places clear of one another and of whatever `free` is short of."""
+    spots = []
+    for size, make, count in shapes:
+        for _ in range(4000):
+            if count == 0:
+                break
+            x, y = rng.uniform(0, N, 2)
+            if free[int(y), int(x)] < size * 0.9:
+                continue
+            if all(math.hypot((x - a + N / 2) % N - N / 2, (y - b + N / 2) % N - N / 2) > (size + s) * apart for a, b, s in spots):
+                spots.append((x, y, size))
+                mask |= make(*local(x, y, rng.uniform(0, 6.28), size))
+                count -= 1
+    return mask
+
+
+LEAVES = ((92, frond, 5), (74, leaf, 8), (34, paw, 9), (46, leaf, 10))
+leaves = scatter(rng, LEAVES, np.zeros((N, N), bool), np.full((N, N), N))
 
 # felt: short fibres in every direction
 felt = np.zeros((N, N))
@@ -82,9 +143,22 @@ mottle = gaussian_filter(rng.normal(size=(N, N)), 26, mode='wrap')
 mottle /= mottle.std()
 
 light = lambda h: (np.roll(h, 1, 0) - np.roll(h, -1, 0)) * -0.75 + (np.roll(h, 1, 1) - np.roll(h, -1, 1)) * -0.45  # noqa: E731
-shade = light(height) * 0.5 + height * -0.075 + felt * 0.028 + mottle * 0.018
-out = np.zeros((N, N, 4), np.uint8)
-out[..., :3] = np.where(shade > 0, 255, 0)[..., None]
-out[..., 3] = np.clip(np.abs(shade), 0, 0.5) * 255
-Image.fromarray(out).save(OUT, quality=30, alpha_quality=40, method=6)
-print(f'{OUT}: {os.path.getsize(OUT) / 1024:.0f} KB')
+
+
+def save(name, mask, deep=7.0):
+    """Presses the shapes into the felt; `deep` = px from an edge to the flat bottom."""
+    inside = distance_transform_edt(np.tile(mask, (3, 3)))[N:2 * N, N:2 * N]
+    height = gaussian_filter(np.minimum(inside, deep) / deep, 1.4, mode='wrap')
+    shade = light(height) * 0.5 + height * -0.075 + felt * 0.028 + mottle * 0.018
+    out = np.zeros((N, N, 4), np.uint8)
+    out[..., :3] = np.where(shade > 0, 255, 0)[..., None]
+    out[..., 3] = np.clip(np.abs(shade), 0, 0.5) * 255
+    file = os.path.join(OUT, name)
+    Image.fromarray(out).save(file, quality=30, alpha_quality=40, method=6)
+    print(f'{name}: {os.path.getsize(file) / 1024:.0f} KB')
+
+
+GARAGE = ((92, wheel, 2), (66, wheel, 2), (72, spanner, 3), (46, bolt, 6), (24, nut, 8))
+save('table.webp', leaves)
+(left, near), (right, far) = track(0), track(176)
+save('table-cars.webp', scatter(np.random.default_rng(4), GARAGE, left | right, np.minimum(near, far), 0.98), 4.0)

@@ -99,7 +99,7 @@ into `DETAILS.md`, never up.
   `particles`, `plants`, `crops`, `rally/night-sky-data.py`, `rally/sky-targets.py` + `rally/sky-check.mjs` (real clear-sky colour targets from CC0 HDRIs, numbers only; the atmosphere against them), `portal` (wordmarks, link preview), `data/data-bin.mjs` (moves a baked `*.data.ts`'s packed meshes into `<name>.data.bin`; every mesh baker runs it last),
   `realmap` (the real-map bake: OSM, elevation, buildings, lidar, canopy, road network, satellite check). Baked models and textures from third-party scans get their licence row (see above).
 - `scripts/hole/screenshots.mjs` + `screenshots.json`: retakes every Hole Island README / menu / cover picture from a map and hole spot (dev server running)
-- `scripts/click-click-connect/`: `bake-cards.py` (the card animals, Blender), `bake-cars.mjs` (the car cards, from the rally car viewer), `table.py` (the felt tile), `screenshots.mjs` (cover and README pictures, dev server running)
+- `scripts/click-click-connect/`: `bake-cards.py` (the card animals, Blender), `bake-cars.mjs` (the car cards, from the rally car viewer), `table.py` (the felt tiles), `screenshots.mjs` (cover and README pictures, dev server running)
 - `scripts/rally/screenshots.mjs` + `screenshots.json`: retakes every rally README / map / car / cover picture and the link preview from a stage, car, spot, season and hour (dev server running; table in rally `DETAILS.md` -> Screenshots)
 - `scripts/rally/verify.mjs` + `verify-spots.json`: the same views as proof of a change (before | after sheet, console errors, draw calls, triangles); add a spot for a feature worth re-checking
 

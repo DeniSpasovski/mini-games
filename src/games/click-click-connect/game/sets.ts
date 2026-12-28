@@ -30,7 +30,7 @@ export const SETS: Record<SetId, CardSet> = {
     cards: CARS,
     sample: [
       'porsche_911_930-9',
-      'fiesta-6',
+      'bimmer_m3-team-10',
       'pezetka-3',
       'subie_wrx_sti-8',
       'lancer_evo_6-7',

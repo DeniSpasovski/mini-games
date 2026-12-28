@@ -24,6 +24,7 @@ import {
   kindsOn,
 } from '../../src/games/click-click-connect/sim/match';
 import { getItem } from '../../src/games/hole/items/catalog';
+import { TEAMS } from '../../src/games/rally/assets/builders/teams';
 import { ALL_CARS } from '../../src/games/rally/cars';
 import { isTestCar } from '../../src/games/rally/release';
 import { Rng } from '../../src/shared/rng';
@@ -67,7 +68,8 @@ test('the cars are released Gravel Rally cars in liveries they have, and every m
   for (const c of CARS) {
     const def = ALL_CARS.find((d) => d.id === c.car)!;
     expect(isTestCar(def.id)).toBe(false);
-    expect(def.model.paints[c.livery]).toBeDefined();
+    if (c.team === undefined) expect(def.model.paints[c.livery!]).toBeDefined();
+    else expect(TEAMS[c.team]).toBeDefined();
     expect(c.name.startsWith(`${def.name}, `)).toBe(true);
     // (`"<title>" by <author>`, as the car's own credit has it)
     const model = def.model.gltf!.credit;

@@ -16,7 +16,8 @@ and over it Hole Island's "Toy Box" cards and press-down buttons. The game's own
 - **The pictures are the hero.** A card is a picture on a plain pastel face; nothing else is drawn on it. The board takes all
   the room the HUD leaves.
 - **Told apart at 40 px.** Shape and colour of the picture first, then the card face; two pictures that look alike never share a face.
-- **The table is calm.** One hue, a soft light in the middle, leaves and paws pressed into the felt; it never competes with a card.
+- **The table is calm.** One hue, a soft light in the middle, shapes pressed into the felt (leaves and paws under
+  the animals, tyre tracks, wheels and tools under the cars); it never competes with a card.
 - **A plate under every HUD text.** Cream plates read on all three tables; no bare text on the felt.
 - **One meaning per colour.** Green starts or continues a game, orange changes or restarts the board, blue helps or leaves for
   the portal, gray is everything else. The boards are told apart by name and size, not by a traffic-light colour.
@@ -45,7 +46,8 @@ A card's lip and shadow are `--ccc-shade` and `--ccc-shade-soft`, its light `--c
 ### Tables
 
 `data-table="<id>"` on the page sets `--ccc-felt` / `-2`, and the browser's own bar takes `-2`; the picker's buttons carry the same
-attribute, so each shows its own felt. `assets/table.webp` is light and shade only. A new table = its two values in
+attribute, so each shows its own felt. The felt tiles
+(`assets/table.webp`, `table-cars.webp`) are light and shade only. A new table = its two values in
 `ui-tokens.css` and a row in `TABLES` (`game/settings.ts`): mid-tone, so the pastel cards stand out, and no hue of a mark above.
 
 ## Type

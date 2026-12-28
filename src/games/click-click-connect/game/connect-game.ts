@@ -52,7 +52,7 @@ export class ConnectGame {
 
   constructor(host: HTMLElement) {
     this.root = el('div', 'ccc-root');
-    preloadPictures(this.cards);
+    this.setCards(this.cards);
     this.setTable(this.settings.table);
     this.view = new BoardView((i) => this.tap(i));
     this.menu = new Menu({
@@ -127,9 +127,10 @@ export class ConnectGame {
     this.menu.start();
   }
 
-  /** Picks the card set of the next game. */
+  /** Picks the card set of the next game, and the table that goes with it. */
   setCards(set: SetId): void {
     this.cards = set;
+    document.documentElement.dataset.cards = set;
     preloadPictures(set);
   }
 
