@@ -148,7 +148,8 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
 - **Hold:** a stopped car with no pedal pressed is held (HUD `HOLD`); throttle releases it.
 - **Sectors:** one bar segment per sector, amber while running, green / yellow against your best run (faster / slower).
 - **Cutting** (`StageTimer.updateCut`): up to `CUT_WARN` (20 m off the road edge) is allowed. Past it the HUD shows `OFF STAGE`
-  and a grace timer runs; when it ends, or past `CUT_MAX`, or on a later part of the road, the car is put back where it left.
+  and a grace timer runs; when it ends, or past `CUT_MAX`, or on a later part of the road, the car is put back where it left
+  (never past its progress, or no reset could end the penalty).
 - **Missed gates:** a split / finish line crossed with the car's centre more than `GATE_MARGIN` (1 m) beyond the road edge (outside
   its marker boards) is missed: `MISSED SPLIT n +10s at the finish` on the HUD, no reset; each miss adds `PENALTY_MISSED_GATE` (10 s)
   to the stage time when the finish line is crossed (`StageTimer.missedGates`; the finish line itself counts too).
