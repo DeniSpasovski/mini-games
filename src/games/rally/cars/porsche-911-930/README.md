@@ -50,11 +50,11 @@ Power and torque are the published figures; gearbox ratios, tyre grip and brake 
 
 ## Credits and licence
 
-| What             | Source                                                                                                                                              | Licence        |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| Body, lamps, rim | ["Porsche 911 (930) Turbo 1975" by Lexyc16, Sketchfab](https://sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136) | **CC BY 4.0**  |
-| Interior         | "Porsche 911 Turbo 1980" by Maarten Leys (account LeysMaarten), Sketchfab                                                                           | **CC BY 4.0**  |
-| Specification    | [Porsche Classic - 911 Turbo](https://www.porsche.com/usa/accessoriesandservice/classic/models/911-g/911-turbo/)                                    | reference only |
+| What             | Source                                                                                                                                                               | Licence                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Body, lamps, rim | ["Porsche 911 (930) Turbo 1975" by Lexyc16, Sketchfab](https://sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136)                  | **CC BY 4.0**                                                |
+| Interior         | ["Porsche 911 Turbo 1980" by Maarten Leys (account LeysMaarten), Sketchfab](https://sketchfab.com/3d-models/porsche-911-turbo-1980-d792213008744efa9253a9147523ca2d) | [**CC BY 4.0**](http://creativecommons.org/licenses/by/4.0/) |
+| Specification    | [Porsche Classic - 911 Turbo](https://www.porsche.com/usa/accessoriesandservice/classic/models/911-g/911-turbo/)                                                     | reference only                                               |
 
 Converted and repainted by us (attribution in `gltf.credit`, `THIRD-PARTY.md`, `public/models/CREDITS.md`). The downloaded GLB
 itself is not in the repository (`sources/` is git-ignored); only the converted `porsche_911_930.glb` / `_wheel.glb` / `_lamp.png` ship.
