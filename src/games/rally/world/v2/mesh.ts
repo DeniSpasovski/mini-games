@@ -7,23 +7,34 @@
  * Built in stages, one module each: `mesh-base` (sizes, materials, tiles, rows), `mesh-ways` (way sections, gravel,
  * mouths, kerbs, verges), `mesh-paint`, `mesh-junctions`, `mesh-street-space` (city streets, medians, bike lanes,
  * parks), `mesh-walls`, `mesh-decks` (bridges, arches), `mesh-tunnels`, `mesh-barriers`; this file runs them
- * (`netMeshJob`).
+ * (`netGeometry`, `netMeshes`).
  */
 
 import { Group, Material, Mesh } from 'three';
 import { plainDepthMaterial } from '../../engine/materials';
 import { mapPaving } from '../../engine/paving';
+import { plateMesh } from '../bridge-mesh';
 import { texLength } from '../road-mesh';
 import { type World } from '../world';
 import { type NetField } from './field';
 import { type NetPart, netChunks, WHOLE } from './net-chunks';
 import { type Junction, type Network, unpaved, type Way } from './network';
 import { type StreetSpacePoints } from './street-space-bake';
-import { type MatId, Parts, Tiles } from './mesh-base';
+import {
+  gravelMesh,
+  type MatId,
+  partMesh,
+  Parts,
+  pieceMesh,
+  tileMesh,
+  Tiles,
+} from './mesh-base';
+import type { NetGeometry } from './net-geometry';
 import {
   mouthOf,
   mouthSurface,
   mouthTexture,
+  sideStone,
   junctionTracks,
   mouthTextures,
   shoulderDirt,
@@ -245,23 +256,72 @@ export function* drawNetwork(
   for (const sh of net.shoulders) shoulderDirt(field, sh, tiles);
 }
 
-/** The network's meshes; `first`: only those the stage loads with (`NetworkDef.loadFirst`). */
-export function* netMeshJob(
+/** The network's geometry; `first`: only what the stage loads with (`NetworkDef.loadFirst`). */
+export function* netGeometry(
   world: World,
-  capture?: { key: number; pts: StreetSpacePoints }[],
   first = false,
-): Generator<void, Group | undefined> {
+  capture?: { key: number; pts: StreetSpacePoints }[],
+): Generator<void, NetGeometry | undefined> {
   const net = world.gen.net;
   const field = world.gen.netField;
   if (!net || !field) return undefined;
-  const group = new Group();
-  group.name = 'net';
   const tiles = new Tiles();
   const parts = new Parts();
   const part = first ? netChunks(net)?.first : undefined;
   yield* drawNetwork(world, net, field, tiles, parts, part, capture);
-  tiles.build(group, net.drape);
-  parts.build(group);
+  const out: NetGeometry = {
+    gravel: [],
+    paving: [],
+    parts: [],
+    plates: [...parts.plates.geometries()],
+    models: [...parts.pieces.models],
+    pieces: [...parts.pieces.placed.values()],
+  };
+  for (const [{ relief, stone }, g] of tiles.gravelGeometries()) {
+    const of = net.ways.findIndex((w) => relief && w.relief === relief);
+    out.gravel.push([of >= 0 ? of : stone ? 'side' : 'plain', g]);
+    yield;
+  }
+  for (const g of tiles.geometries(net.drape)) {
+    out.paving.push(g);
+    yield;
+  }
+  for (const g of parts.geometries()) {
+    out.parts.push(g);
+    yield;
+  }
+  return out;
+}
+
+/** The meshes of the network's geometry (made here or in a worker). */
+export function* netMeshes(
+  net: Network,
+  made: NetGeometry,
+): Generator<void, Group> {
+  const group = new Group();
+  group.name = 'net';
+  for (const [of, g] of made.gravel) {
+    const look =
+      typeof of === 'number'
+        ? { relief: net.ways[of].relief }
+        : { stone: of === 'side' ? sideStone(net) : undefined };
+    group.add(gravelMesh(look, g));
+    yield;
+  }
+  for (const [id, g] of made.paving) {
+    group.add(tileMesh(id, g));
+    yield;
+  }
+  for (const [id, g] of made.parts) {
+    group.add(partMesh(id, g));
+    yield;
+  }
+  for (const [plate, g] of made.plates) group.add(plateMesh(plate, g));
+  const models = new Map(made.models);
+  for (const set of made.pieces) {
+    group.add(pieceMesh(set, models));
+    yield;
+  }
   // each caster's own shadow-pass material (three's shared one switches program by draw order: the double-sided
   // railings' variant first compiled mid-stage, a 0.3-1.8 s stall at ~925 m)
   for (const o of group.children) {

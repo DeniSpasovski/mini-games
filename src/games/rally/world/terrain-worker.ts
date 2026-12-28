@@ -24,6 +24,8 @@ const modules = Promise.all([
   import('./scatter'),
   import('./gpu-grass-field'),
   import('./v2/chunk-meshes'),
+  import('./v2/mesh'),
+  import('./v2/net-geometry'),
 ]);
 
 type World = InstanceType<Awaited<typeof modules>[2]['World']>;
@@ -49,6 +51,17 @@ function worldFor(s: TerrainScope): Promise<World> {
     };
   }
   return current.world;
+}
+
+/** Runs a job to its end, letting other jobs in every few ms (the terrain's do not wait for a whole chunk of roads). */
+async function sliced<T>(job: Generator<void, T>): Promise<T> {
+  let until = performance.now() + 8;
+  for (let r = job.next(); ; r = job.next()) {
+    if (r.done) return r.value;
+    if (performance.now() < until) continue;
+    await new Promise((go) => setTimeout(go));
+    until = performance.now() + 8;
+  }
 }
 
 scope.onmessage = async (e) => {
@@ -95,16 +108,25 @@ scope.onmessage = async (e) => {
       ]);
     } else if (job.kind === 'roads') {
       const [, , , , , , , { chunkArrays, chunkBuffers }] = await modules;
-      const slices = chunkArrays(world, job.chunk);
-      let r = slices.next();
-      while (!r.done) {
-        // (the terrain's jobs do not wait for the whole chunk)
-        await new Promise((go) => setTimeout(go));
-        r = slices.next();
-      }
+      const roads = await sliced(chunkArrays(world, job.chunk));
       scope.postMessage(
-        { id: job.id, roads: r.value } satisfies TerrainAnswer,
-        chunkBuffers(r.value),
+        { id: job.id, roads } satisfies TerrainAnswer,
+        chunkBuffers(roads),
+      );
+    } else if (job.kind === 'network') {
+      const [, , , , , , , , mesh, { packNetwork }] = await modules;
+      await world.streetSpaceReady;
+      world.analytic.remember(true);
+      const made = await sliced(mesh.netGeometry(world, true)).finally(() =>
+        world.analytic.remember(false),
+      );
+      const { network, buffers } = packNetwork({
+        ...made!,
+        edges: world.gen.net?.worn?.pack(),
+      });
+      scope.postMessage(
+        { id: job.id, network } satisfies TerrainAnswer,
+        buffers,
       );
     } else {
       const tile = tileSamples(world, job);

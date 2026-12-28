@@ -212,7 +212,7 @@ export const worldUniforms = {
    */
   wsHaze: { value: new Vector4(0, 0, 0, 0) },
   /**
-   * 1 while the scene is drawn into a linear HDR target that is tone mapped later (`PostFx`: lamps on, `?hdr=1`): the
+   * 1 while the scene is drawn into a linear HDR target that is tone mapped later (`PostFx`, lamps on): the
    * aerial perspective then runs although this program has no tone mapping of its own.
    */
   wsLinearOut: { value: 0 },

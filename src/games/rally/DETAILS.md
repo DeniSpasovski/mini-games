@@ -220,7 +220,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   (`engine/atmosphere.ts`: Rayleigh, Mie from the map's `turbidity`, ozone, multiple scattering; CPU, once per apply)
   replaces `DAY_LIGHT`, `skyBrightness`, `fogColor` and all of `goldenHour` but its grade.
   - Sun and sky: the sun's colour and strength by hour; a 64 x 48 sky-view table drawn by the dome and the env map (no sun
-    disc in the env map). A cloud deck passes a share of the clear day's light. Trial `?skyhue=1`. Plants keep half their colour (`V2.plants`).
+    disc in the env map). A cloud deck passes a share of the clear day's light. Its blue is corrected toward photos (`SKY_HUE`). Plants keep half their colour (`V2.plants`).
   - Structure bounce: the v2 concrete, Jerseys and steel (`world/v2/mesh.ts`) carry a daytime bounce glow (emissive) and extra
     sky light; both fade with `Environment.lightNeed` (`setStructureNight`), else walls stay a flat pale grey at night.
   - Sky light: the env scene as a `SkyProbe` (SH9, `engine/sky-probe.ts`) for every material (Lambert trees, crops, far forest and horizon take
@@ -275,8 +275,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
 - **Post effects (High):** `engine/post-fx.ts`, options **Bloom** (off / soft / strong, default off, `BLOOM_MIX` in `game/settings.ts`) and
   **Ambient occlusion** (default off). Bloom: the whole picture, no threshold, mixed back at a few percent, worked on an HDR
   estimate of the finished picture: off, the image is unchanged. AO: GTAO from the depth at half resolution (three's r187 pass, `engine/three-gtao/`: r188 dropped it for WebGL).
-  Test: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`. Trials `?hdr=1` (linear
-  day, `LINEAR_DAY`) and `&shafts=1` (`light-shafts.ts`): WebGL only. WebGPU on High (`real-fx.ts`, `gpu/post-real.ts`; `?real=0` off): linear day,
+  Test: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`. WebGPU on High (`real-fx.ts`, `gpu/post-real.ts`; `?real=0` off): linear day,
   auto exposure, contact shadow, rays, bounce, lit dust, sky shade (by day, less sky light in ditches, grass roots and crowns; `?shade=0`); TAA in place of MSAA also builds the full size from a lower scale and smooths the sun shadow, whose samples turn every frame.
 - **Ground occlusion (medium, high):** `engine/ground-ao.ts`, height-field AO: every few metres the shadow casters in a
   64 m box round the car are drawn from straight above and below (tops and undersides) over the ground (non-instanced
@@ -320,8 +319,9 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   neither shadow map reaches (`world/canopy-shadows.ts`: a coarse whole-map texture plus a 1.5 m local window of 768 m
   around the camera, rebuilt from the generated scatter chunks every 64 m; `environment.canopyGaps` (Rattler, Vodno, Galichica) opens sun flecks
   in it, `wsCanopyDark`), sun flecks near the car (`canopyGaps` > 0: the crown proxies' holes lined up along the sun, so a
-  gap goes through the whole crown, ~0.3 m spots, ragged at the rim, trees/materials.ts `PROXY_HOLES`; `?crowns=0` old;
-  trial `?leaves=<share>`), trunk feet (`environment.trunkShade`, `world/trunk-shade.ts`: a 0.25 m window of 128 m round the camera, a ring per tree trunk baked from the scatter chunks every 28 m into the local canopy texture's lower half (no sampler of its own); less sky light and a little less sun in it, `CANOPY_FLOOR`), height fog
+  gap goes through the whole crown, ~0.3 m spots, ragged at the rim, trees/materials.ts `PROXY_HOLES`; `?crowns=0` old),
+  trunk feet (`environment.trunkShade`, `world/trunk-shade.ts`: a 0.25 m window of 128 m round the camera, a ring per tree
+  trunk baked from the scatter chunks every 28 m into the local canopy texture's lower half (no sampler of its own); less sky light and a little less sun in it, `CANOPY_FLOOR`), height fog
   warming towards the sun, wind, leaf translucency. Custom shaders must call `addWorldUniforms(shader)`. Flag cloth
   (`defines.RALLY_FLAG`: materials `flag` = the printed flag of North Macedonia, texture `flag_mk`; `fan_flag`) turns downwind
   and ripples; print the pattern on the cloth, never lay geometry over it (the wind shader moves vertices, not surfaces).
@@ -662,7 +662,7 @@ underpasses". Tests: `tests/rally/` `bridges`, `city-maps`, `junctions`, `side-r
 
 A map with `network` gets every road from one model instead of the per-feature rules above (`jackie`, `vodno`, `ajvatovci`; one junction of `galichica`; the other
 maps run the per-feature rules above). Plan + research: local `sources/rally/ROADS-V2.md`. The data shape is the switch: `World` / `TerrainGenerator` build a
-`Network` when `map.network` is set, and `road-mesh.ts` runs `netMeshJob` instead of the stage / path ribbons.
+`Network` when `map.network` is set, and `road-mesh.ts` draws it (`v2/mesh.ts` `netGeometry`, then `netMeshes` for the materials) instead of the stage / path ribbons.
 
 | Step      | File                         | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | --------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1271,20 +1271,21 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   Compile only there, not after each load phase: on a cold driver cache the D3D driver then stalls the first frames
   after the screen goes.
 - **Disk cache of generated data** (`world/gen-cache.ts`, IndexedDB `rally-gen` via `gen-cache-worker.ts`): what a load
-  generates (scatter chunks packed by `packObjects`, heightfield chunks, coarse terrain tiles, crop cards) is written after the load in idle time; the next load of that stage reads it back in the worker (buffers handed over, no decoding
-  here) and takes it instead of generating. Keys start with the build id (`__BUILD_ID__`, new on every production build:
+  generates (scatter chunks packed by `packObjects`, heightfield chunks, coarse terrain tiles, crop cards) is written after the load in idle time; the next load of that stage reads it back in the worker instead of generating. Keys start with the build id (`__BUILD_ID__`, new on every production build:
   no stale entry after any code or map change) and the scope `<map>|<stage>|<season>` (what `new World` is built from);
   other builds' entries are deleted on the next write, 4 stages kept. A read that fails or takes > 3 s generates.
   Off unless Options -> Stage cache is on (`settings.stageCache`, default off: it takes disk space; switching it off
   deletes the database) or `?gencache=1`; always off on a dev server without `?gencache=1`, keyed by the server's start
   there (restart it after a generator change); `?gencache=0` off. Stats: `__rally.genCacheStats`.
-- The streamer's first fill (`InstanceStreamer.updateSliced`) and scatter chunk generation (`ScatterField.chunkSteps`)
-  run in slices, so no load step freezes the page for seconds.
+- The streamer's first fill (`InstanceStreamer.updateSliced`) and scatter chunks (`ScatterField.chunkSteps`) run in slices.
 - Baked meshes are binary: a `*.data.ts` holds the numbers and its `*.data.bin` the packed meshes (`shared/data-bin.ts`,
   `scripts/data/data-bin.mjs`). The data module fetches its file at its top level, so an import of it waits for the bytes;
-  a decoder reads a mesh through `dataView` (a mesh is a view into the file, not its own buffer).
+  a decoder reads a mesh through `dataView` (a view into the file, not its own buffer).
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
-  textures. `play.ts` starts the tree workers (`warmTreeWorkers`) while the map data loads. `__rally.loadTimings` splits the load by phase.
+  textures. `play.ts` starts the tree and terrain workers while the map data loads. `__rally.loadTimings` splits the load by phase.
+- **The roads the stage loads with are made in the terrain worker** (`TerrainJobs.network`) while the page makes the
+  rest of the road mesh; `v2/net-geometry.ts` is what crosses over. No worker, or a silent one: the page runs the same code. Nothing
+  under `netGeometry` may touch a canvas or a material. Its searches use `near-lists.ts`.
 - **Roads near the race first** (`NetworkDef.loadFirst`, an outline; Ajvatovci, Petralica): only its roads are meshed at load. The rest
   is built in ~512 m chunks (`v2/net-chunks.ts`) by the terrain worker when the camera comes near (`world/far-roads.ts`:
   `raceReach`/250 m in a race, 1.2 km in free drive), a mesh a frame. The network is solved whole: ground and drive never wait.
@@ -1387,8 +1388,6 @@ own season and hour unless the row says otherwise. The same link plays the spot:
 
 ## Known limitations
 
-- Generation runs on the main thread, time-sliced: the load builds the road mesh in ~25 ms slices (`buildRoadMeshSliced`);
-  terrain and scatter stream within per-frame budgets. On city maps the load cost is the road mesh and `new World` (one task).
-  The road mesh is not in the disk cache (meshes with materials, ~70 MB a stage).
+- `new World` is one long task on the page. The road mesh is not in the disk cache (~70 MB a stage).
 - A bare-earth DEM would help where the elevation model includes trees.
 - Not done: tyre relaxation length, co-driver pace notes, car damage.

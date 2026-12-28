@@ -7,7 +7,7 @@
  */
 import { ShapeUtils, Vector2 } from 'three';
 import { type RoadTexture } from '../../maps/shared/types';
-import { cutAt, polygonDistance, smoothstep } from './alignment';
+import { cutAt, NOT_NEARER, polygonDistance, smoothstep } from './alignment';
 import { unionOutline } from './junction';
 import { type Junction, type JunctionArm, type Way } from './network';
 
@@ -127,6 +127,29 @@ export function mainCurve(a: End, b: End): Line {
   return line;
 }
 
+/** A line's boxes, RUN segments each: min x, min z, max x, max z; and how long it was when they were made. */
+const runsOf = new WeakMap<Line, { n: number; box: Float64Array }>();
+const RUN = 8;
+function runBoxes(line: Line): Float64Array {
+  const known = runsOf.get(line);
+  if (known?.n === line.length) return known.box;
+  const runs = Math.ceil((line.length - 1) / RUN);
+  const box = new Float64Array(runs * 4);
+  for (let r = 0; r < runs; r++) {
+    const o = r * 4;
+    box.set([Infinity, Infinity, -Infinity, -Infinity], o);
+    for (let k = r * RUN; k <= Math.min(line.length - 1, (r + 1) * RUN); k++) {
+      const [x, z] = line[k];
+      box[o] = Math.min(box[o], x);
+      box[o + 1] = Math.min(box[o + 1], z);
+      box[o + 2] = Math.max(box[o + 2], x);
+      box[o + 3] = Math.max(box[o + 3], z);
+    }
+  }
+  runsOf.set(line, { n: line.length, box });
+  return box;
+}
+
 /** (x, z) against a road's middle: metres along and to its left, and its half width there. */
 export function onCurve(
   line: Line,
@@ -134,9 +157,30 @@ export function onCurve(
   z: number,
 ): { s: number; t: number; hw: number } {
   let best = Infinity;
-  let out = { s: 0, t: 0, hw: 1 };
+  let far = Infinity;
+  const out = { s: 0, t: 0, hw: 1 };
+  const box = line.length > RUN * 2 ? runBoxes(line) : undefined;
+  if (box) {
+    // (no further than the nearest box's far corner: whole runs past that are skipped from the first on)
+    for (let o = 0; o < box.length; o += 4) {
+      const dx = Math.max(x - box[o], box[o + 2] - x);
+      const dz = Math.max(z - box[o + 1], box[o + 3] - z);
+      far = Math.min(far, dx * dx + dz * dz);
+    }
+    far = far * NOT_NEARER + 1e-6;
+  }
   for (let k = 0; k + 1 < line.length; k++) {
-    const [p, q] = [line[k], line[k + 1]];
+    if (box && k % RUN === 0) {
+      const o = (k / RUN) * 4;
+      const dx = Math.max(0, box[o] - x, x - box[o + 2]);
+      const dz = Math.max(0, box[o + 1] - z, z - box[o + 3]);
+      if (dx * dx + dz * dz > far + 1e-6) {
+        k += RUN - 1;
+        continue;
+      }
+    }
+    const p = line[k];
+    const q = line[k + 1];
     const ex = q[0] - p[0];
     const ez = q[1] - p[1];
     const l2 = ex * ex + ez * ez || 1e-9;
@@ -146,16 +190,16 @@ export function onCurve(
     );
     const dx = x - p[0] - ex * f;
     const dz = z - p[1] - ez * f;
+    if (dx * dx + dz * dz > far) continue;
     const d = Math.hypot(dx, dz);
     if (d >= best) continue;
     best = d;
+    far = d * d * NOT_NEARER;
     const tx = p[2] + (q[2] - p[2]) * f;
     const tz = p[3] + (q[3] - p[3]) * f;
-    out = {
-      s: p[5] + (q[5] - p[5]) * f,
-      t: dx * tz - dz * tx >= 0 ? d : -d,
-      hw: p[4] + (q[4] - p[4]) * f,
-    };
+    out.s = p[5] + (q[5] - p[5]) * f;
+    out.t = dx * tz - dz * tx >= 0 ? d : -d;
+    out.hw = p[4] + (q[4] - p[4]) * f;
   }
   return out;
 }

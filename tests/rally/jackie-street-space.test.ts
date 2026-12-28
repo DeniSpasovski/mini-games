@@ -6,7 +6,8 @@ import { inPolygon } from '../../src/games/rally/world/v2/alignment';
 import {
   barrierPlan,
   cutMargin,
-  netMeshJob,
+  netGeometry,
+  netMeshes,
 } from '../../src/games/rally/world/v2/mesh';
 import { newRoadQuery } from '../../src/games/rally/world/road';
 import { World } from '../../src/games/rally/world/world';
@@ -47,10 +48,12 @@ const world = new World(jackieMap);
 log('world');
 const net = world.gen.net!;
 const field = world.gen.netField!;
-const job = netMeshJob(world);
-let res = job.next();
-while (!res.done) res = job.next();
-const group = res.value!;
+function finish<T>(job: Generator<void, T>): T {
+  let res = job.next();
+  while (!res.done) res = job.next();
+  return res.value;
+}
+const group = finish(netMeshes(net, finish(netGeometry(world))!));
 log('mesh');
 /** The street space's box: only the paving there is looked at. */
 const sb = [...net.under, ...net.plazas].reduce(
