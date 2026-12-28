@@ -1,7 +1,10 @@
 import { describe, expect, test } from '@rstest/core';
 import { ALL_CARS } from '../../src/games/rally/cars';
-import { weatherEnv } from '../../src/games/rally/engine/environment';
-import { layerTau } from '../../src/games/rally/engine/world-shading';
+import { skyDrift, weatherEnv } from '../../src/games/rally/engine/environment';
+import {
+  CLOUD_WIND,
+  layerTau,
+} from '../../src/games/rally/engine/world-shading';
 import { bestKey, runConditions } from '../../src/games/rally/game/stage';
 import { STAGES } from '../../src/games/rally/maps';
 import { stageTemps } from '../../src/games/rally/maps/shared/day-temperature';
@@ -213,6 +216,18 @@ describe('puddles', () => {
       expect(n).toBeGreaterThanOrEqual(0);
       expect(n).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe('clouds in the sky', () => {
+  test('cross it at the speed and the way of their shadows, not at 340 km/h', () => {
+    const [scale, elevation, height] = [2e-4, 0.5, 1200];
+    // (three's Sky, straight up: what it looks up for each unit of tan(angle from the zenith))
+    const perTan = (2 / (Math.sqrt(1.015) + 1) / 0.55) * scale;
+    const drift = skyDrift(scale, elevation, height);
+    const metres = (-drift * Math.SQRT2 * height) / perTan;
+    expect(metres).toBeCloseTo(Math.hypot(...CLOUD_WIND), 3);
+    expect(metres * 3.6).toBeLessThan(30);
   });
 });
 

@@ -459,13 +459,16 @@ export interface WorldShadingSettings {
   macro: Texture;
 }
 
+/** The clouds' drift (m/s, world x / z): their shadows on the ground, and the clouds in the sky (`skyDrift`). */
+export const CLOUD_WIND = [4.2, 2.4] as const;
+
 export function setWorldShading(s: WorldShadingSettings): void {
   const u = worldUniforms;
   u.wsSunDir.value.copy(s.sunDir).normalize();
   u.wsCloud.value.x = s.cloudShadow;
   u.wsCloud.value.y = s.cloudCoverage;
-  u.wsWind.value.x = 4.2 * s.cloudSpeed;
-  u.wsWind.value.y = 2.4 * s.cloudSpeed;
+  u.wsWind.value.x = CLOUD_WIND[0] * s.cloudSpeed;
+  u.wsWind.value.y = CLOUD_WIND[1] * s.cloudSpeed;
   u.wsWind.value.z = s.wind;
   const glow = s.fogSunGlow;
   u.wsFog.value.set(

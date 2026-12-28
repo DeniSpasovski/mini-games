@@ -74,6 +74,7 @@ import {
 import { eyeHorizon, eyeSky, RealNightSky } from './night-sky/real-sky';
 import { getTexture } from './textures';
 import {
+  CLOUD_WIND,
   setCarEnvSun,
   setAerial,
   setEnvDiffuse,
@@ -614,6 +615,22 @@ const SKY_V2: Record<string, string> = {
     ),
 };
 
+/**
+ * The Sky shader's `cloudSpeed` at which its clouds cross the sky as their shadows cross the ground (`CLOUD_WIND`, seen
+ * from below at the shadows' cloud height, m). Three's own 2e-5 is 19 times that, ~340 km/h. Below zero: the shader adds
+ * it to what it looks up, so its clouds run against it. It drifts along the diagonal only, 15 deg off the shadows.
+ */
+export function skyDrift(
+  scale: number,
+  elevation: number,
+  height: number,
+): number {
+  // Overhead: how far the lookup moves for each unit of tan(angle from the zenith).
+  const shell = 2 / (Math.sqrt(1.015) + 1);
+  const perTan = (shell / MathUtils.lerp(1, 0.1, elevation)) * scale;
+  return (-Math.hypot(...CLOUD_WIND) / height / Math.SQRT2) * perTan;
+}
+
 /** The daylight sky program on / off (a define: recompiles on change). */
 function setSkyV2(sky: Sky, on: boolean): void {
   const d = sky.material.defines as Record<string, string>;
@@ -828,6 +845,11 @@ export class Environment {
     const cover = def.cloudCoverage ?? 0.4;
     u.cloudCoverage.value = cover && Math.min(1, 0.15 + 0.9 * cover);
     u.cloudDensity.value = def.cloudDensity ?? 0.4;
+    u.cloudSpeed.value = skyDrift(
+      u.cloudScale.value,
+      u.cloudElevation.value,
+      worldUniforms.wsCloud.value.w,
+    );
     // A solid cloud deck (rain, overcast): the dome turns the deck's grey.
     const w = this.weatherLook;
     u.skyOvercast.value.set(w.deck, w.deck, w.deck * 1.04, w.deck > 0 ? 1 : 0);
