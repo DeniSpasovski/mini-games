@@ -67,6 +67,8 @@ what Play looks like. A new map adds its four tokens to `ui-tokens.css` and a `[
   and its last action row (Back, Play ...) stays in view.
 - **Button** (`.hg-btn`): radius 18 px, 56 px tall (`.small` 44 px), colour set by `--b` and its lip by `--l` (`.blue`,
   `.orange`, `.gray`; Play is the default). `:active` drops it 4 px. An icon goes in front of the label.
+- **Focus ring** (keyboard and pad): 4 px, right against what it marks with no gap: ink round a button and its lip (time
+  buttons and map tiles too), orange round a tab or swatch, whose picked state is already ink.
 - **Ribbon** (`.hg-ribbon`): map-coloured pill tilted -2deg on the welcome card, "City Island · #5".
 - **Map tile** (`.hg-map`): the map's own colour, its picture, name and best score. Always a 2x2 grid, no scrolling; the
   chosen map has a cream frame. The blurb is the tile's tooltip.

@@ -394,14 +394,7 @@ body {
   box-shadow: 0 -6px 6px -3px var(--hg-card);
 }
 .hg-card > .hg-btn:last-child {
-  box-shadow:
-    0 6px 0 var(--l, var(--hg-go-lip)),
-    0 -6px 6px -3px var(--hg-card);
-}
-.hg-card > .hg-btn:last-child:active {
-  box-shadow:
-    0 2px 0 var(--l, var(--hg-go-lip)),
-    0 -6px 6px -3px var(--hg-card);
+  --fade: 0 -6px 6px -3px var(--hg-card);
 }
 .hg-card.wide {
   width: min(760px, 100%);
@@ -433,14 +426,62 @@ body {
   color: var(--hg-text-2);
   font-weight: 700;
 }
-/* Controller navigation (shared/pad-nav.ts): programmatic focus doesn't always match :focus-visible. */
+/* focus ring: right against what it marks. Controller navigation (shared/pad-nav.ts) needs the second selector:
+   programmatic focus doesn't always match :focus-visible. */
+.hg-screen :focus-visible,
 [data-input='pad'] .hg-screen :focus {
   outline: 4px solid var(--hg-ink);
-  outline-offset: 3px;
+  outline-offset: 0;
+}
+/* a picked tab or swatch is already ink, so their ring is orange */
+.hg-screen .hg-tab:focus-visible,
+.hg-screen .hg-swatch:focus-visible,
+[data-input='pad'] .hg-screen .hg-tab:focus,
+[data-input='pad'] .hg-screen .hg-swatch:focus {
+  outline-color: var(--hg-orange);
 }
 
-/* buttons: --b fill, --l lip; the lip is the press-down shadow */
+/* press-down buttons (.hg-btn, .hg-diff, .hg-map): the lip is a shadow, --lip high in --lip-color */
+.hg-btn,
+.hg-diff,
+.hg-map {
+  --lip: 6px;
+  box-shadow:
+    0 var(--lip) 0 var(--lip-color),
+    var(--fade, 0 0 transparent);
+}
+.hg-btn:active,
+.hg-diff:active,
+.hg-map:active {
+  --lip: 2px;
+  transform: translateY(4px);
+}
+/* their ring goes round the button and its lip: an outline would follow the button only (the clear one is for forced
+   colours) */
+.hg-screen .hg-btn:focus-visible,
+.hg-screen .hg-diff:focus-visible,
+.hg-screen .hg-map:focus-visible,
+[data-input='pad'] .hg-screen .hg-btn:focus,
+[data-input='pad'] .hg-screen .hg-diff:focus,
+[data-input='pad'] .hg-screen .hg-map:focus {
+  outline-color: transparent;
+  box-shadow:
+    0 var(--lip) 0 var(--lip-color),
+    0 0 0 4px var(--hg-ink),
+    0 var(--lip) 0 4px var(--hg-ink),
+    var(--fade, 0 0 transparent);
+}
+
+/* lifted over the next button, which would cover the ring's foot; :where() so a sticky button stays sticky */
+:where(.hg-btn, .hg-diff, .hg-map):focus-visible,
+:where([data-input='pad'] .hg-screen) :where(.hg-btn, .hg-diff, .hg-map):focus {
+  position: relative;
+  z-index: 1;
+}
+
+/* buttons: --b fill, --l lip */
 .hg-btn {
+  --lip-color: var(--l, var(--hg-go-lip));
   appearance: none;
   border: 0;
   border-radius: var(--hg-radius);
@@ -457,13 +498,8 @@ body {
   line-height: 1.1;
   color: var(--hg-on-fill);
   background: var(--b, var(--hg-go));
-  box-shadow: 0 6px 0 var(--l, var(--hg-go-lip));
   touch-action: manipulation;
   cursor: pointer;
-}
-.hg-btn:active {
-  transform: translateY(4px);
-  box-shadow: 0 2px 0 var(--l, var(--hg-go-lip));
 }
 .hg-btn svg {
   width: 0.9em;
@@ -508,6 +544,7 @@ body {
   gap: 12px;
 }
 .hg-diff {
+  --lip-color: var(--hg-card-2-lip);
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
@@ -521,13 +558,8 @@ body {
   background: var(--hg-card-2);
   font: inherit;
   font-weight: 800;
-  box-shadow: 0 6px 0 var(--hg-card-2-lip);
   touch-action: manipulation;
   cursor: pointer;
-}
-.hg-diff:active {
-  transform: translateY(4px);
-  box-shadow: 0 2px 0 var(--hg-card-2-lip);
 }
 .hg-diff b {
   grid-row: 1 / span 2;
@@ -565,6 +597,7 @@ body {
   --m: var(--hg-city);
   --ml: var(--hg-city-lip);
   --on: var(--hg-city-on);
+  --lip-color: var(--ml);
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 42%) 1fr;
@@ -579,13 +612,8 @@ body {
   color: var(--on);
   font: inherit;
   text-align: left;
-  box-shadow: 0 6px 0 var(--ml);
   touch-action: manipulation;
   cursor: pointer;
-}
-.hg-map:active {
-  transform: translateY(4px);
-  box-shadow: 0 2px 0 var(--ml);
 }
 /* the map's own colour, wherever the map is listed */
 .hg-map-city {
@@ -1054,7 +1082,8 @@ body {
   }
   .hg-card > .hg-btn:last-child,
   .hg-card > .hg-row:last-child {
-    bottom: -6px;
+    /* 10 px left under a stuck button: its lip and focus ring */
+    bottom: -2px;
   }
 }
 
