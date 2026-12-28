@@ -58,14 +58,14 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
     maxPixelRatio: 1,
     antialias: false,
     shadowMapSize: 1024,
-    shadowExtent: 35,
-    shadowRadius: 1.5,
-    treeShadowDistance: 60,
+    shadowExtent: 30,
+    shadowRadius: 2,
+    treeShadowDistance: 70,
     fineTrees: false,
     farShadowSize: 1024,
     farShadowExtent: 160,
-    viewDistance: 750,
-    lodScale: 0.55,
+    viewDistance: 650,
+    lodScale: 0.5,
     treeLodScale: 0.35,
     treePictureLayers: 256,
     forestDistance: 400,
@@ -139,10 +139,10 @@ export function needsAutoQuality(): boolean {
   );
 }
 
-/** Median frame time (ms) of the medium-quality menu -> preset. An old phone or an integrated GPU drops to low; 100+ fps earns high. */
+/** Median frame time (ms) of the medium-quality menu -> preset. An old phone or an integrated GPU drops to low; 115+ fps earns high (a 120 Hz screen can). */
 export function qualityForFrameMs(ms: number, integrated = false): QualityName {
   if (integrated || ms > 1000 / 40) return 'low';
-  if (ms < 1000 / 100) return 'high';
+  if (ms < 1000 / 115) return 'high';
   return 'medium';
 }
 
