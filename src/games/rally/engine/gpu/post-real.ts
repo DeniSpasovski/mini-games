@@ -49,10 +49,13 @@ import {
   vec2,
   vec3,
   vec4,
+  atan,
+  tan,
 } from 'three/tsl';
 import { gradientNoise } from '../../../../shared/gpu/hooks';
 import type { MotionSpin } from '../motion-blur';
 import type { RealFx } from '../real-fx';
+import { beamAir } from '../beam-air';
 import { own, ScreenPass } from './pass';
 import type { DepthView } from './post-ao';
 import { mapFor } from './post-motion';
@@ -106,6 +109,14 @@ const JITTER = Array.from({ length: 16 }, (_, i) => [
 const RAY_FAR = 80;
 const RAY_STEPS = 20;
 const RAY_STRENGTH = 0.22;
+/**
+ * The headlights in rain and fog (`?beam=march`): how far the march goes (m) and its steps, how much the drops swallow (a
+ * metre), and how bright the lit air is.
+ */
+const BEAM_FAR = 70;
+const BEAM_STEPS = 8;
+const BEAM_LOST = 0.025;
+const BEAM_STRENGTH = 14;
 /** Contact shadows: how far from the camera (m) they are drawn, the march's steps and how dark they get. */
 const CONTACT_FAR = 32;
 const CONTACT_STEPS = 12;
@@ -253,6 +264,13 @@ export class RealPasses {
     rays: own(0),
     bounce: own(0),
     shade: own(0),
+    beam: own(0),
+    beamAcross: own(0.4),
+    beamA: own(new Vector3()),
+    beamB: own(new Vector3()),
+    beamAhead: own(new Vector3(0, 0, 1)),
+    beamSide: own(new Vector3(1, 0, 0)),
+    beamColor: own(new Vector3(1, 1, 1)),
     camWorld: own(new Matrix4()),
     camPos: own(new Vector3()),
     sunWorld: own(new Vector3(0, 1, 0)),
@@ -379,6 +397,17 @@ export class RealPasses {
     u.rays.value = on && this.marching && sun ? fx.rays : 0;
     u.bounce.value = on && this.bouncing ? fx.bounce : 0;
     u.shade.value = on && this.marching ? fx.shade : 0;
+    // (by day and at dusk the sun's rays have the channel)
+    u.beam.value = on && !(u.rays.value > 0) ? beamAir.gain : 0;
+    if (u.beam.value > 0) {
+      u.beamAcross.value = beamAir.across;
+      u.beamA.value.copy(beamAir.lamps[0]);
+      u.beamB.value.copy(beamAir.lamps[1]);
+      u.beamAhead.value.copy(beamAir.ahead);
+      u.beamSide.value.copy(beamAir.side);
+      const { r, g, b } = beamAir.color;
+      u.beamColor.value.set(r, g, b);
+    }
     u.camWorld.value.copy(camera.matrixWorld);
     camera.getWorldPosition(u.camPos.value);
     this.carBox();
@@ -410,7 +439,12 @@ export class RealPasses {
     const p = this.passes;
     if (u.bounce.value > 0 || u.shade.value > 0)
       p.small.render(renderer, this.small);
-    if (u.contact.value > 0 || u.rays.value > 0 || u.shade.value > 0) {
+    if (
+      u.contact.value > 0 ||
+      u.rays.value > 0 ||
+      u.shade.value > 0 ||
+      u.beam.value > 0
+    ) {
       p.sun.render(renderer, this.sunPass);
       p.sunSoft.render(renderer, this.sunSoft);
     }
@@ -468,7 +502,8 @@ export class RealPasses {
         u.contact
           .greaterThan(0)
           .or(u.rays.greaterThan(0))
-          .or(u.shade.greaterThan(0)),
+          .or(u.shade.greaterThan(0))
+          .or(u.beam.greaterThan(0)),
         () => {
           s.assign(up(sun));
         },
@@ -499,6 +534,9 @@ export class RealPasses {
         out.addAssign(
           u.sunColor.mul(s.g).mul(u.rays.mul(RAY_STRENGTH)).div(exposed),
         );
+      });
+      If(u.beam.greaterThan(0), () => {
+        out.addAssign(u.beamColor.mul(s.g));
       });
       return out;
     })() as unknown as V3;
@@ -585,6 +623,67 @@ export class RealPasses {
       0.12,
       1,
     ) as unknown as F;
+  }
+
+  /** The headlights' light the air between the eye and `at` (view space) sends to the eye. */
+  private beamAlong(at: V3, noise: F): F {
+    const { u } = this;
+    const to = u.camWorld.mul(vec4(at, 0)).xyz.toVar();
+    const far = length(to).toVar();
+    const d = to.div(far).toVar();
+    const len = min(far, BEAM_FAR).toVar();
+    // The samples lie densest where the line of sight passes the lamps (even steps in the angle seen from there).
+    const mid = u.beamA.add(u.beamB).mul(0.5).toVar();
+    const near = dot(mid.sub(u.camPos), d).toVar();
+    const off = max(length(u.camPos.add(d.mul(near)).sub(mid)), 0.2).toVar();
+    const a0 = atan(near.negate().div(off)).toVar();
+    const a1 = atan(len.sub(near).div(off)).toVar();
+    const sum = float(0).toVar();
+    Loop(BEAM_STEPS, ({ i }) => {
+      const a = mix(a0, a1, float(i).add(noise).div(BEAM_STEPS));
+      const x = off.mul(tan(a)).toVar();
+      const t = near.add(x);
+      const p = u.camPos.add(d.mul(t)).toVar();
+      // (metres this sample stands for)
+      const dt = x.mul(x).div(off).add(off).toVar();
+      for (const lamp of [u.beamA, u.beamB]) {
+        const v = p.sub(lamp).toVar();
+        const r = max(length(v), 0.05).toVar();
+        const ahead = dot(v, u.beamAhead).toVar();
+        const across = abs(dot(v, u.beamSide)).div(max(ahead, 0.05)).toVar();
+        const rise = v.y
+          .sub(u.beamAhead.y.mul(ahead))
+          .div(max(ahead, 0.05))
+          .toVar();
+        // A low beam: a wide fan, cut off just above the lamps, with a little light spilt over the cut.
+        const fan = float(1).sub(
+          smoothstep(u.beamAcross.mul(0.45), u.beamAcross.mul(1.3), across),
+        );
+        const flat = float(1)
+          .sub(smoothstep(-0.02, 0.05, rise))
+          .mul(smoothstep(-0.4, -0.12, rise));
+        const spilt = float(1)
+          .sub(smoothstep(0, 0.45, rise))
+          .mul(0.12);
+        const light = max(flat, spilt)
+          .mul(fan)
+          .mul(smoothstep(0, 0.6, ahead))
+          .div(r.mul(r).add(0.6))
+          .mul(exp(r.add(t).mul(-BEAM_LOST)));
+        // Drops send most of it on, some back: brightest looking into the lamps.
+        const g = 0.55;
+        const along = dot(v.div(r), d.negate());
+        const phase = float((1 - g * g) * 0.7)
+          .div(pow(float(1 + g * g).sub(along.mul(2 * g)), 1.5))
+          .add(0.3);
+        sum.addAssign(light.mul(phase).mul(dt));
+      }
+    });
+    return sum
+      .mul(a1.sub(a0).div(BEAM_STEPS))
+      .mul(BEAM_STRENGTH / (4 * Math.PI))
+      .mul(u.beam)
+      .toVar() as unknown as F;
   }
 
   private sunMarch(): ScreenPass {
@@ -714,6 +813,9 @@ export class RealPasses {
                 .mul(min(phase, 1)),
             );
           });
+        });
+        If(u.beam.greaterThan(0), () => {
+          glow.assign(this.beamAlong(at as unknown as V3, noise));
         });
         return vec4(contact, glow, z, open);
       })(),

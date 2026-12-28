@@ -12,6 +12,7 @@ import {
   SpotLight,
   Vector3,
 } from 'three';
+import { beamAir, MARCHED_BEAM } from '../engine/beam-air';
 import {
   HEAD_UNITS,
   HEAD_WALL_RAYS,
@@ -303,7 +304,13 @@ export class Headlights {
         90,
         false,
       );
-    for (const side of day || haze < MIN_HAZE ? [] : [-1, 1]) {
+    const lit = !day && haze >= MIN_HAZE;
+    if (MARCHED_BEAM) {
+      beamAir.gain = lit ? (this.beamMat.uniforms.uGain.value as number) : 0;
+      beamAir.across = Math.tan(def.angle);
+      beamAir.color.copy(this.beamMat.uniforms.uTint.value as Color);
+    }
+    for (const side of !lit || MARCHED_BEAM ? [] : [-1, 1]) {
       const geo = new ConeGeometry(
         CONE_RADIUS * (def.angle / CONE_ANGLE),
         CONE_LENGTH,
@@ -399,6 +406,12 @@ export class Headlights {
     g.updateWorldMatrix(true, false);
     const { x, y, z, lens } = this.lamp;
     const u = worldUniforms;
+    if (MARCHED_BEAM) {
+      beamAir.lamps[0].set(-x, y, z).applyMatrix4(g.matrixWorld);
+      beamAir.lamps[1].set(x, y, z).applyMatrix4(g.matrixWorld);
+      beamAir.ahead.set(0, 0, 1).transformDirection(g.matrixWorld);
+      beamAir.side.set(1, 0, 0).transformDirection(g.matrixWorld);
+    }
     u.wsHeadCentre.value.set(0, y, z + LIGHT_AHEAD).applyMatrix4(g.matrixWorld);
     this.at.set(0, y, z).applyMatrix4(g.matrixWorld);
     u.wsHeadBack.value.copy(this.at).sub(u.wsHeadCentre.value);
@@ -531,6 +544,7 @@ export class Headlights {
   }
 
   dispose(): void {
+    beamAir.gain = 0;
     for (const c of this.cones) c.geometry.dispose();
     this.beamMat.dispose();
     for (const s of this.spots) s.shadow.map?.dispose();
