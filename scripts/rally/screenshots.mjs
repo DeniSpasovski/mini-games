@@ -12,7 +12,7 @@
  * `--manifest <file>` takes another list (scripts/rally/verify.mjs uses it), `--report <file.json>` writes per picture the console errors, draw calls and
  * triangles of one frame and the stage load time.
  * Options: `--settle <s>` (seconds to let trees stream in before each picture, default 60), `--base <url>` (dev server), `--out <dir>` (write the pictures there under their names instead of over the
- * repo's files, for a trial), `--quality high|medium|low` (an entry's own `quality` wins: night ones are `medium`, the software
+ * repo's files, for a trial), `--quality high|medium|low` (for the repo's pictures an entry's own `quality` wins: night ones are `medium`, the software
  * GPU cannot draw the ground at night on high), `--renderer webgl|webgpu` (default `webgpu`, what players get; `webgl` with
  * `--manifest`). Headless Chromium with the software GPU (webgpu-canvas.mjs): with WebGPU a stage loads in about 5 minutes and a
  * picture takes 1-8 (the first of a page longest); keep the dev server up for hours. Car pictures are WebGL.
@@ -100,7 +100,8 @@ const playUrl = (e) => {
     stage: e.stage,
     car: e.car ?? 'skoda_rally',
     mute: '1',
-    quality: e.quality ?? quality,
+    // (a comparison draws at the quality asked for)
+    quality: args.includes('--manifest') ? quality : (e.quality ?? quality),
     // Always named: the software GPU is a "fallback adapter", which the game takes only when the address asks.
     renderer,
   });
@@ -143,6 +144,11 @@ async function playGroup(group) {
     polling: 1000,
   });
   console.log(`  loaded ${group[0].stage}`);
+  if (
+    renderer === 'webgpu' &&
+    !(await page.evaluate(() => window.__rally.renderer.isWebGPURenderer))
+  )
+    console.log('  warning: WebGPU did not start, this picture is WebGL');
   for (const e of group) {
     console.log(`${e.id}`);
     const data = await page.evaluate(
