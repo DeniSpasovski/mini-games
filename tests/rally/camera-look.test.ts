@@ -4,10 +4,11 @@ import {
   CameraRig,
   type CameraMode,
 } from '../../src/games/rally/game/camera-rig';
+import { skodaRally } from '../../src/games/rally/cars/skoda-rally/skoda-rally';
 
 /** Car at the origin facing +z (its right is -x); camera stepped at 60 fps. */
 function rig(mode: CameraMode = 'chase') {
-  const r = new CameraRig(new PerspectiveCamera(), () => 0);
+  const r = new CameraRig(new PerspectiveCamera(), () => 0, skodaRally);
   r.mode = mode;
   const v = {
     velocity: new Vector3(),

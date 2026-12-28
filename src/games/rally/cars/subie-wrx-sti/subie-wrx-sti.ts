@@ -74,6 +74,7 @@ export const subieWrxSti: CarDef = {
   id: 'subie_wrx_sti',
   name: 'Subaru WRX STI',
   className: 'Sport saloon · AWD Turbo',
+  pictureRoad: 'gravel',
   description:
     'A modern rally-bred saloon: 2.5 litre turbo flat-four, six-speed box and driver-adjustable four-wheel drive. Planted and quick out of the corners, a little heavy on the nose.',
   sources: [
@@ -96,6 +97,7 @@ export const subieWrxSti: CarDef = {
     penumbra: 0.4,
     spill: 0.22,
   },
+  cameras: { hood: [1.18, 0.88], bumper: [0.57, 2.15] },
   // 2.5 litre turbo flat-four: the unequal-length headers' burble, a sports exhaust.
   sound: {
     layout: 'flat4',

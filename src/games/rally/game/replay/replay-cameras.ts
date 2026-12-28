@@ -10,7 +10,7 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import type { Vehicle } from '../../physics/vehicle';
 import { newRoadQuery, type Road } from '../../world/road';
-import { CameraRig, type CameraMode } from '../camera-rig';
+import { CameraRig, type CameraCar, type CameraMode } from '../camera-rig';
 import { cameraFor, type TvCamera } from './tv-cameras';
 
 export type ReplayCamId =
@@ -73,8 +73,9 @@ export class ReplayDirector {
     private groundHeight: (x: number, z: number) => number,
     private road: Road,
     readonly cams: TvCamera[],
+    car: CameraCar,
   ) {
-    this.rig = new CameraRig(camera, groundHeight);
+    this.rig = new CameraRig(camera, groundHeight, car);
     this.corners = cams.filter((c) => c.kind === 'corner');
   }
 

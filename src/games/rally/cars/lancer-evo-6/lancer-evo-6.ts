@@ -92,6 +92,7 @@ export const lancerEvo6: CarDef = {
   id: 'lancer_evo_6',
   name: 'Lancer EVO VI',
   className: 'WRC · AWD turbo',
+  pictureRoad: 'gravel',
   description:
     'The car that carried Tommi Makinen to his fourth title: 2.0 turbo four, 300 hp, 5-speed, active rear diff. Narrow, short and quick to change direction, with a big wing on the boot.',
   sources: [
@@ -119,6 +120,7 @@ export const lancerEvo6: CarDef = {
     penumbra: 0.5,
     spill: 0.2,
   },
+  cameras: { hood: [1.14, 0.95], bumper: [0.55, 2.12] },
   // 2.0 turbo four (4G63), open rally exhaust, anti-lag.
   sound: {
     layout: 'i4',
