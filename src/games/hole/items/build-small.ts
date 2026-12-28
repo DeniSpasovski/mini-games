@@ -217,11 +217,16 @@ export const SMALL_BUILDERS: Record<string, Builder> = {
     m.box(0, 0, 0, 1, 0.08, 1, C.woodDark);
   },
   lamp_post(m) {
-    m.cyl(0, 0, 0, 0.17, 0.12, 0.3, 8, C.dark);
-    m.cyl(0, 0.3, 0, 0.07, 0.06, 4.0, 8, C.dark);
-    m.box(0, 4.3, 0, 0.35, 0.1, 0.3, C.dark);
-    m.box(0, 4.25, 0, 0.3, 0.07, 0.26, C.lamp);
-    m.box(0, 4.4, 0, 0.2, 0.1, 0.2, C.dark);
+    // a map holds hundreds: the simple mesh is a square pole and the head
+    if (m.lod) m.box(0, 0, 0, 0.13, 4.3, 0.13, C.dark, { hard: true });
+    else {
+      m.cyl(0, 0, 0, 0.17, 0.12, 0.34, 8, C.dark, { mat: 'metal' });
+      m.cyl(0, 0.3, 0, 0.07, 0.05, 4.0, 8, C.dark, { mat: 'metal', bevel: 0 });
+      m.cyl(0, 4.18, 0, 0.09, 0.09, 0.08, 8, C.dark, { bevel: 0 });
+    }
+    m.box(0, 4.27, 0, 0.35, 0.1, 0.3, C.dark, { hard: true });
+    m.box(0, 4.22, 0, 0.3, 0.07, 0.26, C.lamp, { glow: true, hard: true });
+    if (!m.lod) m.hip(0, 4.36, 0, 0.3, 0.26, 0.14, 0.3, C.dark);
   },
   phone_booth(m) {
     m.box(0, 0, 0, 1.1, 0.1, 1.1, C.dark);

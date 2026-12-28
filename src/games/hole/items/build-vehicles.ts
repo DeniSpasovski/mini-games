@@ -32,7 +32,7 @@ const cuts = (list: Cut[], round = 0.3): Section[] =>
 function wheel(m: Mesher, x: number, z0: number, r: number, width = 0.22) {
   const s = Math.sign(z0 || 1);
   const z = z0 + s * WHEEL_OUT;
-  m.cyl(x, r, z, r, r, width, 8, C.rubber, {
+  m.cyl(x, r, z, r, r, width, m.lod ? 6 : 8, C.rubber, {
     axis: 'z',
     bevel: r * 0.22,
   });
@@ -48,17 +48,6 @@ function wheel(m: Mesher, x: number, z0: number, r: number, width = 0.22) {
     C.chrome,
     { axis: 'z' },
   );
-  m.cyl(
-    x,
-    r,
-    z + s * (width / 2 + 0.028),
-    r * 0.18,
-    r * 0.18,
-    0.022,
-    6,
-    C.grey,
-    { axis: 'z', hard: true, mat: 'metal' },
-  );
 }
 
 /** Head lamps at `front`, tail lamps at `back` (both x), 4 cm deep around those planes. */
@@ -70,6 +59,7 @@ function lamps(
   y: number,
   h = 0.13,
 ) {
+  if (m.lod) return;
   for (const s of SIDES) {
     m.box(front, y, s * wid * 0.31, 0.07, h, 0.3, C.lamp, {
       glow: true,
@@ -175,7 +165,7 @@ function car(m: Mesher, o: Car) {
         [L, low + 0.14, belt - 0.24, wid * 0.8, 0.6],
       ]),
       color,
-      { paint, seg: 14 },
+      { paint, seg: 12 },
     );
     // floor between the wheels, so the arches are not see-through
     m.box(0, low - 0.04, 0, len * 0.8, arch - low + 0.06, wid - 0.54, C.black, {
@@ -221,7 +211,7 @@ function car(m: Mesher, o: Car) {
         0.4,
       ),
       color,
-      { paint, seg: 12 },
+      { paint, seg: 10 },
     );
     // pillars between the side windows
     for (const s of SIDES)
@@ -482,14 +472,17 @@ export const VEHICLE_BUILDERS: Record<string, Builder> = {
       paint,
       bevel: 0.06,
     });
-    for (const s of SIDES)
+    for (const s of m.lod ? [] : SIDES)
       m.box(0.45, 1.15, s * (wid * 0.43 - 0.012), 0.1, 0.63, 0.04, C.red, {
         paint,
         hard: true,
       });
     // load bed: floor, sides with arches, tailgate
-    m.box(-1.37, 0.72, 0, 2.5, 0.13, 1.7, C.dark, HARD);
-    for (const s of SIDES) {
+    if (m.lod) {
+      m.box(-1.37, 0.6, 0, 2.6, 0.68, 2.0, C.red, { paint, hard: true });
+      m.box(-1.37, 1.28, 0, 2.3, 0.02, 1.7, C.dark, HARD);
+    } else m.box(-1.37, 0.72, 0, 2.5, 0.13, 1.7, C.dark, HARD);
+    for (const s of m.lod ? [] : SIDES) {
       m.box(-1.39, 0.82, s * 0.92, 2.56, 0.46, 0.16, C.red, {
         paint,
         bevel: 0.05,
@@ -503,7 +496,8 @@ export const VEHICLE_BUILDERS: Record<string, Builder> = {
         hard: true,
       });
     }
-    m.box(-2.6, 0.6, 0, 0.13, 0.66, 1.72, C.red, { paint, bevel: 0.04 });
+    if (!m.lod)
+      m.box(-2.6, 0.6, 0, 0.13, 0.66, 1.72, C.red, { paint, bevel: 0.04 });
     lamps(m, -2.67, 2.65, wid * 0.9, 0.86, 0.16);
     trim(m, -2.67, 2.67, wid * 0.94, 0.45);
     mirrors(m, 1.3, 1.24, wid, C.red, paint);
@@ -887,7 +881,7 @@ export const VEHICLE_BUILDERS: Record<string, Builder> = {
       m.box(x, 0, 0, 0.11, 1.2, 0.11, C.white, HARD);
     for (const y of [0.3, 0.8]) m.box(0, y, 0, 2.0, 0.09, 0.06, C.white, HARD);
     // the simple mesh has fewer, wider pickets: a map holds hundreds of these
-    const n = m.lod ? 5 : 8;
+    const n = m.lod ? 4 : 8;
     const step = 1.8 / n;
     for (let i = 0; i < n; i++) {
       const x = -0.9 + step * (i + 0.5);
