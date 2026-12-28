@@ -48,12 +48,10 @@ function camera() {
     heightfield: { height: () => 0 },
   };
   const plants = new ShaderPlants(world as unknown as World);
-  const maps = [uniforms.tPlants.value!, uniforms.tPlantsWide.value!];
-  const shown = maps.map(
-    (m) => new Uint8Array((m.image.data as Uint8Array).length),
-  );
+  const map = uniforms.tPlants.value!;
+  const shown = new Uint8Array((map.image.data as Uint8Array).length);
   const at = new Vector3(1000, 0, 1000);
-  const version = [-1, -1];
+  let version = -1;
   return {
     /** One frame after the camera moved; the texels it sampled. */
     frame(dx = 0, dz = 0): number {
@@ -61,28 +59,24 @@ function camera() {
       at.z += dz;
       sampled = 0;
       plants.update(at);
-      maps.forEach((m, i) => {
-        if (m.version !== version[i]) shown[i].set(m.image.data as Uint8Array);
-        version[i] = m.version;
-      });
+      if (map.version !== version) shown.set(map.image.data as Uint8Array);
+      version = map.version;
       return sampled;
     },
     /** Texels in reach where the plants drawn are another place's. */
     wrong(): number {
       let n = 0;
-      KINDS.forEach((kind, i) => {
-        const { texels, texel, reach } = GRIDS[kind];
-        const first = (v: number) => Math.ceil((v - reach) / texel) * texel;
-        for (let z = first(at.z); z < at.z + reach; z += texel)
-          for (let x = first(at.x); x < at.x + reach; x += texel)
-            if (
-              Math.hypot(x - at.x, z - at.z) <= reach &&
-              shown[i][
-                (wrap(z / texel, texels) * texels + wrap(x / texel, texels)) * 4
-              ] !== cover(x + texel / 2, z + texel / 2)
-            )
-              n++;
-      });
+      const { texels, texel, reach } = GRIDS.plants;
+      const first = (v: number) => Math.ceil((v - reach) / texel) * texel;
+      for (let z = first(at.z); z < at.z + reach; z += texel)
+        for (let x = first(at.x); x < at.x + reach; x += texel)
+          if (
+            Math.hypot(x - at.x, z - at.z) <= reach &&
+            shown[
+              (wrap(z / texel, texels) * texels + wrap(x / texel, texels)) * 4
+            ] !== cover(x + texel / 2, z + texel / 2)
+          )
+            n++;
       return n;
     },
   };
@@ -113,10 +107,7 @@ describe('the map of the shader plants', () => {
         if (i % 5 === 0) expect(c.wrong()).toBe(0);
       }
       // One frame never samples more than the ground of two steps.
-      const { near, wide } = GRIDS;
-      expect(most).toBeLessThanOrEqual(
-        2 * 2 * (4 * near.texels + (4 / wide.texel) * wide.texels),
-      );
+      expect(most).toBeLessThanOrEqual(2 * 2 * 4 * GRIDS.plants.texels);
     },
   );
 
@@ -134,9 +125,10 @@ describe('the map of the shader plants', () => {
   });
 });
 
-test('ground the terrain worker has not brought yet is not built for the wide map', () => {
-  // (a 1 m chunk is 64 m wide, 10-25 ms to build: further out than the near map reaches, the slope comes without it)
-  let furthest = 0;
+test('no ground is built for the map of the plants', () => {
+  // (a 1 m chunk takes 10-25 ms, and the terrain worker brings them near the camera only: the slope comes without it)
+  let asked = 0;
+  let built = 0;
   const at = new Vector3(500, 0, 500);
   const scatter = {
     plantRules: [
@@ -150,10 +142,15 @@ test('ground the terrain worker has not brought yet is not built for the wide ma
         kind: 'tall',
       },
     ],
-    plantAt: (x: number, z: number, out: Float32Array, steep?: unknown) => {
+    plantAt: (
+      x: number,
+      z: number,
+      out: Float32Array,
+      steep?: (x: number, z: number) => number,
+    ) => {
       out.fill(0);
-      if (!steep)
-        furthest = Math.max(furthest, Math.abs(x - at.x), Math.abs(z - at.z));
+      asked++;
+      if (!(steep && steep(x, z) > 0)) built++;
     },
   };
   const land = { height: (x: number) => x / 2 };
@@ -164,8 +161,8 @@ test('ground the terrain worker has not brought yet is not built for the wide ma
     analytic: land,
   } as unknown as World);
   plants.update(at);
-  expect(furthest).toBeGreaterThan(GRIDS.near.reach);
-  expect(furthest).toBeLessThanOrEqual(GRIDS.near.texels / 2);
+  expect(asked).toBe(GRIDS.plants.texels ** 2);
+  expect(built).toBe(0);
 });
 
 describe('the ground under the shader plants', () => {

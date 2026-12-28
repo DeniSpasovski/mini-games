@@ -37,23 +37,26 @@ export interface Grid {
   texel: number;
   reach: number;
 }
-/** Metre by metre near the camera, twice as coarse from there on. */
-export const GRIDS: { near: Grid; wide: Grid } = {
+/**
+ * What grows, metre by metre all the way: a verge is 2.5 m wide, and in a coarser map further out it stood twice as wide and
+ * a quarter lower until the camera came near. The ground's height: twice as coarse past `near`.
+ */
+export const GRIDS: { plants: Grid; near: Grid; wide: Grid } = {
+  plants: { texels: 384, texel: 1, reach: WIDE.far },
   near: { texels: 128, texel: 1, reach: 56 },
   wide: { texels: 192, texel: 2, reach: WIDE.far },
 };
 /** The maps follow the camera in steps of this many metres. */
 const STEP = 4;
-/** Texels of each map sampled in one update while driving (a step straight ahead brings 512 and 384 new ones). */
-const BUDGET = 150;
+/** Texels of the plants' map sampled in one update while driving (a step straight ahead brings 1536 new ones). */
+const BUDGET = 300;
 const wrap = (v: number, n: number) => ((v % n) + n) % n;
 
 /** (the far wheat reads them too, engine/gpu/crop.ts) */
 export const uniforms = {
-  /** What grows (`PlantField`), near and wide (`GRIDS`). */
+  /** What grows (`PlantField`). */
   tPlants: { value: null as DataTexture | null },
-  tPlantsWide: { value: null as DataTexture | null },
-  /** The drawn ground's height at each texel's first corner (`PlantGround`), over `uPlBase`. */
+  /** The drawn ground's height at each texel's first corner (`PlantGround`), over `uPlBase`, near and wide (`GRIDS`). */
   tPlGround: { value: null as DataTexture | null },
   tPlGroundWide: { value: null as DataTexture | null },
   uPlBase: { value: 0 },
@@ -91,8 +94,8 @@ const LOOK: PlantLook = {
 
 /**
  * How steep the land is (1 - its normal's y) by heights `CELL` m apart, each worked out when first asked for. The 1 m
- * heightfield builds a whole chunk for one place it does not have yet, 10-25 ms: near the camera the terrain worker has
- * brought them, as far out as the wide map not.
+ * heightfield builds a whole chunk for one place it does not have yet, 10-25 ms: the terrain worker brings them near the
+ * camera only.
  */
 class Steepness {
   private static readonly CELL = 4;
@@ -138,7 +141,7 @@ class PlantField {
   constructor(
     private world: World,
     private grid: Grid,
-    private steep?: Steepness,
+    private steep: Steepness,
   ) {
     const n = grid.texels;
     this.data = new Uint8Array(n * n * 4);
@@ -203,7 +206,7 @@ class PlantField {
         x + middle,
         z + middle,
         this.out,
-        this.steep?.of,
+        this.steep.of,
       );
       const { data } = this;
       const at = s * 4;
@@ -348,22 +351,16 @@ export class PlantGround {
 export class ShaderPlants {
   /** Its group is to be added to the scene. */
   readonly blades?: PlantBlades;
-  private fields: PlantField[] = [];
+  private field?: PlantField;
   private near?: PlantGround;
   private wide?: PlantGround;
 
   constructor(private world: World) {
     const rules = world.scatter.plantRules;
     if (!rules.length) return;
-    const near = new PlantField(world, GRIDS.near);
-    const wide = new PlantField(
-      world,
-      GRIDS.wide,
-      new Steepness(world.analytic),
-    );
-    this.fields.push(near, wide);
-    uniforms.tPlants.value = near.texture;
-    uniforms.tPlantsWide.value = wide.texture;
+    const steep = new Steepness(world.analytic);
+    this.field = new PlantField(world, GRIDS.plants, steep);
+    uniforms.tPlants.value = this.field.texture;
     this.setLook(rules);
     this.near = new PlantGround(GRIDS.near);
     this.wide = new PlantGround(GRIDS.wide);
@@ -443,7 +440,7 @@ export class ShaderPlants {
   update(focus: Vector3): void {
     const { near, wide } = this;
     if (!near || !wide) return;
-    for (const f of this.fields) f.update(focus);
+    this.field?.update(focus);
     // (not the focus' own height: the map viewer's is not the camera's)
     const y = this.world.heightfield.height(focus.x, focus.z);
     for (const g of [near, wide])
@@ -458,7 +455,7 @@ export class ShaderPlants {
 
   dispose(): void {
     this.blades?.dispose();
-    for (const f of this.fields) f.texture.dispose();
+    this.field?.texture.dispose();
     this.near?.texture.dispose();
     this.wide?.texture.dispose();
   }

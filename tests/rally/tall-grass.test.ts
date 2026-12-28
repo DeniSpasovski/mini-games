@@ -8,7 +8,10 @@ import type {
 import type { TerrainSampler } from '../../src/games/rally/world/heightfield';
 import { Landcover } from '../../src/games/rally/world/real-data';
 import { Road } from '../../src/games/rally/world/road';
-import { ScatterField } from '../../src/games/rally/world/scatter';
+import {
+  ScatterField,
+  type ScatterContext,
+} from '../../src/games/rally/world/scatter';
 import { tellShaderGrass } from '../../src/games/rally/world/shader-grass';
 
 const flat: TerrainSampler = {
@@ -57,7 +60,7 @@ const grass = (rule: Partial<ScatterRule>): ScatterRule => ({
 });
 
 /** Tall grass on the meadow, beside the road also in the wood; a bush among it. */
-const field = () =>
+const field = (more: Partial<ScatterContext> = {}) =>
   new ScatterField(
     flat,
     road,
@@ -70,7 +73,7 @@ const field = () =>
     () => true,
     () => false,
     flat,
-    { landcover: landcover() },
+    { landcover: landcover(), ...more },
   );
 
 afterEach(() => tellShaderGrass(false));
@@ -117,5 +120,24 @@ describe('tall grass', () => {
     expect(near.height).toBeLessThan(inside.height);
     f.plantAt(1.5, -30.5, out);
     expect(out[0]).toBe(0);
+  });
+
+  test('does not grow on the face of a rock cut', () => {
+    tellShaderGrass(true);
+    // (the verge along the road's edge, z = 37)
+    const cover = (f: ScatterField, x: number) => {
+      const out = new Float32Array(4);
+      let sum = 0;
+      for (let k = 0; k < 40; k++) {
+        f.plantAt(x - k / 4, 35, out);
+        sum += out[0];
+      }
+      return sum;
+    };
+    const open = field();
+    const cut = field({ cutAt: (x) => (x < -50 ? 1 : 0) });
+    expect(cover(open, -53)).toBeGreaterThan(1);
+    expect(cover(cut, -53)).toBe(0);
+    expect(cover(cut, -5)).toBe(cover(open, -5));
   });
 });

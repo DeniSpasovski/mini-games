@@ -91,9 +91,12 @@ const GREEN_LIGHT = vec3(1.75, 1.48, 1.85);
 
 /** Side (m) of a stem's cell near the camera; a map's mix may have finer ones (`uPlFine`). */
 const CELL = 0.058;
-/** Up to `STEP_AT` m every stem is drawn, up to twice that far one in 4, then one in 16 and so on, each time wider. */
-const STEP_AT = 12 * Math.SQRT2;
-const LEVELS = 5;
+/**
+ * Every stem is drawn up to half of `STEP_AT` m, one in 4 of them at `STEP_AT`, one in 16 at twice that and so on, each time
+ * wider. They go one by one all the way: within a short strip of it a bank visibly filled up in steps as the car came.
+ */
+const STEP_AT = 24;
+const LEVELS = 4;
 /** The leaves of a tuft against its seed stalks: their height, how far they fall open, how broad they are. */
 const LEAF_HIGH = 0.78;
 const LEAF_OPEN = 1.5;
@@ -281,21 +284,17 @@ export class PlantBlades {
     const last = level === LEVELS - 1;
     // (whole blocks of 8 x 8 cells go to the next level together: one that begins before `to` may end past it)
     const side = 2 * Math.ceil((to + size * 8) / size) + 2;
-    // The fine maps near the camera, the coarse ones further out; the level both lie in goes from one to the other.
-    const { near, wide } = look.grids;
+    // The fine heights near the camera, the coarse ones further out; the level both lie in goes from one to the other.
+    const { plants, near, wide } = look.grids;
     const u = look.uniforms;
     const both = to > near.reach && from < near.reach;
-    const read = (which: 'grown' | 'height', p: V2): V4 => {
-      const of = (g: typeof near, map: ReturnType<typeof mapOf>) =>
-        map
-          .sample(
-            p.add(which === 'height' ? g.texel / 2 : 0).div(g.texels * g.texel),
-          )
-          .level(float(0)) as unknown as V4;
-      const fine = () =>
-        of(near, mapOf(which === 'height' ? u.tPlGround : u.tPlants));
-      const coarse = () =>
-        of(wide, mapOf(which === 'height' ? u.tPlGroundWide : u.tPlantsWide));
+    const read = (g: typeof near, map: typeof u.tPlants, p: V2, at = 0) =>
+      mapOf(map)
+        .sample(p.add(at).div(g.texels * g.texel))
+        .level(float(0)) as unknown as V4;
+    const height = (p: V2): V4 => {
+      const fine = () => read(near, u.tPlGround, p, near.texel / 2);
+      const coarse = () => read(wide, u.tPlGroundWide, p, wide.texel / 2);
       if (!both) return to > near.reach ? coarse() : fine();
       const over = smoothstep(
         near.reach - 14,
@@ -304,8 +303,7 @@ export class PlantBlades {
       );
       return mix(fine(), coarse(), over) as unknown as V4;
     };
-    const ground = (p: V2): F =>
-      read('height', p).x.add(this.base) as unknown as F;
+    const ground = (p: V2): F => height(p).x.add(this.base) as unknown as F;
     /** How far the middle of the block of `n` x `n` cells round `cell` is. */
     const blockAway = (cell: V2, n: number): F =>
       length(
@@ -338,7 +336,7 @@ export class PlantBlades {
               stem.mul(2).add(heir(stem)),
             );
           const place = stem.add(0.5).mul(one).toVar() as unknown as V2;
-          const m = read('grown', place).toVar();
+          const m = read(plants, u.tPlants, place).toVar();
           If(max(max(m.x, m.y), m.z).greaterThan(0.01), () => {
             const y = ground(place).toVar();
             const away = distance(vec3(place.x, y, place.y), this.eye).toVar();
@@ -368,11 +366,7 @@ export class PlantBlades {
             /** How much of the way to the next level: the stems it leaves out go, each at a distance of its own. */
             const leaving = last
               ? float(0)
-              : smoothstep(
-                  0.5,
-                  1,
-                  clamp(log2(away.div(12)).add(0.5 - level), 0, 1),
-                ).toVar();
+              : clamp(log2(away.div(STEP_AT)).add(1 - level), 0, 1).toVar();
             const stays = float(1).toVar();
             if (!last) {
               const parent = floor(cell.mul(0.5)).toVar() as unknown as V2;

@@ -472,12 +472,8 @@ export class ScatterField {
     let green = 0;
     let dry = 0;
     let tall = 0;
-    // On a rock cut's face (the scatter's own test: only ground-aligned rules grow there).
-    const onCut =
-      !!this.ctx.cutAt &&
-      q.found &&
-      clear < CUT_REACH &&
-      this.ctx.cutAt(x, z, q) > 0.3;
+    // (only ground-aligned rules grow there)
+    const onCut = this.onCut(x, z, q, clear);
     for (const r of this.grassRules) {
       if (onCut && !r.alignToGround) continue;
       const mask = this.coverMasks.get(r);
@@ -627,6 +623,12 @@ export class ScatterField {
         if (r.cover) this.coverMasks.set(r, ctx.landcover.zoneMask(r.cover));
   }
 
+  /** On a rock cut's face, `clear` m from the stage road's edge (`q` = the road there): the scatter's own test. */
+  private onCut(x: number, z: number, q: RoadQuery, clear: number): boolean {
+    const { cutAt } = this.ctx;
+    return !!cutAt && q.found && clear < CUT_REACH && cutAt(x, z, q) > 0.3;
+  }
+
   /**
    * What the shader plants' rules grow at (x, z), by the tests the scattered cards take: `out` = the cover (0..1) of tall
    * grass, crop and reeds, and the tall grass's height / 2 m.
@@ -642,6 +644,7 @@ export class ScatterField {
     const zone = lc ? lc.zoneAt(x, z) : -1;
     let rd = -1;
     let slope = -1;
+    let crop: string | null | undefined;
     let tall = 0;
     let height = 0;
     let reed = 0;
@@ -651,7 +654,10 @@ export class ScatterField {
       const { rule, kind } = this.plantRules[i];
       const mask = this.coverMasks.get(rule);
       if (mask && lc && (zone < 0 || !mask[zone])) continue;
-      if (rule.crop && this.ctx.cropAt?.(x, z) !== rule.crop) continue;
+      if (rule.crop) {
+        if (crop === undefined) crop = this.ctx.cropAt?.(x, z) ?? null;
+        if (crop !== rule.crop) continue;
+      }
       if (rd < 0) {
         const q = this.road.query(x, z, this.q);
         rd = q.found
@@ -705,6 +711,7 @@ export class ScatterField {
     if (tall + reed + low + out[1] <= 0) return;
     if (
       !this.inBounds(x, z) ||
+      this.onCut(x, z, this.q, rd) ||
       this.excluded(x, z) ||
       this.nearPath(x, z, 0.4)
     ) {
