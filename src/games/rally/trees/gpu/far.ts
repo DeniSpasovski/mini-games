@@ -68,8 +68,8 @@ export interface FarTreesData {
   spreads: number[];
 }
 
-/** Trees in view at most (3.5 km² of closed forest): past it, which ones are left out changes from frame to frame. */
-const ROOM = 96 * 1024;
+/** Trees in view at most (6 km² of closed forest): past it, which ones are left out changes from frame to frame. */
+const ROOM = 160 * 1024;
 
 /** `ftHash` of world/far-forest.ts: the same trees stand with either renderer. */
 const rand = (c: N, k: number): N => {

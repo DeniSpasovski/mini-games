@@ -66,11 +66,13 @@ const OVERHANG = 160;
 const CROWN_TILE = 8;
 const CROWN_TEX = 256;
 /**
- * The far trees (`farTrees`): one candidate tree per FAR_CELL m cell out to FAR_REACH m (and FAR_MARGIN short of the
+ * The far trees (`farTrees`): one candidate tree per FAR_CELL m cell out to FAR_REACH / FAR_REACH_COMPUTE m (and FAR_MARGIN short of the
  * view distance: the shell takes over before the horizon); a cell grows its tree with chance cover x FAR_FILL.
  */
 const FAR_CELL = 6;
 const FAR_REACH = 1500;
+/** ... where a compute pass picks them (trees/gpu/far.ts): cheap enough to leave the shell only the haze before the horizon. */
+const FAR_REACH_COMPUTE = 2200;
 const FAR_MARGIN = 200;
 const FAR_FILL = 1.2;
 /**
@@ -119,7 +121,7 @@ export const TINT_RANGE = 2;
  *   coarsest ring's spacing (no swimming); the vertex shader lifts each vertex to the canopy, edge vertices of a
  *   finer ring average their coarser neighbours (no cracks). Fragments: the cover dithers the forest's edge and gaps,
  *   a crown pattern (CROWN m) shades domes and dark gaps while it is larger than a few pixels.
- * - **Far trees** (`farTrees`): between the forest distance and FAR_REACH, real impostors the vertex shader places from
+ * - **Far trees** (`farTrees`): between the forest distance and FAR_REACH / FAR_REACH_COMPUTE, real impostors the vertex shader places from
  *   the canopy map, so a far slope shows trees, not a texture; the shell starts where they end.
  * - **Handover:** the trees dissolve over the last 15 % of the forest distance (`tlForest`) and the far trees in with
  *   the other side of the same 8x8 dither (world/lod-fade.ts `BAYER_DITHER_8`); the shell takes the other side of the far
@@ -368,12 +370,16 @@ export class FarForest {
     u.ffTo.value = viewDistance;
 
     // The far trees reach past the trees; the shell starts where they end.
-    const reach = Math.min(FAR_REACH, viewDistance - FAR_MARGIN);
+    const compute = !!gpuBackend()?.canCompute(page);
+    const reach = Math.min(
+      compute ? FAR_REACH_COMPUTE : FAR_REACH,
+      viewDistance - FAR_MARGIN,
+    );
     const shellFrom =
       library.impostors && reach > forestDistance ? reach : forestDistance;
     u.ffFrom.value = shellFrom;
     if (shellFrom > forestDistance)
-      this.farTrees = gpuBackend()?.canCompute(page)
+      this.farTrees = compute
         ? this.gpuTreeMesh(forestDistance, reach)
         : this.farTreeMesh(forestDistance, reach);
     const { geometry, snap } = shellGeometry(shellFrom, viewDistance);
