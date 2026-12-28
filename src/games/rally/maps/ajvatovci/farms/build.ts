@@ -276,7 +276,7 @@ export function shell(
  * A two-pitch roof, ridge along x over the eaves at `h`: the two planes (with soffit and fascia), the gable ends filled
  * with `wallKey`, a ridge cap. `tiles` = a clay-tile roof, else steel sheet.
  */
-function gableRoof(
+export function gableRoof(
   l: Local,
   b: BuildingDef,
   h: number,

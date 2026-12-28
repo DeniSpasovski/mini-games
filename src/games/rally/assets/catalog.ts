@@ -1172,6 +1172,16 @@ export const ASSET_CATALOG: AssetMeta[] = [
     colliders: [{ kind: 'box', hx: 4.0, hz: 1.3, h: 3.1, r: 4.3 }],
   },
   {
+    id: 'old_tractor',
+    name: 'Old tractor',
+    category: 'props',
+    description:
+      'Small 1950s farm tractor, red with grey rims (its own model and textures; 2.9 m). Faces +X. Solid.',
+    variants: 1,
+    lods: carLods(35, 110, 420),
+    colliders: [{ kind: 'box', hx: 1.45, hz: 0.8, h: 1.3, r: 1.7 }],
+  },
+  {
     id: 'ambulance',
     name: 'Ambulance (Europe)',
     category: 'props',

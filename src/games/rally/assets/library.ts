@@ -100,6 +100,7 @@ import {
   streetCar,
   taxi,
 } from './builders/vehicles';
+import { oldTractor } from './builders/old-tractor-model';
 import {
   antennaMast,
   gondolaPylon,
@@ -254,6 +255,7 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   police_car: policeCar,
   fire_truck: fireTruck,
   fire_truck_mk: fireTruckMk,
+  old_tractor: oldTractor,
   ambulance,
   ambulance_us: ambulanceUs,
   service_truck: serviceTruck,

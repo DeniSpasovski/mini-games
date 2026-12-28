@@ -1046,7 +1046,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
 - The two fire engines (`fire_truck` = the US engine of Jackie's junctions, `fire_truck_mk` = the Macedonian engine at a start control; `MapDef.country`
   picks) are two CC BY models with their own livery and one atlas each (`fire-truck-models.ts`, `fire-trucks.data.ts`, `fire-truck-us.jpg` /
   `fire-truck-mk.jpg`, so a map loads only its engine's image): `street-pack-extract.py` + `bake-fire-truck-textures.py` + `bake-fire-trucks.mjs` (scale, turn
-  and LOD budgets are its `MODELS`; mesh helpers shared with the street cars in `street-bake-lib.mjs`). No paint tint, no add-ons.
+  and LOD budgets are its `MODELS`; mesh helpers shared with the street cars in `street-bake-lib.mjs`). No paint tint, no add-ons. `old_tractor`: `bake-old-tractor.mjs`, same way.
 - The Ajvatovci yards' cars and vans (`MODEL` in `maps/ajvatovci/start-row/build/vehicles.ts`) are these models (a few per kind taken in turn, scaled to the
   footprint, drawn per instance colour through the tint mask in three distance tiers `CAR_LOD_RANGE`, then a two-box stand-in). Their trucks
   (`truck-models.ts`) are baked from two CC BY models by `scripts/car-model/bake-trucks.mjs` (data `truck-models.data.ts`): `tractor` + `trailer`, a `tanker`

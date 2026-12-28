@@ -3,12 +3,7 @@ import type { World } from '../../../world/world';
 import type { TerrainSampler } from '../../../world/heightfield';
 import {
   buildFarm,
-  gutter,
-  hipRoof,
   onWall,
-  pane,
-  shell,
-  windowOn,
   type Side,
   type Site,
 } from '../../ajvatovci/farms/build';
@@ -21,6 +16,8 @@ import {
   powerWires,
 } from '../../ajvatovci/start-row/build/props';
 import {
+  APRON,
+  APRON_LIFT,
   BUS_SIGN,
   CANOPY,
   CONTAINERS,
@@ -31,6 +28,7 @@ import {
   HOUSES,
   LAYBY,
   MAIN_YAW,
+  MARKET_END,
   PARKING,
   POLE_LINES,
   SHELTER,
@@ -42,9 +40,10 @@ import {
   type P,
   type Pole,
 } from './layout';
+import { market, porchHouse, postOffice } from './shops';
 
 /**
- * Geometry of Ginovci's start (layout.ts) in the start row's kit: the houses (the village farms' builders), the shop,
+ * Geometry of Ginovci's start (layout.ts) in the start row's kit: the houses (the village farms' builders; shops.ts),
  * the poles with their wires, the bus stop, the containers, the yards. The panels of the street's fences, the trees and
  * the tunnels are rally assets (index.ts).
  */
@@ -198,160 +197,6 @@ function outsideStairs(l: Local, { b, front, stairs }: House, site: Site) {
       rail,
     );
   }
-}
-
-/** The village shop: one floor under a big tiled roof, a porch on posts along the front, posters in its windows. */
-function shop(l: Local, { b, m, front }: House, site: Site): void {
-  const h = b.h;
-  const s: Side = { axis: 'z', sign: front };
-  const D = b.d / 2;
-  const y0 = 0.35;
-  shell(l, b, 'render', m.walls, y0, h, site.foot);
-  const free = site.free;
-  const frame = '#f1f0ec';
-  // Front: the door between two wide windows, posters on the glass.
-  for (const u of [-6.4, -2.6, 5.2]) {
-    windowOn(l, b, s, u, 1.75, 2.5, 1.5, { frame, free });
-    for (const [k, w, c] of [
-      [-0.62, 1.1, '#a98fc6'],
-      [0.62, 1.1, '#b7a2d0'],
-    ] as const) {
-      onWall(
-        l,
-        b,
-        s,
-        'paint',
-        [u + k - w / 2, u + k + w / 2],
-        [1.06, 2.1],
-        [0.05, 0.068],
-        c,
-      );
-      onWall(
-        l,
-        b,
-        s,
-        'paint',
-        [u + k - w / 2 + 0.1, u + k + w / 2 - 0.1],
-        [1.55, 1.95],
-        [0.05, 0.072],
-        '#f4f1f7',
-      );
-    }
-  }
-  onWall(l, b, s, 'paint', [0.55, 2.65], [y0, 2.6], [0, 0.07], '#e9e8e4');
-  for (const u of [1.1, 2.1])
-    pane(l, b, s, [u - 0.42, u + 0.42], [y0 + 0.35, 2.4], 0.085);
-  for (const [axis, sign, us] of [
-    ['z', -front, [-7, -2.5, 2.5, 7]],
-    ['x', 1, [-3, 2.5]],
-    ['x', -1, [-3, 2.5]],
-  ] as const)
-    for (const u of us)
-      windowOn(l, b, { axis, sign }, u, 2.2, 1.2, 1.1, { frame, free });
-  const yE = hipRoof(l, b, h, 0.36, 0.7, m.roof, 'tiles');
-  for (const k of [1, -1]) gutter(l, b, k * (D + 0.7), yE, free);
-  // The porch: a slab, a lean-to of the same tiles on white posts, the board on its eave.
-  const [x0, x1] = [-8.6, 8];
-  const deep = 2.6;
-  const z = (o: number) => front * (D + o);
-  onWall(
-    l,
-    b,
-    s,
-    'wall',
-    [x0, x1],
-    [site.foot, y0 - 0.04],
-    [0, deep],
-    '#b8b4aa',
-  );
-  l.roof(
-    [
-      [x0 - 0.3, 2.62, z(deep + 0.3)],
-      [x1 + 0.3, 2.62, z(deep + 0.3)],
-      [x1 + 0.3, 3.18, z(0)],
-      [x0 - 0.3, 3.18, z(0)],
-    ],
-    { color: m.roof, trim: [0, 1, 3], soffit: '#cfcac0' },
-  );
-  onWall(
-    l,
-    b,
-    s,
-    'paint',
-    [x0, x1],
-    [2.36, 2.54],
-    [deep - 0.2, deep - 0.04],
-    '#e4e0d6',
-  );
-  for (let i = 0; i < 6; i++) {
-    const u = x0 + 0.1 + ((x1 - x0 - 0.2) * i) / 5;
-    onWall(
-      l,
-      b,
-      s,
-      'paint',
-      [u - 0.09, u + 0.09],
-      [y0 - 0.04, 2.36],
-      [deep - 0.21, deep - 0.03],
-      '#ece9e1',
-    );
-  }
-  const [s0, s1, w0, w1] = [-1.2, 4, 2.66, 3.5];
-  onWall(
-    l,
-    b,
-    s,
-    'metal',
-    [s0, s1],
-    [w0, w1],
-    [deep + 0.32, deep + 0.38],
-    '#5b5f63',
-  );
-  l.fan(
-    'marketSign',
-    [
-      [s0, w0, z(deep + 0.395)],
-      [s1, w0, z(deep + 0.395)],
-      [s1, w1, z(deep + 0.395)],
-      [s0, w1, z(deep + 0.395)],
-    ],
-    '#ffffff',
-    [0, 0, front],
-    (p) => [
-      front > 0 ? (p[0] - s0) / (s1 - s0) : (s1 - p[0]) / (s1 - s0),
-      (p[1] - w0) / (w1 - w0),
-    ],
-  );
-  // On the porch: a drinks fridge, crates, a gas-bottle cage.
-  onWall(l, b, s, 'paint', [3, 3.75], [y0, y0 + 1.95], [0.1, 0.8], '#b9262b');
-  pane(l, b, s, [3.07, 3.68], [y0 + 0.2, y0 + 1.65], 0.81);
-  for (const [u, y, c] of [
-    [7, 0, '#c9a234'],
-    [7, 0.28, '#3d6fa8'],
-    [7.5, 0, '#a83a30'],
-    [7.5, 0.28, '#c9a234'],
-    [7, 0.56, '#a83a30'],
-  ] as const)
-    onWall(
-      l,
-      b,
-      s,
-      'paint',
-      [u - 0.22, u + 0.22],
-      [y0 + y, y0 + y + 0.26],
-      [0.2, 0.55],
-      c,
-    );
-  onWall(
-    l,
-    b,
-    s,
-    'metal',
-    [-4.75, -4.05],
-    [y0, y0 + 1.3],
-    [0.12, 0.62],
-    '#6f7478',
-  );
 }
 
 /** The bus shelter: a steel frame, an arched dark roof, a glazed back, one red end panel, a bench. */
@@ -642,7 +487,7 @@ function verges(f: (x: number, z: number) => Frame, lift: Lift): void {
   for (const side of [1, -1] as const)
     for (let s = 20; s < STREET_END; s += 2) {
       // (the open field on the right keeps its grass verge)
-      if (side < 0 && s > 128 && s < 202) continue;
+      if (side < 0 && ((s > 128 && s < 202) || s < MARKET_END)) continue;
       const strip = [2.95, 3.9, FENCE_T].map((t) =>
         [s, s + 2].map((k) => {
           const p = streetAt(k, side * t);
@@ -718,7 +563,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
       free: (x, z) =>
         !HOUSES.some((o) => o.b !== b && inside(o.b, wx(x, z), wz(x, z), 0.2)),
     };
-    if (h.shop) shop(l, h, site);
+    if (h.as) ({ market, postOffice, porchHouse })[h.as](l, h, site);
     else buildFarm(l, b, m, site);
     if (h.stairs) outsideStairs(l, h, site);
     yield;
@@ -793,6 +638,16 @@ export function* buildGinovci(world: World): Generator<void, Group> {
     step: 2,
   });
   verges(frame, lift);
+  frame(APRON[0][0], APRON[0][1]).polygon(
+    'pavers',
+    v2(APRON),
+    APRON_LIFT,
+    '#b9b3a6',
+    {
+      lift,
+      step: 0.7,
+    },
+  );
   yield;
 
   const rail = v2([...GREEN, GREEN[0]]);

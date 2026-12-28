@@ -112,7 +112,7 @@ const TEXT_TEXTURES = new Set<TextureId>([
   'village_sign',
   'lot_sign_mileks',
   'lot_sign_station',
-  'lot_sign_market',
+  'lot_sign_village',
 ]);
 
 /** Whether a worker may draw this texture (engine/texture-prefetch.ts): not text, and not the facades (they draw decoded scans). */

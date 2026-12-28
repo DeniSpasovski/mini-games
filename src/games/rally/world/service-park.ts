@@ -163,7 +163,7 @@ export function serviceParkInstances(
   const out = best!;
   const rng = new Rng(hash3(5, 11, 3, seed));
   addPublicEdge(out, def, ctx, rng);
-  if (def.startControl) addStartControl(out, ctx, rng, def.lots);
+  if (def.startControl) addStartControl(out, ctx, rng, def);
   // A lot that shows only up close: everything standing on it (and its tape, a few metres round it) carries the range.
   for (const lot of def.lots)
     if (lot.showWithin !== undefined)
@@ -1052,8 +1052,8 @@ function addStartControl(
   out: ServiceParkLayout,
   ctx: ServiceParkContext,
   rng: Rng,
-  /** The park's lots: a vehicle that looks further for a place stays off them. */
-  lots: ServiceLot[],
+  /** The park (a vehicle that looks further for a place stays off its lots). */
+  { lots, controlTent: [tentAt, tentOff] = [-9, 6.2] }: ServicePark,
 ): void {
   const { road, start } = ctx;
   const rq = newRoadQuery();
@@ -1137,8 +1137,8 @@ function addStartControl(
   put('control_board', 0, -26, 2.4, facingBack, 0.2);
   put('control_board', 1, -3, 2.4, facingBack, 0.2);
   // Timekeeper tent with a table, the officials in front of it facing the road.
-  put('gazebo', 12, -9, 6.2, alongRoad, 1.8);
-  put('table_chairs', 0, -9, 6.4, alongRoad, 1.2);
+  put('gazebo', 12, tentAt, tentOff, alongRoad, 1.8);
+  put('table_chairs', 0, tentAt, tentOff + 0.2, alongRoad, 1.2);
   put(
     'marshal',
     0,

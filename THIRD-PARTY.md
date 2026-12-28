@@ -212,6 +212,14 @@ CC0 textures from Poly Haven, made grey, softened and shrunk to one 512 px tile 
 [Wood Peeling Paint Weathered](https://polyhaven.com/a/wood_peeling_paint_weathered) (Rob Tuytel, Dimitrios Savva) for Sea
 Deck. No credit is required.
 
+### Old tractor (baked into `src/games/rally/assets/builders/old-tractor.data.ts` + `old-tractor.jpg`)
+
+The farm tractor parked in Petralica's start village is
+["Old tractor - Ferguson TE20"](https://sketchfab.com/3d-models/old-tractor-ferguson-te20-604cb70b362846ba8a3e835bff65ae7b)
+by Fredrik Johansen (account kird3rf, Sketchfab), CC BY 4.0: simplified, its textures packed into one image and the sheet
+metal painted red (`scripts/car-model/street-pack-extract.py` + `bake-old-tractor-textures.py` + `bake-old-tractor.mjs`;
+the source file is not in the repository).
+
 ### Parked trucks (baked into `src/games/rally/maps/ajvatovci/start-row/build/truck-models.data.ts`)
 
 The tractor units, trailers, box-truck cabs and dump trucks parked at Ajvatovci are recoloured copies of two CC BY 4.0

@@ -16,6 +16,7 @@ import {
   CANOPY,
   canopyPosts,
   CONTAINERS,
+  APRON_LIFT,
   FENCES,
   FENCE_T,
   GREEN,
@@ -30,19 +31,22 @@ import {
   PARKING,
   POLE_LINES,
   POPLARS,
+  POST_OFFICE,
+  POST_SOLIDS,
   REPLACED,
   SHELTER,
   SHOP_WALK,
   START_YARD,
   STREET_END,
   streetAt,
+  TRACTOR,
   TUNNELS,
   YARD,
   type FenceKind,
 } from './layout';
 
 /**
- * Ginovci where the stage starts (layout.ts): the houses and walls of the village street, the shop and the bus stop at
+ * Ginovci where the stage starts (layout.ts): the houses and walls of the village street, the market, the post office and the bus stop at
  * the junction, the poles, the poplars and the tunnels, along the old main road behind the start.
  */
 
@@ -64,7 +68,7 @@ const CAR = 2.5;
 
 /** Nearest approach to the street's fences: inside its verge? */
 function onVerge(x: number, z: number, m: number): boolean {
-  for (let s = 20; s < STREET_END; s += 4) {
+  for (let s = 12; s < STREET_END; s += 4) {
     const p = streetAt(s);
     const dx = x - p.x;
     const dz = z - p.z;
@@ -72,9 +76,11 @@ function onVerge(x: number, z: number, m: number): boolean {
     if (along < -2.5 || along > 6) continue;
     const t = dx * p.tz - dz * p.tx;
     if (t < 0 && s > 128 && s < 202) continue;
-    // Something as big as a car stands in the open yard at the start line, never in those behind the fences.
+    // Something as big as a car stands in the open yard at the start line, never in those behind the fences nor before
+    // the post office.
     const open = t < 0 && s < START_YARD;
     if (open && m >= CAR) continue;
+    if (t > 0 && s < START_YARD && m >= CAR && t < 14) return true;
     const reach = open ? 4.3 : m >= CAR ? FENCE_T + 8 : FENCE_T + 0.3;
     if (Math.abs(t) < reach + m) return true;
   }
@@ -90,6 +96,7 @@ export const ginovciLandmark: Landmark = {
       HOUSES.some(({ b, m: model }) =>
         inside(b, x, z, m + roofOf(model).over),
       ) ||
+      (m > 0.3 && inside(POST_OFFICE.b, x, z, m + 2.9)) ||
       PAVED.some((p) => nearPolygon(p, x, z, m)) ||
       (m > 0.5 && nearPolygon(GREEN, x, z, 0)) ||
       TUNNELS.some((t) => Math.hypot(x - t.x, (z - t.z) * 2.2) < 8 + m) ||
@@ -154,6 +161,19 @@ export const ginovciLandmark: Landmark = {
         const p = streetAt(s + l / 2, run.side * FENCE_T);
         box(p.x, p.z, l / 2, 0.08, -Math.atan2(p.tz, p.tx), 1.5);
       }
+    }
+    // The post office's porch room and pillar, its low wall.
+    for (const [i, [x, z, hx, hz]] of POST_SOLIDS.entries()) {
+      const { b } = POST_OFFICE;
+      const [c, s] = [Math.cos(b.angle), Math.sin(b.angle)];
+      box(
+        b.x + x * c - z * s,
+        b.z + x * s + z * c,
+        hx,
+        hz,
+        -b.angle,
+        i < 2 ? 3 : 1.05,
+      );
     }
     box(SHELTER.x, SHELTER.z, 2.2, 0.9, MAIN_YAW, 2.5);
     post(...BUS_SIGN, 0.05, 2.8);
@@ -235,7 +255,7 @@ export const ginovciLandmark: Landmark = {
         put('marker_post_mk', x, z, MAIN_YAW - (side * Math.PI) / 2);
       }
 
-    // The green and the shop's front.
+    // The green and what stands round it.
     put('bench', -1326.6, 3864.2, 0.2);
     put('bench', -1325, 3869, Math.PI + 0.1);
     put('street_bin', -1323.6, 3868.8, 0);
@@ -245,7 +265,30 @@ export const ginovciLandmark: Landmark = {
     put('wheelie_bin', -1274.2, 3783.6, 1.2);
     const cabinet = streetAt(20.6, FENCE_T + 0.5);
     put('utility_box', cabinet.x, cabinet.z, 1.1, { variant: 1 });
-    // Parked: before the shop, in the yard.
+    // Parked: before the long house, in the yard; the rally's rescue in the lay-by.
+    put('fire_truck_mk', -1364, mainRoadZ(-1364) - 6.6, MAIN_YAW);
+    put('ambulance', -1355.5, mainRoadZ(-1355.5) - 6.4, MAIN_YAW);
+    // The tractor's wheels follow the paving (nose-up and roll from the ground under them).
+    const [c, sn] = [Math.cos(TRACTOR.yaw), Math.sin(TRACTOR.yaw)];
+    const [fl, fr, rl, rr] = [
+      [1, -0.6],
+      [1, 0.6],
+      [-1, -0.6],
+      [-1, 0.6],
+    ].map(([dx, dz]) =>
+      ground.height(TRACTOR.x + dx * c + dz * sn, TRACTOR.z - dx * sn + dz * c),
+    );
+    out.push({
+      asset: 'old_tractor',
+      variant: 0,
+      x: TRACTOR.x,
+      y: (fl + fr + rl + rr) / 4 + APRON_LIFT,
+      z: TRACTOR.z,
+      rotY: TRACTOR.yaw,
+      scale: 1,
+      tiltX: Math.atan2(fl + rl - fr - rr, 2.4),
+      tiltZ: Math.atan2(fl + fr - rl - rr, 4),
+    });
     put('street_car', -1346, 3866, 1.5, { variant: 4 });
     put('street_car', -1341.4, 3866.4, 1.62, { variant: 7 });
     put('street_car', -1272.4, 3769.6, 0.2, { variant: 2 });

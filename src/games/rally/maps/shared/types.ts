@@ -1702,6 +1702,8 @@ export interface ServicePark {
   crowd?: number;
   /** Timekeeper tent, control boards, marshals and a rescue ambulance beside the start line. */
   startControl?: boolean;
+  /** Where its tent stands: m along from the start line and m off the road's edge, on the right (default [-9, 6.2]). */
+  controlTent?: [along: number, off: number];
   /** Default: hash of the stage id. */
   seed?: number;
 }

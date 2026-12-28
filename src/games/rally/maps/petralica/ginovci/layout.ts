@@ -63,7 +63,8 @@ export interface House {
   front: 1 | -1;
   /** Outside stairs up to the first floor along the front wall, from this end of it. */
   stairs?: 1 | -1;
-  shop?: boolean;
+  /** One of the buildings of shops.ts instead of a farm house. */
+  as?: 'market' | 'postOffice' | 'porchHouse';
 }
 
 /** x, z, roof length and depth, angle, floors. */
@@ -73,7 +74,7 @@ function house(
   [x, z, w, d, angle, floors]: Plan,
   m: Partial<FarmModel>,
   front: 1 | -1,
-  o: { stairs?: 1 | -1; shop?: boolean; h?: number } = {},
+  o: { stairs?: 1 | -1; as?: House['as']; h?: number } = {},
 ): House {
   const kind = m.kind ?? 'house';
   const eaves = kind === 'house' ? 1.2 : 0.8;
@@ -94,22 +95,91 @@ function house(
     m: { kind, walls: WHITE, roof: CLAY, ...m },
     front,
     stairs: o.stairs,
-    shop: o.shop,
+    as: o.as,
   };
 }
 
 const E = 0.12;
+
+/**
+ * The market on the right of the start: its front stands `MARKET_T` m off the street's middle line, from its glazed
+ * terrace at `MARKET_FROM` m along to `MARKET_END`.
+ */
+const MARKET_FROM = 17.5;
+export const MARKET_END = 36;
+const MARKET_T = 7.6;
+const MARKET_DEEP = 7;
+const MARKET_W = MARKET_END - MARKET_FROM;
+/** Its three gables, first to last coming back down the street (x0, x1, ridge height), then the terrace from here (x). */
+export const BAYS: [number, number, number][] = [
+  [-MARKET_W / 2, -5.75, 3.75],
+  [-5.75, -1.25, 4.05],
+  [-1.25, 4.25, 4.7],
+];
+export const TERRACE = 4.25;
+
+function marketHouse(): House {
+  const p = streetAt(
+    (MARKET_FROM + MARKET_END) / 2,
+    -(MARKET_T + MARKET_DEEP / 2),
+  );
+  return {
+    b: {
+      id: next++,
+      x: p.x,
+      z: p.z,
+      w: MARKET_W,
+      d: MARKET_DEEP,
+      angle: Math.atan2(-p.tz, -p.tx),
+      h: 2.75,
+      floors: 1,
+      type: 'house',
+      source: 'manual',
+      along: 0,
+    },
+    m: { kind: 'house', walls: '#e2dccd', roof: '#8fa9b8' },
+    front: 1,
+    as: 'market',
+  };
+}
+
+/** The paved strip before the market, and how high it lies over the ground (m). */
+export const APRON_LIFT = 0.07;
+export const APRON: P[] = [
+  [MARKET_FROM, 4.5],
+  [MARKET_END, 4.5],
+  [MARKET_END, MARKET_T],
+  [MARKET_FROM, MARKET_T],
+].map(([s, t]): P => {
+  const p = streetAt(s, -t);
+  return [p.x, p.z];
+});
+
+/** The old tractor parked on it, before the terrace, its nose half towards the street. */
+export const TRACTOR = ((): { x: number; z: number; yaw: number } => {
+  const p = streetAt(20.4, -5.9);
+  return { x: p.x, z: p.z, yaw: Math.atan2(-p.tz, p.tx) + 0.32 };
+})();
+
+/** The post office's porch: from x0 to x1 along its front, `out` m deep; its wall stands `POST_WALL` m before that. */
+export const POST_PORCH = { x0: -0.6, x1: 5.9, out: 1.8 };
+export const POST_WALL = 1;
+
 export const HOUSES: House[] = [
-  // The shop at the junction, its annexe towards the street, the store behind.
+  // Right of the start, the market; left of it, the post office and the store behind; past the green the long house.
+  marketHouse(),
+  house([-1317.2, 3850.4, 13, 10.2, E, 1], { roof: OLD, walls: '#ffffff' }, 1, {
+    as: 'postOffice',
+    h: 3.1,
+  }),
   house([-1336, 3851, 21, 14.5, E, 1], { roof: NEW }, 1, {
-    shop: true,
+    as: 'porchHouse',
     h: 3.6,
   }),
-  house([-1317.2, 3850.4, 13, 10.5, E, 1], { roof: OLD, walls: CREAM }, 1),
   house([-1318, 3841.6, 13, 6.6, E, 1], { kind: 'barn', roof: CLAY }, -1, {
     h: 2.9,
   }),
-  // Beside the shop's parking: the big dark-roofed house; across the main road, the white one with its outside stairs.
+  // Beside its parking: the big dark-roofed house; across the main road, the white one with its outside stairs.
   house([-1363, 3847.5, 19.5, 13, E, 2], { roof: OLD, walls: CREAM }, 1),
   house([-1359, 3912, 14, 12.4, 0, 2], { roof: CLAY }, -1, { stairs: 1 }),
   // West side, from the junction.
@@ -134,7 +204,7 @@ export const HOUSES: House[] = [
   house([-1277, 3690, 12.4, 11, E, 2], { roof: OLD, walls: SAGE }, 1),
   house([-1274, 3672.6, 14.4, 12.4, 0.1, 2], { roof: CLAY, walls: PEACH }, 1),
   // East side.
-  house([-1283.3, 3851.6, 13.8, 12, 0.2, 2], { roof: CLAY }, 1, { stairs: -1 }),
+  house([-1284.2, 3851.6, 15.2, 12, 0.2, 2], { roof: CLAY }, 1, { stairs: 1 }),
   house([-1278.6, 3842.2, 15.5, 7.6, E, 1], { roof: OLD, walls: CREAM }, -1),
   house([-1273.7, 3822.5, 7, 6.6, E, 1], { kind: 'barn', roof: OLD }, -1, {
     h: 2.7,
@@ -178,6 +248,23 @@ export const HOUSES: House[] = [
   }),
 ];
 
+export const POST_OFFICE = HOUSES.find((h) => h.as === 'postOffice')!;
+
+/** What stands before the post office, in its own frame: middle x, z and half sizes (the porch room, a pillar, the wall). */
+export const POST_SOLIDS: [number, number, number, number][] = (() => {
+  const [W, D] = [POST_OFFICE.b.w / 2, POST_OFFICE.b.d / 2];
+  const { x0, x1, out } = POST_PORCH;
+  const z = D + out + POST_WALL;
+  const room = x0 + 2.75;
+  const right = x1 + 0.7;
+  return [
+    [(room + x1) / 2, D + out / 2, (x1 - room) / 2, out / 2],
+    [x0 + 0.25, D + out - 0.2, 0.25, 0.2],
+    [(right - W) / 2, z, (right + W) / 2, 0.15],
+    [right, (z + D - 0.5) / 2, 0.15, (z - D + 0.5) / 2],
+  ];
+})();
+
 /** The rows of village.json these stand in for (the same houses, placed before the street was). */
 const ROWS = [
   380, 381, 382, 383, 384, 385, 386, 493, 494, 495, 496, 497, 498, 499, 500,
@@ -204,7 +291,7 @@ export interface FenceRun {
 }
 
 /**
- * The yard on the right at the start line is open up to here (m along): the timekeepers' tent stands in it. The left
+ * The yard on the right at the start line, past the market, is open up to here (m along). The left
  * wall leaves a gap at the line for the foot of the start arch.
  */
 export const START_YARD = 45;
@@ -279,7 +366,7 @@ const quad = (x0: number, z0: number, x1: number, z1: number): P[] => [
   [x0, z1],
 ];
 
-/** The gravel lay-by along the main road, the shop's parking, the walk before the shop. */
+/** The gravel lay-by along the main road, the parking and the walk before the long house. */
 export const LAYBY: P[] = [
   [-1376, mainRoadZ(-1376) - MAIN_HALF + 0.2],
   [-1352, mainRoadZ(-1352) - 9.8],
@@ -381,7 +468,7 @@ export const POPLARS: P[] = [
 
 /** Walnuts and other old trees over the walls of the street and at the corner. */
 export const OLD_TREES: { at: P; asset: string; scale: number }[] = [
-  { at: [-1290.6, 3863.6], asset: 'walnut_tree', scale: 1.15 },
+  { at: [-1291.8, 3870.2], asset: 'walnut_tree', scale: 1.15 },
   { at: [-1279.6, 3830.4], asset: 'walnut_tree', scale: 1.05 },
   { at: [-1291.6, 3799.4], asset: 'walnut_tree', scale: 0.9 },
   { at: [-1274, 3758.6], asset: 'walnut_tree', scale: 0.95 },
