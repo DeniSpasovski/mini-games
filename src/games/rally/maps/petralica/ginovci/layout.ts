@@ -143,11 +143,12 @@ function marketHouse(): House {
   };
 }
 
-/** The paved strip before the market, and how high it lies over the ground (m). */
-export const APRON_LIFT = 0.07;
+/** The street's asphalt ends this far from its middle line (m); the paving beside it starts a little under it. */
+const STREET_HALF = 2.7;
+/** The worn asphalt before the market, from the street to its front. */
 export const APRON: P[] = [
-  [MARKET_FROM, 4.5],
-  [MARKET_END, 4.5],
+  [MARKET_FROM, STREET_HALF - 0.1],
+  [MARKET_END, STREET_HALF - 0.1],
   [MARKET_END, MARKET_T],
   [MARKET_FROM, MARKET_T],
 ].map(([s, t]): P => {
@@ -155,10 +156,10 @@ export const APRON: P[] = [
   return [p.x, p.z];
 });
 
-/** The old tractor parked on it, before the terrace, its nose half towards the street. */
+/** The old tractor parked on the grass past the terrace, behind the timekeepers' tent, its nose to the street. */
 export const TRACTOR = ((): { x: number; z: number; yaw: number } => {
-  const p = streetAt(20.4, -5.9);
-  return { x: p.x, z: p.z, yaw: Math.atan2(-p.tz, p.tx) + 0.32 };
+  const p = streetAt(15.2, -12);
+  return { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz) - 0.2 };
 })();
 
 /** The post office's porch: from x0 to x1 along its front, `out` m deep; its wall stands `POST_WALL` m before that. */
@@ -339,10 +340,10 @@ export interface Pole {
   lamp: boolean;
 }
 
-/** Along the street, on its left; concrete with a lamp and older wooden ones between them. */
-const STREET_POLES = [18, 47, 78, 107, 138, 170, 202, 234, 268, 302, 336].map(
+/** Along the street, on its left past the corner pole on its right; concrete with a lamp and older wooden ones between. */
+const STREET_POLES = [11.4, 47, 78, 107, 138, 170, 202, 234, 268, 302, 336].map(
   (s, i): Pole => {
-    const p = streetAt(s, POLE_T);
+    const p = streetAt(s, i ? POLE_T : -4.5);
     const wood = i % 3 === 2;
     return { ...p, kind: wood ? 'wood' : 'concrete', lamp: !wood };
   },
@@ -368,46 +369,77 @@ export const POLE_LINES: Pole[][] = [STREET_POLES, MAIN_POLES];
 
 // ----- The junction -----
 
-const quad = (x0: number, z0: number, x1: number, z1: number): P[] => [
-  [x0, z0],
-  [x1, z0],
-  [x1, z1],
-  [x0, z1],
-];
-
-/** The gravel lay-by along the main road, the parking and the walk before the long house. */
+/** The lay-by along the main road, worn asphalt too. */
 export const LAYBY: P[] = [
   [-1376, mainRoadZ(-1376) - MAIN_HALF + 0.2],
-  [-1352, mainRoadZ(-1352) - 9.8],
-  [-1322, mainRoadZ(-1322) - 9.2],
+  [-1370, mainRoadZ(-1370) - 7.6],
+  [-1320.4, mainRoadZ(-1320.4) - 7.2],
   [-1319.5, mainRoadZ(-1319.5) - MAIN_HALF + 0.2],
 ];
-export const PARKING: P[] = quad(-1352, 3860.6, -1337.4, 3873.2);
+/** The walk along the front of the long house. */
 export const SHOP_WALK: P[] = [
   [-1346, 3856.6],
   [-1325.4, 3859],
-  [-1325.8, 3862.6],
-  [-1346.4, 3860.6],
+  [-1325.6, 3860.9],
+  [-1346.2, 3858.5],
 ];
-/** The little fenced green beside it, with its two paths. */
+/** The two little greens between the lot and the lay-by: the railed one with its paths, the one behind the bus stop. */
 export const GREEN: P[] = [
-  [-1336, 3862.4],
-  [-1319.8, 3864],
-  [-1321, 3869.6],
-  [-1336, 3870.4],
+  [-1340, 3863.4],
+  [-1325, 3864.8],
+  [-1320.8, 3867.8],
+  [-1320.4, mainRoadZ(-1320.4) - 7.2],
+  [-1339.8, mainRoadZ(-1339.8) - 7.4],
+];
+const STOP_GREEN: P[] = [
+  [-1353, 3865.6],
+  [-1341.6, 3866.4],
+  [-1341.7, mainRoadZ(-1341.7) - 7.4],
+  [-1352.8, mainRoadZ(-1352.8) - 7.5],
 ];
 export const GREEN_PATHS: P[][] = [
   [
-    [-1335.6, 3862.7],
-    [-1328, 3866.6],
-    [-1319.8, 3869.2],
+    [-1331.6, 3864.2],
+    [-1331.4, 3868.6],
+    [-1331.3, 3873.1],
   ],
   [
-    [-1335.6, 3870],
-    [-1328, 3866.6],
-    [-1318.4, 3864.6],
+    [-1331.4, 3868.6],
+    [-1326, 3868.8],
+    [-1320.7, 3869.4],
   ],
 ];
+/**
+ * The lot between the post office, the long house and the greens: one stretch of worn asphalt from the main road to their
+ * walls, open to the street.
+ */
+export const LOT: P[] = [
+  [-1354.4, 3857.2],
+  SHOP_WALK[3],
+  SHOP_WALK[2],
+  [-1324.9, 3857.6],
+  [-1311.4, 3859.2],
+  ...[21.4, 16, 10.5, 5].map((s): P => {
+    const p = streetAt(s, STREET_HALF - 0.1);
+    return [p.x, p.z];
+  }),
+  [-1319.5, mainRoadZ(-1319.5) - MAIN_HALF + 0.2],
+  GREEN[3],
+  GREEN[2],
+  GREEN[1],
+  GREEN[0],
+  STOP_GREEN[1],
+  STOP_GREEN[0],
+  [-1354.4, 3865.5],
+];
+
+/** Barriers across the mouth of the street and the lot (the main road stays open): x, m apart one barrier. */
+export const CLOSED_FROM = -1319.4;
+export const CLOSED_COUNT = 5;
+export const closedAt = (i: number): P => {
+  const x = CLOSED_FROM + (i + 0.5) * 2.2;
+  return [x, mainRoadZ(x) - MAIN_HALF - 2.1];
+};
 
 /** The concrete yard before the long red-roofed house. */
 export const YARD: P[] = [
@@ -418,8 +450,8 @@ export const YARD: P[] = [
 ];
 
 /** The bus shelter (its open side to the road), the stop's sign, the containers. */
-export const SHELTER = { x: -1342, z: mainRoadZ(-1342) - 8.2 };
-export const BUS_SIGN: P = [-1337.4, mainRoadZ(-1337.4) - 5.2];
+export const SHELTER = { x: -1350.2, z: mainRoadZ(-1350.2) - 8.4 };
+export const BUS_SIGN: P = [-1344.8, mainRoadZ(-1344.8) - 7.7];
 export const CONTAINERS: { x: number; z: number; color: string }[] = [
   { x: -1353.6, z: mainRoadZ(-1353.6) - 8.4, color: '#6d7a70' },
   { x: -1355.5, z: mainRoadZ(-1355.5) - 8.5, color: '#d9772a' },

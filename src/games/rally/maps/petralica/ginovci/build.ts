@@ -1,4 +1,4 @@
-import { CylinderGeometry, Matrix4, Vector2, type Group } from 'three';
+import { Color, CylinderGeometry, Matrix4, Vector2, type Group } from 'three';
 import type { World } from '../../../world/world';
 import type { TerrainSampler } from '../../../world/heightfield';
 import {
@@ -17,7 +17,6 @@ import {
 } from '../../ajvatovci/start-row/build/props';
 import {
   APRON,
-  APRON_LIFT,
   BUS_SIGN,
   CANOPY,
   CONTAINERS,
@@ -27,9 +26,9 @@ import {
   GREEN_PATHS,
   HOUSES,
   LAYBY,
+  LOT,
   MAIN_YAW,
   MARKET_END,
-  PARKING,
   POLE_LINES,
   SHELTER,
   SHOP_WALK,
@@ -483,9 +482,12 @@ function canopy(l: Local, w: number, d: number, h: number): void {
 }
 
 /** The strips of trodden gravel between the road's edge and the fences. */
+/** Bleached by the sun like the old roads round it: the lots' asphalt texture is that of a new one. */
+const OLD_ASPHALT = new Color(1.6, 1.53, 1.42);
+
 function verges(f: (x: number, z: number) => Frame, lift: Lift): void {
   for (const side of [1, -1] as const)
-    for (let s = 20; s < STREET_END; s += 2) {
+    for (let s = 22; s < STREET_END; s += 2) {
       // (the open field on the right keeps its grass verge)
       if (side < 0 && ((s > 128 && s < 202) || s < MARKET_END)) continue;
       const strip = [2.95, 3.9, FENCE_T].map((t) =>
@@ -615,10 +617,24 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   }
   yield;
 
-  // The junction: lay-by, parking, the shop's walk, the green with its rail and paths, the yard.
+  // The junction: lay-by, the lot, the market's front, the long house's walk, the green with its rail and paths, the yard.
   const j = frame(-1340, 3868);
-  j.polygon('gravel', v2(LAYBY), 0.03, '#d3cab8', { lift, step: 2 });
-  j.polygon('patchAsphalt', v2(PARKING), 0.035, '#c9c6be', { lift, step: 2 });
+  // (the drawn ground is lowered under these: index.ts `meshSink`; rolled flat, they skip its small bumps)
+  const smooth = (x: number, z: number) => {
+    const y = lift(x, z);
+    let mean = 0;
+    for (let i = 0; i < 8; i++)
+      mean += lift(
+        x + 1.8 * Math.cos((i * Math.PI) / 4),
+        z + 1.8 * Math.sin((i * Math.PI) / 4),
+      );
+    return y + Math.max(-0.05, Math.min(0.05, mean / 8 - y));
+  };
+  for (const area of [LAYBY, LOT, APRON])
+    j.polygon('patchAsphalt', v2(area), 0.03, OLD_ASPHALT, {
+      lift: smooth,
+      step: 1,
+    });
   j.polygon('patchConcrete', v2(SHOP_WALK), 0.05, '#d6d2c8', { lift, step: 2 });
   for (const path of GREEN_PATHS)
     j.sweep(
@@ -638,16 +654,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
     step: 2,
   });
   verges(frame, lift);
-  frame(APRON[0][0], APRON[0][1]).polygon(
-    'pavers',
-    v2(APRON),
-    APRON_LIFT,
-    '#b9b3a6',
-    {
-      lift,
-      step: 0.7,
-    },
-  );
+
   yield;
 
   const rail = v2([...GREEN, GREEN[0]]);
@@ -669,7 +676,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
           [0.02, y],
           [-0.02, y],
         ],
-        '#2f6b46',
+        '#2f3331',
         { lift },
       );
     const n = Math.max(1, Math.round(from.distanceTo(to) / 1.8));
@@ -680,7 +687,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
         'metal',
         [p.x - 0.025, y - 0.1, p.y - 0.025],
         [p.x + 0.025, y + 0.76, p.y + 0.025],
-        '#2f6b46',
+        '#2f3331',
       );
     }
   }
@@ -690,7 +697,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   shelter(put(SHELTER.x, SHELTER.z));
   busSign(put(...BUS_SIGN, MAIN_YAW + Math.PI / 2));
   for (const c of CONTAINERS) container(put(c.x, c.z), c.color);
-  seesaw(put(-1331.6, 3868.4, 0.6));
+  seesaw(put(-1336, 3868.6, 0.6));
   const { x, z, w, d, h, yaw } = CANOPY;
   canopy(put(x, z, yaw), w, d, h);
   // By the houses: firewood under the eaves, a maize crib in a yard.

@@ -47,6 +47,6 @@ export const petralicaStages: StageDef[] = [
     // Small fan groups (tape, spectators, flags) inside the tight corners.
     cornerFans: {},
     // (the market stands where the timekeepers' tent would)
-    servicePark: { ...START_CONTROL_ONLY, controlTent: [-26.5, 4.6] },
+    servicePark: { ...START_CONTROL_ONLY, controlTent: [-25.9, 4.6] },
   },
 ];
