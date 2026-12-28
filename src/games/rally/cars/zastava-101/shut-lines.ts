@@ -12,8 +12,10 @@ export const scuttle = (x: number) =>
 const FRAME_Y = 1.29;
 /** The door gaps are wider than the bonnet's and hatch's: half the extra (m). */
 const DOOR_WIDE = 0.0016;
+/** How far the rear door's lines run into the front door's gap. */
+const T_LAP = 0.01;
 /** The hatch's lower corners: half width, height. */
-const HATCH_X = 0.57;
+const HATCH_X = 0.595;
 const HATCH_Y = 0.714;
 
 /** An open line with its inner corners rounded by `r`. */
@@ -35,23 +37,26 @@ const aLine = (y: number, off: number) => {
 
 /** Body side: (z, y). */
 const DOORS: P2[][] = [
-  // Front door; the frame runs up beside the A pillar and along the roof rail.
+  // Front door; the frame runs up beside the A pillar and along the roof rail. Listed from the foot of
+  // its rear edge to the head, so the rounding leaves both square: the gaps meet the rear door's in a T.
   [
+    [B.SEAM_MID, B.DOOR_BOTTOM],
     [B.SEAM_FRONT, B.DOOR_BOTTOM],
     [B.SEAM_FRONT, 0.86],
     [aLine(0.9, 0.105), 0.9],
     [aLine(FRAME_Y, 0.11), FRAME_Y],
     [B.SEAM_MID, FRAME_Y],
-    [B.SEAM_MID, B.DOOR_BOTTOM],
-    [B.SEAM_FRONT, B.DOOR_BOTTOM],
   ],
   // Rear door: its rear edge follows the C pillar, then the wheel arch.
+  // Its top and bottom start and end a little past that gap, to close the T.
   [
+    [B.SEAM_MID + T_LAP, FRAME_Y],
     [B.SEAM_MID, FRAME_Y],
     [-1.1, FRAME_Y + 0.004],
     [-1.135, FRAME_Y - 0.03],
     ...B.SEAM_REAR,
     [B.SEAM_MID, B.DOOR_BOTTOM],
+    [B.SEAM_MID + T_LAP, B.DOOR_BOTTOM],
   ],
 ];
 const FILLER: P2[] = [
@@ -71,19 +76,22 @@ const bonnetRear: P2[] = Array.from({ length: 13 }, (_, i): P2 => {
   const x = -0.63 + i * 0.105;
   return [scuttle(x) + 0.07, x];
 });
-const hatchTop: P2[] = [
+/** The hatch's right side from the lip up (z, x): these widths look straight from behind past the rear window. */
+const hatchSide: P2[] = [
   // Straight down to the lip: the sides run on into the tail face without a step.
   [B.Z_TAIL - 0.03, HATCH_X],
   [-2.085, HATCH_X],
-  [-1.66, 0.625],
+  [-1.72, 0.595],
+  [-1.66, 0.591],
+  [-1.5, 0.578],
+  [-1.4, 0.569],
   [-1.26, 0.545],
   [-1.215, 0.5],
+];
+const hatchTop: P2[] = [
+  ...hatchSide,
   [-1.2, 0],
-  [-1.215, -0.5],
-  [-1.26, -0.545],
-  [-1.66, -0.625],
-  [-2.085, -HATCH_X],
-  [B.Z_TAIL - 0.03, -HATCH_X],
+  ...hatchSide.map(([z, x]): P2 => [z, -x]).reverse(),
 ];
 
 /** The hatch's lower edge: across the tail at the height of the lamp tops, up to the lip at both ends. (x, y). */
@@ -119,7 +127,7 @@ export function zastavaSeams(): Seam[] {
   return [
     ...[1, -1].flatMap((s) => [
       {
-        ...side(s, roundedPoly(DOORS[0].slice(0, -1), 0.035, 4), true),
+        ...side(s, rounded(DOORS[0], 0.035), true),
         wide: DOOR_WIDE,
       },
       { ...side(s, rounded(DOORS[1], 0.02)), wide: DOOR_WIDE },
