@@ -466,7 +466,7 @@ level. Changing a size can change the tier and points: bump `MAP_SCORING_VERSION
 | 10   | 10  | `car_compact`        | vehicle     | 3.5×1.7×1.5   | 3.50 | everywhere (parked)         | 6 paint colours                                |
 | 10   | 10  | `rowboat`            | harbour     | 3.5×1.4×0.8   | 3.50 | beach, harbour, canal       | sits on sand                                   |
 | 11   | 11  | `garden_shed`        | residential | 4.0×3.0×2.8   | 4.00 | residential                 |                                                |
-| 11   | 11  | `billboard`          | commercial  | 4.0×0.6×6.0   | 4.00 | main roads                  | pixel ad panels (atlas)                        |
+| 11   | 11  | `billboard`          | commercial  | 4.0×0.6×6.0   | 4.00 | main roads                  | poster per variant                             |
 | 12   | 12  | `car_sedan`          | vehicle     | 4.2×1.8×1.5   | 4.20 | everywhere (parked)         | 6 paint colours                                |
 | 12   | 12  | `taxi`               | vehicle     | 4.2×1.8×1.6   | 4.20 | downtown                    | yellow, roof sign                              |
 | 12   | 12  | `police_car`         | vehicle     | 4.8×1.9×1.7   | 4.80 | downtown                    | light bar                                      |
@@ -519,17 +519,17 @@ All of the City dressing is **render-only**: `render/city-decor.ts` derives it f
 so it never changes placements or points. Curbs and decals are stencil-cut ground, built as 96 m chunks so the camera
 only draws the cells it sees.
 
-| Asset            | Notes                                                                                                                                                                             |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Island ground    | one merged mesh: grass + 10 m checker, sand band, coast skirt, stencil-cut material (`render/ground.ts`; other maps: `render/map-ground.ts` picks the builder)                    |
-| Roads            | asphalt, yellow dashes, zebra crossings at both ends of every road arm                                                                                                            |
-| Curbs            | an 11 cm raised kerb on the road side of every sidewalk                                                                                                                           |
-| Roundabouts      | grass island + plaza ring + dashed lane ring on the four-arm crossings nearest the centre                                                                                         |
-| Road decals      | stop lines, lane arrows before crossings (right-hand traffic), manholes, parking-bay ticks around curb-parked cars                                                                |
-| Sidewalks / lots | flat rects: sidewalk, plaza / concrete / lawn / park lots, park paths, play sand, harbour quay                                                                                    |
-| Coast            | low-poly rocks (one instanced mesh) along the coast except at the harbour, and a plank pier off the quay                                                                          |
-| Water            | flat plane below the skirt, turquoise shallows round the coast, two drifting ripple layers and a breathing foam ring (`render/water.ts`, `userData.animate(seconds)` every frame) |
-| Sky              | outdoor maps: gradient dome (`Environment.dome`, horizon = fog colour, re-centred on the camera). The toy store has none                                                          |
+| Asset            | Notes                                                                                                                                                                                     |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Island ground    | one merged mesh: textured grass with soft mown stripes, grass-to-sand shore, coast skirt, stencil-cut material (`render/ground.ts`; other maps: `render/map-ground.ts` picks the builder) |
+| Roads            | asphalt, yellow dashes, zebra crossings at both ends of every road arm                                                                                                                    |
+| Curbs            | an 11 cm raised kerb on the road side of every sidewalk                                                                                                                                   |
+| Roundabouts      | grass island + plaza ring + dashed lane ring on the four-arm crossings nearest the centre                                                                                                 |
+| Road decals      | stop lines, lane arrows before crossings (right-hand traffic), manholes, parking-bay ticks around curb-parked cars                                                                        |
+| Sidewalks / lots | flat rects with surface tiles: paved sidewalk, striped lawns, slab plazas and concrete, edged park paths, play sand, plank quay, house paths, tyre wear and patches                       |
+| Coast            | low-poly rocks (one instanced mesh) along the coast except at the harbour, and a plank pier off the quay                                                                                  |
+| Water            | flat plane below the skirt, turquoise shallows round the coast, two drifting ripple layers and a breathing foam ring (`render/water.ts`, `userData.animate(seconds)` every frame)         |
+| Sky              | outdoor maps: gradient dome (`Environment.dome`, horizon = fog colour, re-centred on the camera). The toy store has none                                                                  |
 
 ### The hole
 
