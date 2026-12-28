@@ -1672,6 +1672,10 @@ const pavedPaths = (ajvatovciBase.paths ?? []).filter(
     !p.modelled,
 );
 
+/** The way off the A2 to the yards at its west end (the open data runs it along the carriageway first). */
+const isYardWay = (p: PathDef): boolean =>
+  Math.hypot(p.pts[0] + 3658, p.pts[1] - 895.3) < 1;
+
 /** A path as its road is drawn: on its own line (`HILL_ROAD`, `BESIDE_STAGE`). */
 const asLaid = (p: PathDef): PathDef => {
   const starts = (x: number, z: number) =>
@@ -1681,8 +1685,7 @@ const asLaid = (p: PathDef): PathDef => {
   if (starts(1482.4, -184.3))
     return { ...p, pts: [...BESIDE_STAGE.flat(), ...p.pts.slice(2)] };
   // (the way off the A2 to the yards at its west end: from the edge of the hard shoulder)
-  if (starts(-3658, 895.3))
-    return { ...p, pts: [-3731, 905.7, ...p.pts.slice(6)] };
+  if (isYardWay(p)) return { ...p, pts: [-3731, 905.7, ...p.pts.slice(6)] };
   return p;
 };
 
@@ -1817,7 +1820,10 @@ function busShelters(): PropPlacement[] {
 export const ajvatovciMap: MapDef = {
   ...ajvatovciBase,
   props: [...ajvatovciBase.props, ...busShelters()],
-  paths: ajvatovciBase.paths?.map(pathOffTheA2),
+  paths: ajvatovciBase.paths?.map((p) =>
+    // (the way off to the yards at the west end: its ground too starts at the hard shoulder, not on the A2)
+    pathOffTheA2(isYardWay(p) ? asLaid(p) : p),
+  ),
   network: withProfile('overV1', {
     data: {
       ...net,
