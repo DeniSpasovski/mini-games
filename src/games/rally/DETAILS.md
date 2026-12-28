@@ -1226,7 +1226,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 
 - The ground draws after all that stands on it (`GROUND_ORDER`), the sky last, at the far plane: covered pixels skip them. Nothing
   opaque may count on either being under it (the horizon backdrop's `depthPush` in world/horizon.ts).
-- Trees are about half the GPU frame (crown-proxy shadows, impostors, leaf sprites). How they are drawn, their levels,
+- Trees: how they are drawn, their levels,
   fades and shadows: the tree spec ([ProceduralTrees](../../../.claude/reference/trees/ProceduralTrees.md),
   [Drawing](../../../.claude/reference/trees/Drawing.md), [Performance](../../../.claude/reference/trees/Performance.md)).
   Measure with the tree overlay (`F6`) and `?treebench=1`.

@@ -41,7 +41,7 @@ import type { TreeLibrary } from '../load';
 import { treeUniforms } from '../materials';
 import { CullView, type N } from './cull';
 import { shapeRows } from './forest';
-import { SHAPE_ROWS, TREE_ROWS } from './layout';
+import { FAR_ORDER, SHAPE_ROWS, TREE_ROWS } from './layout';
 import { forestEdge, impostorNode, treeRows, type Source } from './materials';
 
 /** What world/far-forest.ts lets the far trees grow by. */
@@ -90,6 +90,7 @@ const rand = (c: N, k: number): N => {
  */
 export class GpuFarTrees {
   readonly mesh: Mesh;
+  private readonly depth: Mesh;
   private readonly passes: ComputeNode[];
   private readonly buffers: StorageBufferAttribute[];
   private readonly view = new CullView();
@@ -242,7 +243,15 @@ export class GpuFarTrees {
       g.setAttribute(name, a);
     g.setIndex(quad.index);
     g.setIndirect(args);
-    this.mesh = new Mesh(g, impostorNode(source, imp.atlas, true));
+    this.mesh = new Mesh(g, impostorNode(source, imp.atlas, true, 'lit'));
+    this.depth = new Mesh(g, impostorNode(source, imp.atlas, true, 'depth'));
+    this.depth.name = 'far trees depth';
+    this.depth.frustumCulled = false;
+    this.depth.matrixAutoUpdate = false;
+    // (after the forest's: its trees hide most of these)
+    this.depth.renderOrder = FAR_ORDER + 1;
+    this.mesh.renderOrder = FAR_ORDER + 2;
+    this.mesh.add(this.depth);
     this.mesh.name = 'far trees';
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
@@ -264,6 +273,6 @@ export class GpuFarTrees {
     for (const p of this.passes) p.dispose();
     for (const a of this.buffers) a.dispose();
     this.mesh.geometry.dispose();
-    (this.mesh.material as Material).dispose();
+    for (const m of [this.mesh, this.depth]) (m.material as Material).dispose();
   }
 }
