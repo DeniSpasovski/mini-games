@@ -17,6 +17,14 @@ const base: CarSoundDef = {
   gearbox: 'manual',
   cam: 0,
   roughness: 0,
+  pipes: {
+    header: 0.4,
+    tail: 3,
+    layout: 'single',
+    muffler: 0.5,
+    exit: 'rear',
+  },
+  cabin: 'road',
 };
 
 /** Energy of the harmonics that are not multiples of the firing order (the "uneven" part of the sound). */
@@ -48,6 +56,10 @@ describe('engine sound', () => {
     expect(offOrder({ ...base, layout: 'flat4' })).toBeGreaterThan(0.05);
     expect(offOrder({ ...base, layout: 'v8flat' })).toBeLessThan(
       offOrder({ ...base, layout: 'v8' }),
+    );
+    // A flat-six's two banks meeting at one pipe leave a little of the half order, an inline six none.
+    expect(offOrder({ ...base, layout: 'flat6' })).toBeGreaterThan(
+      offOrder({ ...base, layout: 'i6' }) + 0.01,
     );
   });
 

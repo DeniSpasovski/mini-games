@@ -24,13 +24,14 @@ const even = (n: number): number[] =>
   Array.from({ length: n }, (_, i) => (i * 720) / n);
 
 const FIRING: Record<EngineLayout, Firing> = {
-  // Parallel twin on a 360° crank (Fiat 126p): a firing every half turn, one pipe.
+  // Parallel twin on a 360° crank (Fiat 126p): both pistons rise together, a firing every crank turn, one pipe.
   i2: { angles: even(2), banks: [0, 0], pipes: [[1, 0]] },
   i4: { angles: even(4), banks: [0, 0, 0, 0], pipes: [[1, 0]] },
   i5: { angles: even(5), banks: [0, 0, 0, 0, 0], pipes: [[1, 0]] },
   i6: { angles: even(6), banks: [0, 0, 0, 0, 0, 0], pipes: [[1, 0]] },
-  // Firing order 1-8-4-3-6-5-7-2, cylinders 1/3/5/7 on bank 0: L R R L R L L R. The two banks reach the listener at
-  // different levels and times (pipe lengths, the car between them), which leaves the uneven pattern audible.
+  // Cross-plane. Firing order 1-8-4-3-6-5-7-2, cylinders 1/3/5/7 on bank 0: L R R L R L L R (Audi / Ford
+  // 1-3-7-2-6-5-4-8 with 1-4 on one bank is the same pattern). The two banks reach the listener at different levels and
+  // times (pipe lengths, the car between them), which leaves the uneven pattern audible.
   v8: {
     angles: even(8),
     banks: [0, 1, 1, 0, 1, 0, 0, 1],
@@ -39,7 +40,7 @@ const FIRING: Record<EngineLayout, Firing> = {
       [0.72, 14],
     ],
   },
-  // Flat-plane V8 (BMW S65 / P65, Ferrari): two even fours, so the banks alternate every 90°. No cross-plane lope:
+  // Flat-plane V8 (BMW P60 / P65 race engines, Ferrari; the road S65 is cross-plane): two even fours, so the banks alternate every 90°. No cross-plane lope:
   // a smooth, high howl that is mostly the firing order and the half-order between it from the unequal pipes.
   v8flat: {
     angles: even(8),
@@ -59,11 +60,35 @@ const FIRING: Record<EngineLayout, Firing> = {
     ],
     headers: [0, 34, 12, 46],
   },
+  // Flat-six (Porsche 911), firing order 1-6-2-4-3-5 with 1-3 on one bank: the banks alternate every 120°. Both banks
+  // meet at one turbo / silencer, the far bank later and weaker, which leaves a little of the half-order rasp.
+  flat6: {
+    angles: even(6),
+    banks: [0, 1, 0, 1, 0, 1],
+    pipes: [
+      [1, 0],
+      [0.88, 20],
+    ],
+  },
 };
 
 /** Cylinders per layout (firing frequency = rpm / 120 x cylinders). */
 export function cylinderCount(layout: EngineLayout): number {
   return FIRING[layout].angles.length;
+}
+
+/** A layout's firing angles (crank deg), bank per firing and unequal-header delays (deg), for the worklet engine (engine-dsp.ts). */
+export function firing(layout: EngineLayout): {
+  angles: number[];
+  banks: number[];
+  headers: number[];
+} {
+  const f = FIRING[layout];
+  return {
+    angles: f.angles,
+    banks: f.banks,
+    headers: f.headers ?? f.angles.map(() => 0),
+  };
 }
 
 /** Harmonics in the wave (at 9000 rpm the 140th of 75 Hz is 10.5 kHz, above that the low-pass removes it anyway). */
