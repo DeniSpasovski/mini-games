@@ -1,6 +1,6 @@
 import { Rng } from '../../../../shared/rng';
 import { atlasKit, type Pt } from '../shared/atlas-painter';
-import type { LiveryInfo } from '../shared/livery';
+import { plainCrew, type LiveryInfo } from '../shared/livery';
 import type { CarAtlas } from '../shared/types';
 import { ATLAS } from '../zastava-101/paint';
 
@@ -222,4 +222,12 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
   });
 }
 
-export const zastavaRallyAtlas: CarAtlas = { width: W, height: H, paint };
+export const zastavaRallyAtlas: CarAtlas = {
+  width: W,
+  height: H,
+  paint,
+  crew: (info) =>
+    info.design === 'own'
+      ? { main: info.base, second: NAVY, third: RED, motif: 'stripes' }
+      : plainCrew(info.base),
+};

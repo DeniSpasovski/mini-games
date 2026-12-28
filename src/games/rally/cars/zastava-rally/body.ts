@@ -58,6 +58,12 @@ const SKIRT_X = 0.812;
 /** Ground clearance of the splitter and the air dam's lower edge. */
 const SPLITTER_Y = 0.222;
 
+/** Mud flaps (z, bottom, top): rubber that bends over a bump, so not part of the collision hull. */
+export const MUD_FLAPS: [z: number, y0: number, y1: number][] = [
+  [0.55, 0.11, 0.3],
+  [-1.875, 0.1, 0.33],
+];
+
 /** A point of a flare's outer edge (z, y); `box` = how much of a box it is there (0 = blends into the body, 1 = stands off it). */
 type EdgePoint = [z: number, y: number, box: number];
 /** Bolt-on arch: outer edge on the body side, front bottom -> rear bottom, and the opening's radius. */
@@ -615,8 +621,8 @@ function rearEnd(k: Kit): void {
       [
         [-1.9, 0.265],
         [-2.215, 0.305],
-        [-2.215, 0.17],
-        [-2.02, 0.185],
+        [-2.215, 0.2],
+        [-2.02, 0.21],
       ],
       x,
       0.01,
@@ -1074,10 +1080,7 @@ function cabin(k: Kit): void {
     k.interiorParts.push(rbox(0.23, 0.2, 0.66, 0.06, s * 0.6, 0.6, -1.45));
   // Mud flaps behind all four wheels.
   for (const s of [1, -1])
-    for (const [z, y0, y1] of [
-      [0.55, 0.11, 0.3],
-      [-1.875, 0.1, 0.33],
-    ])
+    for (const [z, y0, y1] of MUD_FLAPS)
       k.paintParts.push(
         red(box(0.2, y1 - y0, 0.014, s * 0.73, (y0 + y1) / 2, z, 0.08)),
       );

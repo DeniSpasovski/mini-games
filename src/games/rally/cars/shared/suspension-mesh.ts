@@ -32,6 +32,7 @@ import type { SetupPreset } from '../../physics/types';
  *   classic - the road strut in dark grey (Porsche 911 (930))
  *   wrx   - violet coil-over (race geometry; Subaru WRX STI)
  *   micro - rust-brown road strut (Fiat 126p)
+ *   retro - white rally coil-over (Zastava 101 Rally Edition)
  * The spring gets fewer, thicker coils the stiffer the rate; the whole unit is longer the more travel the preset
  * has (soft = long).
  */
@@ -51,6 +52,7 @@ export type SuspensionStyle =
   | 'sti'
   | 'wrx'
   | 'micro'
+  | 'retro'
   | 'evo';
 
 export const SUSPENSION_STYLE_COLORS: Record<
@@ -73,6 +75,7 @@ export const SUSPENSION_STYLE_COLORS: Record<
   sti: { body: 0xf0c020, chrome: 0xc8ccd0 },
   wrx: { body: 0x7a4fb0, chrome: 0xc8ccd0 },
   micro: { body: 0xa9652a, chrome: 0xc4c8cc },
+  retro: { body: 0xe6e4de, chrome: 0xc4c8cc },
 };
 
 /** Installed length (m) of a unit for a preset's travel. */
@@ -148,7 +151,7 @@ export function buildCoilover(
   const chrome: BufferGeometry[] = [];
   const spring: BufferGeometry[] = [];
 
-  if (style === 'rally') {
+  if (style === 'rally' || style === 'retro') {
     // Long housing at the bottom, shaft up through a long spring to the top mount.
     body.push(rod(0.03, 0, L * 0.5));
     chrome.push(rod(0.012, L * 0.5, L * 0.97, 0, 0, 10));

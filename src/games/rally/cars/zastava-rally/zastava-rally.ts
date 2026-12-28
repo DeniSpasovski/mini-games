@@ -147,8 +147,8 @@ export const zastavaRally: CarDef = {
     },
     // The road car's hull, out to the arches, and the wing.
     hull: [
-      [0.55, 0.04, 1.36, 0.3],
-      [-0.55, 0.04, 1.36, 0.3],
+      [0.55, 0.04, 1.4, 0.3],
+      [-0.55, 0.04, 1.4, 0.3],
       [0.55, 0.04, -1.95, 0.3],
       [-0.55, 0.04, -1.95, 0.3],
       [0.55, 0.33, -0.33, 0.3],
@@ -157,7 +157,7 @@ export const zastavaRally: CarDef = {
       [-0.396, 0.62, -0.89, 0.3],
       [0, 0.62, -0.09, 0.3],
       [0, 0.06, -0.33, 0.3],
-      [0, 0.04, 1.36, 0.3],
+      [0, 0.04, 1.4, 0.3],
       [0, 0.04, -1.95, 0.3],
     ],
     brakes: BRAKES,
@@ -197,13 +197,13 @@ export const zastavaRally: CarDef = {
       floor: 0.36,
     },
     cornerSuspension: {
-      style: 'road',
+      style: 'retro',
       front: 'strut',
       rear: 'axle',
       topY: { front: 0.3, rear: 0.3 },
       topIn: { front: 0.2, rear: 0.2 },
       driven: [],
     },
-    suspensionStyle: 'rally',
+    suspensionStyle: 'retro',
   },
 };

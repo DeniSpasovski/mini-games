@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, test } from '@rstest/core';
 import { ALL_CARS } from '../../src/games/rally/cars';
 import type { CarDef } from '../../src/games/rally/cars/shared/types';
+import { MUD_FLAPS } from '../../src/games/rally/cars/zastava-rally/body';
 import { autoHull } from '../../src/games/rally/physics/hull';
 
 /**
@@ -11,6 +12,12 @@ import { autoHull } from '../../src/games/rally/physics/hull';
  * bumpers - it could never scrape. Prints each car's profile (read `LowSphere.bottom` values off it for a new car).
  */
 type P = [number, number, number];
+
+/** Hanging rubber: it bends over a bump instead of scraping, so the hull stops at the body above it. */
+const isRubber = (car: CarDef, [x, y, z]: P): boolean =>
+  car.id === 'zastava_rally' &&
+  Math.abs(Math.abs(x) - 0.73) < 0.11 &&
+  MUD_FLAPS.some(([fz, , y1]) => Math.abs(z - fz) < 0.04 && y < y1);
 
 /** Body vertices in model space (y = 0 = ground at the standard ride height, z forward). */
 function bodyPoints(car: CarDef): P[] | null {
@@ -57,7 +64,7 @@ describe.each(ALL_CARS.map((c) => c.id))('%s', (carId) => {
   test('hull underside and ends follow the body', () => {
     const car = ALL_CARS.find((c) => c.id === carId)!;
     const p = car.physics;
-    const pts = bodyPoints(car);
+    const pts = bodyPoints(car)?.filter((v) => !isRubber(car, v)) ?? null;
     expect(pts).not.toBeNull();
     const hull = p.hull ?? autoHull(p);
     // Hull underside above flat ground at z (sphere bottoms, model space = + comHeight).
