@@ -54,10 +54,6 @@ const BRAKES: BrakeSet = {
   },
 };
 
-/**
- * Zastava 101 Rally Edition - the road car's shell (cars/zastava-101) as a two-door, 10 cm shorter, built up into a
- * wide-arch rally car: a boosted 1.4 turbo, close gears, a plated diff, 15" wheels and a big wing.
- */
 const BONNET_NUMBER: BonnetNumber = {
   z: 1.1,
   height: 0.235,
@@ -66,6 +62,10 @@ const BONNET_NUMBER: BonnetNumber = {
   ring: '#141517',
 };
 
+/**
+ * Zastava 101 Rally Edition - the road car's shell (cars/zastava-101) as a two-door, 10 cm shorter, built up into a
+ * wide-arch rally car: a boosted 1.4 turbo, close gears, a plated diff, 15" wheels and a big wing.
+ */
 export const zastavaRally: CarDef = {
   id: 'zastava_rally',
   name: 'Zastava 101 Rally Edition',
@@ -159,7 +159,7 @@ export const zastavaRally: CarDef = {
       frontDiffLock: 380,
       rearDiffLock: 0,
     },
-    // The road car's hull, out to the arches and the longer nose.
+    // The road car's hull, out to the arches, the longer nose and the shorter tail.
     hull: [
       [0.55, 0.04, 1.4, 0.3],
       [-0.55, 0.04, 1.4, 0.3],

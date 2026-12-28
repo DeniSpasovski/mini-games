@@ -44,8 +44,8 @@ Flat ground, each surface on its own tyre and set-up (`straight()` in `integrati
 
 ## Files
 
-| File               | What                                                                                     |
-| ------------------ | ---------------------------------------------------------------------------------------- |
-| `zastava-rally.ts` | `CarDef`: physics, hull, paints, wheels                                                  |
-| `body.ts`          | the rally kit on `buildZastavaBody(true)` (the shell without the road car's nose, seats) |
-| `paint.ts`         | stripes, sun strip and dust on the road car's atlas                                      |
+| File               | What                                                                                                 |
+| ------------------ | ---------------------------------------------------------------------------------------------------- |
+| `zastava-rally.ts` | `CarDef`: physics, hull, paints, wheels                                                              |
+| `body.ts`          | the rally kit on `buildZastavaBody(true)` (the shell without the road car's nose, seats, rear doors) |
+| `paint.ts`         | stripes, sun strip, dust and the mud flaps' rubber on the road car's atlas                           |

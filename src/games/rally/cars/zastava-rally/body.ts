@@ -53,7 +53,7 @@ import { uvFlap, uvRed, uvStrip } from './paint';
  */
 
 /**
- * The two-door body is 10 cm shorter than the road car: taken out between the door and the rear wheel, once
+ * The two-door body is 10 cm shorter than the road car: taken out from the back of the door to the rear wheel, once
  * everything is built (the kit below is written on the road car's own positions).
  */
 const CUT = { from: -0.5, to: -1, by: 0.1 };
