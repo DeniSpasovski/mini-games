@@ -56,7 +56,7 @@ function pile(
   surf: Surface,
   seed: number,
 ) {
-  const seg = m.lod === 0 ? 20 : 9;
+  const seg = m.lod === 0 ? 20 : 11;
   const profile: [number, number][] =
     m.lod === 0
       ? [
@@ -104,8 +104,8 @@ function pile(
   for (let k = 0; k < seg; k++) {
     for (let i = 0; i <= last; i++) {
       const band = i / (last + 1);
-      const streak = rnd(k + seed, 9) > 0.72;
-      const color = band > 0.62 ? colors[2] : streak ? colors[1] : colors[0];
+      const streak = rnd(k + seed, i) > 0.82;
+      const color = streak ? colors[1] : band > 0.7 ? colors[2] : colors[0];
       const hint: Vec3 = [
         Math.cos(((k + 0.5) / seg) * Math.PI * 2),
         0.8,
