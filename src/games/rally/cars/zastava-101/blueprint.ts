@@ -256,16 +256,34 @@ export const WINDOW_R: P2[] = [
   [-1.055, 1.262],
   [-1.281, 0.895],
 ];
+/** The bar across each door window that parts off its quarter vent: its foot and head (z, y). */
+export const VENT_BARS: [P2, P2][] = [
+  [
+    [0.1, 0.895],
+    [0.04, 1.256],
+  ],
+  [
+    [-1.065, 0.894],
+    [-1.0, 1.262],
+  ],
+];
 /** Door shut lines (z): wing / front door, front / rear door. */
 export const SEAM_FRONT = 0.492;
 export const SEAM_MID = -0.458;
 /** Rear edge of the rear door: down from the beltline, then round the wheel arch. */
 export const SEAM_REAR: P2[] = [
-  [-1.3, 0.878],
-  [-1.27, 0.658],
-  [-1.203, 0.568],
-  [-1.124, 0.455],
-  [-1.09, 0.4],
-  [-1.067, 0.32],
+  [-1.32, 0.93],
+  [-1.338, 0.86],
+  [-1.34, 0.75],
+  [-1.338, 0.665],
+  // Along the arch flare from here down (0.352 m from the hub).
+  [-1.322, 0.608],
+  [-1.294, 0.59],
+  [-1.244, 0.555],
+  [-1.2, 0.511],
+  [-1.165, 0.461],
+  [-1.139, 0.405],
+  [-1.123, 0.346],
+  [-1.12, 0.32],
 ];
 export const DOOR_BOTTOM = 0.32;
