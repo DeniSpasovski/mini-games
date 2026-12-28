@@ -102,11 +102,20 @@ export const audiQuatroGto: CarDef = {
     displacement: 2.2,
     exhaust: 1,
     intake: 0.5,
-    turbo: { antiLag: false },
+    turbo: { antiLag: false, bov: 'flutter' },
     pops: 0.6,
     gearWhine: 0.6,
     gearbox: 'manual',
     cam: 0.5,
+    // Open and short: from the turbo at the front straight out through the right door.
+    pipes: {
+      header: 0.45,
+      tail: 1.8,
+      layout: 'single',
+      muffler: 0,
+      exit: 'side',
+    },
+    cabin: 'stripped',
   },
   physics: {
     mass: 1207,
