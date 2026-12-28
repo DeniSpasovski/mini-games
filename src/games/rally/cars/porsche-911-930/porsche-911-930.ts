@@ -257,10 +257,10 @@ export const porsche911930: CarDef = {
     glass: { color: 0x141c24, opacity: 0.55 },
     // Seats, steering wheel and roof of that cabin (scripts/car-model/cockpit.py): where the crew sits.
     cockpit: {
-      seat: { x: 0.36, cushion: 0.48, back: [-0.13, 0.55, -0.23, 1.1] },
-      wheel: { at: [0.403, 0.863, 0.537], r: 0.126, tilt: 17, pull: 0.03 },
-      roof: 1.25,
-      floor: 0.42,
+      seat: { x: 0.36, cushion: 0.46, back: [-0.14, 0.55, -0.25, 1.0] },
+      wheel: { at: [0.39, 0.848, 0.537], r: 0.126, tilt: 17.1, pull: 0.04 },
+      roof: 1.24,
+      floor: 0.39,
     },
     // Fallback body if the GLB can't load (and the street car of the city maps): profile.ts.
     profile,

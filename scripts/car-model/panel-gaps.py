@@ -426,6 +426,16 @@ for j, (a, b, i, ka, kb) in enumerate(E):
                 t = np.array(tri)
                 if np.linalg.norm(np.cross(t[1, :3] - t[0, :3], t[2, :3] - t[0, :3])) > 1e-9:
                     out.append(t)
+    # Where a line ends its floor goes on a little under the skin, or a pinhole stays at the join with an uncut groove.
+    for v, way in ((a, -1), (b, 1)):
+        if v in ends:
+            r0, r1 = rows[v][2]
+            q0, q1 = r0.copy(), r1.copy()
+            q0[:3] += along_e[j] * way * 0.008
+            q1[:3] += along_e[j] * way * 0.008
+            near, far = ((r0, r1), (q0, q1)) if way > 0 else ((q0, q1), (r0, r1))
+            black.append(np.array((far[0], near[0], near[1])))
+            black.append(np.array((far[0], near[1], far[1])))
 floor_n = np.zeros((len(V), 3))
 for f, n in zip(FD[floor], normals(V[FD[floor]])):
     floor_n[f] += n
