@@ -38,8 +38,8 @@ const team = (
 ): CarCard => ({ id: `${id}-team-${n}`, car: id, team: n, name, bg });
 
 /**
- * The cars on the cards: Gravel Rally's released cars, liveries first. No two share a look: one plain car at most per
- * colour, a livery only on one of the cars that have it. DOM-free.
+ * The cars on the cards: Gravel Rally's released cars, liveries first. No two share a look: no two plain
+ * cars in nearly the same shade, a livery only on one of the cars that have it. DOM-free.
  */
 // prettier-ignore
 export const CARS: readonly CarCard[] = [
@@ -71,12 +71,12 @@ export const CARS: readonly CarCard[] = [
   team('bimmer_m3', 10, 'right', 'Bimmer M3, green and yellow', LILAC),
   car('ford_gt3', 0, 'right', 'Ford Mustang GT3, dark blue, white and red', STONE),
   car('ford_gt3', 1, 'left', 'Ford Mustang GT3, white with two stripes', LILAC),
-  car('ford_gt3', 3, 'left', 'Ford Mustang GT3, light blue', PEACH),
   car('merc_190', 0, 'right', 'Mercedes 190E, black', PINK),
   car('merc_190', 3, 'right', 'Mercedes 190E, dark red', SKY),
   car('pezetka', 3, 'right', 'Fiat 126p, red', CREAM),
   car('pezetka', 4, 'left', 'Fiat 126p, light green', BUTTER),
   car('pezetka', 6, 'left', 'Fiat 126p, beige', MINT),
+  car('porsche_911_930', 7, 'right', 'Porsche 911 (930), olive green', STONE),
   car('porsche_911_930', 8, 'right', 'Porsche 911 (930), silver with three stripes', MINT),
   car('porsche_911_930', 9, 'left', 'Porsche 911 (930), light blue and orange', CREAM),
 ];

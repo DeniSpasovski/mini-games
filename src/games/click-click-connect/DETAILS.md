@@ -58,8 +58,8 @@ park teams (`team` rows, `rally/assets/builders/teams.ts`), and plain colours fo
 
 - One line per card in `game/cars.ts`; `node scripts/click-click-connect/bake-cars.mjs [car or card id ...]` (dev server running)
   draws them into `assets/cars/<car>-<livery>.webp` or `<car>-team-<n>.webp`. Livery numbers never move (`cars/shared/livery.ts` of Gravel Rally).
-- **No two may look alike:** a livery that several cars share is on one of them only, at most one plain car per colour, and no two
-  yellow, orange or green ones. Cars that come close stand on different card colours, facing opposite ways.
+- **No two may look alike:** a livery that several cars share is on one of them only, no two plain cars are in nearly the same
+  shade, and one car is yellow and one orange. Cars that come close stand on different card colours, facing opposite ways.
 - A new car needs its model in `CAR_CREDITS` (the About screen) - a test checks it, and that test cars stay out.
 - A repaint in Gravel Rally does not change the cards until they are drawn again.
 
