@@ -17,6 +17,8 @@ import grassSummerUrl from './ground/grass_summer.webp';
 import grassAutumnUrl from './ground/grass_autumn.webp';
 import soilUrl from './ground/soil.webp';
 import gravelUrl from './ground/gravel.webp';
+// (128 px, a few KB: built into the code, so it is there with no download)
+import gravelTiny from './ground/gravel.tiny.webp?inline';
 import rockUrl from './ground/rock.webp';
 import litterUrl from './ground/litter.webp';
 import leavesUrl from './ground/leaves.webp';
@@ -169,6 +171,33 @@ let array: DataArrayTexture | undefined;
 let normals: DataArrayTexture | undefined;
 const decoding: Promise<unknown>[] = [];
 
+/** Set while a page draws one scan only (`groundFirst`): the other layers wait for `groundRest`. */
+let only: GroundLayer | undefined;
+let held: (() => void)[] = [];
+let changed: ((tex: DataArrayTexture) => void) | undefined;
+/** The gravel scan's mean colour: what `groundFirst` shows before the first image is in. */
+const FIRST_FILL = [121, 101, 77];
+
+/**
+ * For a page that draws one scan only (the menu's gravel pad), before anything makes the arrays: only that layer is
+ * loaded (the gravel's built-in tiny copy, then 512 px, then the quality's size), and the rest wait for `groundRest`. `onChange` runs after
+ * every upload-worthy change (WebGPU needs an `initTexture` for a texture already on screen).
+ */
+export function groundFirst(
+  layer: GroundLayer,
+  onChange: (tex: DataArrayTexture) => void,
+): void {
+  only = layer;
+  changed = onChange;
+}
+
+/** Fetch the layers `groundFirst` held back: before anything else than its one scan is drawn. */
+export function groundRest(): void {
+  only = undefined;
+  for (const load of held) load();
+  held = [];
+}
+
 /**
  * Both arrays once their images are in. WebGPU does not upload them again for an object already on screen: whoever
  * draws the ground before this has to `initTexture` them after it.
@@ -184,7 +213,16 @@ export async function groundDecoded(): Promise<DataArrayTexture[]> {
  */
 export function groundArray(): DataArrayTexture {
   const [urls, size] = colourTiles();
-  return (array ??= loadArray(drawn(urls), size, 110, SRGBColorSpace));
+  return (array ??= loadArray(
+    drawn(urls),
+    size,
+    110,
+    SRGBColorSpace,
+    4,
+    8,
+    drawn(URLS),
+    only === 'gravel' ? gravelTiny : undefined,
+  ));
 }
 
 /**
@@ -212,10 +250,19 @@ function loadArray(
   colorSpace: string,
   channels: 2 | 4 = 4,
   anisotropy = 8,
+  /** Smaller copies of `urls`, shown first for a `groundFirst` layer, and `tiny` of it before those. */
+  small = urls,
+  tiny?: string,
 ): DataArrayTexture {
   const data = new Uint8Array(size * size * channels * urls.length).fill(fill);
-  if (channels === 4)
+  if (channels === 4) {
     for (let i = 3; i < data.length; i += 4) data[i] = ROUGH_FILL;
+    if (only !== undefined) {
+      const layer = size * size * 4;
+      const end = (GROUND_LAYER[only] + 1) * layer;
+      for (let i = end - layer; i < end; i += 4) data.set(FIRST_FILL, i);
+    }
+  }
   const tex = new DataArrayTexture(data, size, size, urls.length);
   if (channels === 2) tex.format = RGFormat;
   tex.colorSpace = colorSpace;
@@ -231,42 +278,60 @@ function loadArray(
   canvas.height = size;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx || typeof Image === 'undefined') return tex;
-  // One upload once every layer has decoded.
-  const loaded = Promise.all(
-    urls.map((url) => {
-      const img = new Image();
-      img.src = url;
-      return img.decode().then(() => img);
-    }),
-  ).then(
-    (imgs) => {
-      const row = size * 4;
-      const w = canvas.width;
-      imgs.forEach((img, layer) => {
-        ctx.clearRect(0, 0, w, size);
-        ctx.drawImage(img, 0, 0, w, size);
-        const px = ctx.getImageData(0, 0, w, size).data;
-        // Array layers are not flipped like canvas textures: v = 0 is the first row.
-        for (let y = 0; y < size; y++) {
-          const src = (size - 1 - y) * row;
-          if (channels === 4)
-            data.set(px.subarray(src, src + row), (layer * size + y) * row);
-          else
-            for (
-              let x = 0, d = (layer * size + y) * size * 2, s = src * 2;
-              x < size;
-              x++
-            ) {
-              data[d + x * 2] = px[s + x * 4];
-              data[d + x * 2 + 1] = px[s + row + x * 4];
-            }
+  const row = size * 4;
+  const w = canvas.width;
+  const put = (img: HTMLImageElement, layer: number): void => {
+    ctx.clearRect(0, 0, w, size);
+    ctx.drawImage(img, 0, 0, w, size);
+    const px = ctx.getImageData(0, 0, w, size).data;
+    // Array layers are not flipped like canvas textures: v = 0 is the first row.
+    for (let y = 0; y < size; y++) {
+      const src = (size - 1 - y) * row;
+      if (channels === 4)
+        data.set(px.subarray(src, src + row), (layer * size + y) * row);
+      else
+        for (
+          let x = 0, d = (layer * size + y) * size * 2, s = src * 2;
+          x < size;
+          x++
+        ) {
+          data[d + x * 2] = px[s + x * 4];
+          data[d + x * 2 + 1] = px[s + row + x * 4];
         }
-      });
-      tex.needsUpdate = true;
-    },
-    () => undefined,
-  );
-  decoding.push(loaded);
+    }
+  };
+  // One upload once every layer asked for has decoded.
+  const load = (layers: number[], from = urls): Promise<unknown> =>
+    Promise.all(
+      layers.map((layer) => {
+        const img = new Image();
+        img.src = from[layer];
+        return img.decode().then(() => [img, layer] as const);
+      }),
+    ).then(
+      (imgs) => {
+        for (const [img, layer] of imgs) put(img, layer);
+        tex.needsUpdate = true;
+        changed?.(tex);
+      },
+      () => undefined,
+    );
+  const all = urls.map((_, i) => i);
+  if (only === undefined) decoding.push(load(all));
+  else {
+    const first = GROUND_LAYER[only];
+    const steps: string[][] = [];
+    if (tiny) steps.push(urls.map((url, i) => (i === first ? tiny : url)));
+    if (small[first] !== urls[first]) steps.push(small);
+    steps.push(urls);
+    decoding.push(
+      steps.reduce<Promise<unknown>>(
+        (done, from) => done.then(() => load([first], from)),
+        Promise.resolve(),
+      ),
+    );
+    held.push(() => decoding.push(load(all.filter((i) => i !== first))));
+  }
   return tex;
 }
 

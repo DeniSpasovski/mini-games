@@ -17,15 +17,16 @@ face, accent colour and picture; the portal adds none of its own except the thre
 
 ![Palette: shelf and text, game accents, focus ring](styleguide/palette.svg)
 
-|                                  | Token                               | Value                         | Use                                                             |
-| -------------------------------- | ----------------------------------- | ----------------------------- | --------------------------------------------------------------- |
-| ![shelf](styleguide/shelf.svg)   | `--pt-shelf` / `-hi` / `--pt-cover` | `#101216` `#1c212b` `#181b21` | page background (a soft top glow), cover card                   |
-| ![text](styleguide/text.svg)     | `--pt-text` / `-3` / `-2`           | `#f4f1ea` `#c9d0d9` `#a7b0bc` | titles, blurb, labels and footer (7.9:1 or better on the cover) |
-| ![rally](styleguide/rally.svg)   | `--ga` / `--ga-on` (Gravel Rally)   | `#f0a020` / `#0e0d0b`         | amber: Play, hover outline, first bar of the mark               |
-| ![hole](styleguide/hole.svg)     | Hole Island                         | `#4fc27a` / `#0b1a10`         | green                                                           |
-| ![kaboom](styleguide/kaboom.svg) | 3, 2, 1 Kabooom                     | `#ff6b4a` / `#2a1a10`         | tomato                                                          |
-| ![chess](styleguide/chess.svg)   | Ballistic Chess                     | `#4cc9ff` / `#0c121a`         | cyan                                                            |
-| ![focus](styleguide/focus.svg)   | `--pt-ring` / `--pt-halo`           | `#ffffff` / `#000000`         | focus ring: white with a black halo, visible on any fill        |
+|                                    | Token                               | Value                         | Use                                                             |
+| ---------------------------------- | ----------------------------------- | ----------------------------- | --------------------------------------------------------------- |
+| ![shelf](styleguide/shelf.svg)     | `--pt-shelf` / `-hi` / `--pt-cover` | `#101216` `#1c212b` `#181b21` | page background (a soft top glow), cover card                   |
+| ![text](styleguide/text.svg)       | `--pt-text` / `-3` / `-2`           | `#f4f1ea` `#c9d0d9` `#a7b0bc` | titles, blurb, labels and footer (7.9:1 or better on the cover) |
+| ![rally](styleguide/rally.svg)     | `--ga` / `--ga-on` (Gravel Rally)   | `#f0a020` / `#0e0d0b`         | amber: Play, hover outline, first bar of the mark               |
+| ![hole](styleguide/hole.svg)       | Hole Island                         | `#4fc27a` / `#0b1a10`         | green                                                           |
+| ![kaboom](styleguide/kaboom.svg)   | 3, 2, 1 Kabooom                     | `#ff6b4a` / `#2a1a10`         | tomato                                                          |
+| ![connect](styleguide/connect.svg) | Click Click Connect                 | `#ffc83d` / `#2a1c00`         | gold                                                            |
+| ![chess](styleguide/chess.svg)     | Ballistic Chess                     | `#4cc9ff` / `#0c121a`         | cyan                                                            |
+| ![focus](styleguide/focus.svg)     | `--pt-ring` / `--pt-halo`           | `#ffffff` / `#000000`         | focus ring: white with a black halo, visible on any fill        |
 
 A game's accent is set in its `game.json` (`accent`, `onAccent`) and lands on its card as `--ga` / `--ga-on`. Each accent
 is 6:1 or better against the shelf and each on-accent text is 5.9:1 or better on its accent (`tests/portal-manifest.test.ts`
@@ -38,7 +39,7 @@ checks 4.5:1). `--pt-accent` is only the fallback for a game without one.
 - **Titles:** not live text but outlined SVGs, so the portal loads no game fonts: the portal's own
   [`wordmark.svg`](wordmark.svg) (Archivo 800, width 125), and per game `src/games/<id>/wordmark.svg` next to `thumbnail.jpg`
   (Gravel Rally: Barlow Condensed 800 italic; Hole Island: Fredoka 700; 3, 2, 1 Kabooom: Grandstander 800; Ballistic Chess:
-  Chakra Petch 700, upper case).
+  Chakra Petch 700, upper case; Click Click Connect: Fredoka 700).
   `scripts/portal/wordmarks.py` makes them; a game without one shows its plain title.
 - Fonts are self-hosted (latin woff2, [`fonts/`](fonts/), SIL Open Font License, see [`THIRD-PARTY.md`](../../THIRD-PARTY.md)).
 - Sizes: cover title 30-40 px (24 px sideways on a phone), body 15 px, buttons 16 px, labels 12 px, footer 13 px. Nothing below 10 px.

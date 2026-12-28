@@ -58,7 +58,7 @@ const SNAP = 0.1;
 const COPIES = 2;
 
 /**
- * The far shadow map: a second sun depth map over a large box ahead of the camera (`farShadowExtent`, ~4x the sun's
+ * The far shadow map: a second sun depth map over a large box ahead of the camera (`farShadowExtent`, 4-5x the sun's
  * shadow map), drawn only when its snapped box moves (every 20-30 m of travel), not every frame. Casters: terrain and
  * static world meshes (`farShadowCaster`) plus one hashed ellipsoid per tree crown (the same crowns as the canopy
  * shadows), placed in 3D so their shadows land on the real slope. engine/world-shading.ts samples it past the sun's

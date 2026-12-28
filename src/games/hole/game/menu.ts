@@ -177,6 +177,13 @@ export class Menu {
     return r;
   }
 
+  /** The welcome card's small buttons, on one line. */
+  private minorRow(...kids: HTMLElement[]): HTMLElement {
+    const r = this.row(...kids);
+    r.classList.add('hg-minor');
+    return r;
+  }
+
   /** "All games" button when the game runs inside the portal (PWA has no back button). */
   private portal(cls = 'gray small'): HTMLButtonElement[] {
     const url = portalUrl();
@@ -245,7 +252,7 @@ export class Menu {
           this.click(() => this.scoresScreen()),
         ),
       ),
-      this.row(
+      this.minorRow(
         button(
           'Options',
           'gray small',
@@ -261,8 +268,8 @@ export class Menu {
           'gray small',
           this.click(() => this.about()),
         ),
+        ...this.portal(),
       ),
-      ...this.portal(),
     );
     // Map ribbon on top, version just under the menu card.
     const stack = el('div', 'hg-stack');
@@ -273,10 +280,10 @@ export class Menu {
 
   // ------------------------------------------------------------------ how to play
   howTo(): void {
-    const card = el('div', 'hg-card wide hg-scroll');
-    const ul = el('ul', 'hg-list');
+    const card = el('div', 'hg-card wide');
+    const ul = el('ul', 'hg-list hg-scroll');
     for (const t of [
-      'Touch and drag anywhere to steer the hole (arrow keys / WASD on a keyboard, left stick or d-pad on a controller).',
+      'Touch and drag anywhere to steer the hole (arrow keys / WASD on a keyboard, left stick or d-\u2060pad on a controller).',
       'Swallow anything smaller than the hole. Bigger things lean over the edge but stay put.',
       `Eat enough to level up: the hole grows, up to level ${MAX_LEVEL}, and can swallow bigger things.`,
       'Eat the whole island before the time runs out for a bonus on the seconds you have left.',
@@ -289,8 +296,8 @@ export class Menu {
 
   // ------------------------------------------------------------------ about
   about(): void {
-    const card = el('div', 'hg-card wide hg-scroll');
-    const body = el('div', 'hg-about');
+    const card = el('div', 'hg-card wide');
+    const body = el('div', 'hg-about hg-scroll');
     body.innerHTML = aboutHtml({
       version: VERSION,
       description:
@@ -686,7 +693,7 @@ export class Menu {
         ),
         button(
           'Options',
-          'blue',
+          'gray',
           this.click(() => this.options(true)),
         ),
       ),

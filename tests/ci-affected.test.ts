@@ -90,7 +90,12 @@ test('ci-affected: rally drives skip scenery, run for physics, cars and map road
 });
 
 test('ci-affected: smoke runs only the changed games', () => {
-  expect(ci.smokeGames(null)).toEqual(['rally', 'hole', 'kaboom']);
+  expect(ci.smokeGames(null)).toEqual([
+    'rally',
+    'hole',
+    'kaboom',
+    'click-click-connect',
+  ]);
   expect(ci.smokeGames(['README.md', 'src/games/hole/README.md'])).toEqual([]);
   expect(ci.smokeGames(['src/games/hole/game/hole.css'])).toEqual(['hole']);
   expect(ci.smokeGames(['src/portal/portal.ts'])).toEqual([]);
@@ -98,5 +103,6 @@ test('ci-affected: smoke runs only the changed games', () => {
     'rally',
     'hole',
     'kaboom',
+    'click-click-connect',
   ]);
 });

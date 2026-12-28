@@ -306,6 +306,8 @@ export const HALL_COLUMN_BACK = 0.55;
 export const HALL_COLUMN_EVERY = 7.8;
 /** A bore's end this far along from the stage road's portal shares its headwall line (`portalLine`, m). */
 export const PORTAL_LINE_REACH = 8;
+/** Mown grass (m), WebGPU: the blades on `lawn`. */
+const LAWN = { height: 0.075, apart: 0.03 };
 /** A raised plaza island's kerb over the paving (m, v1 plazas.ts `ISLAND_KERB`). */
 export const PLAZA_KERB = 0.15;
 /** A plaza's clip to the open cut (`cutMargin`): margin far from any cut, and the band outside its edge (m) where a
@@ -815,6 +817,7 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
   };
   mats.wear.defines = mats.asphalt.defines;
   mats.sidewalk.color.setRGB(0.92, 0.91, 0.88);
+  gpuMaterial(mats.lawn, 'lawn', LAWN);
   mats.island.color.copy(mats.sidewalk.color);
   mats.underWalk.color.copy(mats.sidewalk.color);
   return mats;
