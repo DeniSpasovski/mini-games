@@ -106,12 +106,16 @@ const LEAF_WIDE = 1.35;
 /** Blades from one foot: the stem of a cell and leaves beside it (wheat: a dry leaf and a second stem). */
 const BLADES = 3;
 /**
- * Ripe wheat (m; winter wheat stands 0.8 - 1 m with some 500 ears to the m2): half a stem's width, half an ear's, how far
+ * Ripe wheat (m; winter wheat stands 0.8 - 1 m with 400 - 600 ears to the m2): half a stem's width, half an ear's, how far
  * and how low a ripe ear nods, how long the dry leaves are. The ear starts at `EAR` of the stem's height, its bristles
  * go on from `AWNS` to a point.
  */
 const WHEAT = { stem: 0.0021, ear: 0.0068, nod: 0.085, sink: 0.04, leaf: 0.27 };
 const EAR = 0.86;
+/** Share of the cells of a field with a plant: two ears each, some 420 to the m2. */
+const WHEAT_STANDS = 0.7;
+/** Wheat plants lose their leaf and second stem between these (m), each at its own: there one stem is as wide as a pixel. */
+const WHEAT_ALONE = [12, 24];
 const AWNS = 0.955;
 /** Grains one above the other on each side of an ear. */
 const GRAINS = 8;
@@ -363,7 +367,9 @@ export class PlantBlades {
             // (a field's margin is thin and low: the map goes from none to full within a metre there)
             const crop = smoothstep(0.22, 0.9, m.y);
             const reed = r2.x.lessThan(m.z.mul(0.34 * sparse)).toVar();
-            const wheat = r2.x.lessThan(crop.mul(0.95 * sparse)).toVar();
+            const wheat = r2.x
+              .lessThan(crop.mul(WHEAT_STANDS * sparse))
+              .toVar();
             const left = float(1)
               .sub(
                 wheat.select(
@@ -855,6 +861,11 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
       });
     // (one blade to a reed)
     wide.mulAssign(beside.and(reed).select(0, 1));
+    If(beside.and(wheat), () => {
+      const gone = mix(WHEAT_ALONE[0] + 3, WHEAT_ALONE[1], r.w).toVar();
+      const away = length(cameraPosition.xz.sub(a.xz));
+      wide.mulAssign(smoothstep(gone.sub(3), gone, away).oneMinus());
+    });
     p.addAssign(across.mul(side.mul(b.z).mul(wide)));
 
     const rgb = vec3(0).toVar();
