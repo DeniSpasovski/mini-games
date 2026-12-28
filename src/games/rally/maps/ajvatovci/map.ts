@@ -616,6 +616,8 @@ export const ajvatovciBase: MapDef = {
       uneven: 0.7,
       fine: 0.98,
       straw: 0.75,
+      oats: 0.6,
+      dead: 0.014,
     },
   },
   // Plain instanced boxes (house / flat): the baked `kind` (mesh buildings with facades) is left out so

@@ -23,6 +23,7 @@ import { track } from '../../../shared/analytics';
 import { ViewerShell } from '../debug/viewer-shell';
 import { addToolHelp } from '../../../shared/tool-page';
 import { getItem } from '../items/catalog';
+import { loadModels } from '../items/models';
 import { BIOMES, BIOME_COLORS, SEA } from '../map/animal/biomes';
 import { RING_CORNERS } from '../map/city-movers';
 import { DEFAULT_CITY, generateCity, targetPoints } from '../map/generate';
@@ -80,7 +81,7 @@ track('hole', 'select_content', {
   game_content_id: state.map,
 });
 
-await ViewerShell.prepare();
+await Promise.all([ViewerShell.prepare(), loadModels()]);
 const shell = new ViewerShell('Map viewer');
 const { scene, panel } = shell;
 shell.ground.visible = false;

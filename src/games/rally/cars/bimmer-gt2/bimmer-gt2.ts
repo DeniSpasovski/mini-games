@@ -70,6 +70,9 @@ const BRAKES: BrakeSet = {
   },
 };
 
+/** On the white bonnet of the race liveries. */
+const BONNET_NUMBER = { z: 1.45, height: 0.3, color: '#141518' };
+
 /**
  * Bimmer GT2 (`bimmer_gt2`) - a wide-body E92 M3 racing prototype (splitter, big wing, diffuser) from a CC BY Sketchfab
  * model, split by material and converted by stl-to-glb.mjs (settings: model.source.json). Clean base livery (livery.ts).
@@ -108,10 +111,10 @@ export const bimmerGt2: CarDef = {
     spill: 0.2,
   },
   cameras: { hood: [1.11, 0.88], bumper: [0.51, 2.3] },
-  // Flat-plane race V8 (S65 / P65 style, ~4 l), open race exhaust, sequential race box.
+  // Flat-plane race V8 (P60 / P65 style, ~4 l), open race exhaust, sequential race box.
   sound: {
     layout: 'v8flat',
-    displacement: 3.8,
+    displacement: 4,
     exhaust: 1,
     intake: 0.8,
     pops: 0.85,
@@ -119,6 +122,14 @@ export const bimmerGt2: CarDef = {
     gearbox: 'sequential',
     cam: 0.45,
     roughness: 0.03,
+    pipes: {
+      header: 0.75,
+      tail: 1.7,
+      layout: 'dual',
+      muffler: 0.25,
+      exit: 'side',
+    },
+    cabin: 'stripped',
   },
   physics: {
     mass: 1150,
@@ -216,9 +227,24 @@ export const bimmerGt2: CarDef = {
   },
   model: {
     paints: [
-      { name: 'Pixel blocks', base: '#e9e6dd', design: 'blocks' },
-      { name: 'White and blue flag', base: '#e9e6dd', design: 'flag' },
-      { name: 'Tricolour stripes', base: '#eeede8', design: 'tricolour' },
+      {
+        name: 'Pixel blocks',
+        base: '#e9e6dd',
+        design: 'blocks',
+        bonnetNumber: BONNET_NUMBER,
+      },
+      {
+        name: 'White and blue flag',
+        base: '#e9e6dd',
+        design: 'flag',
+        bonnetNumber: BONNET_NUMBER,
+      },
+      {
+        name: 'Tricolour stripes',
+        base: '#eeede8',
+        design: 'tricolour',
+        bonnetNumber: { ...BONNET_NUMBER, x: -0.3 }, // on the white beside them
+      },
       { name: 'Chamonix white', base: '#eae8de', finish: 'gloss' },
       { name: 'Polaris silver', base: '#a8abad', finish: 'metallic' },
       { name: 'Golf yellow', base: '#eeb01c', finish: 'gloss' },

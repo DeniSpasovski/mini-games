@@ -147,6 +147,12 @@ const GRAINS = 8;
 const ROOT = 0.03;
 /** Stems the two lists hold: near, and all further ones. */
 const ROOM = [130_000, 160_000];
+/**
+ * A dry stand's nodding oats (m): half the width of a spikelet, how long the thread it hangs by is with it, how far and
+ * how low the head nods. A dead stalk stands `DEAD_HIGH` times the others' height.
+ */
+const OAT = { spikelet: 0.0046, hang: 0.11, nod: 0.11, sink: 0.07 };
+const DEAD_HIGH = 1.32;
 /** Vec4s of a listed stem. */
 const SIZE = 3;
 
@@ -637,6 +643,7 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
   const u = d.look.uniforms;
   const share = uniformOf(u.uPlShare, 'vec2');
   const species = uniformOf(u.uPlMix, 'vec4');
+  const stand = uniformOf(u.uPlDry, 'vec2');
   const col = (k: keyof PlantLook['uniforms']) => uniformOf(u[k], 'vec3');
   /** A mixed meadow is olive, not the green of a lawn (dry grass has its own colour). */
   const tallGreen = col('uPlTall')
@@ -696,8 +703,27 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
     // (green wheat in spring is half as high, and all leaves)
     const ripe = smoothstep(0.55, 0.8, uniformOf(u.uPlCropH, 'float')).toVar();
     const more = fract(own.z.mul(13.7)).toVar();
-    /** A leaf that hangs from the stem: of ripe wheat, of a reed. */
-    const hangs = dry.or(reed.and(beside).and(cattail.not())).toVar();
+    // A dry stand (`uPlDry`): tall grass that nods as oats do, and last year's dead stalks among it.
+    const grass = reed.or(wheat).not().toVar();
+    const leafy = clump.x.lessThan(species.x).and(r2.w.lessThan(0.7));
+    const oat = grass
+      .and(r.x.lessThan(share.x))
+      .and(leafy.not())
+      .and(fract(r2.w.mul(7.13)).lessThan(stand.x))
+      .toVar();
+    const dead = grass
+      .and(beside.not())
+      .and(oat.not())
+      .and(leafy.not())
+      .and(fract(r2.w.mul(31.7).add(r.x.mul(5.9))).lessThan(stand.y))
+      .toVar();
+    /** A spikelet on its thread, in place of a leaf. */
+    const spikelet = oat.and(beside).toVar();
+    /** A leaf that hangs from the stem (of ripe wheat, of a reed), or an oat's spikelet. */
+    const hangs = dry
+      .or(reed.and(beside).and(cattail.not()))
+      .or(spikelet)
+      .toVar();
     const high = a.w
       .mul(
         beside.select(
@@ -711,7 +737,7 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
               ),
             ),
           ) as F,
-          1,
+          dead.select(DEAD_HIGH, 1),
         ) as F,
       )
       .toVar();
@@ -727,6 +753,15 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
             ) as unknown as never,
           )
           .mul(beside.select(1, 0) as never),
+      )
+      // (a dry stand lies every way, none of it combed)
+      .mul(
+        grass
+          .and(dead.not())
+          .select(
+            fract(r.x.mul(23.1)).mul(stand.x.min(1)).mul(1.5).add(1),
+            1,
+          ) as unknown as F,
       )
       .mul(high)
       .toVar();
@@ -823,6 +858,22 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
         vec3(way.x.mul(far), low.negate(), way.y.mul(far)).mul(t.mul(8)),
       );
     });
+    /** Which way an oat's head nods, and how far the point `at` (0..1) up its stem has gone with it. */
+    const nod = (at: F): V3 => {
+      const turn = noise(a.xz.div(3) as unknown as V2)
+        .mul(2)
+        .add(r.y.mul(4));
+      const t = clamp(at.sub(0.65).div(0.35), 0, 1);
+      return vec3(
+        cos(turn).mul(OAT.nod),
+        -OAT.sink,
+        sin(turn).mul(OAT.nod),
+      ).mul(t.mul(t)) as unknown as V3;
+    };
+    If(oat.and(beside.not()), () => {
+      p.addAssign(nod(s));
+      run.addAssign(nod(s).mul(4));
+    });
     // A plume hangs to one side, and so does the tip of a leaf.
     const turn = tassel.select(r2.x, own.x).mul(6.283).toVar();
     const far = tassel
@@ -843,7 +894,7 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
       const from = reed
         .select(
           tassel.select(own.z.mul(0.08).add(0.83), own.z.mul(0.55).add(0.28)),
-          own.z.mul(0.42).add(0.3),
+          spikelet.select(own.z.mul(0.24).add(0.72), own.z.mul(0.42).add(0.3)),
         )
         .toVar() as unknown as F;
       const spin = own.x.mul(6.283).toVar();
@@ -853,12 +904,15 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
         .mul(
           reed.select(
             tassel.select(REED.hang, REED.long),
-            WHEAT.leaf,
+            spikelet.select(OAT.hang, WHEAT.leaf),
           ) as unknown as F,
         )
         .toVar();
       const falls = reed
-        .select(more.mul(0.6).add(0.55), ripe.mul(0.7).add(0.45))
+        .select(
+          more.mul(0.6).add(0.55),
+          spikelet.select(more.mul(0.5).add(1.2), ripe.mul(0.7).add(0.45)),
+        )
         .toVar() as unknown as F;
       const out = vec2(cos(spin), sin(spin)).toVar();
       const bow = lean.mul(from).add(bend).mul(from);
@@ -874,6 +928,9 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
       If(tassel, () => {
         const t = clamp(from.sub(0.6).div(0.4), 0, 1);
         p.addAssign(droop.mul(t.mul(t)));
+      });
+      If(spikelet, () => {
+        p.addAssign(nod(from));
       });
       run.assign(
         vec3(
@@ -958,6 +1015,23 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
           ),
         );
       })
+      .ElseIf(spikelet, () => {
+        // (a thread, then the spikelet; the leaf's rows of vertices are at 0.35 and 0.7, far off at 0.5)
+        wide.assign(
+          s
+            .greaterThan(0.45)
+            .select(max(float(OAT.spikelet).div(b.z), 1.4), 0.45)
+            .mul(
+              sqrt(max(float(1).sub(s), 0))
+                .mul(1.6)
+                .min(1),
+            ),
+        );
+      })
+      .ElseIf(dead, () => {
+        // (a bare stalk with a dry knot at its top)
+        wide.assign(s.greaterThan(0.92).and(s.lessThan(0.98)).select(2, 0.9));
+      })
       .ElseIf(forb, () => {
         // A leafy forb: leaves up the whole stem, some under a flat white head (an umbel: flat below, round above).
         wide.assign(
@@ -978,18 +1052,23 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
           .toVar();
         // (timothy: a dense narrow spike at the very top)
         wide.assign(
-          spike.and(s.greaterThan(0.83)).select(
-            sqrt(min(1, float(1).sub(s).mul(14))).mul(1.15),
-            head.greaterThan(0).select(
-              wave(s.mul(23).add(r.x.mul(9)) as unknown as F)
-                .mul(0.8)
-                .add(0.6)
-                .mul(head)
-                .mul(0.85)
-                .add(0.35),
-              float(1).sub(s.mul(0.65)),
-            ) as never,
-          ),
+          spike
+            .and(s.greaterThan(0.83))
+            .and(oat.not())
+            .select(
+              sqrt(min(1, float(1).sub(s).mul(14))).mul(1.15),
+              head.greaterThan(0).select(
+                wave(s.mul(23).add(r.x.mul(9)) as unknown as F)
+                  .mul(0.8)
+                  .add(0.6)
+                  .mul(head)
+                  .mul(0.85)
+                  .add(0.35)
+                  // (an oat's head is its hanging spikelets: the stem stays thin)
+                  .mul(oat.select(0.6, 1)),
+                float(1).sub(s.mul(0.65)),
+              ) as never,
+            ),
         );
       });
     If(beside.and(wheat.or(reed)), () => {
@@ -1090,6 +1169,28 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
               ),
             ),
           );
+        });
+        // A dry stand: still green low down here and there, pale spikelets, dark dead stalks.
+        rgb.mulAssign(
+          mix(
+            vec3(1),
+            vec3(0.62, 0.92, 0.5),
+            smoothstep(0.15, 0.55, s)
+              .oneMinus()
+              .mul(step(0.5, fract(r.x.mul(41.7))))
+              .mul(stand.x.min(1)),
+          ),
+        );
+        If(spikelet, () => {
+          rgb.assign(
+            col('uPlSeed')
+              .mul(vec3(1.7, 1.95, 2.5))
+              .mul(mix(0.85, 1.15, own.y)),
+          );
+          shade.assign(1);
+        });
+        If(dead, () => {
+          rgb.assign(vec3(0.13, 0.098, 0.063));
         });
         // The meadow's drifts, as the grass further out has them.
         const where = a.xz as unknown as V2;
