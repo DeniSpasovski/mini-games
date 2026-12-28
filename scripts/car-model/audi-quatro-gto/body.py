@@ -525,7 +525,7 @@ def bumper_gills(g):
     return np.maximum(rounded_box(g.Z, g.Y, 0.368, 0.668, 0.1, 0.4066, 0.022), 0.9 - np.abs(g.X))
 
 
-# The intake in the rear doors: z of its tip and of its rear lip, the height of its middle, half its height at the lip.
+# The intake behind the doors: z of its tip and of its rear lip, the height of its middle, half its height at the lip.
 DUCT = (-1.785, -2.045, 0.478, 0.079)
 DUCT_FLOOR = 0.07  # how deep it is at the lip, under the door's own line
 DUCT_BACK = 0.0225  # the channel to the wheel arch opens this far ahead of the lip, behind the wire mesh

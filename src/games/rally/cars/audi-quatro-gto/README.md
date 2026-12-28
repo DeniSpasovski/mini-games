@@ -4,8 +4,8 @@ The 1989 Audi 90 quattro in IMSA GTO form. **The model is our own**, built in co
 against photos: no third-party mesh. Test car (`hideInProd`).
 
 - **Body:** boxy wings over very wide wheels, deep front bumper with a set-back middle, two radiators behind wire grids and
-  three upright vanes ahead of each wheel, louvred plates in the bonnet, skirts, NACA-shaped intakes with wire mesh at the back in the rear
-  doors (ducts through to the wheel arches), open outlets beside the tail lamps, two-blade rear wing on raked posts.
+  three upright vanes ahead of each wheel, louvred plates in the bonnet, skirts, NACA-shaped intakes with wire mesh at the back, behind
+  the doors (ducts through to the wheel arches), open outlets beside the tail lamps, two-blade rear wing on raked posts.
 - **Panel gaps:** cut in the skin with rolled edges (`body.py` `seams`), each one running from edge to edge; the boot lid's are wider.
 - **Lamps:** glass head lamps that run round the corner into the wings, with a real twin reflector, bulbs and a fluted corner
   lamp with an amber bulb, as on the road car (the race car often ran with covers); tail lamps with ribbed cells and bulbs
