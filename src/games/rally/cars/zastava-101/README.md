@@ -3,8 +3,8 @@
 The 1970s Yugoslav "Stojadin": a light front-wheel-drive five-door with a mildly tuned 1.3 (about 85 hp), plated
 differential and stock 145/80 R13 tyres, painted British racing green. The body is **hand-built in code** from
 measured dimensions (`blueprint.ts` -> `body.ts`, no imported mesh): shark nose, body crease, flared arch lips, real
-window openings, wrap-round lamps and a modelled cabin. The paint is a procedural atlas with panel gaps, rust and road
-dirt. Light and slow, it wins on momentum and understeers if you are greedy.
+window openings, wrap-round lamps and a modelled cabin. The panel gaps are cut into the shell, and the paint is a procedural
+atlas with rust and road dirt. Light and slow, it wins on momentum and understeers if you are greedy.
 
 ![Front three-quarter](screenshots/front-34.jpg)
 
@@ -49,6 +49,7 @@ home tyre + set-up): `straight()` in `integration-tests/rally/handling-harness.t
 | ---------------- | ----------------------------------------------------------------------------------------- |
 | `zastava-101.ts` | `CarDef`: physics (+ explicit hull), `custom` body, glass / paint finish, wheels          |
 | `blueprint.ts`   | every measured dimension as data / curves (silhouette, edges, sections, arches, windows)  |
+| `shut-lines.ts`  | door, bonnet, hatch and filler-flap shut lines, cut as gaps (`cars/shared/panel-gaps.ts`) |
 | `body.ts`        | mesh builder (`cars/shared/mesh-kit.ts`): painted shell + glass, trim, lamps, cabin       |
 | `lamps.ts`       | 3D lamp building blocks: bezel frames, reflector dishes, ribbed lenses, wrap-round lenses |
 | `paint.ts`       | atlas layout + UV functions + the paint texture painter                                   |

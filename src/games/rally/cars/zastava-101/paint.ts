@@ -3,12 +3,14 @@ import { atlasKit, type AtlasLayout, type Pt } from '../shared/atlas-painter';
 import type { LiveryInfo } from '../shared/livery';
 import type { CarAtlas } from '../shared/types';
 import * as B from './blueprint';
+import { scuttle } from './shut-lines';
 
 /**
  * Paint texture of the hand-built Zastava body (body.ts). The shell is unwrapped by plain
  * projection - body sides (z, y), top surfaces (z, x), nose / tail panels (x, y) - so everything
  * here is drawn in model-space metres and lands exactly on the matching geometry:
- * panel gaps, scuttle, sill strips, filler flap, then old-car wear (fading, rust, road dirt).
+ * scuttle, rubbing strips, then old-car wear (fading, rust, road dirt). Panel gaps are cut into the mesh
+ * (shut-lines.ts), not painted.
  */
 export const ATLAS: AtlasLayout = {
   pxPerMetre: 360,
@@ -56,9 +58,6 @@ const PX: Record<Chart, (a: number, b: number) => Pt> = {
   rear: rearPx,
 };
 
-const SEAM = 'rgba(10,14,22,0.78)';
-const SEAM_LIGHT = 'rgba(255,255,255,0.22)';
-
 function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
   const rng = new Rng(101);
 
@@ -89,18 +88,6 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
       else ctx.moveTo(x, y);
     });
     if (close) ctx.closePath();
-  };
-  /** Panel gap: dark line with a thin catch-light beside it. */
-  const seam = (px: (a: number, b: number) => Pt, pts: Pt[], close = false) => {
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    path(px, pts, close);
-    ctx.strokeStyle = SEAM_LIGHT;
-    ctx.lineWidth = 4.2;
-    ctx.stroke();
-    ctx.strokeStyle = SEAM;
-    ctx.lineWidth = 2;
-    ctx.stroke();
   };
   const fill = (px: (a: number, b: number) => Pt, pts: Pt[], style: string) => {
     path(px, pts, true);
@@ -141,9 +128,7 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
       rng.range(0.03, 0.08),
     );
 
-  // --- top: scuttle, bonnet + hatch shut lines ---------------------------------------------------
-  const scuttle = (x: number) =>
-    B.A_PILLAR[0][0] + 0.085 * (1 - (x / 0.71) ** 2);
+  // --- top: fade + scuttle ---------------------------------------------------------------------------
   on('top', (px) => {
     // Chalky fade on the flat tops.
     for (let i = 0; i < 90; i++) {
@@ -160,63 +145,10 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
       ],
       '#17191c',
     );
-    // Bonnet: front-hinged panel between the wing tops, flaring out at the scuttle.
-    for (const s of [1, -1])
-      seam(px, [
-        [1.565, 0.42 * s],
-        [0.78, 0.425 * s],
-        [0.71, 0.45 * s],
-        [scuttle(0.6) + 0.07, 0.6 * s],
-      ]);
-    // Hatch: hinge line across the roof, sides just inside the pillars.
-    seam(px, [
-      [-1.9, 0.6],
-      [-1.66, 0.625],
-      [-1.26, 0.545],
-      [-1.215, 0.5],
-      [-1.2, 0],
-      [-1.215, -0.5],
-      [-1.26, -0.545],
-      [-1.66, -0.625],
-      [-1.9, -0.6],
-    ]);
   });
 
   // --- sides ---------------------------------------------------------------------------------------
-  const [a0, a1] = B.A_PILLAR;
-  /** z of a line parallel to the A pillar, `off` metres behind it, at height y. */
-  const aLine = (y: number, off: number) =>
-    a0[0] + ((a1[0] - a0[0]) * (y - a0[1])) / (a1[1] - a0[1]) - off;
-  const top = 1.29;
-  sides((px, s) => {
-    // Front door (frame runs up the A pillar and along the roof rail).
-    seam(
-      px,
-      [
-        [B.SEAM_FRONT, B.DOOR_BOTTOM + 0.02],
-        [B.SEAM_FRONT, 0.86],
-        [aLine(0.9, 0.105), 0.9],
-        [aLine(top - 0.02, 0.105), top - 0.02],
-        [aLine(top, 0.13), top],
-        [B.SEAM_MID, top],
-        [B.SEAM_MID, B.DOOR_BOTTOM],
-        [B.SEAM_FRONT - 0.02, B.DOOR_BOTTOM],
-      ],
-      true,
-    );
-    // Rear door (rear edge follows the C pillar, then the wheel arch).
-    seam(px, [
-      [B.SEAM_MID, top],
-      [-1.07, top + 0.004],
-      [-1.105, top - 0.03],
-      ...B.SEAM_REAR,
-      [B.SEAM_MID, B.DOOR_BOTTOM],
-    ]);
-    // Sill panel under the doors.
-    seam(px, [
-      [0.62, B.DOOR_BOTTOM - 0.03],
-      [-1.13, B.DOOR_BOTTOM - 0.03],
-    ]);
+  sides((px) => {
     // Black rubbing strip along the bottom of the doors.
     fill(
       px,
@@ -228,20 +160,6 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
       ],
       '#131416',
     );
-    // Filler flap on the left rear wing.
-    if (s > 0) {
-      ctx.lineWidth = 2;
-      seam(
-        px,
-        [
-          [-1.81, 0.585],
-          [-1.81, 0.695],
-          [-1.955, 0.695],
-          [-1.955, 0.585],
-        ],
-        true,
-      );
-    }
     // Soft shadow hugging the flared arch lips, under the shoulder and under the crease.
     for (const a of [B.ARCH_F, B.ARCH_R]) {
       const [cx, cy] = px(a.z, B.WHEEL_R);
@@ -395,7 +313,7 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
       const s = rng.next() < 0.5 ? 1 : -1;
       const [x, y] = px(
         rng.range(0.72, 1.56),
-        s * (0.42 + rng.range(-0.012, 0.012)),
+        s * (0.605 + rng.range(-0.012, 0.012)),
       );
       speck(x, y, rng.range(0.6, 1.7));
     }
