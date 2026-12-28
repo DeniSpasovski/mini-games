@@ -3,7 +3,7 @@
   python3 scripts/portal/wordmarks.py <font.woff2> "<text>" <out.svg> [--wdth N] [--wght N] [--upper]
 
 Needs fonttools + brotli. A variable font is pinned to --wdth / --wght first. Kerning is not applied. The viewBox is a fixed band round the baseline (1000-unit em), so the same CSS height gives the same type size in every wordmark.
-Fonts used (all SIL OFL): Barlow Condensed 800 italic (rally), Fredoka 700 (hole), Grandstander 800 (kaboom),
+Fonts used (all SIL OFL): Barlow Condensed 800 italic (rally), Fredoka 700 (hole, click click connect), Grandstander 800 (kaboom),
 Archivo wdth 125 / wght 800 (portal) - the first two are in the games' assets/fonts, the others from Fontsource.
 """
 

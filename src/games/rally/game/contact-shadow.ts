@@ -8,7 +8,7 @@ import {
   type Object3D,
   Vector3,
 } from 'three';
-import type { Vehicle } from '../physics/vehicle';
+import type { WheelState } from '../physics/vehicle';
 
 /** Grid of the shadow quad (vertices per side): draped over the ground so it follows slopes / road crown. */
 const N = 3;
@@ -27,8 +27,14 @@ export class ContactShadow {
   private rest = Infinity;
   private p = new Vector3();
 
+  /** `vehicle`: a driven car, or just its wheel places (the menu's turntable car). */
   constructor(
-    vehicle: Vehicle,
+    vehicle: {
+      wheels: readonly {
+        mount: Pick<WheelState['mount'], 'x' | 'z'>;
+        radius: number;
+      }[];
+    },
     private groundAt: (x: number, z: number) => number,
   ) {
     let hx = 0;

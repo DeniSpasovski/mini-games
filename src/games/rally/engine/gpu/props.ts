@@ -62,6 +62,7 @@ import { before, instanceOf, placed } from '../../../../shared/gpu/instancing';
 import { lightEnd, skyOf } from './lights';
 import { litterOn, type LitterData } from './litter';
 import { gpuRecipe } from './switch';
+import { TURF, turf } from './turf';
 import {
   floorNoise,
   uniformOf,
@@ -609,6 +610,46 @@ export function wear(node: NodeMaterial): void {
       rough.mulAssign(close.rough);
     });
     return { colour: vec3(1) as unknown as V3, rough };
+  });
+}
+
+/**
+ * A mown lawn on a mesh of its own (`lawn`, world/v2/mesh-base.ts): blades `height` m high and `apart` m from each other near
+ * the camera, as the ground has. The tile's own printed blades blur away under them.
+ */
+export function lawn(
+  node: NodeMaterial,
+  d: { height: number; apart: number },
+): void {
+  const { map } = node as unknown as { map: Texture | null };
+  after(node, 'setupDiffuseColor', () => {
+    const away = camDistance().toVar() as unknown as F;
+    if (map) {
+      const tile = texture(map);
+      const at = uv().mul(vec2(map.repeat.x, map.repeat.y));
+      const print = tile.sample(at).rgb;
+      const plain = tile.sample(at).bias(float(4)).rgb;
+      colour.rgb.mulAssign(
+        mix(
+          plain.div(max(print, 0.01)),
+          vec3(1),
+          smoothstep(TURF.from, TURF.to, away),
+        ),
+      );
+    }
+    const p = positionWorld.xz.toVar() as unknown as V2;
+    colour.rgb.assign(
+      turf(
+        colour.rgb.mul(1.12).toVar() as unknown as V3,
+        float(1) as unknown as F,
+        float(1) as unknown as F,
+        p,
+        footing(p, null),
+        away,
+        vec3(d.height, 1, 0) as unknown as V3,
+        d.apart,
+      ),
+    );
   });
 }
 

@@ -615,7 +615,7 @@ export const ajvatovciBase: MapDef = {
       spikes: 0,
       uneven: 0.7,
       fine: 0.98,
-      straw: 0.3,
+      straw: 0.75,
     },
   },
   // Plain instanced boxes (house / flat): the baked `kind` (mesh buildings with facades) is left out so
@@ -884,6 +884,7 @@ export const ajvatovciBase: MapDef = {
     verge: {
       from: data.routeSpans[0].to,
       flat: ['urban', 'industrial', 'garden', 'town', 'cemetery'],
+      straw: 2.2,
     },
     crown: 0.04,
     smoothing: 60,
@@ -1268,6 +1269,11 @@ export const ajvatovciBase: MapDef = {
     ...townGardens(),
     // Ploughed land: volunteers and weeds in drifts, low and far apart.
     ...ploughWeeds(),
+    // The uncut stand between the road and the fields, which hold most of the roadside: loose dry grass, knee to waist
+    // high, behind the straw mat at the edge (`road.verge.straw`).
+    ...seedingGrass({ cover: ['crop'], verge: 700, scale: [0.8, 1.15] }).map(
+      (r): ScatterRule => ({ ...r, minRoadDist: 1.2, stand: true }),
+    ),
   ],
   roadside: [
     // Lamps along the hill road (as on the street-view photos).

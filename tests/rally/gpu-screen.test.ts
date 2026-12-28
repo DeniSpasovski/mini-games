@@ -13,7 +13,6 @@ describe('the target that holds the picture', () => {
       }),
     },
     backend: {
-      isWebGPUBackend: true,
       utils: {
         getPreferredCanvasFormat: () => 'bgra8unorm',
         getCurrentColorSpace: () => '',

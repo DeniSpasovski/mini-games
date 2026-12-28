@@ -5,10 +5,11 @@
 //   npm run test:smoke -- --base http://localhost:3040 --stage jackie --car bimmer_m3
 //   npm run test:smoke -- --dist dist               -> serves a build (`npm run build:test`) on a free port
 // Options: --gpu native|swiftshader (default: swiftshader on CI, the real GPU locally), --drive <s> (autopilot seconds),
-// --games rally,hole,kaboom (default: all; CI passes the `smoke` output of scripts/ci-affected.mjs),
+// --games rally,hole,kaboom,click-click-connect (default: all; CI passes the `smoke` output of scripts/ci-affected.mjs),
 // --part 1|2|3 (only that third of the pages, so CI runs the slow rally map loads side by side: 1 = the stage drive,
 // 2 = the map viewer, 3 = everything else; default: all; a part with no page of the chosen games passes at once).
-// --renderer webgl|webgpu|webgl2 (draw every page with that renderer, root DETAILS.md "WebGPU"; default: each game's own).
+// --renderer webgl|webgpu|webgl2 (draw every page with that renderer, root DETAILS.md "WebGPU"; webgl2 is not for rally;
+// default: each game's own).
 // By default every run uses a fresh temp profile, so it is also a cold-cache load (no HTTP / shader / IndexedDB cache).
 // --profile <dir> (or SMOKE_PROFILE=<dir>) reuses a profile folder instead (created if missing, never deleted; disk cache off).
 // CHROME=<path> picks the browser; otherwise the usual Chrome / Chromium install paths are tried.
@@ -42,7 +43,9 @@ const GPU = args.gpu ?? (process.env.CI ? 'swiftshader' : 'native');
 const DRIVE_S = Number(args.drive ?? 6);
 const PAGE_TIMEOUT_S = GPU === 'swiftshader' ? 600 : 240; // the software GPU loads a map in minutes
 const PROFILE = args.profile ?? process.env.SMOKE_PROFILE;
-const GAMES = (args.games ?? 'rally,hole,kaboom').split(',').filter(Boolean);
+const GAMES = (args.games ?? 'rally,hole,kaboom,click-click-connect')
+  .split(',')
+  .filter(Boolean);
 const PART = args.part ? Number(args.part) : 0;
 const RENDERER = args.renderer;
 
@@ -360,6 +363,22 @@ const ALL_PAGES = [
     name: 'kaboom crew viewer',
     path: 'games/kaboom/crew-viewer.html?mute=1',
     ready: '!!window.__crew',
+    settleS: 2,
+  },
+  {
+    game: 'click-click-connect',
+    name: 'click click connect play',
+    path: 'games/click-click-connect/?mute=1&level=easy&seed=1',
+    ready: '!!window.__connect?.match',
+    run: '__connect.playPairs(5)',
+    settleS: 2,
+  },
+  {
+    game: 'click-click-connect',
+    name: 'click click connect play, hard, cars',
+    path: 'games/click-click-connect/?mute=1&level=hard&seed=1&cards=cars',
+    ready: '!!window.__connect?.match',
+    run: '__connect.playPairs(5)',
     settleS: 2,
   },
 ];
