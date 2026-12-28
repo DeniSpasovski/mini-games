@@ -631,9 +631,16 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
   }
   const p = s.pipes;
   // A flat-plane V8's banks are two even fours: only a long difference keeps their deep note. A cross-plane's banks are
-  // uneven already: a little less keeps the burble and leaves its firing note in.
+  // uneven already: a little less keeps the burble and leaves its firing note in. A crossover evens the banks out: much
+  // less, or the burble takes over at high revs.
   const extra =
-    p.layout === 'single' ? 0.06 : s.layout === 'v8flat' ? 0.6 : 0.45;
+    p.layout === 'single'
+      ? 0.06
+      : p.layout === 'xpipe'
+        ? 0.2
+        : s.layout === 'v8flat'
+          ? 0.6
+          : 0.45;
   // An in-line four has one deep note, its firing: short pulses and strong pipe echoes lift the octave over it.
   const four = s.layout === 'i4';
   // Narrow intake runners and an open airbox ring higher than a road car's big silenced box; a turbo car breathes

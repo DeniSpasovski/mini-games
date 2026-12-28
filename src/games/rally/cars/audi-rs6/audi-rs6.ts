@@ -107,6 +107,7 @@ export const audiRs6: CarDef = {
     gearWhine: 0.1,
     gearbox: 'manual',
     cam: 0.1,
+    roughness: 0.2, // the real one burbles a little at all revs
     pipes: {
       header: 0.3,
       tail: 4.6,
