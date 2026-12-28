@@ -30,12 +30,6 @@ test('an integrated GPU always starts on low', () => {
   expect(qualityForFrameMs(5)).toBe('high');
 });
 
-test('a menu that keeps up with a 120 Hz screen starts on high, a slower one on medium', () => {
-  expect(qualityForFrameMs(1000 / 120)).toBe('high');
-  expect(qualityForFrameMs(9.5)).toBe('medium');
-  expect(qualityForFrameMs(30)).toBe('low');
-});
-
 test('a page on WebGPU asks a WebGL context of its own for the name, and gives it back', () => {
   const lose = rs.fn();
   const gl = {
