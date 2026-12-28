@@ -22,6 +22,7 @@ too ([`hilltop/`](hilltop/), `?spawn=church` / `?spawn=court`).
 
 Around the stage, the map reaches over Ilinden town, the A2 and Marino (real roads up to 3 km from the stage, about 6 500
 buildings, fields and drains) to explore in free drive. A race loads only the roads near it.
+West of Ilinden the petrol station on the A2, with its slip lane, is hand-modelled ([`petrol/`](petrol/)).
 
 ```bash
 npm run dev     # /games/rally/?stage=ajvatovci&spawn=200      (drive from 200 m)
