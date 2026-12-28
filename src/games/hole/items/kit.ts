@@ -886,11 +886,13 @@ export class Mesher {
       const a = (i / seg) * Math.PI * 2;
       let f = 1 - taper * (cp * 0.5 + 0.5);
       if (jitter > 0 && !isPole(k, rows)) f *= 1 + radial(k, i % seg);
+      // the tip of a clump reaches the radius, never past it
       if (leaves)
         f *=
-          1 +
-          leaves *
-            (clump(clumps, sp * Math.cos(a), cp, sp * Math.sin(a)) - 0.6);
+          (1 +
+            leaves *
+              (clump(clumps, sp * Math.cos(a), cp, sp * Math.sin(a)) - 0.6)) /
+          (1 + 0.4 * leaves);
       let y = ry * pow(cp);
       if (jitter > 0 && isPole(k, rows))
         y *= 1 + (hash2(k === 0 ? 0 : rows1, 0, seed) - 0.5) * 2 * jitter;

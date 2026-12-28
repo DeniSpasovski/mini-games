@@ -68,18 +68,25 @@ export class Puffs {
       const mesh = new InstancedMesh(geometry, material, MAX);
       mesh.frustumCulled = false;
       mesh.renderOrder = 10;
-      mesh.visible = false;
       for (let i = 0; i < MAX; i++) {
         mesh.setColorAt(i, PALETTES.dust[0]);
         mesh.setMatrixAt(i, this.m.makeScale(0, 0, 0));
       }
+      // no instances rather than hidden: nothing is drawn, but the shader still compiles on the first frame
+      mesh.count = 0;
       this.group.add(mesh);
       return mesh;
     };
-    this.meshes = [
-      make(new IcosahedronGeometry(0.62, 1)),
-      make(new BoxGeometry(1.1, 0.22, 0.8)),
-    ];
+    // 20 triangles, with the normals smoothed so it reads as a ball
+    const ball = new IcosahedronGeometry(0.62, 0);
+    const normal = ball.getAttribute('normal');
+    const position = ball.getAttribute('position');
+    const n = new Vector3();
+    for (let i = 0; i < position.count; i++) {
+      n.fromBufferAttribute(position, i).normalize();
+      normal.setXYZ(i, n.x, n.y, n.z);
+    }
+    this.meshes = [make(ball), make(new BoxGeometry(1.1, 0.22, 0.8))];
   }
 
   /** The colours of ordinary puffs on this map. */
@@ -116,7 +123,7 @@ export class Puffs {
       other.instanceMatrix.needsUpdate = true;
       this.flake[i] = flake;
       const mesh = this.meshes[flake];
-      mesh.visible = true;
+      mesh.count = MAX;
       mesh.setColorAt(i, colors[Math.floor(r.next() * colors.length)]);
       mesh.instanceColor!.needsUpdate = true;
     }
@@ -152,7 +159,7 @@ export class Puffs {
     }
     this.meshes.forEach((mesh, k) => {
       if (moved[k]) mesh.instanceMatrix.needsUpdate = true;
-      mesh.visible = alive[k]; // nothing to draw between bursts
+      mesh.count = alive[k] ? MAX : 0; // nothing to draw between bursts
     });
   }
 
