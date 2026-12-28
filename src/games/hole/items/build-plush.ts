@@ -466,7 +466,7 @@ const SITTERS: Record<string, Spec> = {
     wave: true,
     thread: 0xc9b8d8,
     extra: (k) => {
-      const { m, q, part } = k;
+      const { m } = k;
       for (const sx of m.lod === 0 ? [-1, 1] : [])
         m.ball(sx * 0.05, 0.14, 0.34, 0.017, 0.022, 0.014, T.hotPink, {
           seg: 6,
