@@ -178,6 +178,18 @@ export const MATS = {
     decal: 1,
     shadow: false,
   },
+  /**
+   * The same stone as a see-through layer over the land's gravel (the Vodno pull-off): the vertex colour's alpha says how
+   * much of it shows.
+   */
+  gritTint: {
+    map: 'facade_aggregate',
+    tile: [2.6, 2.6],
+    roughness: 1,
+    decal: 1,
+    shadow: false,
+    blend: true,
+  },
   /** Concrete block paving (yards, sidewalks). */
   pavers: {
     map: 'lot_pavers',
