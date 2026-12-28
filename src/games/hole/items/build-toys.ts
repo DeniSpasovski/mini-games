@@ -1,3 +1,4 @@
+import { miniPlush, plushToy } from './build-plush';
 import type { Builder } from './build-small';
 import type { Mesher, Vec3 } from './kit';
 import {
@@ -436,28 +437,77 @@ export const TOY_BUILDERS: Record<string, Builder> = {
     if (v === 1) f.box(0.55, 0.45, 0, 0.1, 0.1, 0.3, T.hotPink);
   }),
   figure_blister_pack: mk((f) => {
-    f.box(0, 0, 0, 1, 1, 0.35, T.red);
-    f.box(0, 0.14, 0.2, 0.74, 0.72, 0.1, T.plastic);
-    f.box(0, 0.2, 0.28, 0.3, 0.55, 0.05, T.navy);
-    f.box(0, 0.76, 0.3, 0.8, 0.2, 0.05, T.yellow);
+    const { m, w, d, h } = f;
+    m.box(0, 0, -d * 0.2, w, h, d * 0.3, T.red, { bevel: w * 0.06 });
+    const z = -d * 0.05 + 0.006;
+    print(m, 0, h * 0.86, z, w * 0.84, h * 0.18, T.yellow);
+    print(m, 0, h * 0.4, z, w * 0.84, h * 0.64, T.sky);
+    // the figure stands proud of the card
+    for (const sx of [-1, 1])
+      m.box(
+        sx * w * 0.09,
+        h * 0.1,
+        d * 0.2,
+        w * 0.15,
+        h * 0.22,
+        d * 0.4,
+        T.navy,
+      );
+    m.box(0, h * 0.32, d * 0.2, w * 0.42, h * 0.22, d * 0.45, T.green);
+    m.ball(0, h * 0.63, d * 0.2, w * 0.17, h * 0.1, d * 0.3, T.skin, {
+      seg: 7,
+      rings: 4,
+    });
   }),
   figure_display_case: mk((f) => {
-    f.box(0, 0, 0, 1, 0.1, 1, T.wood);
-    f.box(0, 0.1, -0.4, 0.96, 0.84, 0.16, T.woodDark, { hard: true });
+    const { m, w, d, h } = f;
+    m.box(0, 0, 0, w, h * 0.12, d, T.wood, { bevel: h * 0.03 });
+    m.box(0, h * 0.12, -d * 0.4, w * 0.96, h * 0.82, d * 0.14, T.woodDark, {
+      hard: true,
+    });
     for (const sx of [-1, 1])
-      f.box(sx * 0.46, 0.1, 0, 0.08, 0.84, 0.9, T.woodDark);
-    f.box(0, 0.94, -0.4, 1, 0.06, 0.2, T.wood);
+      m.box(
+        sx * w * 0.47,
+        h * 0.12,
+        -d * 0.1,
+        w * 0.05,
+        h * 0.82,
+        d * 0.7,
+        T.gold,
+      );
+    m.box(0, h * 0.94, -d * 0.38, w, h * 0.06, d * 0.24, T.wood, {
+      bevel: h * 0.02,
+    });
+    const kinds: Goods[] = ['robot', 'teddy', 'rocket'];
+    // three terraced shelves
     for (let i = 0; i < 3; i++) {
-      f.box(0, 0.28 + i * 0.22, 0.02, 0.84, 0.03, 0.76, T.light);
+      const y = h * (0.14 + i * 0.26);
+      const front = d * (0.46 - i * 0.2);
+      if (i)
+        m.box(
+          0,
+          y - h * 0.025,
+          front / 2 - d * 0.17,
+          w * 0.89,
+          h * 0.025,
+          front + d * 0.34,
+          T.light,
+          {
+            hard: true,
+          },
+        );
       for (let k = 0; k < 3; k++)
-        f.box(
-          -0.28 + k * 0.28,
-          0.31 + i * 0.22 + (k % 2) * 0.01,
-          0.1 + (k % 2) * 0.1,
-          0.14,
-          0.16 + (k % 2) * 0.02,
-          0.14,
+        goods(
+          m,
+          kinds[(i + k) % 3],
+          (k - 1) * w * 0.29,
+          y,
+          front - d * 0.14,
+          w * 0.22,
+          h * 0.2,
+          d * 0.22,
           STOCK[(i * 3 + k) % 8],
+          i + k * 2,
         );
     }
   }),
@@ -756,14 +806,47 @@ export const TOY_BUILDERS: Record<string, Builder> = {
     );
   }),
   spinner_rack: mk((f) => {
-    f.cyl(0, 0, 0, 0.5, 0.5, 0.06, 8, T.dark);
-    f.cyl(0, 0.06, 0, 0.06, 0.06, 0.84, 6, T.steel);
-    for (let i = 0; i < 4; i++) {
-      const y = 0.15 + i * 0.2;
-      f.box(0, y, 0, 0.9 - i * 0.1, 0.16, 0.9 - i * 0.1, STOCK[(i * 2) % 8]);
-      f.box(0, y + 0.16, 0, 0.7 - i * 0.1, 0.03, 0.7 - i * 0.1, T.white);
+    const { m, w, h } = f;
+    m.cyl(0, 0, 0, w * 0.45, w * 0.4, h * 0.05, 12, T.dark);
+    m.cyl(0, h * 0.05, 0, w * 0.05, w * 0.05, h * 0.84, 6, T.chrome);
+    // hoops hung with charms in every colour
+    for (let i = 0; i < 3; i++) {
+      const y = h * (0.28 + i * 0.24);
+      const r = w * (0.42 - i * 0.05);
+      if (m.lod === 0)
+        m.cyl(0, y + h * 0.1, 0, r, r, h * 0.016, 12, T.chrome, { hard: true });
+      const n = m.lod === 0 ? 9 : 3;
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + i * 0.4;
+        m.xf(
+          Math.sin(a) * r,
+          y,
+          Math.cos(a) * r,
+          () => {
+            m.box(
+              0,
+              -h * 0.03,
+              0,
+              w * 0.15,
+              h * 0.11,
+              w * 0.06,
+              STOCK[(k + i * 3) % 8],
+              {
+                hard: true,
+              },
+            );
+            if (m.lod === 0)
+              dot(m, 0, h * 0.025, w * 0.03 + 0.007, w * 0.045, T.white, 6);
+          },
+          a,
+        );
+      }
     }
-    f.cyl(0, 0.94, 0, 0.12, 0.12, 0.06, 6, T.red);
+    m.box(0, h * 0.9, 0, w, h * 0.012, w * 0.08, T.chrome, { hard: true });
+    m.ball(0, h * 0.95, 0, w * 0.13, h * 0.05, w * 0.13, T.red, {
+      seg: 8,
+      rings: 4,
+    });
   }),
   mascot_standee: mk((f) => {
     f.box(0, 0, 0, 0.9, 0.05, 0.7, T.dark);
@@ -873,27 +956,101 @@ export const TOY_BUILDERS: Record<string, Builder> = {
       f.cyl(x, 0.82, z, 0.035, 0.028, h, 6, c);
   }),
   claw_machine: mk((f) => {
-    f.box(0, 0, 0, 1, 0.34, 1, T.purple);
-    f.box(0, 0.34, -0.42, 0.9, 0.58, 0.06, 0xcfeaf7);
+    const { m, w, d, h } = f;
+    m.box(0, 0, 0, w, h * 0.34, d, T.purple, { bevel: w * 0.07 });
+    m.box(0, h * 0.34, -d * 0.43, w * 0.88, h * 0.5, d * 0.08, 0xcfeaf7, {
+      hard: true,
+    });
     for (const sx of [-1, 1])
       for (const sz of [-1, 1])
-        f.box(sx * 0.46, 0.34, sz * 0.46, 0.08, 0.62, 0.08, T.purple);
-    for (const sz of [-1, 1]) f.box(0, 0.92, sz * 0.46, 1, 0.08, 0.08, T.pink);
+        m.box(
+          sx * w * 0.45,
+          h * 0.34,
+          sz * d * 0.45,
+          w * 0.08,
+          h * 0.5,
+          d * 0.08,
+          T.pink,
+        );
+    // the lit crown: four beams round an open top, so the prizes show from above
+    for (const sz of [-1, 1])
+      m.box(0, h * 0.84, sz * d * 0.43, w, h * 0.13, d * 0.14, T.pink, {
+        bevel: h * 0.025,
+      });
     for (const sx of [-1, 1])
-      f.box(sx * 0.46, 0.92, 0, 0.08, 0.08, 0.84, T.pink);
-    for (let i = 0; i < 9; i++)
-      f.puff(
-        ((i % 3) - 1) * 0.28,
-        0.34 + (i % 2) * 0.08,
-        (Math.floor(i / 3) - 1) * 0.28,
-        0.26,
-        0.34 - (i % 2) * 0.06,
-        0.26,
-        [T.brown, T.panda, T.pink][i % 3],
+      m.box(sx * w * 0.43, h * 0.84, 0, w * 0.14, h * 0.13, d * 0.71, T.pink, {
+        bevel: h * 0.025,
+      });
+    for (let i = -2; m.lod === 0 && i <= 2; i++) {
+      dot(m, i * w * 0.17, h * 0.905, d * 0.5 + 0.008, h * 0.026, T.yellow, 8);
+      dot(m, i * w * 0.17, h * 0.979, d * 0.43, w * 0.05, T.yellow, 8, true);
+    }
+    // prizes
+    const kinds = ['bear', 'bunny', 'panda', 'bear', 'bunny'] as const;
+    const fur = [T.brown, T.pink, T.panda, T.sky, T.gray];
+    for (let i = 0; i < 3; i++)
+      miniPlush(
+        m,
+        (i - 1) * w * 0.26,
+        h * 0.34,
+        i === 1 ? d * 0.14 : -d * 0.12,
+        h * 0.25,
+        fur[i],
+        kinds[i],
+        (i - 1) * 0.3,
       );
-    f.box(0.1, 0.7, 0, 0.04, 0.2, 0.04, T.steel);
-    f.box(0, 0.12, 0.5 + 0.012 / f.d, 0.5, 0.1, 0.03, T.yellow, { glow: true });
-    f.box(0, 0.93, 0, 0.3, 0.05, 0.3, 0xfff1a0, { glow: true });
+    // gantry and three-finger claw
+    m.box(0, h * 0.86, 0, w * 0.74, h * 0.03, d * 0.05, T.chrome, {
+      hard: true,
+    });
+    m.box(w * 0.08, h * 0.66, 0, w * 0.03, h * 0.2, d * 0.03, T.chrome, {
+      hard: true,
+    });
+    for (let i = 0; m.lod === 0 && i < 3; i++)
+      f.at(
+        0.08,
+        0.66,
+        0,
+        () =>
+          m.capsule(
+            [w * 0.03, 0, 0],
+            [w * 0.12, -h * 0.06, 0],
+            w * 0.018,
+            T.chrome,
+            {
+              seg: 6,
+            },
+          ),
+        (i / 3) * Math.PI * 2,
+      );
+    // coin desk
+    m.box(0, h * 0.2, d * 0.5, w * 0.6, h * 0.08, d * 0.16, T.yellow, {
+      bevel: h * 0.02,
+    });
+    m.cyl(
+      -w * 0.14,
+      h * 0.28,
+      d * 0.52,
+      w * 0.03,
+      w * 0.03,
+      h * 0.075,
+      6,
+      T.chrome,
+    );
+    m.ball(
+      -w * 0.14,
+      h * 0.35,
+      d * 0.52,
+      w * 0.055,
+      w * 0.055,
+      w * 0.055,
+      T.red,
+      {
+        seg: 7,
+        rings: 4,
+      },
+    );
+    dot(m, w * 0.14, h * 0.28 + 0.008, d * 0.52, w * 0.05, T.green, 8, true);
   }),
   pinball_machine: mk((f) => {
     for (const sx of [-1, 1])
@@ -1562,55 +1719,87 @@ export const TOY_BUILDERS: Record<string, Builder> = {
   // plush fixtures
   plush_wall_shelf: mk((f) => shelf(f, 3, 'teddies', T.pink, T.hotPink)),
   plush_pyramid: mk((f) => {
-    f.box(0, 0, 0, 1, 0.18, 1, T.pink);
-    f.box(0, 0.18, 0, 0.66, 0.1, 0.66, T.hotPink);
-    const cols = [
-      T.brown,
-      T.panda,
-      T.gray,
-      T.orange,
-      T.pink,
-      T.blue,
-      T.yellow,
-      T.green,
-    ];
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      f.puff(
-        Math.cos(a) * 0.34,
-        0.18,
-        Math.sin(a) * 0.34,
-        0.3,
-        0.4,
-        0.3,
-        cols[i],
+    const { m, w, d, h } = f;
+    m.cyl(0, 0, 0, w * 0.5, w * 0.5, h * 0.16, 16, T.pink, { hard: true });
+    m.cyl(0, h * 0.16, 0, w * 0.3, w * 0.3, h * 0.18, 12, T.hotPink, {
+      hard: true,
+    });
+    const fur = [T.brown, T.gray, T.orange, T.pink, T.sky];
+    const kinds = ['bear', 'bunny', 'bear', 'bunny', 'bear'] as const;
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      miniPlush(
+        m,
+        Math.sin(a) * w * 0.34,
+        h * 0.16,
+        Math.cos(a) * d * 0.34,
+        h * 0.38,
+        fur[i],
+        kinds[i],
+        a,
       );
     }
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + 0.4;
-      f.puff(
-        Math.cos(a) * 0.15,
-        0.4,
-        Math.sin(a) * 0.15,
-        0.28,
-        0.34,
-        0.28,
-        cols[(i + 3) % 8],
-      );
-    }
-    f.puff(0, 0.62, 0, 0.3, 0.38, 0.3, T.panda);
+    miniPlush(m, 0, h * 0.34, 0, h * 0.64, T.panda, 'panda');
   }),
   plush_throne: mk((f) => {
-    f.box(0, 0, 0.08, 0.96, 0.34, 0.8, T.purple);
-    f.box(0, 0.34, -0.36, 1, 0.66, 0.26, T.purple);
+    const { m, w, d, h } = f;
+    m.box(0, 0, d * 0.08, w * 0.96, h * 0.34, d * 0.82, T.purple, {
+      bevel: h * 0.05,
+    });
+    m.box(0, h * 0.34, -d * 0.35, w * 0.84, h * 0.56, d * 0.28, T.purple, {
+      bevel: d * 0.1,
+    });
+    m.box(0, h * 0.34, d * 0.1, w * 0.68, h * 0.1, d * 0.6, T.rose, {
+      bevel: h * 0.045,
+    });
     for (const sx of [-1, 1]) {
-      f.box(sx * 0.44, 0.34, 0.1, 0.12, 0.3, 0.7, T.hotPink);
-      f.box(sx * 0.46, 0.68, -0.36, 0.08, 0.32, 0.2, T.gold);
+      m.capsule(
+        [sx * w * 0.42, h * 0.46, -d * 0.2],
+        [sx * w * 0.42, h * 0.46, d * 0.38],
+        w * 0.07,
+        T.hotPink,
+        { seg: 10 },
+      );
+      m.box(
+        sx * w * 0.42,
+        h * 0.3,
+        d * 0.1,
+        w * 0.12,
+        h * 0.16,
+        d * 0.56,
+        T.purple,
+      );
+      m.cyl(
+        sx * w * 0.43,
+        h * 0.34,
+        -d * 0.36,
+        w * 0.04,
+        w * 0.04,
+        h * 0.58,
+        8,
+        T.gold,
+      );
+      m.ball(
+        sx * w * 0.43,
+        h * 0.945,
+        -d * 0.36,
+        w * 0.07,
+        h * 0.05,
+        w * 0.07,
+        T.gold,
+        {
+          seg: 8,
+          rings: 5,
+        },
+      );
     }
-    f.box(0, 0.34, 0.08, 0.68, 0.12, 0.6, T.rose);
-    f.puff(0, 0.46, 0.0, 0.5, 0.45, 0.4, T.brown);
-    f.puff(0, 0.8, 0.0, 0.34, 0.2, 0.3, T.brown);
-    f.box(0, 0.94, -0.36, 0.5, 0.06, 0.16, T.gold);
+    m.ball(0, h * 0.89, -d * 0.35, w * 0.24, h * 0.085, d * 0.11, T.gold, {
+      seg: 10,
+      rings: 5,
+    });
+    m.xf(0, h * 0.42, d * 0.04, () =>
+      plushToy(m, 'brown_bear', w * 0.56, d * 0.6, h * 0.52, 1, T.yellow),
+    );
   }),
 };
 

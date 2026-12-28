@@ -28,6 +28,8 @@ interface Kit {
   q: number;
   main: { seg: number; rings: number };
   part: { seg: number; rings: number };
+  /** A fixed ribbon colour; without one the ribbon takes the instance paint. */
+  ribbon?: number;
 }
 
 const kit = (m: Mesher, q: number): Kit => ({
@@ -94,7 +96,8 @@ function eye(k: Kit, head: Blob, dir: Vec3, r: number, ring?: number): void {
 /** Painted ribbon bow with two tails, in the instance colour. */
 function bow(k: Kit, x: number, y: number, z: number, s: number): void {
   const { m, part } = k;
-  const o = { paint: true, seg: part.seg, rings: 4 };
+  const tint = k.ribbon ?? T.panda;
+  const o = { paint: k.ribbon === undefined, seg: part.seg, rings: 4 };
   for (const sx of [-1, 1]) {
     ell(
       m,
@@ -127,7 +130,7 @@ function bow(k: Kit, x: number, y: number, z: number, s: number): void {
         },
       );
   }
-  ell(m, x, y, z + 0.012 * s, 0.035 * s, 0.038 * s, 0.035 * s, T.panda, o);
+  ell(m, x, y, z + 0.012 * s, 0.035 * s, 0.038 * s, 0.035 * s, tint, o);
 }
 
 /** Pointed ear (kitten, unicorn, giraffe) standing at (x, y, z), leaning out by `lean`. */
@@ -1170,12 +1173,13 @@ export function plushToy(
   d: number,
   h: number,
   q: number,
+  ribbon?: number,
 ): void {
   const draw = FAMILIES[family];
   if (!draw) throw new Error(`no plush family ${family}`);
   const prev = m.defaultMat;
   m.defaultMat = 'plush';
-  m.fitted(w, d, h, (mm) => draw(kit(mm, q)));
+  m.fitted(w, d, h, (mm) => draw({ ...kit(mm, q), ribbon }));
   m.defaultMat = prev;
 }
 
@@ -1210,6 +1214,30 @@ export function miniPlush(
     y,
     z,
     () => {
+      if (m.lod === 1) {
+        // two balls and two ears are enough far away
+        for (const [y, rx, ry] of [
+          [0.26, 0.26, 0.27],
+          [0.66, 0.32, 0.26],
+        ])
+          m.ball(0, y * s, 0, rx * s, ry * s, rx * 0.85 * s, color, {
+            seg: 6,
+            rings: 3,
+            mat: 'plush',
+          });
+        for (const sx of [-1, 1])
+          m.box(
+            sx * (kind === 'bunny' ? 0.13 : 0.24) * s,
+            0.8 * s,
+            0,
+            0.16 * s,
+            (kind === 'bunny' ? 0.44 : 0.2) * s,
+            0.1 * s,
+            limb,
+            { mat: 'plush' },
+          );
+        return;
+      }
       ell(m, 0, 0.26 * s, 0, 0.26 * s, 0.27 * s, 0.22 * s, color, o);
       const head = ell(
         m,
@@ -1228,24 +1256,18 @@ export function miniPlush(
         const ey = (kind === 'bunny' ? 1.04 : 0.9) * s;
         const ew = (kind === 'bunny' ? 0.08 : 0.11) * s;
         const eh = (kind === 'bunny' ? 0.22 : 0.11) * s;
-        if (m.lod === 1)
-          m.box(ex, ey - eh, -0.01 * s, ew * 1.7, eh * 2, 0.1 * s, limb, {
-            mat: 'plush',
-          });
-        else {
-          ell(
-            m,
-            sx * 0.2 * s,
-            0.09 * s,
-            0.17 * s,
-            0.11 * s,
-            0.09 * s,
-            0.17 * s,
-            limb,
-            small,
-          );
-          ell(m, ex, ey, -0.01 * s, ew, eh, 0.06 * s, limb, small);
-        }
+        ell(
+          m,
+          sx * 0.2 * s,
+          0.09 * s,
+          0.17 * s,
+          0.11 * s,
+          0.09 * s,
+          0.17 * s,
+          limb,
+          small,
+        );
+        ell(m, ex, ey, -0.01 * s, ew, eh, 0.06 * s, limb, small);
       }
       ell(
         m,
