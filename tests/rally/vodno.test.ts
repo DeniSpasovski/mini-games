@@ -167,6 +167,27 @@ describe('vodno stage', () => {
     expect(rails.every((r) => r.kind === 'guardrail')).toBe(true);
   });
 
+  test('guard rails that meet leave no gap or side step for a car to catch on', () => {
+    for (const side of [1, -1]) {
+      const runs = world.barrierRuns
+        .filter(
+          (r) =>
+            r.path === undefined &&
+            r.side === side &&
+            r.rule.kind === 'guardrail',
+        )
+        .sort((a, b) => a.from - b.from);
+      for (let i = 1; i < runs.length; i++) {
+        const a = runs[i - 1];
+        const b = runs[i];
+        // (a real break in the rail is metres wide)
+        if (b.from - a.to > 2) continue;
+        expect(b.from - a.to).toBeLessThan(0.05);
+        expect(b.rule.offset).toBe(a.rule.offset);
+      }
+    }
+  });
+
   test('the landmarks stand on the ridge: cross, mast, cable car', () => {
     const ids = map.props.map((p) => p.asset);
     expect(ids).toContain('millennium_cross');

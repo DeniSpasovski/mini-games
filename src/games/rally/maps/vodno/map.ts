@@ -236,13 +236,14 @@ const VIDEO_RAILS: BarrierRule[] = [
   // (the references: two-tier from its first post, the lower beam stopping ~25 m before the end)
   rail('right', 3020, 3095, { tiers: 2 }),
   rail('right', 3095, 3122),
-  // (on the verge's rim: the line through the bend before it runs close to the edge)
+  // (on the verge's rim: the line through the bend before it runs close to the edge; one line from 3 400 to 3 840 m, so
+  // no beam's end stands out where the single rail turns two-tier)
   // (the references: pale weathered zinc with rust streaks, a break at the bent end at ~3 460 m; single-height round the
   // start of the bend, two-tier from 3 715 m, a rusty tail past it)
   rail('right', 3400, 3458, { offset: 0.7 }),
   rail('right', 3463, 3715, { offset: 0.7 }),
-  rail('right', 3715, 3805, { tiers: 2 }),
-  rail('right', 3805, 3840, { rusty: true }),
+  rail('right', 3715, 3805, { offset: 0.7, tiers: 2 }),
+  rail('right', 3805, 3840, { offset: 0.7, rusty: true }),
   rail('right', 3890, 3940, { rusty: true }),
 ];
 /**
