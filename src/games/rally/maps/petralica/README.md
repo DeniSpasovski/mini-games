@@ -27,8 +27,8 @@ last 1.1 km) were traced from a route screenshot and are up to 80 m off the real
   photos: position, size, heading, floors and roof colour. Sizes are approximate. Their plots are gardens: green
   ground, fruit trees, maize in summer.
 - **Ginovci's start** (`ginovci/`) is laid out by hand from what is there: the old main road with its lay-by and bus
-  stop, the market right of the start (beer crates, terrace, an old tractor), the post office left of it, power poles and wires, walls, railings and gates along the street, poplars, plastic
-  tunnels, and strips of plough, grain and maize behind the houses. The signs are generic words.
+  stop, the market right of the start (beer crates, terrace, an old tractor), the post office left of it, power poles
+  and wires, walls, railings and gates along the street, poplars, plastic tunnels, and strips of plough, grain and maize behind the houses. The signs are generic words.
 - **Trees** (`canopy.json`) stand where a 1 m canopy height map has them, at its heights; Sentinel-2 summer and winter
   scenes tell pine from broadleaf.
 - **Earthworks, farmed strips and yards** are repainted on the land cover from Sentinel-2
@@ -54,6 +54,7 @@ npm run dev     # /games/rally/?stage=petralica&spawn=7500
 | Houses                 | placed by eye on aerial photos (none shipped)                                                                                                                                               | own data                                                                                                                            |
 | Road asphalt           | [Asphalt 04 (Poly Haven)](https://polyhaven.com/a/asphalt_04), by Sergej Majboroda and Jenelle van Heerden                                                                                  | CC0                                                                                                                                 |
 | Hay bale texture       | ["Hay bales"](https://sketchfab.com/3d-models/hay-bales-9a9f28d0e59a43e49d860912c47b8767) by Abby Crawford (Sketchfab)                                                                      | CC BY 4.0                                                                                                                           |
+| Old tractor            | ["Old tractor - Ferguson TE20"](https://sketchfab.com/3d-models/old-tractor-ferguson-te20-604cb70b362846ba8a3e835bff65ae7b) by Fredrik Johansen (Sketchfab), reduced and painted red        | CC BY 4.0                                                                                                                           |
 | Village props          | [Poly Haven](https://polyhaven.com/models) (village benches, dustbins, utility cabinets, picnic tables: Modular Street Seating, Metal Trash Can, Utility Box 01 / 02, Wooden Picnic Table)  | CC0                                                                                                                                 |
 | Grass, weeds and reeds | [Poly Haven](https://polyhaven.com/models) (plant scans: Grass Medium 01 / 02, Nettle Plant, Dandelion 01, Celandine 01, Weed Plant 02)                                                     | CC0                                                                                                                                 |
 | Tree leaf photos       | LOLIPOP (Sketchfab account lolipop_1707): the leaf textures of its pine, fir, oak, maple, birch, lilac and bush packs, cut into the generated trees' leaf photos (list in `THIRD-PARTY.md`) | CC BY 4.0                                                                                                                           |

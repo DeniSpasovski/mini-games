@@ -12,6 +12,6 @@ export const OLD_TRACTOR_DATA: StreetCarData[] = [
     height: 1.93,
     roofX: 0,
     sideZ: 0.8,
-    lods: [B(0, 157570), B(157572, 88684), B(246256, 44360)],
+    lods: [B(0, 157570), B(157572, 74080), B(231652, 36086)],
   },
 ];

@@ -40,8 +40,8 @@ const TYRES = new Set([165, 170, 175, 176, 182, 183]);
 /** Per LOD: error (m) of the textured parts, of the small ones, of the tyres, and the smallest part drawn (m). */
 const LODS = [
   { skin: 0.007, part: 0.014, tyre: 0.012, least: 0.1 },
-  { skin: 0.016, part: 0.028, tyre: 0.026, least: 0.25 },
-  { skin: 0.04, part: 0.06, tyre: 0.05, least: 0.45 },
+  { skin: 0.022, part: 0.036, tyre: 0.034, least: 0.28 },
+  { skin: 0.05, part: 0.07, tyre: 0.06, least: 0.45 },
 ];
 /** Front hubs and grille slats: at every distance, as at LOD 0 (without them the wheels and the grille have holes). */
 const ALWAYS = new Set([71, 163, 168]);

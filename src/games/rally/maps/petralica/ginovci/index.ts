@@ -31,6 +31,8 @@ import {
   PARKING,
   POLE_LINES,
   POPLARS,
+  MARKET,
+  MARKET_STACKS,
   POST_OFFICE,
   POST_SOLIDS,
   REPLACED,
@@ -43,11 +45,12 @@ import {
   TUNNELS,
   YARD,
   type FenceKind,
+  type House,
 } from './layout';
 
 /**
- * Ginovci where the stage starts (layout.ts): the houses and walls of the village street, the market, the post office and the bus stop at
- * the junction, the poles, the poplars and the tunnels, along the old main road behind the start.
+ * Ginovci where the stage starts (layout.ts): the houses and walls of the village street, the market, the post office
+ * and the bus stop at the junction, the poles, the poplars and the tunnels, along the old main road behind the start.
  */
 
 const PANEL: Record<
@@ -68,7 +71,7 @@ const CAR = 2.5;
 
 /** Nearest approach to the street's fences: inside its verge? */
 function onVerge(x: number, z: number, m: number): boolean {
-  for (let s = 12; s < STREET_END; s += 4) {
+  for (let s = 4; s < STREET_END; s += 4) {
     const p = streetAt(s);
     const dx = x - p.x;
     const dz = z - p.z;
@@ -162,19 +165,19 @@ export const ginovciLandmark: Landmark = {
         box(p.x, p.z, l / 2, 0.08, -Math.atan2(p.tz, p.tx), 1.5);
       }
     }
-    // The post office's porch room and pillar, its low wall.
-    for (const [i, [x, z, hx, hz]] of POST_SOLIDS.entries()) {
-      const { b } = POST_OFFICE;
+    /** A box before the front of house `b`, in its frame: middle and half size along the front and out of it. */
+    const before = (
+      { b }: House,
+      [x, z, hx, hz]: [number, number, number, number],
+      h: number,
+    ) => {
       const [c, s] = [Math.cos(b.angle), Math.sin(b.angle)];
-      box(
-        b.x + x * c - z * s,
-        b.z + x * s + z * c,
-        hx,
-        hz,
-        -b.angle,
-        i < 2 ? 3 : 1.05,
-      );
-    }
+      box(b.x + x * c - z * s, b.z + x * s + z * c, hx, hz, -b.angle, h);
+    };
+    // The post office's porch room and pillar, its low wall; the crates and fridges along the market's front.
+    for (const [i, solid] of POST_SOLIDS.entries())
+      before(POST_OFFICE, solid, i < 2 ? 3 : 1.05);
+    before(MARKET, MARKET_STACKS, 1.6);
     box(SHELTER.x, SHELTER.z, 2.2, 0.9, MAIN_YAW, 2.5);
     post(...BUS_SIGN, 0.05, 2.8);
     for (const c of CONTAINERS) box(c.x, c.z, 0.75, 0.6, MAIN_YAW, 1.4);

@@ -14,7 +14,7 @@ import type { Local, V3 } from '../../ajvatovci/hilltop/build/shapes';
 import { BAYS, POST_PORCH, POST_WALL, TERRACE, type House } from './layout';
 
 /**
- * The three public buildings at Ginovci's junction, from street-level photos (by eye): the market on the right of the
+ * The three buildings at Ginovci's junction, from street-level photos (by eye): the market on the right of the
  * start, the post office on the left, the long building with the porch behind the green. Each in its own frame: x
  * along the front, z out of it, y up from the floor. No real names on them: the signs are the plain words.
  */

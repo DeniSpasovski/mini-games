@@ -250,6 +250,15 @@ export const HOUSES: House[] = [
 
 export const POST_OFFICE = HOUSES.find((h) => h.as === 'postOffice')!;
 
+export const MARKET = HOUSES.find((h) => h.as === 'market')!;
+/** The beer crates and fridges along the market's front, as POST_SOLIDS. */
+export const MARKET_STACKS: [number, number, number, number] = [
+  (TERRACE - MARKET_W / 2) / 2,
+  MARKET_DEEP / 2 + 0.36,
+  (TERRACE + MARKET_W / 2) / 2,
+  0.36,
+];
+
 /** What stands before the post office, in its own frame: middle x, z and half sizes (the porch room, a pillar, the wall). */
 export const POST_SOLIDS: [number, number, number, number][] = (() => {
   const [W, D] = [POST_OFFICE.b.w / 2, POST_OFFICE.b.d / 2];
