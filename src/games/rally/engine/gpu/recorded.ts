@@ -9,7 +9,6 @@ import { CustomBlending, type Material, type Object3D } from 'three';
 
 /** The parts of three's WebGPU backend used here. */
 export interface Backend {
-  isWebGPUBackend?: boolean;
   get(o: unknown): Record<string, unknown>;
   draw(o: Drawn, info: Info): void;
   finishRender(context: unknown): void;
@@ -88,12 +87,11 @@ const fresh = (): Sets => ({
 
 export class Recorded {
   /** Off: every draw is issued call by call (A/B). */
-  on: boolean;
+  on = true;
   private readonly plain: Backend['draw'];
 
   constructor(private readonly backend: Backend) {
     const { draw, finishRender, copyFramebufferToTexture } = backend;
-    this.on = !!backend.isWebGPUBackend;
     this.plain = draw.bind(backend);
     backend.draw = (o, info) => {
       this.play(o.context);

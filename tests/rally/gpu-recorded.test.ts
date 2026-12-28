@@ -46,7 +46,6 @@ beforeEach(() => {
   };
   data = new Map([[context, { currentPass: pass, currentSets: {} }]]);
   backend = {
-    isWebGPUBackend: true,
     get: (o: unknown) => data.get(o)!,
     draw: (o: Drawn) => log.push(o.object.name),
     finishRender: () => log.push('end'),

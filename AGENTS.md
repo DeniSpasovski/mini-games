@@ -9,7 +9,7 @@
   `npm run build -- --environment <id>` rebuilds one game (`portal` = portal files only)
 - `npm run build:test` - same, but the TEST cars / maps (`release.ts`) ship too (the Pages workflow's default)
 - `npm run preview` - preview the build
-- `npm run test` (rstest, fast `tests/` only; per game: `test:rally` / `test:hole` / `test:kaboom`) · `npm run test:integration` (slow playtests in `integration-tests/<game>/`) · `npm run test:watch` · `npm run lint` (rslint) · `npm run format` (Prettier)
+- `npm run test` (rstest, fast `tests/` only; per game: `test:rally` / `test:hole` / `test:kaboom` / `test:click-click-connect`) · `npm run test:integration` (slow playtests in `integration-tests/<game>/`) · `npm run test:watch` · `npm run lint` (rslint) · `npm run format` (Prettier)
 - `npm run test:smoke -- --base http://localhost:<port>` - headless Chrome loads a rally stage + map / car viewer, fails on any console / WebGL error (`testing` skill)
 - `npm run check` - type check (`src`, `tests/`, `integration-tests/`; the build does not), lint and Prettier check: what the CI `shared` job gates on
 - `npm run verify:rally -- --spot <id> [--vs <url of main's dev server>]` - evidence for a visual rally change: the spot's picture, console errors and frame cost, before | after (`--list` shows the spots; rally `DETAILS.md` -> Screenshots)
@@ -87,6 +87,7 @@ into `DETAILS.md`, never up.
   Its height grids are in `maps/jackie/ground.bin` (compressed int16, `scripts/realmap/ground_bin.py pack|unpack`), data.json keeps their boxes.
 - Rally cars: `cars/<car>/` = `<car>.ts`, README, local-only DETAILS (build notes + sources); `cars/shared/` = code for every car
 - 3, 2, 1 Kabooom (`src/games/kaboom/`): `STYLEGUIDE.md` (UI look: tokens, type, components; read before UI work), `DETAILS.md` (rules, bots, architecture, performance, contract in `sim/types.ts`), `TASKS.md` (open work, local)
+- Click Click Connect (`src/games/click-click-connect/`): `STYLEGUIDE.md` (UI look: tokens, type, components; read before UI work), `DETAILS.md` (rules, architecture); its cards are rendered from our own animal models (`scripts/click-click-connect/bake-cards.py`) and the rally cars (`bake-cars.mjs`)
 - Hole Island: `src/games/hole/STYLEGUIDE.md` (UI look: tokens, type, components; read before UI work), `DETAILS.md` (rules, levels, tiers, catalog, generator, debug, architecture), `TASKS.md`,
   `TOY-STORE.md`, `ANIMAL-ISLAND.md`, `CONSTRUCTION-SITE.md` (map design, roster, open tasks)
 - `sources/cars/<car>/`, `sources/maps/<map>/` - files the user shared, git-ignored, never served. Models / data / licence files
@@ -99,6 +100,7 @@ into `DETAILS.md`, never up.
   `realmap` (the real-map bake: OSM, elevation, buildings, lidar, canopy, road network, satellite check). Baked models and textures from third-party scans get their licence row (see above).
 - `scripts/hole/screenshots.mjs` + `screenshots.json`: retakes every Hole Island README / menu / cover picture from a map and hole spot (dev server running)
 - `scripts/hole/measure.mjs`: draw calls and triangles at each map's start spot; `scripts/hole/models/bake.py`: bakes our Blender-built item models
+- `scripts/click-click-connect/`: `bake-cards.py` (the card animals, Blender), `bake-cars.mjs` (the car cards, from the rally car viewer), `table.py` (the felt tiles), `screenshots.mjs` (cover and README pictures, dev server running)
 - `scripts/rally/screenshots.mjs` + `screenshots.json`: retakes every rally README / map / car / cover picture and the link preview from a stage, car, spot, season and hour (dev server running; table in rally `DETAILS.md` -> Screenshots)
 - `scripts/rally/verify.mjs` + `verify-spots.json`: the same views as proof of a change (before | after sheet, console errors, draw calls, triangles); add a spot for a feature worth re-checking
 

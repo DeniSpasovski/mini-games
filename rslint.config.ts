@@ -23,6 +23,7 @@ export default defineConfig([
       'src/games/rally/physics/**',
       'src/games/hole/sim/**',
       'src/games/kaboom/sim/**',
+      'src/games/click-click-connect/sim/**',
     ],
     rules: noRandom,
   },

@@ -421,7 +421,7 @@ export function impostorArray(
   return t;
 }
 
-/** The mip levels of `impostorArray` for WebGPU (its WebGL 2 fallback draws no trees). */
+/** The mip levels of `impostorArray` for WebGPU. */
 function writeLevels(
   renderer: WebGLRenderer,
   t: DataArrayTexture,
@@ -429,17 +429,16 @@ function writeLevels(
 ): void {
   const { backend } = renderer as unknown as {
     backend: {
-      device?: GPUDevice;
+      device: GPUDevice;
       get(o: object): { texture: GPUTexture };
     };
   };
-  if (!backend.device) return;
   const { texture } = backend.get(t);
   chains.forEach((c, i) =>
     c.forEach((chain, k) =>
       chain.forEach((m, mipLevel) => {
         if (!mipLevel) return;
-        backend.device!.queue.writeTexture(
+        backend.device.queue.writeTexture(
           { texture, mipLevel, origin: [0, 0, IMPOSTOR_LAYERS * i + k] },
           m.data as Uint8Array<ArrayBuffer>,
           { bytesPerRow: m.width * 4 },
