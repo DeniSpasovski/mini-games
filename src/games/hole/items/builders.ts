@@ -1,5 +1,5 @@
 import type { BufferGeometry } from 'three';
-import { getItem } from './catalog';
+import { getItem, type ItemGroup } from './catalog';
 import { BUILDING_BUILDERS } from './build-buildings';
 import { SMALL_BUILDERS, type Builder } from './build-small';
 import { VEHICLE_BUILDERS } from './build-vehicles';
@@ -12,7 +12,8 @@ import { TOY_BUILDERS } from './build-toys';
 import { TOYVEH_BUILDERS } from './build-toyveh';
 import { SITE_BUILDERS } from './build-site';
 import { MACHINE_BUILDERS } from './build-machines';
-import { Mesher } from './kit';
+import { Mesher, type Mat } from './kit';
+import { modelGeometry } from './models';
 
 const BUILDERS: Record<string, Builder> = {
   ...SMALL_BUILDERS,
@@ -48,31 +49,87 @@ function resolveBuilder(id: string): Builder | undefined {
   return undefined;
 }
 
+/** Material class of parts that name none, by item group (matte where not listed). */
+const GROUP_MATS: Partial<Record<ItemGroup, Mat>> = {
+  // City Island
+  nature: 'foliage',
+  vehicle: 'plastic',
+  // Toy Emporium
+  bricks: 'plastic',
+  figures: 'plastic',
+  toys: 'plastic',
+  plush: 'plush',
+  dolls: 'plastic',
+  toyveh: 'plastic',
+  robots: 'plastic',
+  games: 'plastic',
+  outdoor: 'plastic',
+  store: 'plastic',
+  // Animal Island
+  bugs: 'plastic',
+  critters: 'plush',
+  animals: 'plush',
+  giants: 'plush',
+  flora: 'foliage',
+  labveh: 'plastic',
+  // Construction Site
+  tools: 'plastic',
+  plant: 'plastic',
+  trucks: 'plastic',
+  cranes: 'plastic',
+  mining: 'plastic',
+};
+
+/** Chamfers narrower than this share of the item's size are left out (about a pixel at the game camera). */
+const BEVEL_SHARE = 0.012;
+
+/** Level of detail: 0 = full, 1 = simple (also casts the shadows; the only one `low` quality draws). */
+export type Lod = 0 | 1;
+
 const cache = new Map<string, BufferGeometry>();
 
 export function hasBuilder(id: string): boolean {
   return !!resolveBuilder(id);
 }
 
-/** Procedural geometry of an item variant (cached; shared by every instance). */
-export function buildItemGeometry(id: string, variant = 0): BufferGeometry {
-  const key = `${id}#${variant}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
+/** Geometry of an item variant as triangle soup, cached (tests and viewers; the game keeps `makeItemGeometry`'s). */
+export function buildItemGeometry(
+  id: string,
+  variant = 0,
+  lod: Lod = 0,
+): BufferGeometry {
+  const key = `${id}#${variant}#${lod}`;
+  let g = cache.get(key);
+  if (!g) cache.set(key, (g = makeItemGeometry(id, variant, lod)));
+  return g;
+}
+
+/** A newly built geometry: the modelled mesh if one is loaded (`items/models.ts`), else the builder's. */
+export function makeItemGeometry(
+  id: string,
+  variant: number,
+  lod: Lod,
+): BufferGeometry {
   const info = getItem(id);
+  const v = variant % info.variants;
+  const model = modelGeometry(id, v, lod, info.w, info.d, info.h);
+  if (model) return model;
   const b = resolveBuilder(id);
   if (!b) throw new Error(`no builder for item "${id}"`);
-  const m = new Mesher();
+  const m = new Mesher(lod);
+  m.defaultMat = GROUP_MATS[info.group] ?? 'matte';
+  m.minBevel = Math.max(
+    m.minBevel,
+    Math.max(info.w, info.d, info.h) * BEVEL_SHARE,
+  );
   const prev = Mesher.decoplanar;
   Mesher.decoplanar = info.map === 'toy' || info.map === 'construction';
   try {
-    b(m, variant % info.variants, info.w, info.d, info.h);
+    b(m, v, info.w, info.d, info.h);
   } finally {
     Mesher.decoplanar = prev;
   }
-  const g = m.build();
-  cache.set(key, g);
-  return g;
+  return m.build();
 }
 
 /** Triangle count of a built geometry. */

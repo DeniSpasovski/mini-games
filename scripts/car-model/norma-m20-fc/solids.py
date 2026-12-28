@@ -147,7 +147,7 @@ def frame(axis, up=(0, 1, 0)):
     """Two unit vectors square to `axis` (and the unit axis)."""
     w = np.asarray(axis, np.float64)
     w /= np.linalg.norm(w)
-    u = np.cross(up, w)
+    u = np.cross(up if abs(w @ np.asarray(up, float)) < 0.999 else (0, 0, 1), w)
     u /= np.linalg.norm(u)
     return u, np.cross(w, u), w
 
