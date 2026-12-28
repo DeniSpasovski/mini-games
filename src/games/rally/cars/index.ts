@@ -1,4 +1,5 @@
 import { CARS_LIST, released } from '../release';
+import { audiQuatroGto } from './audi-quatro-gto/audi-quatro-gto';
 import { audiRs6 } from './audi-rs6/audi-rs6';
 import { bimmerGt2 } from './bimmer-gt2/bimmer-gt2';
 import { bimmerM3 } from './bimmer-m3/bimmer-m3';
@@ -23,6 +24,7 @@ export const ALL_CARS: CarDef[] = [
   citroenC4,
   fiesta,
   lancerEvo6,
+  audiQuatroGto,
   audiRs6,
   skodaRally,
   subie22b,

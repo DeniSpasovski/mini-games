@@ -43,6 +43,7 @@ export type SuspensionStyle =
   | 'gt'
   | 'gt3'
   | 'proto'
+  | 'gto'
   | 'saloon'
   | 'hatch'
   | 'estate'
@@ -65,6 +66,7 @@ export const SUSPENSION_STYLE_COLORS: Record<
   gt: { body: 0x2a56a8, chrome: 0xc4c8cc },
   gt3: { body: 0xd8561f, chrome: 0xc4c8cc },
   proto: { body: 0x23262b, chrome: 0xc8ccd0 },
+  gto: { body: 0xb0522a, chrome: 0xc8ccd0 },
   saloon: { body: 0x2f8a4e, chrome: 0xc4c8cc },
   hatch: { body: 0x1f8f7a, chrome: 0x9a9da0 },
   estate: { body: 0x5a6068, chrome: 0xc4c8cc },

@@ -292,6 +292,13 @@
     "kind": "og"
   },
   {
+    "id": "car-audi_quatro_gto",
+    "kind": "car",
+    "car": "audi_quatro_gto",
+    "file": "src/games/rally/cars/audi-quatro-gto/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
     "id": "car-audi_rs6",
     "kind": "car",
     "car": "audi_rs6",

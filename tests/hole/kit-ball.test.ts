@@ -2,11 +2,12 @@ import { expect, test } from '@rstest/core';
 import { Mesher, roundDetail } from '../../src/games/hole/items/kit';
 import { findBuried, findZFights } from '../../src/games/hole/debug/clip-check';
 
-// The round primitive (`Mesher.ball`): sizes, triangle counts, eggs / domes, determinism, clip checker coverage.
+// The round primitive (`Mesher.ball`) at simple detail: sizes, triangle counts, eggs / domes, determinism, clip
+// checker coverage. Full detail and the other shapes: `kit.test.ts`.
 Mesher.trace = true;
 
 const tris = (build: (m: Mesher) => void) => {
-  const m = new Mesher();
+  const m = new Mesher(1);
   build(m);
   return m.build();
 };

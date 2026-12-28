@@ -20,8 +20,8 @@ import type { CarDef } from './types';
  *
  * The plate is a decal projected onto the painted body (any body: procedural
  * loft, hand-built shell or imported GLB), so it follows the door's curvature.
- * Placement: `CarModelDef.doorBadge` (model space, metres). `CarModelDef.bonnetNumber` adds the start number in a
- * ring on the bonnet.
+ * Placement: `CarModelDef.doorBadge` (model space, metres). A livery can carry the
+ * same number on the bonnet too (`CarPaint.bonnetNumber`, below).
  */
 export interface RallyBadge {
   /** Car (start) number, 1..99 - player option. */
@@ -150,33 +150,6 @@ export function paintBadge(
   ctx.restore();
 }
 
-/** The bonnet's number: white disc, black ring, the number (transparent outside). */
-export function paintRoundel(
-  ctx: CanvasRenderingContext2D,
-  number: number,
-): void {
-  const S = ctx.canvas.width;
-  ctx.clearRect(0, 0, S, S);
-  for (const [r, color] of [
-    [0.49, INK],
-    [0.455, '#f4f2ec'],
-  ] as const) {
-    ctx.beginPath();
-    ctx.arc(S / 2, S / 2, S * r, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-  }
-  fitText(
-    ctx,
-    String(number),
-    S / 2,
-    S * 0.53,
-    S * 0.66,
-    Math.round(S * 0.62),
-    INK,
-  );
-}
-
 /** Bold condensed text centred on (x, y), squeezed horizontally to fit maxW. */
 function fitText(
   ctx: CanvasRenderingContext2D,
@@ -216,24 +189,18 @@ function roundRect(
   ctx.closePath();
 }
 
-/** Badge material (owns its texture: dispose both). `face` = the door plate or the bonnet's number. */
-export function badgeMaterial(
-  badge: RallyBadge,
-  face: 'plate' | 'roundel' = 'plate',
-): MeshStandardMaterial {
+/** Badge material (owns its texture: dispose both). */
+export function badgeMaterial(badge: RallyBadge): MeshStandardMaterial {
   const canvas = document.createElement('canvas');
-  canvas.width = face === 'plate' ? CANVAS_W : CANVAS_H;
+  canvas.width = CANVAS_W;
   canvas.height = CANVAS_H;
-  const ctx = canvas.getContext('2d')!;
-  if (face === 'plate') paintBadge(ctx, badge);
-  else paintRoundel(ctx, badge.number);
+  paintBadge(canvas.getContext('2d')!, badge);
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 8;
   return new MeshStandardMaterial({
     map,
-    // The bonnet mirrors the sky: matt film there, so the number stays black.
-    roughness: face === 'plate' ? 0.38 : 0.85,
+    roughness: 0.38,
     metalness: 0.05,
     alphaTest: 0.5,
     polygonOffset: true,
@@ -250,8 +217,8 @@ export interface BadgeTarget {
   matrix: Matrix4;
 }
 
-/** Plate sample points (fractions of its size from the centre). */
-const PLATE_SAMPLES = [
+/** Sample points on a decal (fractions of its size from the centre). */
+const SAMPLES = [
   [0, 0],
   [-0.4, -0.4],
   [0.4, -0.4],
@@ -259,36 +226,47 @@ const PLATE_SAMPLES = [
   [0.4, 0.4],
 ] as const;
 
-/** x of triangle (a, b, c) at (z, y) if the triangle covers that point seen from the side, else undefined. */
-function surfaceX(
+/** Where a decal goes: seen along `out` (the axis it faces), centred on `at` of the other two axes. */
+interface DecalPlace {
+  /** The axis the decal faces and which way. */
+  out: { axis: 'x' | 'y'; sign: 1 | -1 };
+  /** Centre and size along the two axes across it (m). */
+  u: { axis: 'x' | 'z'; at: number; size: number };
+  v: { axis: 'y' | 'z'; at: number; size: number };
+  turn: Euler;
+  /** How deep it reaches into the car (m). */
+  depth: number;
+  /** One normal for the whole decal (a stiff plate), else it follows the paint's own (a sticker). */
+  stiff: boolean;
+}
+
+/** Height of triangle (a, b, c) along `out` at (u, v) if it covers that point seen along `out`, else undefined. */
+function surfaceAt(
   a: Vector3,
   b: Vector3,
   c: Vector3,
-  z: number,
-  y: number,
+  p: DecalPlace,
+  u: number,
+  v: number,
 ): number | undefined {
-  const d = (b.z - a.z) * (c.y - a.y) - (c.z - a.z) * (b.y - a.y);
+  const [U, V, O] = [p.u.axis, p.v.axis, p.out.axis];
+  const d = (b[U] - a[U]) * (c[V] - a[V]) - (c[U] - a[U]) * (b[V] - a[V]);
   if (Math.abs(d) < 1e-9) return undefined;
-  const u = ((z - a.z) * (c.y - a.y) - (c.z - a.z) * (y - a.y)) / d;
-  const v = ((b.z - a.z) * (y - a.y) - (z - a.z) * (b.y - a.y)) / d;
-  if (u < 0 || v < 0 || u + v > 1) return undefined;
-  return a.x + (b.x - a.x) * u + (c.x - a.x) * v;
+  const s = ((u - a[U]) * (c[V] - a[V]) - (c[U] - a[U]) * (v - a[V])) / d;
+  const t = ((b[U] - a[U]) * (v - a[V]) - (u - a[U]) * (b[V] - a[V])) / d;
+  if (s < 0 || t < 0 || s + t > 1) return undefined;
+  return a[O] + (b[O] - a[O]) * s + (c[O] - a[O]) * t;
 }
 
-/** How far the plate floats above the paint (m). */
+/** How far a decal floats above the paint (m). */
 const LIFT = 0.004;
 
 /**
- * Plate geometry on one side (+1 = left / +X, -1 = right), in body space. Only
- * outward-facing paint near the door is projected, so the cabin / far side never
- * catch it. Empty geometry if no body surface is there.
+ * A decal laid on the car's paint, in body space. Only paint near it that faces its way is projected, so the cabin / far
+ * side never catch it. Empty geometry if no body surface is there.
  */
-export function buildBadgeGeometry(
-  targets: BadgeTarget[],
-  def: CarDef,
-  side: 1 | -1,
-): BufferGeometry {
-  const { z, y, tilt, width, height } = badgePlacement(def);
+function buildDecal(targets: BadgeTarget[], place: DecalPlace): BufferGeometry {
+  const { u, v, out } = place;
   const margin = 0.08;
   const pos: number[] = [];
   const nrm: number[] = [];
@@ -299,8 +277,11 @@ export function buildBadgeGeometry(
   const e1 = new Vector3();
   const e2 = new Vector3();
   const vn = new Vector3();
-  // Outermost paint x under the plate (any kept vertex if none falls inside it).
-  let surfX = -Infinity;
+  const misses = (k: DecalPlace['u'] | DecalPlace['v']) =>
+    Math.max(a[k.axis], b[k.axis], c[k.axis]) < k.at - k.size / 2 - margin ||
+    Math.min(a[k.axis], b[k.axis], c[k.axis]) > k.at + k.size / 2 + margin;
+  // Outermost paint under the decal (any kept vertex if none falls inside it).
+  let surf = -Infinity;
   let surfAny = -Infinity;
   for (const t of targets) {
     const p = t.geometry.getAttribute('position');
@@ -314,52 +295,60 @@ export function buildBadgeGeometry(
       a.fromBufferAttribute(p, at(i)).applyMatrix4(t.matrix);
       b.fromBufferAttribute(p, at(i + 1)).applyMatrix4(t.matrix);
       c.fromBufferAttribute(p, at(i + 2)).applyMatrix4(t.matrix);
-      if (
-        Math.max(a.z, b.z, c.z) < z - width / 2 - margin ||
-        Math.min(a.z, b.z, c.z) > z + width / 2 + margin ||
-        Math.max(a.y, b.y, c.y) < y - height / 2 - margin ||
-        Math.min(a.y, b.y, c.y) > y + height / 2 + margin
-      )
-        continue;
+      if (misses(u) || misses(v)) continue;
       n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a)).normalize();
-      if (n.x * side < 0.02) continue;
-      // Big skin triangles can cover the plate with no vertex under it: sample the surface at the plate's corners / centre.
-      for (const [dz, dy] of PLATE_SAMPLES) {
-        const x = surfaceX(a, b, c, z + dz * width, y + dy * height);
-        if (x !== undefined) surfX = Math.max(surfX, x * side);
+      if (n[out.axis] * out.sign < 0.02) continue;
+      // Big skin triangles can cover the decal with no vertex under it: sample the surface at its corners / centre.
+      for (const [du, dv] of SAMPLES) {
+        const h = surfaceAt(
+          a,
+          b,
+          c,
+          place,
+          u.at + du * u.size,
+          v.at + dv * v.size,
+        );
+        if (h !== undefined) surf = Math.max(surf, h * out.sign);
       }
-      for (const [v, k] of [
+      for (const [w, k] of [
         [a, i],
         [b, i + 1],
         [c, i + 2],
       ] as const) {
-        pos.push(v.x, v.y, v.z);
+        pos.push(w.x, w.y, w.z);
         if (vNormal)
           vn.fromBufferAttribute(vNormal, at(k)).applyMatrix3(nm).normalize();
         else vn.copy(n);
         nrm.push(vn.x, vn.y, vn.z);
-        surfAny = Math.max(surfAny, v.x * side);
-        if (Math.abs(v.z - z) < width / 2 && Math.abs(v.y - y) < height / 2)
-          surfX = Math.max(surfX, v.x * side);
+        const h = w[out.axis] * out.sign;
+        surfAny = Math.max(surfAny, h);
+        if (
+          Math.abs(w[u.axis] - u.at) < u.size / 2 &&
+          Math.abs(w[v.axis] - v.at) < v.size / 2
+        )
+          surf = Math.max(surf, h);
       }
     }
   }
   if (!pos.length) return new BufferGeometry();
-  if (!Number.isFinite(surfX)) surfX = surfAny;
+  if (!Number.isFinite(surf)) surf = surfAny;
 
   const near = new BufferGeometry();
   near.setAttribute('position', new Float32BufferAttribute(pos, 3));
   near.setAttribute('normal', new Float32BufferAttribute(nrm, 3));
-  const depth = 0.3;
+  const centre = new Vector3();
+  centre[u.axis] = u.at;
+  centre[v.axis] = v.at;
+  centre[out.axis] = out.sign * (surf + 0.05 - place.depth / 2);
   const decal = new DecalGeometry(
     new Mesh(near),
-    new Vector3(side * (surfX + 0.05 - depth / 2), y, z),
-    new Euler(0, (side * Math.PI) / 2, side * tilt),
-    new Vector3(width, height, depth),
+    centre,
+    place.turn,
+    new Vector3(u.size, v.size, place.depth),
   );
   near.dispose();
-  // One averaged normal for the whole plate: it lifts the plate off the paint in one piece
-  // (per-vertex normals would tear it open along panel creases) and lights it evenly.
+  // One averaged way for the whole decal: it lifts off the paint in one piece (per-vertex normals would tear it open
+  // along panel creases).
   const dp = decal.getAttribute('position');
   const dn = decal.getAttribute('normal');
   if (dn) {
@@ -373,58 +362,131 @@ export function buildBadgeGeometry(
         dp.getY(i) + avg.y * LIFT,
         dp.getZ(i) + avg.z * LIFT,
       );
-      dn.setXYZ(i, avg.x, avg.y, avg.z);
+      if (place.stiff) dn.setXYZ(i, avg.x, avg.y, avg.z);
     }
   }
   return decal;
 }
 
-/** The bonnet's number (`CarModelDef.bonnetNumber`) in body space, projected straight down onto the paint. */
-export function buildRoundelGeometry(
+/** Plate geometry on one side (+1 = left / +X, -1 = right), in body space. */
+export function buildBadgeGeometry(
   targets: BadgeTarget[],
-  { at, size }: NonNullable<CarDef['model']['bonnetNumber']>,
+  def: CarDef,
+  side: 1 | -1,
 ): BufferGeometry {
-  const reach = size / 2 + 0.05;
-  const pos: number[] = [];
-  const nrm: number[] = [];
-  const v = [new Vector3(), new Vector3(), new Vector3()];
-  const n = new Vector3();
-  const e1 = new Vector3();
-  const e2 = new Vector3();
-  const centre = new Vector3(...at);
-  for (const t of targets) {
-    const p = t.geometry.getAttribute('position');
-    if (!p) continue;
-    const idx = t.geometry.index;
-    const count = idx ? idx.count : p.count;
-    for (let i = 0; i + 2 < count; i += 3) {
-      for (let k = 0; k < 3; k++)
-        v[k]
-          .fromBufferAttribute(p, idx ? idx.getX(i + k) : i + k)
-          .applyMatrix4(t.matrix);
-      n.crossVectors(
-        e1.subVectors(v[1], v[0]),
-        e2.subVectors(v[2], v[0]),
-      ).normalize();
-      if (n.y < 0.35 || v.every((c) => c.distanceTo(centre) > reach * 3))
-        continue;
-      for (const c of v) {
-        pos.push(c.x, c.y, c.z);
-        nrm.push(n.x, n.y, n.z);
-      }
+  const { z, y, tilt, width, height } = badgePlacement(def);
+  return buildDecal(targets, {
+    out: { axis: 'x', sign: side },
+    u: { axis: 'z', at: z, size: width },
+    v: { axis: 'y', at: y, size: height },
+    turn: new Euler(0, (side * Math.PI) / 2, side * tilt),
+    depth: 0.3,
+    stiff: true,
+  });
+}
+
+// --- bonnet number ----------------------------------------------------------------------
+
+/**
+ * The player's car number on a livery's bonnet (`CarPaint.bonnetNumber`), read from the front: a sticker that follows
+ * the panel, on the cars that carry one in real life.
+ */
+export interface BonnetNumber {
+  /** Middle of the number along the car (model space, m). */
+  z: number;
+  /** Sideways from the middle (m, + = the car's left; default 0). */
+  x?: number;
+  /** Height of the digits (m). */
+  height: number;
+  color: string;
+  /** Colour of a round disc behind the digits (default: none). */
+  disc?: string;
+  /** Colour of a ring round the disc's edge (default: none). */
+  ring?: string;
+}
+
+/** Digit height as a share of the disc's diameter. */
+const DISC_DIGITS = 0.56;
+/** Widest a number gets, in digit heights (two digits are squeezed into it). */
+const NUMBER_WIDTH = 1.15;
+const NUMBER_PX = 768;
+
+/** Size of the sticker (m): the disc, or the digits' box. */
+export function bonnetNumberSize(n: BonnetNumber): [number, number] {
+  return n.disc
+    ? [n.height / DISC_DIGITS, n.height / DISC_DIGITS]
+    : [n.height * (NUMBER_WIDTH + 0.04), n.height * 1.04];
+}
+
+/** Sticker material (owns its texture: dispose both). */
+export function bonnetNumberMaterial(
+  n: BonnetNumber,
+  number: number,
+  matte: boolean,
+): MeshStandardMaterial {
+  const [w, h] = bonnetNumberSize(n);
+  const canvas = document.createElement('canvas');
+  canvas.width = NUMBER_PX;
+  canvas.height = Math.round((NUMBER_PX * h) / w);
+  const ctx = canvas.getContext('2d')!;
+  const mid = [canvas.width / 2, canvas.height / 2] as const;
+  if (n.disc) {
+    ctx.fillStyle = n.disc;
+    ctx.beginPath();
+    ctx.arc(...mid, NUMBER_PX / 2 - 2, 0, Math.PI * 2);
+    ctx.fill();
+    if (n.ring) {
+      ctx.strokeStyle = n.ring;
+      ctx.lineWidth = NUMBER_PX * 0.03;
+      ctx.beginPath();
+      ctx.arc(...mid, NUMBER_PX * 0.48, 0, Math.PI * 2);
+      ctx.stroke();
     }
   }
-  if (!pos.length) return new BufferGeometry();
-  const near = new BufferGeometry();
-  near.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  near.setAttribute('normal', new Float32BufferAttribute(nrm, 3));
-  const decal = new DecalGeometry(
-    new Mesh(near),
-    centre,
-    new Euler(-Math.PI / 2, 0, 0),
-    new Vector3(size, size, 0.16),
+  // The digits' own box, whatever font the device has: exactly `height` tall and centred.
+  const text = String(number);
+  ctx.font = '900 400px Impact, "Arial Black", sans-serif';
+  const m = ctx.measureText(text);
+  const tall = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+  const wide = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
+  const ky = (n.height / h) * (canvas.height / tall);
+  const kx = Math.min(ky, (NUMBER_WIDTH * n.height * canvas.width) / w / wide);
+  ctx.translate(...mid);
+  ctx.scale(kx, ky);
+  ctx.fillStyle = n.color;
+  ctx.fillText(
+    text,
+    (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2,
+    (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2,
   );
-  near.dispose();
-  decal.translate(0, LIFT, 0);
-  return decal;
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 8;
+  return new MeshStandardMaterial({
+    map,
+    roughness: matte ? 0.7 : 0.3,
+    metalness: 0,
+    // Blended, not cut: the digits' curves stay smooth from any distance.
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
+  });
+}
+
+/** The sticker on the bonnet, in body space. */
+export function buildBonnetNumberGeometry(
+  targets: BadgeTarget[],
+  n: BonnetNumber,
+): BufferGeometry {
+  const [w, h] = bonnetNumberSize(n);
+  return buildDecal(targets, {
+    out: { axis: 'y', sign: 1 },
+    u: { axis: 'x', at: n.x ?? 0, size: w },
+    v: { axis: 'z', at: n.z, size: h },
+    turn: new Euler(-Math.PI / 2, 0, 0),
+    depth: 0.4,
+    stiff: false,
+  });
 }

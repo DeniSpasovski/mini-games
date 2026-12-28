@@ -111,7 +111,8 @@ function P(i, k) {
 // --- 4. simplify ----------------------------------------------------------------------------
 await MeshoptSimplifier.ready;
 // parts.maxTriangles: { material: cap } pre-decimates one part on its own (parts share no vertices,
-// so it cannot tear a border) - a dense modelled interior otherwise eats half the global budget.
+// so it cannot tear a border) - a dense modelled interior otherwise eats half the global budget. With `freeBorders` its
+// outline is thinned too (a window pane inside its frame).
 for (const [name, cap] of Object.entries(cfg.parts?.maxTriangles ?? {})) {
   const m = MATERIALS.indexOf(name);
   const own = [];
@@ -129,7 +130,7 @@ for (const [name, cap] of Object.entries(cfg.parts?.maxTriangles ?? {})) {
     3,
     cap * 3,
     0.05,
-    ['LockBorder'],
+    cfg.parts.freeBorders ? [] : ['LockBorder'],
   );
   console.log(
     `${name}: pre-simplified ${own.length / 3} -> ${small.length / 3} triangles`,
@@ -155,6 +156,69 @@ if (EXACT.size) {
   kept.length = 0;
   for (const i of rest) kept.push(i);
 }
+// parts.freeBorders: a part border may lose vertices too (both sides together, a border is a seam to the simplifier): for a
+// dense source whose part edges are cut far finer than they are curved.
+if (cfg.parts?.freeBorders) {
+  // The two sides of a border must sit on the very same point to count as a seam.
+  const at = new Map();
+  for (let i = 0; i < positions.length; i += 3) {
+    const key = [0, 1, 2]
+      .map((k) => Math.round(positions[i + k] / 1e-5))
+      .join();
+    const first = at.get(key);
+    if (first === undefined) at.set(key, i);
+    else positions.copyWithin(i, first, first + 3);
+  }
+}
+// parts.blocks: { size, error } (metres) - thins the mesh in cubes of `size` first, to within `error` of the source. Over
+// a whole car the simplifier's own rounding is about a millimetre: it leaves flat faces full of tiny triangles and takes
+// them from the rounded edges instead. Each round moves the cubes, so the edges between them are thinned too.
+// `fine`: [{ x, y, z, error }] boxes (|x|) held closer to the source: a pressed shape whose highlights show every facet.
+if (cfg.parts?.blocks) {
+  const { size, error, fine = [] } = cfg.parts.blocks;
+  const before = kept.length / 3;
+  for (const [shift, share] of [
+    [0, 0.3],
+    [0.5, 0.5],
+    [0.25, 0.8],
+    [0.75, 1],
+    [0.4, 1],
+    [0.9, 1],
+  ]) {
+    const cubes = new Map();
+    for (let t = 0; t < kept.length; t += 3) {
+      const mid = [0, 1, 2].map(
+        (k) => (P(kept[t], k) + P(kept[t + 1], k) + P(kept[t + 2], k)) / 3,
+      );
+      const box = fine.findIndex(({ x, y, z }) =>
+        [x, y, z].every(([lo, hi], k) => {
+          const at = k ? mid[k] : Math.abs(mid[k]);
+          return at > lo && at < hi;
+        }),
+      );
+      const key = [...mid.map((m) => Math.floor(m / size + shift)), box].join();
+      let cube = cubes.get(key);
+      if (!cube) {
+        cubes.set(key, (cube = []));
+        cube.error = fine[box]?.error ?? error;
+      }
+      cube.push(kept[t], kept[t + 1], kept[t + 2]);
+    }
+    kept.length = 0;
+    for (const cube of cubes.values()) {
+      const [small] = MeshoptSimplifier.simplify(
+        Uint32Array.from(cube),
+        positions,
+        3,
+        0,
+        cube.error * share,
+        ['LockBorder', 'Sparse', 'ErrorAbsolute'],
+      );
+      for (const i of small) kept.push(i);
+    }
+    console.log(`blocks: ${before} -> ${kept.length / 3} triangles`);
+  }
+}
 const target = Math.min(kept.length, cfg.targetTriangles * 3 - exact.length);
 const [reduced, err] = MeshoptSimplifier.simplify(
   Uint32Array.from(kept),
@@ -162,7 +226,7 @@ const [reduced, err] = MeshoptSimplifier.simplify(
   3,
   target,
   0.01,
-  ['LockBorder'],
+  cfg.parts?.freeBorders ? [] : ['LockBorder'],
 );
 const simple = exact.length
   ? Uint32Array.from([...reduced, ...exact])

@@ -28,6 +28,7 @@ export const CARS_LIST: readonly ReleaseEntry[] = [
   { id: 'merc_190' },
   { id: 'peugeot_206' },
   { id: 'audi_rs6' },
+  { id: 'audi_quatro_gto', hideInProd: true },
   { id: 'porsche_911_930' },
   { id: 'subie_wrx_sti' },
   { id: 'pezetka' },

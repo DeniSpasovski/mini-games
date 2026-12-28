@@ -70,6 +70,9 @@ const BRAKES: BrakeSet = {
   },
 };
 
+/** On the white bonnet of the race liveries. */
+const BONNET_NUMBER = { z: 1.45, height: 0.3, color: '#141518' };
+
 /**
  * Bimmer GT2 (`bimmer_gt2`) - a wide-body E92 M3 racing prototype (splitter, big wing, diffuser) from a CC BY Sketchfab
  * model, split by material and converted by stl-to-glb.mjs (settings: model.source.json). Clean base livery (livery.ts).
@@ -216,9 +219,24 @@ export const bimmerGt2: CarDef = {
   },
   model: {
     paints: [
-      { name: 'Pixel blocks', base: '#e9e6dd', design: 'blocks' },
-      { name: 'White and blue flag', base: '#e9e6dd', design: 'flag' },
-      { name: 'Tricolour stripes', base: '#eeede8', design: 'tricolour' },
+      {
+        name: 'Pixel blocks',
+        base: '#e9e6dd',
+        design: 'blocks',
+        bonnetNumber: BONNET_NUMBER,
+      },
+      {
+        name: 'White and blue flag',
+        base: '#e9e6dd',
+        design: 'flag',
+        bonnetNumber: BONNET_NUMBER,
+      },
+      {
+        name: 'Tricolour stripes',
+        base: '#eeede8',
+        design: 'tricolour',
+        bonnetNumber: { ...BONNET_NUMBER, x: -0.3 }, // on the white beside them
+      },
       { name: 'Chamonix white', base: '#eae8de', finish: 'gloss' },
       { name: 'Polaris silver', base: '#a8abad', finish: 'metallic' },
       { name: 'Golf yellow', base: '#eeb01c', finish: 'gloss' },

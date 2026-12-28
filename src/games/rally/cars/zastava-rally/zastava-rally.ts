@@ -1,3 +1,4 @@
+import type { BonnetNumber } from '../shared/rally-badge';
 import { deriveSetups } from '../../physics/car-setup';
 import type { BrakeSet } from '../../physics/brakes';
 import type { AxleDef } from '../../physics/types';
@@ -57,6 +58,14 @@ const BRAKES: BrakeSet = {
  * Zastava 101 Rally Edition - the road car's shell (cars/zastava-101) as a two-door, 10 cm shorter, built up into a
  * wide-arch rally car: a boosted 1.4 turbo, close gears, a plated diff, 15" wheels and a big wing.
  */
+const BONNET_NUMBER: BonnetNumber = {
+  z: 1.1,
+  height: 0.235,
+  color: '#141517',
+  disc: '#f4f2ec',
+  ring: '#141517',
+};
+
 export const zastavaRally: CarDef = {
   id: 'zastava_rally',
   name: 'Zastava 101 Rally Edition',
@@ -176,11 +185,17 @@ export const zastavaRally: CarDef = {
         base: '#eeebe4',
         finish: 'pearl',
         design: 'own',
+        bonnetNumber: BONNET_NUMBER,
       },
-      { name: 'Pearl white', base: '#eeebe4', finish: 'pearl' },
-      { name: 'Signal red', base: '#b01c1c' },
-      { name: 'English green', base: '#004225' },
-      { name: 'Dark blue', base: '#1b2b4f' },
+      {
+        name: 'Pearl white',
+        base: '#eeebe4',
+        finish: 'pearl',
+        bonnetNumber: BONNET_NUMBER,
+      },
+      { name: 'Signal red', base: '#b01c1c', bonnetNumber: BONNET_NUMBER },
+      { name: 'English green', base: '#004225', bonnetNumber: BONNET_NUMBER },
+      { name: 'Dark blue', base: '#1b2b4f', bonnetNumber: BONNET_NUMBER },
     ],
     rim: { color: '#b4924e', spokes: 14, style: 'spoke', caliper: '#c0141c' },
     wheelModel: 'fiesta_wheel.glb',
@@ -188,7 +203,6 @@ export const zastavaRally: CarDef = {
       'Wheel rim: "Ford Fiesta WRC" by kevin, sketchfab.com/3d-models/ford-fiesta-wrc-8b3f0c6876c74c0480ca04e698582db3, CC BY 4.0 (converted)',
     custom: { atlas: zastavaRallyAtlas, build: buildZastavaRallyBody },
     doorBadge: { z: -0.07, y: 0.62 },
-    bonnetNumber: { at: [0, 0.875, 1.1], size: 0.42 },
     wipers: zastava101.model.wipers,
     paintFinish: 'gloss',
     glass: { color: 0x2a343c, opacity: 0.4 },

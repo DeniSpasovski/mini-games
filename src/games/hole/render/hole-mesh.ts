@@ -82,7 +82,10 @@ export class HoleMesh {
   private pulseRing: Mesh;
   private pulseRing2: Mesh;
   private flash: Mesh;
-  private rimMat = new MeshBasicMaterial({ toneMapped: false });
+  private rimMat = new MeshBasicMaterial({
+    toneMapped: false,
+    vertexColors: true,
+  });
   private overlayMat = new MeshBasicMaterial({
     toneMapped: false,
     transparent: true,
@@ -160,11 +163,17 @@ export class HoleMesh {
       new MeshBasicMaterial({ color: 0x000000 }),
     );
 
-    // the rim starts inside the hole edge so it always overlaps the cut
-    this.rim = new Mesh(
-      new RingGeometry(0.45, 0.56, SIDES).rotateX(-Math.PI / 2),
-      this.rimMat,
+    // the rim starts inside the hole edge so it always overlaps the cut; three rows of vertices, so it can be
+    // shaded like a rounded lip
+    const rimGeo = new RingGeometry(0.45, 0.56, SIDES, 2).rotateX(-Math.PI / 2);
+    rimGeo.setAttribute(
+      'color',
+      new Float32BufferAttribute(
+        new Float32Array(rimGeo.getAttribute('position').count * 3),
+        3,
+      ),
     );
+    this.rim = new Mesh(rimGeo, this.rimMat);
     this.rim.position.y = RIM_Y;
     this.rimTop = new Mesh(
       new RingGeometry(0.5, 0.54, SIDES).rotateX(-Math.PI / 2),
@@ -212,7 +221,7 @@ export class HoleMesh {
 
   setColor(hex: number): void {
     const c = this.color.set(hex);
-    this.rimMat.color.copy(c);
+    shadeRim(this.rim.geometry, c);
     this.overlayMat.color.copy(c);
     this.glowMat.color.copy(c);
     this.pulseMat.color.copy(c).lerp(new Color(0xffffff), 0.5);
@@ -306,15 +315,40 @@ export class HoleMesh {
   }
 }
 
-/** Re-radius a RingGeometry(inner, outer, segments, 1) in place: first row of vertices = inner, second = outer. */
+/**
+ * The rim as a glossy rounded lip: a light line along its middle, darker edges, and the side away from the sun
+ * (north-west of the hole) catching more of it on the inside.
+ */
+function shadeRim(geo: BufferGeometry, color: Color): void {
+  const pos = geo.getAttribute('position');
+  const col = geo.getAttribute('color');
+  const row = pos.count / 3;
+  const c = new Color();
+  const white = new Color(0xffffff);
+  const black = new Color(0x000000);
+  for (let i = 0; i < pos.count; i++) {
+    const ring = Math.floor(i / row); // inner, middle, outer
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const lit = -(x * 0.8 + z * 0.6) / (Math.hypot(x, z) || 1); // 1 on the lit side
+    c.copy(color);
+    if (ring === 1) c.lerp(white, 0.22 + 0.2 * Math.max(0, lit));
+    else c.lerp(black, ring === 0 ? 0.28 - 0.14 * lit : 0.14);
+    col.setXYZ(i, c.r, c.g, c.b);
+  }
+  col.needsUpdate = true;
+}
+
+/** Re-radius a RingGeometry(inner, outer, segments, rows) in place, its rows of vertices spread from in to out. */
 function shapeRing(geo: BufferGeometry, inner: number, outer: number): void {
   const pos = geo.getAttribute('position');
-  const row = pos.count / 2;
+  const rows = (geo as RingGeometry).parameters.phiSegments + 1;
+  const row = pos.count / rows;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
     const r = Math.hypot(x, z) || 1;
-    const target = i < row ? inner : outer;
+    const target = inner + ((outer - inner) * Math.floor(i / row)) / (rows - 1);
     pos.setX(i, (x / r) * target);
     pos.setZ(i, (z / r) * target);
   }

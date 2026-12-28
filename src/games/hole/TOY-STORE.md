@@ -323,11 +323,10 @@ required families come first and have **all six sizes** (P0); the rest are P1. G
 Plus plush fixtures: `plush_keychain` (T1), `plush_pile` (T2, filler), `plush_bin` (T4), `plush_wall_shelf` (T8),
 `plush_pyramid` (T10), `plush_throne` (T14), and the landmark `landmark_big_ted` (T25, a brown-bear XXXL on colour blocks).
 
-Plush look (blocky, like the rest of the game): rounded-looking body from 2-3 stacked tapered boxes, big head, small
-muzzle box, ear boxes, stubby arms and legs, 2 eye boxes and a nose box **proud of the face by 1-3 cm** (the clip test
-fails flush faces). Panda = white body, black ears / eye patches / arms / legs. Gray rabbit = grey body, pale inner ears,
-pink nose, cotton tail, ears 1.8x the head height. Brown bear = brown body, tan muzzle and belly patch. Size classes
-vary the proportions a bit (XS has the biggest head: cuter). Optional bow / scarf colour per instance via `paint`.
+Plush look: a sitting soft toy in `mat: 'plush'` (egg body, big round head, stubby limbs, soft ears), embroidered
+eyes with a highlight, muzzle, belly patch, stitched seams and foot pads; each family is told apart from above by its
+ears, markings and extras (panda patches, long rabbit ears, trunk, horn, crest, mane). Bigger size classes get more
+facets and XS has the biggest head. Optional bow / scarf colour per instance via `paint`.
 
 ### 4.3 Non-edible assets (map furniture)
 

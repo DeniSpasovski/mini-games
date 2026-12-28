@@ -1,5 +1,6 @@
 import type { SuitId } from '../../assets/builders/crew-suit-designs';
 import type { PaintFinish } from './paint-finish';
+import type { BonnetNumber } from './rally-badge';
 import type { CarDef } from './types';
 
 /**
@@ -31,7 +32,7 @@ export type LiveryDesign =
   | 'sweep'
   /** Light blue fading to purple, torn black panels with paint runs (WRX STI). */
   | 'fade'
-  /** White, yellow along the sills and over the rear quarters, black, grey and red bars (Audi). */
+  /** White, yellow along the sills and over the rear quarters, black, grey and red bars (both Audis). */
   | 'bars';
 
 /** One entry of a car's livery menu: a livery, or a plain colour the car (or its maker) was sold in. */
@@ -47,6 +48,8 @@ export interface CarPaint {
   parts?: string;
   /** Wheel colour (default: the car's own). */
   rim?: string;
+  /** The player's car number on the bonnet (race cars; default: only on the door plates). */
+  bonnetNumber?: BonnetNumber;
 }
 
 /** A livery's colours and graphics, as the painters get them. */
@@ -59,6 +62,7 @@ export interface LiveryInfo {
   finish?: PaintFinish;
   parts?: string;
   rim?: string;
+  bonnetNumber?: BonnetNumber;
 }
 
 /**
@@ -99,8 +103,8 @@ export const liveryName = (def: CarDef, livery: number): string =>
     : def.model.paints[validLivery(def, livery)].name;
 
 /**
- * Colours and graphics of livery number `livery` on a car. No lettering: the car number + rally name are a separate door
- * decal (rally-badge.ts).
+ * Colours and graphics of livery number `livery` on a car. No lettering: the car number + rally name are separate
+ * decals (rally-badge.ts).
  */
 export function liveryInfo(def: CarDef, livery: number): LiveryInfo {
   const p: CarPaint = customColor(livery)
@@ -118,6 +122,7 @@ export function liveryInfo(def: CarDef, livery: number): LiveryInfo {
     finish: p.finish,
     parts: p.parts,
     rim: p.rim,
+    bonnetNumber: p.bonnetNumber,
   };
 }
 
