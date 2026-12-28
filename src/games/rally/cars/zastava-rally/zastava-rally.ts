@@ -22,7 +22,7 @@ const FRONT: AxleDef = {
 };
 
 const REAR: AxleDef = {
-  z: -1.47,
+  z: -1.37,
   track: 1.42,
   spring: 27000,
   bump: 2100,
@@ -54,8 +54,8 @@ const BRAKES: BrakeSet = {
 };
 
 /**
- * Zastava 101 Rally Edition - the road car's shell (cars/zastava-101) built up into a wide-arch rally car: a 1.3 on
- * twin carburettors turned to 8,000 rpm, close gears, a plated diff, 15" wheels and a big wing.
+ * Zastava 101 Rally Edition - the road car's shell (cars/zastava-101) as a two-door, 10 cm shorter, built up into a
+ * wide-arch rally car: a boosted 1.4 turbo, close gears, a plated diff, 15" wheels and a big wing.
  */
 export const zastavaRally: CarDef = {
   id: 'zastava_rally',
@@ -63,7 +63,7 @@ export const zastavaRally: CarDef = {
   className: 'Historic rally · FWD',
   pictureRoad: 'gravel',
   description:
-    'The "Stojadin" in full war paint: wide arches, a big wing and a screaming 1.3. Keep it on the cam.',
+    'The "Stojadin" in full war paint: two doors, wide arches, a big wing and a 1.4 turbo pulling at the front wheels.',
   headlights: {
     power: 1.1,
     color: 0xffe2b0,
@@ -74,20 +74,21 @@ export const zastavaRally: CarDef = {
   cameras: { hood: [1.09, 0.66], bumper: [0.55, 1.75] },
   sound: {
     layout: 'i4',
-    displacement: 1.3,
+    displacement: 1.4,
+    turbo: { antiLag: false },
     exhaust: 0.85,
-    intake: 0.9,
-    pops: 0.5,
+    intake: 0.7,
+    pops: 0.6,
     gearWhine: 0.55,
     gearbox: 'manual',
-    cam: 0.6,
-    roughness: 0.12,
+    cam: 0.25,
+    roughness: 0.1,
   },
   physics: {
     noTractionControl: true,
     noAbs: true,
-    mass: 790,
-    length: 3.98,
+    mass: 810,
+    length: 3.88,
     width: 1.7,
     height: 1.38,
     comHeight: 0.46,
@@ -115,29 +116,33 @@ export const zastavaRally: CarDef = {
       },
     ),
     engine: {
-      // ~128 hp at 7500 rpm: peaky, nothing much below 4000.
+      // The Fiat 1.4 turbo that fits these cars (1,372 cc, ~133 hp and ~205 Nm as standard) on more boost: ~170 hp at
+      // 6000 rpm, little below 2500.
       torqueCurve: [
-        [2000, 62],
-        [3500, 92],
-        [5000, 118],
-        [6500, 128],
-        [7500, 122],
-        [8300, 100],
+        [1500, 95],
+        [2500, 155],
+        [3000, 210],
+        [3500, 235],
+        [4500, 231],
+        [5500, 215],
+        [6000, 202],
+        [6500, 181],
+        [7000, 150],
       ],
-      idleRpm: 1100,
-      redlineRpm: 8200,
-      inertia: 0.09,
-      engineBrake: 45,
-      launchRpm: 5500,
+      idleRpm: 950,
+      redlineRpm: 6900,
+      inertia: 0.11,
+      engineBrake: 42,
+      launchRpm: 4200,
     },
     gearbox: {
-      ratios: [2.9, 2.05, 1.58, 1.26, 1.04],
+      ratios: [2.92, 1.95, 1.43, 1.13, 0.93],
       reverse: 3.2,
-      finalDrive: 4.7,
+      finalDrive: 3.9,
       shiftTime: 0.12,
       efficiency: 0.9,
-      upshiftRpm: 7900,
-      downshiftRpm: 5400,
+      upshiftRpm: 6500,
+      downshiftRpm: 3900,
     },
     drivetrain: {
       frontSplit: 1,
@@ -149,16 +154,16 @@ export const zastavaRally: CarDef = {
     hull: [
       [0.55, 0.04, 1.4, 0.3],
       [-0.55, 0.04, 1.4, 0.3],
-      [0.55, 0.04, -1.95, 0.3],
-      [-0.55, 0.04, -1.95, 0.3],
-      [0.55, 0.33, -0.33, 0.3],
-      [-0.55, 0.33, -0.33, 0.3],
-      [0.396, 0.62, -0.89, 0.3],
-      [-0.396, 0.62, -0.89, 0.3],
+      [0.55, 0.04, -1.85, 0.3],
+      [-0.55, 0.04, -1.85, 0.3],
+      [0.55, 0.33, -0.3, 0.3],
+      [-0.55, 0.33, -0.3, 0.3],
+      [0.396, 0.62, -0.8, 0.3],
+      [-0.396, 0.62, -0.8, 0.3],
       [0, 0.62, -0.09, 0.3],
-      [0, 0.06, -0.33, 0.3],
+      [0, 0.06, -0.3, 0.3],
       [0, 0.04, 1.4, 0.3],
-      [0, 0.04, -1.95, 0.3],
+      [0, 0.04, -1.85, 0.3],
     ],
     brakes: BRAKES,
     dragArea: 0.95,

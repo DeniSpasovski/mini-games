@@ -6,8 +6,8 @@ import { ATLAS } from '../zastava-101/paint';
 
 /**
  * Paint of the Rally Edition, on the road car's atlas layout (cars/zastava-101/paint.ts): the three-colour stripes and
- * the dust of a stage. The atlas's unused bottom chart holds the windscreen sun strip and a red patch (mud flaps,
- * harness). The start numbers are not painted: door plates and `bonnetNumber`.
+ * the dust of a stage. The atlas's unused bottom chart holds the windscreen sun strip, the mud flaps' rubber and a red
+ * patch (harness). The start numbers are not painted: door plates and `bonnetNumber`.
  */
 const { K, sidePx, topPx, frontPx, rearPx } = atlasKit(ATLAS);
 const W = Math.ceil(ATLAS.width * K);
@@ -21,11 +21,16 @@ export const STRIP = { w: 1.2, h: 0.14 };
 export const uvStrip = (u: number, v: number): Pt =>
   uv([(BX + 0.02 + u * STRIP.w) * K, (BY + 0.02 + v * STRIP.h) * K]);
 const RED_PATCH = [BX + 0.02, BY + 0.3, 0.2] as const;
-/** Every vertex of a red part (mud flap, harness strap) takes this texel. */
+/** Every vertex of a red part (tow strap, harness) takes this texel. */
 export const uvRed = uv([
   (RED_PATCH[0] + RED_PATCH[2] / 2) * K,
   (RED_PATCH[1] + RED_PATCH[2] / 2) * K,
 ]);
+
+/** The mud flaps' rubber (matt): moulded, dusty towards the bottom. */
+const FLAP = [BX + 0.3, BY + 0.3, 0.44, 0.5] as const;
+export const uvFlap = (u: number, v: number): Pt =>
+  uv([(FLAP[0] + u * FLAP[2]) * K, (FLAP[1] + v * FLAP[3]) * K]);
 
 const NAVY = '#1b2455';
 const YELLOW = '#f0b323';
@@ -143,19 +148,16 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
           );
       });
     }
-    // One stripe over the tail, left of centre: up the tail panel and hatch, and over the rear screen's frame.
-    const tail: [number, number, string][] = [
-      [0.19, 0.262, RED],
-      [0.262, 0.282, YELLOW],
-      [0.282, 0.352, NAVY],
-    ];
-    for (const [x0, x1, color] of tail) {
-      on('rear', () => fill(rect(x0, 0.15, x1, 0.8), rearPx, color));
-      on('top', () => {
-        fill(rect(-2.2, x0, -1.66, x1), topPx, color);
-        fill(rect(-1.31, x0, -1.16, x1), topPx, color);
-      });
-    }
+    // The same pair over the tail, clear of the lamps: rear screen frame, hatch and tail panel.
+    for (const s of [1, -1])
+      for (const [d0, d1, color] of BAND) {
+        const [x0, x1] = [s * (0.33 - d0), s * (0.33 - d1)];
+        on('rear', () => fill(rect(x0, 0.15, x1, 0.8), rearPx, color));
+        on('top', () => {
+          fill(rect(-2.2, x0, -1.66, x1), topPx, color);
+          fill(rect(-1.31, x0, -1.16, x1), topPx, color);
+        });
+      }
   }
 
   // Windscreen sun strip.
@@ -177,6 +179,37 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
     RED_PATCH[2] * K,
     RED_PATCH[2] * K,
   );
+
+  // Mud flaps: red rubber, the grooves between its ribs darker, scuffed, caked with dust at the bottom.
+  {
+    const rng = new Rng(77);
+    const [fx, fy, fw, fh] = FLAP.map((v) => v * K);
+    ctx.fillStyle = '#8f1318';
+    ctx.fillRect(fx - 3, fy - 3, fw + 6, fh + 6);
+    for (let i = 0; i <= 9; i++) {
+      const x = fx + (i / 9) * fw;
+      const g = ctx.createLinearGradient(x - fw / 26, 0, x + fw / 26, 0);
+      g.addColorStop(0, 'rgba(30,4,6,0)');
+      g.addColorStop(0.5, 'rgba(30,4,6,0.6)');
+      g.addColorStop(1, 'rgba(30,4,6,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - fw / 26, fy, fw / 13, fh);
+    }
+    for (let i = 0; i < 2600; i++) {
+      const v = 1 - rng.next() ** 1.7;
+      ctx.fillStyle =
+        rng.next() < 0.3
+          ? `rgba(20,6,6,${0.1 + 0.2 * rng.next()})`
+          : `rgba(150,124,92,${0.1 + 0.35 * v * rng.next()})`;
+      const w = 1 + 2.5 * rng.next();
+      ctx.fillRect(fx + rng.next() * fw, fy + v * fh, w, w * (1 + rng.next()));
+    }
+    const dust = ctx.createLinearGradient(0, fy, 0, fy + fh);
+    dust.addColorStop(0.25, 'rgba(140,116,86,0)');
+    dust.addColorStop(1, 'rgba(140,116,86,0.55)');
+    ctx.fillStyle = dust;
+    ctx.fillRect(fx, fy, fw, fh);
+  }
 
   // Use: dust thrown up along the sills and behind the wheels, stone chips on the leading edges.
   const rng = new Rng(1300);
@@ -225,6 +258,7 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
 export const zastavaRallyAtlas: CarAtlas = {
   width: W,
   height: H,
+  matteRect: FLAP.map((v) => v * K) as [number, number, number, number],
   paint,
   crew: (info) =>
     info.design === 'own'

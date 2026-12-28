@@ -1,10 +1,10 @@
 # Zastava 101 Rally Edition (`zastava_rally`)
 
-The [Zastava 101](../zastava-101/) built up into a historic rally car, a test car for now. It is the road car's own
-hand-built shell, panel gaps included, with the rally kit added **in code**: wide riveted arches, air dam and splitter,
-canards, side skirts, a big rear wing, a diffuser with twin pipes, the round-lamp nose with four covered driving lamps,
-bonnet louvres, scoops, a roll cage and bucket seats. Pearl white with blue, yellow and red stripes. A peaky 1.3 in a
-790 kg car: keep it above 5,000 rpm.
+The [Zastava 101](../zastava-101/) as a two-door historic rally car, a test car for now. It is the road car's own
+hand-built shell, panel gaps included, 10 cm shorter and without the rear doors, with the rally kit added **in code**:
+wide riveted arches with open vents behind the rear wheels, air dam and splitter, canards, side skirts, a big rear wing,
+a diffuser with twin pipes, the round-lamp nose with four covered driving lamps, bonnet louvres, scoops, a roll cage and
+bucket seats. Pearl white with blue, yellow and red stripes. A Fiat 1.4 turbo in an 810 kg car: it pulls from 3,000 rpm.
 
 ![Front three-quarter](screenshots/front-34.jpg)
 
@@ -20,19 +20,19 @@ npm run dev     # /games/rally/car-viewer.html?car=zastava_rally
 
 | Stat       | Value                                                      |
 | ---------- | ---------------------------------------------------------- |
-| Drivetrain | FWD, close 5-speed, final drive 4.7, plated differential   |
-| Engine     | ~128 hp at 7500 rpm, 128 Nm peak, redline 8200 rpm         |
-| Mass       | 790 kg                                                     |
+| Drivetrain | FWD, close 5-speed, final drive 3.9, plated differential   |
+| Engine     | 1.4 turbo, ~170 hp at 6000 rpm, 235 Nm at 3500 rpm         |
+| Mass       | 810 kg                                                     |
 | Wheels     | 15"; tarmac 200/50, mixed 185/55, gravel 165/65 R15        |
 | Brakes     | vented 257 mm front discs, solid 227 mm rear discs, no ABS |
-| Top speed  | 182 km/h                                                   |
+| Top speed  | 200 km/h                                                   |
 
 | 0-100 km/h / 100-0 km/h | Tarmac | Dusty tarmac | Gravel | Loose gravel |
 | ----------------------- | ------ | ------------ | ------ | ------------ |
-| 0-100 km/h              | 6.8 s  | 7.8 s        | 8.2 s  | 9.1 s        |
-| 100-0 km/h, full brake  | 34 m   | 45 m         | 47 m   | 50 m         |
+| 0-100 km/h              | 6.1 s  | 7.0 s        | 7.5 s  | 8.4 s        |
+| 100-0 km/h, full brake  | 36 m   | 47 m         | 48 m   | 52 m         |
 
-Measured as the road car's (`straight()` in `integration-tests/rally/handling-harness.ts`).
+Flat ground, each surface on its own tyre and set-up (`straight()` in `integration-tests/rally/handling-harness.ts`).
 
 ## Credits and licence
 

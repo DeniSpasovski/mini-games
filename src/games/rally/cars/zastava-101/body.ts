@@ -427,9 +427,9 @@ export function buildZastavaBody(rally = false): {
       .reverse()
       .map(edge),
   ];
-  const windows = (
-    rally ? B.TWO_DOOR.windows : [B.WINDOW_F, B.WINDOW_R]
-  ).map((w) => roundedPoly(w, 0.035, 5));
+  const windows = (rally ? B.TWO_DOOR.windows : [B.WINDOW_F, B.WINDOW_R]).map(
+    (w) => roundedPoly(w, 0.035, 5),
+  );
   for (const s of [1, -1]) {
     const on = (dx: number) => (z: number, y: number) =>
       vtx(s * (B.cabinX(z, y) + dx), y, z, uvSide(s, z, y));

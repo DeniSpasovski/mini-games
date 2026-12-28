@@ -63,7 +63,7 @@ The stages run at any time of day, night included:
 | [Bimmer GT2](cars/bimmer-gt2/)                   | RWD   | E92 GT2 racer from a CC BY Sketchfab GLB                                       |
 | [Subaru WRX STI 22B](cars/subie-22b/)            | AWD   | 1998 22B coupe from a CC BY Sketchfab GLB, yellow side swoosh                  |
 | [Zastava 101](cars/zastava-101/)                 | FWD   | hand-built from a blueprint                                                    |
-| [Zastava 101 Rally Edition](cars/zastava-rally/) | FWD   | the Zastava as a wide-arch rally car, built in code (test)                     |
+| [Zastava 101 Rally Edition](cars/zastava-rally/) | FWD   | the Zastava as a two-door wide-arch rally car (test)                           |
 | [Fiesta WRC](cars/fiesta/)                       | AWD   | WRC Fiesta with a visible cockpit                                              |
 | [Citroen C4 WRC](cars/citroen-c4/)               | AWD   | 2007 WRC C4 with a visible cockpit                                             |
 | [Lancer EVO VI](cars/lancer-evo-6/)              | AWD   | 1999-style Lancer with a visible cockpit                                       |

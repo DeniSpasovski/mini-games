@@ -2,7 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, test } from '@rstest/core';
 import { ALL_CARS } from '../../src/games/rally/cars';
 import type { CarDef } from '../../src/games/rally/cars/shared/types';
-import { MUD_FLAPS } from '../../src/games/rally/cars/zastava-rally/body';
+import {
+  MUD_FLAPS,
+  shorten,
+} from '../../src/games/rally/cars/zastava-rally/body';
 import { autoHull } from '../../src/games/rally/physics/hull';
 
 /**
@@ -17,7 +20,7 @@ type P = [number, number, number];
 const isRubber = (car: CarDef, [x, y, z]: P): boolean =>
   car.id === 'zastava_rally' &&
   Math.abs(Math.abs(x) - 0.73) < 0.11 &&
-  MUD_FLAPS.some(([fz, , y1]) => Math.abs(z - fz) < 0.04 && y < y1);
+  MUD_FLAPS.some(([fz, , y1]) => Math.abs(z - shorten(fz)) < 0.05 && y < y1);
 
 /** Body vertices in model space (y = 0 = ground at the standard ride height, z forward). */
 function bodyPoints(car: CarDef): P[] | null {
