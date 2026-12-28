@@ -266,8 +266,7 @@ const shellCut: Grooved[] = [];
 /**
  * `rally`: the shell for the Rally Edition (cars/zastava-rally), which fits its own nose (grille, lamps, valance),
  * bucket seats and exhaust: leaves out the road car's grille and headlamps, front bumper, seats and rear bench,
- * tail number plate and exhaust pipe; bonnet vents; a slim
- * chrome rear bumper.
+ * bonnet vents, tail number plate and exhaust pipe, and has a slim chrome rear bumper.
  */
 export function buildZastavaBody(rally = false): {
   paint: BufferGeometry;

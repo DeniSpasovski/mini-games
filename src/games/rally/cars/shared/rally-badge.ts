@@ -159,7 +159,7 @@ export function paintRoundel(
   ctx.clearRect(0, 0, S, S);
   for (const [r, color] of [
     [0.49, INK],
-    [0.472, '#f4f2ec'],
+    [0.455, '#f4f2ec'],
   ] as const) {
     ctx.beginPath();
     ctx.arc(S / 2, S / 2, S * r, 0, Math.PI * 2);
@@ -232,7 +232,8 @@ export function badgeMaterial(
   map.anisotropy = 8;
   return new MeshStandardMaterial({
     map,
-    roughness: 0.38,
+    // The bonnet mirrors the sky: matt film there, so the number stays black.
+    roughness: face === 'plate' ? 0.38 : 0.85,
     metalness: 0.05,
     alphaTest: 0.5,
     polygonOffset: true,

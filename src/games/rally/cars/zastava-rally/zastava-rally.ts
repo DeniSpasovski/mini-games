@@ -145,7 +145,7 @@ export const zastavaRally: CarDef = {
       frontDiffLock: 380,
       rearDiffLock: 0,
     },
-    // The road car's hull, out to the arches, and the wing.
+    // The road car's hull, out to the arches and the longer nose.
     hull: [
       [0.55, 0.04, 1.4, 0.3],
       [-0.55, 0.04, 1.4, 0.3],
@@ -179,6 +179,8 @@ export const zastavaRally: CarDef = {
     ],
     rim: { color: '#b4924e', spokes: 14, style: 'spoke', caliper: '#c0141c' },
     wheelModel: 'fiesta_wheel.glb',
+    credit:
+      'Wheel rim: "Ford Fiesta WRC" by kevin, sketchfab.com/3d-models/ford-fiesta-wrc-8b3f0c6876c74c0480ca04e698582db3, CC BY 4.0 (converted)',
     custom: { atlas: zastavaRallyAtlas, build: buildZastavaRallyBody },
     doorBadge: { z: -0.07, y: 0.62 },
     bonnetNumber: { at: [0, 0.875, 1.1], size: 0.42 },
