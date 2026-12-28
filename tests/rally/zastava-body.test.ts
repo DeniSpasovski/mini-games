@@ -44,7 +44,7 @@ describe('zastava 101 body', () => {
     let tris = pos.count / 3;
     for (const g of Object.values(parts))
       tris += g.getAttribute('position').count / 3;
-    // Body + cabin; the wheels add ~3.6k x 4.
-    expect(tris).toBeLessThan(29000);
+    // Body + cabin with the cut panel gaps; the wheels add ~3.6k x 4.
+    expect(tris).toBeLessThan(48000);
   });
 });

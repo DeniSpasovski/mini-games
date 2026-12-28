@@ -26,6 +26,7 @@ import {
   type P2,
   type V3,
 } from '../shared/mesh-kit';
+import { cutPanelGaps, type Grooved } from '../shared/panel-gaps';
 import * as B from './blueprint';
 import {
   bulb,
@@ -39,6 +40,7 @@ import {
   walls,
 } from './lamps';
 import { uvFront, uvRear, uvSide, uvTop } from './paint';
+import { zastavaSeams } from './shut-lines';
 
 /**
  * Zastava 101 body, built from the blueprint dimensions in blueprint.ts.
@@ -52,6 +54,7 @@ import { uvFront, uvRear, uvSide, uvTop } from './paint';
  *  - cabin sides (pillars, door frames): a polygon with the window openings, on the leaning
  *    side-glass plane;
  *  - nose and tail panels.
+ * The shut lines (shut-lines.ts) are then cut into the shell as real gaps.
  * Then: wheel wells + floor, glass and rubbers, cabin, bumpers, lamps, grille, mirrors,
  * handles, wipers, gutters, exhaust.
  */
@@ -256,6 +259,9 @@ const addV = (p: V3, d: V3, k: number): V3 => [
  * The cockpit's `seat.drop` (zastava-101.ts), where the crew sits.
  */
 export const SEAT_DROP = 0.15;
+
+/** The shell with its gaps, cut once (the same for every car built). */
+let shellCut: Grooved | undefined;
 
 export function buildZastavaBody(): {
   paint: BufferGeometry;
@@ -1085,12 +1091,14 @@ export function buildZastavaBody(): {
   trimParts.push(cyl(0.024, 0.2, 10, 0.42, 0.262, -2.13, 'z'));
 
   const empty = emptyGeometry;
+  shellCut ??= cutPanelGaps(paint.pos, paint.uv, zastavaSeams());
+  const shell = { skin: shellCut.skin.clone(), dark: shellCut.dark.clone() };
   return {
-    paint: paint.geometry(35),
+    paint: shell.skin,
     parts: {
       plain: painted.geometry(30),
       carbon: empty(),
-      trim: mergeAll([trim.geometry(40), ...trimParts]),
+      trim: mergeAll([trim.geometry(40), shell.dark, ...trimParts]),
       mesh: mergeAll([mesh.geometry(), ...meshParts]),
       glass: mergeAll([glass.geometry(), ...glassParts]),
       lights: mergeAll([...lights, ...lightParts, lightSoup.geometry(30)]),
