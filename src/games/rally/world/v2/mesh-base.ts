@@ -453,9 +453,9 @@ type NetMatId = Exclude<
 >;
 /** The pavings on a baked road surface (engine/road-surface.ts): its id, layer and tone. */
 const BAKED = {
-  motorway: ['road_motorway', 2, 1],
+  motorway: ['road_motorway', 2, 2.6],
   // (a fork: the same asphalt with no direction, brought to the motorway's own tone)
-  junctionMw: ['road_tarmac_new_junction', 1, 1.12],
+  junctionMw: ['road_tarmac_new_junction', 1, 2.9],
 } as const;
 
 export type MatId =

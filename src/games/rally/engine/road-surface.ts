@@ -133,6 +133,8 @@ const TINT: Partial<Record<RoadSurfaceId, readonly [number, number, number]>> =
         ] as const
       ).map((id) => [id, [0.78, 0.76, 0.73] as const]),
     ),
+    // (a sun-bleached warm grey, as light as the roads beside it in photos)
+    road_motorway: [1, 0.975, 0.935],
     // (the fresh tile is baked dark already: a touch warmer, not darker)
     road_tarmac_new: [0.96, 0.95, 0.93],
     road_tarmac_new_junction: [0.96, 0.95, 0.93],
