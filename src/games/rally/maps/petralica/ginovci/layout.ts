@@ -433,8 +433,8 @@ export const LOT: P[] = [
   [-1354.4, 3865.5],
 ];
 
-/** Barriers across the mouth of the street and the lot (the main road stays open): x, m apart one barrier. */
-export const CLOSED_FROM = -1319.4;
+/** Barriers across the mouth of the street and the lot (the main road stays open): from this x, one every 2.2 m. */
+const CLOSED_FROM = -1319.4;
 export const CLOSED_COUNT = 5;
 export const closedAt = (i: number): P => {
   const x = CLOSED_FROM + (i + 0.5) * 2.2;

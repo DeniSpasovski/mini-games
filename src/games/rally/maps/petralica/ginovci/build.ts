@@ -481,10 +481,61 @@ function canopy(l: Local, w: number, d: number, h: number): void {
   );
 }
 
-/** The strips of trodden gravel between the road's edge and the fences. */
 /** Bleached by the sun like the old roads round it: the lots' asphalt texture is that of a new one. */
 const OLD_ASPHALT = new Color(1.6, 1.53, 1.42);
 
+/** The iron railing round the green, open at its corners and where a path comes in. */
+function greenRail(j: Frame, lift: Lift): void {
+  const corners = v2([...GREEN, GREEN[0]]);
+  const doors = GREEN_PATHS.flatMap((path) =>
+    v2([path[0], path[path.length - 1]]),
+  );
+  for (let i = 1; i < corners.length; i++) {
+    const [a, b] = [corners[i - 1], corners[i]];
+    const len = a.distanceTo(b);
+    const at = (d: number) => a.clone().lerp(b, d / len);
+    const open = doors
+      .map((p) => p.clone().sub(a).dot(b.clone().sub(a)) / len)
+      .filter((d, k) => d > 0 && d < len && at(d).distanceTo(doors[k]) < 0.8)
+      .sort((p, q) => p - q);
+    // (from, to) of each stretch along this side
+    const ends = [1.1, ...open.flatMap((d) => [d - 1, d + 1]), len - 1.1];
+    for (let e = 0; e < ends.length; e += 2)
+      if (ends[e + 1] - ends[e] > 0.8)
+        railing(j, at(ends[e]), at(ends[e + 1]), lift);
+  }
+}
+
+function railing(j: Frame, from: Vector2, to: Vector2, lift: Lift): void {
+  const mid = from.clone().lerp(to, 0.5);
+  for (const y of [0.35, 0.7])
+    j.sweep(
+      'metal',
+      [from, mid, to],
+      [
+        [-0.02, y],
+        [-0.02, y + 0.04],
+        [0.02, y + 0.04],
+        [0.02, y],
+        [-0.02, y],
+      ],
+      '#2f3331',
+      { lift },
+    );
+  const n = Math.max(1, Math.round(from.distanceTo(to) / 1.8));
+  for (let k = 0; k <= n; k++) {
+    const p = from.clone().lerp(to, k / n);
+    const y = lift(p.x, p.y);
+    j.box(
+      'metal',
+      [p.x - 0.025, y - 0.1, p.y - 0.025],
+      [p.x + 0.025, y + 0.76, p.y + 0.025],
+      '#2f3331',
+    );
+  }
+}
+
+/** The strips of trodden gravel between the road's edge and the fences. */
 function verges(f: (x: number, z: number) => Frame, lift: Lift): void {
   for (const side of [1, -1] as const)
     for (let s = 22; s < STREET_END; s += 2) {
@@ -657,40 +708,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
 
   yield;
 
-  const rail = v2([...GREEN, GREEN[0]]);
-  for (let i = 1; i < rail.length; i++) {
-    const [a, b] = [rail[i - 1], rail[i]];
-    const len = a.distanceTo(b);
-    // (a gap to walk in at every corner)
-    const from = a.clone().lerp(b, 1.1 / len);
-    const to = a.clone().lerp(b, 1 - 1.1 / len);
-    const mid = from.clone().lerp(to, 0.5);
-    for (const y of [0.35, 0.7])
-      j.sweep(
-        'metal',
-        [from, mid, to],
-        [
-          [-0.02, y],
-          [-0.02, y + 0.04],
-          [0.02, y + 0.04],
-          [0.02, y],
-          [-0.02, y],
-        ],
-        '#2f3331',
-        { lift },
-      );
-    const n = Math.max(1, Math.round(from.distanceTo(to) / 1.8));
-    for (let k = 0; k <= n; k++) {
-      const p = from.clone().lerp(to, k / n);
-      const y = lift(p.x, p.y);
-      j.box(
-        'metal',
-        [p.x - 0.025, y - 0.1, p.y - 0.025],
-        [p.x + 0.025, y + 0.76, p.y + 0.025],
-        '#2f3331',
-      );
-    }
-  }
+  greenRail(j, lift);
 
   const put = (x: number, z: number, yaw = MAIN_YAW) =>
     place(bucket, x, z, yaw, lift(x, z));
