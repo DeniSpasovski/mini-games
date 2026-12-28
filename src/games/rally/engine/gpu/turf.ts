@@ -41,6 +41,9 @@ import type { F, V2, V3, V4 } from './world';
 /** The blades thin out between these (m from the camera). */
 export const TURF = { from: 30, to: 52 };
 
+/** The blades stand this far apart (m). */
+const APART = 0.05;
+
 type U = Node<'uint'>;
 
 /** Four random numbers 0..1 of a cell (pcg2d, 16 bits each): one hash for all a blade needs. */
@@ -109,6 +112,8 @@ export function turf(
   away: F,
   /** Mean height (m), cover, tufts (`TurfDef`), where the camera looks. */
   look: V3,
+  /** How far apart the blades stand (m); narrower where they stand closer. */
+  apart = APART,
 ): V3 {
   return Fn(() => {
     const out = vec3(ground).toVar();
@@ -139,11 +144,11 @@ export function turf(
       const level = floor(
         clamp(log2(away.div(9)).add(gradientNoise()), 0, 3),
       ).toVar();
-      const cell = exp2(level).mul(0.05).toVar() as unknown as F;
+      const cell = exp2(level).mul(apart).toVar() as unknown as F;
       const pixel = min(length(g.dx), length(g.dy));
       const half = clamp(
         pixel.mul(0.8),
-        exp2(level.mul(0.7)).mul(0.0085),
+        exp2(level.mul(0.7)).mul((0.0085 * apart) / APART),
         cell.mul(0.34),
       ).toVar();
       // Tufts and thin patches: the height drifts over a metre or two.

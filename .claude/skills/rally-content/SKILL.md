@@ -71,7 +71,7 @@ use `ALL_CARS`), marked TEST in the menus / HUD / tool pages, and left out of `n
 Car-specific extras (e.g. a custom part builder) go in the car's folder; code used by every car (types, body,
 model, parts, livery, glTF import) lives in `cars/shared/`.
 
-- `sound`: engine layout, displacement, exhaust / intake, turbo + anti-lag, pops, gearbox, whine, cam - match the real engine
+- `sound`: engine layout, displacement, exhaust / intake, turbo + anti-lag + `bov`, pops, gearbox, whine, cam, `pipes` (header / tail m, merge, muffler, exit), `cabin`, `rearEngine` - match the real engine
   (rally `DETAILS.md` "Sound"; `tests/rally/engine-sound.test.ts` checks the ranges).
 - Every car needs a body for when it has no GLB or the GLB fails: `model.custom` (hand-built, below) or `model.profile`
   (an imported car's boxy stand-in: its side outline extruded to the body width with glass + lamps,
@@ -90,7 +90,8 @@ model, parts, livery, glTF import) lives in `cars/shared/`.
 - `model.rim`: `color`, `spokes`, `style` spoke|steel (the procedural wheel, until / unless a wheel GLB loads).
 - Livery = the car's atlas painter (`CarAtlas.paint`, rally-livery skill) for the entries of the car's `model.paints`
   (liveries, then factory colours; rally `DETAILS.md` -> Liveries; no real brand logos).
-  Liveries carry **no numbers / lettering**: the car number + rally name are the door plate
+  Liveries paint **no numbers / lettering**: a race livery may ask for the player's number on the bonnet (`bonnetNumber` in
+  `cars/shared/livery.ts`, a decal), the car number + rally name are the door plate
   (`cars/shared/rally-badge.ts`, a decal projected onto the paint). Place it per car with `model.doorBadge`
   (`z`, `y`, optional `tilt` in degrees to follow a sloping body line, optional `over` parts it covers): imported cars take it from
   `scripts/car-model/door-plate.py` (rule in its header); check both sides in the car viewer with `&num=7&rally=<map>` - clear of handles / seams.

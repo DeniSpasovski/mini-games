@@ -142,6 +142,13 @@ export interface MapDef {
       uneven: number;
       fine?: number;
       straw?: number;
+      /**
+       * A dry stand (not in spring): `oats` = the share of the seed heads that are loose and nodding, pale spikelets
+       * hanging from the stem (the stand leans more and stays green low down); `dead` = the share of the stems that are
+       * last year's, dark and taller.
+       */
+      oats?: number;
+      dead?: number;
     };
   };
   /**
@@ -1164,6 +1171,11 @@ export interface RoadDef {
     from?: number;
     to?: number;
     flat?: string[];
+    /**
+     * Pale matted dead grass from the road's edge to `straw` m out, over the worn soil and grit (summer and autumn; not
+     * on `flat` covers). Drawn only (the WebGPU ground), nothing the wheels feel.
+     */
+    straw?: number;
   };
   /** Centre crown height (m). */
   crown: number;
@@ -1705,6 +1717,11 @@ export interface ScatterRule {
   density: number;
   /** Detail layer: dense small things only generated close to the camera. */
   detail?: boolean;
+  /**
+   * An uncut stand of tall grass with no bald spots (`MapDef.grassCover.bald`): the verge along a field. Drawn as
+   * blades only (WebGPU), no cards on older GPUs.
+   */
+  stand?: boolean;
   /** Min / max distance from the road EDGE (m). */
   minRoadDist?: number;
   maxRoadDist?: number;

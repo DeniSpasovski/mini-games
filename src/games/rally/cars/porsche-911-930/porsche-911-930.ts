@@ -73,6 +73,14 @@ const BRAKES: BrakeSet = {
   },
 };
 
+/** Black on a white disc, as race cars of the 1970s carried it. */
+const BONNET_NUMBER = {
+  z: 1.6,
+  height: 0.27,
+  color: '#141518',
+  disc: '#f2f1ec',
+};
+
 /**
  * Porsche 911 (930) (`porsche_911_930`) - the 1975 911 Turbo: a CC BY Sketchfab model kept as it is (flat paint, own lamps
  * and rim, no interior: tinted glass), mapped to game parts by material only (model.source.json). Test car (release.ts).
@@ -105,17 +113,26 @@ export const porsche911930: CarDef = {
     spill: 0.26,
   },
   cameras: { hood: [1.05, 0.96], bumper: [0.51, 2.33] },
-  // 3.0 l turbo flat-six (an inline six fires the same even pattern), road silencer, manual box.
+  // 3.0 l turbo flat-six, road silencer, manual box.
   sound: {
-    layout: 'i6',
+    layout: 'flat6',
     displacement: 3,
     exhaust: 0.35,
     intake: 0.3,
-    turbo: { antiLag: false },
+    turbo: { antiLag: false, bov: 'flutter' },
     pops: 0.15,
-    gearWhine: 0.5,
+    gearWhine: 0.2,
     gearbox: 'manual',
     cam: 0.1,
+    pipes: {
+      header: 0.9,
+      tail: 1.0,
+      layout: 'single',
+      muffler: 0.6,
+      exit: 'rear',
+    },
+    cabin: 'road',
+    rearEngine: true,
   },
   physics: {
     mass: MASS, // 1975 911 Turbo kerb weight
@@ -230,8 +247,14 @@ export const porsche911930: CarDef = {
         base: '#a5a9ab',
         design: 'own',
         finish: 'metallic',
+        bonnetNumber: BONNET_NUMBER,
       },
-      { name: 'Sky blue and orange', base: '#8fc3df', design: 'stripe' },
+      {
+        name: 'Sky blue and orange',
+        base: '#8fc3df',
+        design: 'stripe',
+        bonnetNumber: BONNET_NUMBER,
+      },
     ],
     // The model's own five-spoke rim (porsche_911_930_wheel.glb), de-cambered and centred on the hub.
     rim: { color: '#c9ccd0', spokes: 5, style: 'spoke', caliper: false },

@@ -617,9 +617,9 @@ export class ScatterField {
     // (they keep their place among the rules: the others' plants and every patch stand where they do without a GPU)
     for (const r of this.grassRules) this.notHere.add(r);
     // (shader grass: the ground draws the turf, world/shader-plants.ts the tall plants, no cards)
-    if (shaded)
-      for (const r of [...this.detailRules, ...this.nearRules])
-        if (CARPET_GRASS.has(r.asset) || plantKind(r)) this.notHere.add(r);
+    for (const r of [...this.detailRules, ...this.nearRules])
+      if (shaded ? CARPET_GRASS.has(r.asset) || plantKind(r) : r.stand)
+        this.notHere.add(r);
     if (ctx.landcover)
       for (const r of [...scatter, ...detail, ...this.grassRules])
         if (r.cover) this.coverMasks.set(r, ctx.landcover.zoneMask(r.cover));
@@ -649,6 +649,7 @@ export class ScatterField {
     let crop: string | null | undefined;
     let tall = 0;
     let height = 0;
+    let stand = 0;
     let reed = 0;
     let low = 0;
     let lowHeight = 0;
@@ -709,6 +710,7 @@ export class ScatterField {
       const w = n * boost * 0.4 * density * (0.6 + 0.4 * grown);
       tall += w;
       height += w * plantHeight(rule) * (0.5 + 0.5 * grown);
+      if (rule.stand) stand += w;
     }
     if (tall + reed + low + out[1] <= 0) return;
     if (
@@ -723,9 +725,9 @@ export class ScatterField {
     if (tall > 0) {
       const edge = this.edgeOf(x, z, rd);
       out[3] = (height / tall / 2) * (0.5 + 0.5 * edge);
-      out[0] = this.baldAt(x, z)
-        ? 0
-        : 1 - Math.exp(-tall * (0.45 + 0.55 * edge));
+      // (a stand has no bald spots: only what else grows there does)
+      const grows = this.baldAt(x, z) ? stand : tall;
+      out[0] = 1 - Math.exp(-grows * (0.45 + 0.55 * edge));
     }
     // Short dry grass stands in tufts a metre or so wide where nothing taller does (on soil the ground draws none).
     const tufts = Math.min(LOW_MOST, 1 - Math.exp(-low * LOW_COVER));

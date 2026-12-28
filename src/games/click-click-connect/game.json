@@ -1,0 +1,18 @@
+{
+  "id": "click-click-connect",
+  "title": "Click Click Connect",
+  "version": "0.1.0",
+  "description": "Join matching animal or car cards with a line of at most two turns until the board is empty.",
+  "genre": "Puzzle",
+  "inputs": "touch, mouse, pad",
+  "accent": "#ffc83d",
+  "onAccent": "#2a1c00",
+  "pages": [
+    {
+      "id": "play",
+      "entry": "pages/play.ts",
+      "title": "Click Click Connect",
+      "label": "Play"
+    }
+  ]
+}

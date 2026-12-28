@@ -43,7 +43,7 @@ import { rimRadius } from '../cars/shared/tyre-mesh';
  * Car viewer: inspect and iterate on car models.
  * `view=hood` / `view=bumper` = the game's in-car cameras on this car.
  *   car-viewer.html?car=skoda_rally&livery=3&paint=%23ff0000&steer=0.5&susp=0.3&hull=1&wire=1&view=side&num=7&rally=petralica
- * `num` = door plate car number (0 = no plate), `rally` = map id whose name is on the plate.
+ * `num` = car number on the door plates and the livery's bonnet (0 = none), `rally` = map id whose name is on the plate.
  * Every variable in the left panel is mirrored into the URL.
  * Free camera (close-ups, screenshots): `cam=x,y,z` (model space, metres, +z = nose, +x = the car's left),
  * `look=x,y,z` (default 0,0.6,0), `fov` (degrees, default 45; a small fov from far away is near-orthographic)
@@ -267,7 +267,8 @@ function fillLiveries(): void {
     .querySelector('select')!
     .replaceChildren(
       ...getCar(state.car).model.paints.map(
-        (p, i) => new Option(`${i} ${p.name}`, String(i)),
+        (p, i) =>
+          new Option(`${i} ${p.name}${p.bonnetNumber ? ' #' : ''}`, String(i)),
       ),
     );
   liveryCtl.set(String(state.livery));
@@ -304,7 +305,7 @@ vars.checkbox('Driver and co-driver', state.crew, (v) => {
   sync();
   seatCrew();
 });
-const numCtl = vars.seed('Door plate #', state.num, (v) => {
+const numCtl = vars.seed('Car number', state.num, (v) => {
   state.num = v <= 0 ? 0 : clampCarNumber(v);
   numCtl.set(state.num);
   sync();
@@ -926,9 +927,10 @@ if (spot.surface)
     shell.onFrame(() => b.update(camera, shell.env.sun));
   });
 
-// Console handle for debugging: __carViewer.model, __carViewer.shell
+// Console handle for debugging: __carViewer.model, __carViewer.shell, __carViewer.sound (the Sound section (SoundDebug))
 (window as unknown as Record<string, unknown>).__carViewer = {
   shell,
+  sound: soundDebug,
   get backdrop() {
     return backdrop;
   },
