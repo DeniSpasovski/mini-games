@@ -377,7 +377,6 @@ body {
 .ccc-set:focus-visible,
 [data-input='pad'] .ccc-set:focus {
   outline: 4px solid var(--ccc-focus);
-  outline-offset: 2px;
 }
 .ccc-tables {
   display: flex;
@@ -389,11 +388,12 @@ body {
 .ccc-table {
   position: relative;
   appearance: none;
-  width: 56px;
-  height: 40px;
+  width: 50px;
+  height: 34px;
+  margin: 3px;
   padding: 0;
-  border: 3px solid var(--hg-card);
-  border-radius: var(--ccc-radius);
+  border: 0;
+  border-radius: calc(var(--ccc-radius) - 3px);
   background:
     url('../assets/table.webp') 20% 30% / 256px,
     var(--ccc-felt);
@@ -407,12 +407,17 @@ body {
   position: absolute;
   inset: -7px -5px;
 }
+.ccc-table::after {
+  inset: -10px -8px;
+}
 .ccc-table[aria-pressed='true'] {
   box-shadow: 0 0 0 3px var(--hg-ink);
 }
 .ccc-table:focus-visible,
 [data-input='pad'] .ccc-table:focus {
   outline: 4px solid var(--ccc-focus);
+}
+.ccc-table[aria-pressed='true']:focus {
   outline-offset: 3px;
 }
 .ccc-row {
@@ -468,8 +473,9 @@ body {
   background: var(--hg-you);
 }
 
-/* buttons: --b fill, --l lip; the lip is the press-down shadow */
+/* buttons: --b fill, --l lip; the lip is the press-down shadow, --lip high */
 .hg-btn {
+  --lip: 6px;
   appearance: none;
   border: 0;
   border-radius: var(--hg-radius);
@@ -486,19 +492,25 @@ body {
   line-height: 1.1;
   color: var(--hg-on-fill);
   background: var(--b, var(--hg-go));
-  box-shadow: 0 6px 0 var(--l, var(--hg-go-lip));
+  box-shadow: 0 var(--lip) 0 var(--l, var(--hg-go-lip));
   margin-bottom: 6px;
   cursor: pointer;
   touch-action: manipulation;
 }
 .hg-btn:active {
+  --lip: 2px;
   transform: translateY(4px);
-  box-shadow: 0 2px 0 var(--l, var(--hg-go-lip));
 }
 .hg-btn:focus-visible,
 [data-input='pad'] .hg-btn:focus {
-  outline: 4px solid var(--hg-ink);
-  outline-offset: 3px;
+  /* round the button and its lip with no gap; an outline follows the button only. The clear outline is for forced colours. */
+  outline: 4px solid transparent;
+  box-shadow:
+    0 var(--lip) 0 var(--l, var(--hg-go-lip)),
+    0 0 0 4px var(--hg-ink),
+    0 var(--lip) 0 4px var(--hg-ink);
+  position: relative;
+  z-index: 1;
 }
 .hg-btn svg {
   width: 0.9em;
@@ -610,7 +622,7 @@ body {
     height: 34px;
   }
   .ccc-table {
-    height: 30px;
+    height: 24px;
   }
   .ccc-sets {
     padding: 3px;

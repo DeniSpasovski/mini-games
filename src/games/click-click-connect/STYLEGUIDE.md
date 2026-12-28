@@ -71,6 +71,7 @@ attribute, so each shows its own felt. `assets/table.webp` is light and shade on
 - **Title** (`.ccc-title`): white Fredoka in capitals with an ink outline and a hard ink shadow; the cover's `wordmark.svg` is the same face.
 - **Button** (`.hg-btn`): Hole Island's press-down button, same sizes (56 px, `.small` 44 px, 40 px sideways on a phone). A number
   left (hint, shuffle) is a white pill in it.
+- **Focus ring:** 4 px, right against what it marks with no gap: ink round a button and its lip, orange round a picker or a swatch.
 - **Picker** (`.ccc-set`): a cream pill with one ink segment, Animals / Cars. **Table swatch** (`.ccc-table`): the felt itself, an ink
   ring round the one in use. Both are at least 44 px to a finger, also where they are drawn lower.
 - **Stat** (`.ccc-stat`): small label over a number, on a cream plate; `.big` on the results.
