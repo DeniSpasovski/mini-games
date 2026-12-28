@@ -14,6 +14,8 @@ quality 50: ~0.01 off, a quarter smaller than lossless): the scan's own pattern 
 between them) moved to the flat terrain's mean (`ROUGH`): the scans' raw values (dry soil 0.5) read as wet plastic
 under a low sun, and any lower mean makes the near ground darker than the far.
 
+`TINY` tiles also get `<name>.tiny.webp` (built into the code: what is shown before anything has downloaded).
+
 With the scan's OpenGL normal map (`<id>_nor_gl_1k.jpg`), each tile also gets `<name>_n.webp`: its normals at 512 px
 (for High too: the relief fades out near the car, 1024 px would be 9 MB more) as two grey halves side by side (x left, y right; z is rebuilt by the shader). Grey, because lossy WebP keeps
 luma at full resolution but halves red / green (4:2:0): an RGB normal tile at q85 was ~8-12 degrees off on gravel and
@@ -79,6 +81,8 @@ ROUGH = {
 # ambientCG's names for the maps.
 AMBIENTCG = {'diff': 'Color', 'rough': 'Roughness', 'nor_gl': 'NormalGL'}
 NORMAL_Q = 90
+# Side of the copy built into the code (the menu's ground shows it before its download).
+TINY = {'gravel': 128}
 
 
 def blur(a, sigma):
@@ -158,6 +162,9 @@ def bake(suffix):
         if rough:
             rgba = np.dstack([rgb, roughness(rough, *ROUGH[name])])
             Image.fromarray(rgba, 'RGBA').save(os.path.join(out, f'{name}{suffix}.webp'), quality=80, alpha_quality=50, method=6)
+            if not suffix and name in TINY:
+                small = Image.fromarray(rgba, 'RGBA').resize((TINY[name],) * 2, Image.LANCZOS)
+                small.save(os.path.join(out, f'{name}.tiny.webp'), quality=60, alpha_quality=20, method=6)
         else:
             Image.fromarray(rgb).save(os.path.join(out, f'{name}{suffix}.webp'), quality=80, method=6)
         print(name, pid, round(float((srgb_to_lin(a) * LUMA).sum(2).mean()), 3), 'rough' if rough else 'no rough')

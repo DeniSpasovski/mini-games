@@ -45,8 +45,7 @@ interface Inner {
     get(target: Target, ...a: unknown[]): { buildKey: string };
   };
   backend: {
-    isWebGPUBackend?: boolean;
-    utils?: {
+    utils: {
       getPreferredCanvasFormat(): string;
       getCurrentColorSpace(c: { textures: { name?: string }[] | null }): string;
     };
@@ -68,17 +67,13 @@ export function shareScreen(renderer: WebGPURenderer): void {
     return c;
   };
   const { utils } = r.backend;
-  if (!r.backend.isWebGPUBackend || !utils) return;
   const space = utils.getCurrentColorSpace.bind(utils);
   utils.getCurrentColorSpace = (c) =>
     c.textures?.[0]?.name === SCREEN ? r.outputColorSpace : space(c);
 }
-/** The canvas's pixel format, for a `SCREEN` target (null: whatever three takes). */
-export function screenFormat(renderer: unknown): string | null {
-  const { backend } = renderer as Inner;
-  return backend.isWebGPUBackend
-    ? backend.utils!.getPreferredCanvasFormat()
-    : null;
+/** The canvas's pixel format, for a `SCREEN` target. */
+export function screenFormat(renderer: unknown): string {
+  return (renderer as Inner).backend.utils.getPreferredCanvasFormat();
 }
 
 /** What a shader depends on besides its material: 0 = the scene's light (-1: with its haze), else the picture by this tone mapping. */
