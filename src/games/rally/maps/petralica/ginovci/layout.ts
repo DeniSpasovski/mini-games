@@ -134,9 +134,9 @@ export const HOUSES: House[] = [
   house([-1277, 3690, 12.4, 11, E, 2], { roof: OLD, walls: SAGE }, 1),
   house([-1274, 3672.6, 14.4, 12.4, 0.1, 2], { roof: CLAY, walls: PEACH }, 1),
   // East side.
-  house([-1285, 3851.6, 16.5, 12, 0.2, 2], { roof: CLAY }, 1, { stairs: -1 }),
+  house([-1283.3, 3851.6, 13.8, 12, 0.2, 2], { roof: CLAY }, 1, { stairs: -1 }),
   house([-1278.6, 3842.2, 15.5, 7.6, E, 1], { roof: OLD, walls: CREAM }, -1),
-  house([-1274, 3822.5, 7.6, 6.6, E, 1], { kind: 'barn', roof: OLD }, -1, {
+  house([-1273.7, 3822.5, 7, 6.6, E, 1], { kind: 'barn', roof: OLD }, -1, {
     h: 2.7,
   }),
   house([-1262.5, 3828.5, 15, 12, 0.17, 2], { roof: CLAY, walls: SAGE }, 1),
@@ -192,7 +192,7 @@ export const FENCE_T = 4.8;
 export const POLE_T = 4.25;
 
 export type FenceKind =
-  keyof typeof STREET_FENCE | 'block' | 'white' | 'boards' | 'mesh';
+  Exclude<keyof typeof STREET_FENCE, 'blueGate'> | 'block' | 'white' | 'mesh';
 
 /** A run of one kind of fence along the street: side (+1 = left), from, to, and where its gates are (m along). */
 export interface FenceRun {
@@ -203,9 +203,15 @@ export interface FenceRun {
   gates?: number[];
 }
 
+/**
+ * The yard on the right at the start line is open up to here (m along): the timekeepers' tent stands in it. The left
+ * wall leaves a gap at the line for the foot of the start arch.
+ */
+export const START_YARD = 45;
+
 export const FENCES: FenceRun[] = [
   { side: 1, from: 22, to: 37, kind: 'iron', gates: [32] },
-  { side: 1, from: 37, to: 52, kind: 'block' },
+  { side: 1, from: 43, to: 52, kind: 'block' },
   { side: 1, from: 52, to: 67, kind: 'stone', gates: [59.5] },
   { side: 1, from: 80, to: 101, kind: 'mesh' },
   { side: 1, from: 101, to: 110, kind: 'iron' },
@@ -214,9 +220,8 @@ export const FENCES: FenceRun[] = [
   { side: 1, from: 150, to: 168, kind: 'block', gates: [159] },
   { side: 1, from: 168, to: 195, kind: 'iron', gates: [184] },
   { side: 1, from: 195, to: 231, kind: 'mesh' },
-  { side: -1, from: 24, to: 42, kind: 'iron', gates: [36] },
-  { side: -1, from: 42, to: 57, kind: 'block', gates: [50] },
-  { side: -1, from: 57, to: 72, kind: 'greenIron', gates: [66] },
+  { side: -1, from: START_YARD, to: 57, kind: 'block', gates: [50] },
+  { side: -1, from: 57, to: 69, kind: 'greenIron', gates: [66] },
   { side: -1, from: 94, to: 106, kind: 'block' },
   { side: -1, from: 106, to: 115, kind: 'stone', gates: [110] },
   { side: -1, from: 116, to: 128, kind: 'white', gates: [125] },
@@ -291,8 +296,8 @@ export const SHOP_WALK: P[] = [
 /** The little fenced green beside it, with its two paths. */
 export const GREEN: P[] = [
   [-1336, 3862.4],
-  [-1318, 3864.2],
-  [-1319.6, 3869.6],
+  [-1319.8, 3864],
+  [-1321, 3869.6],
   [-1336, 3870.4],
 ];
 export const GREEN_PATHS: P[][] = [
@@ -326,7 +331,18 @@ export const CONTAINERS: { x: number; z: number; color: string }[] = [
 ];
 
 /** The blue sheet roof on posts over the yard of the first house (x0, z0, x1, z1), and its height. */
-export const CANOPY = { box: [-1302, 3821.5, -1294, 3830.5], h: 2.9 } as const;
+export const CANOPY = { x: -1298, z: 3826, w: 8, d: 9, h: 2.9, yaw: -0.12 };
+
+/** Its six posts, as build.ts draws them. */
+export function canopyPosts(): P[] {
+  const [c, s] = [Math.cos(CANOPY.yaw), Math.sin(CANOPY.yaw)];
+  return [-0.5, 0, 0.5].flatMap((u) =>
+    [-0.5, 0.5].map((v): P => {
+      const [x, z] = [u * CANOPY.w, v * CANOPY.d];
+      return [CANOPY.x + x * c + z * s, CANOPY.z - x * s + z * c];
+    }),
+  );
+}
 
 /** Plastic tunnels (variant 0 = 18 m, 1 = 12 m), yaw in degrees. */
 export const TUNNELS: { x: number; z: number; yaw: number; variant: 0 | 1 }[] =
@@ -365,20 +381,19 @@ export const POPLARS: P[] = [
 
 /** Walnuts and other old trees over the walls of the street and at the corner. */
 export const OLD_TREES: { at: P; asset: string; scale: number }[] = [
-  { at: [-1297.4, 3866.6], asset: 'walnut_tree', scale: 1.15 },
+  { at: [-1290.6, 3863.6], asset: 'walnut_tree', scale: 1.15 },
   { at: [-1279.6, 3830.4], asset: 'walnut_tree', scale: 1.05 },
   { at: [-1291.6, 3799.4], asset: 'walnut_tree', scale: 0.9 },
   { at: [-1274, 3758.6], asset: 'walnut_tree', scale: 0.95 },
   { at: [-1249, 3752.4], asset: 'walnut_tree', scale: 1 },
-  { at: [-1302.8, 3843.4], asset: 'fruit_tree', scale: 1.1 },
+  { at: [-1306, 3841.4], asset: 'fruit_tree', scale: 1.1 },
   { at: [-1268, 3698.6], asset: 'fruit_tree', scale: 1 },
   { at: [-1240.5, 3716.6], asset: 'fruit_tree', scale: 1.1 },
 ];
 
 /** Clipped cypress behind the fences: side, from, to (m along). */
 export const HEDGES: [1 | -1, number, number][] = [
-  [1, 38, 51],
-  [-1, 26, 33],
+  [1, 44, 51],
   [1, 169, 181],
 ];
 

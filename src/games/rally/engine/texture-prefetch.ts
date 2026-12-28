@@ -40,7 +40,6 @@ const BY_MAP: Record<string, TextureId[]> = {
     'lot_sheet',
     'lot_sign_mileks',
     'lot_sign_station',
-    'lot_sign_market',
     'lot_solar',
     'macro',
     'people',

@@ -1057,6 +1057,7 @@ function addStartControl(
 ): void {
   const { road, start } = ctx;
   const rq = newRoadQuery();
+  const control: { x: number; z: number; r: number }[] = [];
   const spot = (
     da: number,
     off: number,
@@ -1085,7 +1086,17 @@ function addStartControl(
     if (
       ctx.blocked(p.x, p.z, r) ||
       (rq.found && rq.distance < rq.halfWidth + 1.5) ||
-      (moved && lots.some((l) => lotContains(l, p.x, p.z, r)))
+      (moved && lots.some((l) => lotContains(l, p.x, p.z, r))) ||
+      // (a vehicle parks clear of the tent, the boards and the marshals)
+      (wheels &&
+        control.some((c) => {
+          const dx = c.x - p.x;
+          const dz = c.z - p.z;
+          return (
+            Math.abs(dx * p.tx + dz * p.tz) < r + c.r &&
+            Math.abs(dx * p.tz - dz * p.tx) < wheels[1] / 2 + 0.4 + c.r
+          );
+        }))
     )
       return false;
     const yaw = rotY(p);
@@ -1106,6 +1117,7 @@ function addStartControl(
       if (Math.max(Math.abs(tiltX), Math.abs(tiltZ)) > MAX_PARK_TILT)
         return false;
     }
+    if (!wheels) control.push({ x: p.x, z: p.z, r });
     out.instances.push({
       asset,
       variant,

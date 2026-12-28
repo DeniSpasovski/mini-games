@@ -14,6 +14,7 @@ import { buildGinovci } from './build';
 import {
   BUS_SIGN,
   CANOPY,
+  canopyPosts,
   CONTAINERS,
   FENCES,
   FENCE_T,
@@ -32,6 +33,7 @@ import {
   REPLACED,
   SHELTER,
   SHOP_WALK,
+  START_YARD,
   STREET_END,
   streetAt,
   TUNNELS,
@@ -51,14 +53,14 @@ const PANEL: Record<
   iron: [STREET_FENCE.iron, FENCE_GATE.railing],
   greenIron: [STREET_FENCE.greenIron, FENCE_GATE.railing],
   stone: [STREET_FENCE.stone, STREET_FENCE.blueGate],
-  blueGate: [STREET_FENCE.blueGate, STREET_FENCE.blueGate],
   block: [FENCE.block[0], STREET_FENCE.blueGate],
   white: [FENCE.railing[2], FENCE_GATE.railing],
-  boards: [FENCE.boards[0], FENCE_GATE.boards],
 };
 
 const PAVED = [LAYBY, PARKING, SHOP_WALK, YARD];
 const deg = Math.PI / 180;
+/** Room asked for by a parked vehicle (m), not by a tree or a prop. */
+const CAR = 2.5;
 
 /** Nearest approach to the street's fences: inside its verge? */
 function onVerge(x: number, z: number, m: number): boolean {
@@ -70,7 +72,11 @@ function onVerge(x: number, z: number, m: number): boolean {
     if (along < -2.5 || along > 6) continue;
     const t = dx * p.tz - dz * p.tx;
     if (t < 0 && s > 128 && s < 202) continue;
-    if (Math.abs(t) < FENCE_T + 0.3 + m) return true;
+    // Something as big as a car stands in the open yard at the start line, never in those behind the fences.
+    const open = t < 0 && s < START_YARD;
+    if (open && m >= CAR) continue;
+    const reach = open ? 4.3 : m >= CAR ? FENCE_T + 8 : FENCE_T + 0.3;
+    if (Math.abs(t) < reach + m) return true;
   }
   return false;
 }
@@ -79,7 +85,7 @@ export const ginovciLandmark: Landmark = {
   id: 'petralica-ginovci',
 
   occupies: (x, z, m) => {
-    if (x < -1420 || x > -1200 || z < 3640 || z > 3895) return false;
+    if (x < -1420 || x > -1200 || z < 3640 || z > 3925) return false;
     return (
       HOUSES.some(({ b, m: model }) =>
         inside(b, x, z, m + roofOf(model).over),
@@ -87,6 +93,10 @@ export const ginovciLandmark: Landmark = {
       PAVED.some((p) => nearPolygon(p, x, z, m)) ||
       (m > 0.5 && nearPolygon(GREEN, x, z, 0)) ||
       TUNNELS.some((t) => Math.hypot(x - t.x, (z - t.z) * 2.2) < 8 + m) ||
+      (m > 0.5 &&
+        OLD_TREES.some(
+          ({ at }) => Math.hypot(x - at[0], z - at[1]) < m + 0.6,
+        )) ||
       onVerge(x, z, m)
     );
   },
@@ -148,9 +158,7 @@ export const ginovciLandmark: Landmark = {
     box(SHELTER.x, SHELTER.z, 2.2, 0.9, MAIN_YAW, 2.5);
     post(...BUS_SIGN, 0.05, 2.8);
     for (const c of CONTAINERS) box(c.x, c.z, 0.75, 0.6, MAIN_YAW, 1.4);
-    const [x0, z0, x1, z1] = CANOPY.box;
-    for (const x of [x0, x1])
-      for (const z of [z0, z1]) post(x, z, 0.08, CANOPY.h);
+    for (const [x, z] of canopyPosts()) post(x, z, 0.08, CANOPY.h);
     return out;
   },
 
@@ -220,7 +228,7 @@ export const ginovciLandmark: Landmark = {
         MAIN_YAW - (side * Math.PI) / 2,
         { variant: 1 },
       );
-    for (let x = -1660; x <= -960; x += 50)
+    for (let x = -1660; x <= -1110; x += 50)
       for (const side of [-1, 1]) {
         const z = mainRoadZ(x) + side * (MAIN_HALF + 1);
         if (side < 0 && x > -1380 && x < -1300) continue;
@@ -235,7 +243,8 @@ export const ginovciLandmark: Landmark = {
     const bin = streetAt(35, FENCE_T - 0.7);
     put('wheelie_bin', bin.x, bin.z, 1);
     put('wheelie_bin', -1274.2, 3783.6, 1.2);
-    put('utility_box', -1312.2, 3863.4, 1.1, { variant: 1 });
+    const cabinet = streetAt(20.6, FENCE_T + 0.5);
+    put('utility_box', cabinet.x, cabinet.z, 1.1, { variant: 1 });
     // Parked: before the shop, in the yard.
     put('street_car', -1346, 3866, 1.5, { variant: 4 });
     put('street_car', -1341.4, 3866.4, 1.62, { variant: 7 });

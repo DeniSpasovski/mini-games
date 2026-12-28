@@ -51,7 +51,7 @@ import {
 
 type Lift = (x: number, z: number) => number;
 
-/** Height of the wires' arm on a concrete pole (props.ts `powerPole`) and on the wooden asset (assets/builders/power.ts). */
+/** The wires' arm on the wooden asset (assets/builders/power.ts) is this much higher than on a concrete pole (m). */
 const WOOD_LIFT = 9.7 - 0.2 - 8.85;
 const EAVE_WIRE = 8;
 
@@ -773,7 +773,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   // The junction: lay-by, parking, the shop's walk, the green with its rail and paths, the yard.
   const j = frame(-1340, 3868);
   j.polygon('gravel', v2(LAYBY), 0.03, '#d3cab8', { lift, step: 2 });
-  j.polygon('asphalt', v2(PARKING), 0.035, '#c9c6be', { lift, step: 2 });
+  j.polygon('patchAsphalt', v2(PARKING), 0.035, '#c9c6be', { lift, step: 2 });
   j.polygon('patchConcrete', v2(SHOP_WALK), 0.05, '#d6d2c8', { lift, step: 2 });
   for (const path of GREEN_PATHS)
     j.sweep(
@@ -836,8 +836,8 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   busSign(put(...BUS_SIGN, MAIN_YAW + Math.PI / 2));
   for (const c of CONTAINERS) container(put(c.x, c.z), c.color);
   seesaw(put(-1331.6, 3868.4, 0.6));
-  const [x0, z0, x1, z1] = CANOPY.box;
-  canopy(put((x0 + x1) / 2, (z0 + z1) / 2, -0.12), x1 - x0, z1 - z0, CANOPY.h);
+  const { x, z, w, d, h, yaw } = CANOPY;
+  canopy(put(x, z, yaw), w, d, h);
   // By the houses: firewood under the eaves, a maize crib in a yard.
   firewood(put(-1295.2, 3819.7, -0.12), 4.5);
   firewood(put(-1286, 3776.9, -0.12), 3.5);
