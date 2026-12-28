@@ -555,7 +555,7 @@ export const MACHINE_BUILDERS: Record<string, Builder> = {
     m.box(-0.25, 0.3, 0, 4.4, 1.85, 1.95, S.white, { paint: true });
     m.box(2.15, 0.3, 0, 0.7, 0.8, 1.9, S.white, { paint: true });
     bar(m, 2.45, 1.08, 1.97, 2.1, 0, 0.06, 1.8, S.glassDark);
-    m.box(1.4, 1.35, 0, 0.9, 0.55, 1.97, S.glassDark);
+    m.box(1.4, 1.35, 0, 0.9, 0.55, 1.97, S.glassDark, { hard: true });
     for (const s of [-1, 1])
       m.box(-0.5, 2.15, s * 0.7, 3.0, 0.08, 0.06, S.dark);
     m.box(-0.5, 2.23, 0, 2.6, 0.05, 0.4, S.galv);

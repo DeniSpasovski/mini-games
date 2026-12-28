@@ -38,6 +38,9 @@ function patchTexture(): DataTexture {
   return tex;
 }
 
+/** Untouched floats an upload may carry along to join two ranges (256 items). */
+const UPLOAD_GAP = 256 * 16;
+
 /**
  * The dark contact patch under every item that stands on the ground: one instanced quad mesh (one draw call),
  * so items sit on the floor even where no shadow map is drawn. Cut by the hole like the ground.
@@ -89,8 +92,22 @@ export class ContactShade {
       this.s.set(w * k, 1, d * k),
     );
     this.mesh.setMatrixAt(slot, this.m);
-    this.mesh.instanceMatrix.addUpdateRange(slot * 16, 16);
+    this.touch(slot * 16);
     this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Mark 16 floats for upload, growing a range nearby: a few bigger uploads cost less than one per moved item. */
+  private touch(start: number): void {
+    const ranges = this.mesh.instanceMatrix.updateRanges; // emptied by three.js once uploaded
+    for (const r of ranges) {
+      const lo = Math.min(r.start, start);
+      const hi = Math.max(r.start + r.count, start + 16);
+      if (hi - lo - r.count - 16 > UPLOAD_GAP) continue;
+      r.start = lo;
+      r.count = hi - lo;
+      return;
+    }
+    this.mesh.instanceMatrix.addUpdateRange(start, 16);
   }
 
   dispose(): void {

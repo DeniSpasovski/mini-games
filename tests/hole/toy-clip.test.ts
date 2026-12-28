@@ -9,7 +9,8 @@ await loadModels(); // modelled items replace their builders, as in the game
 
 // Same clipping rules as the City items (see clip.test.ts); the failure names the builder file:line.
 Mesher.trace = true;
-// Checked on the simple mesh: the full one only chamfers its edges and adds facets to the same parts.
+// Z-fighting is checked on both details (chamfers can land in one plane); buried parts on the simple mesh, which
+// has the same parts.
 
 const fmt = (v: number[]) => v.map((x) => x.toFixed(2)).join(',');
 
@@ -18,13 +19,15 @@ test('toy items: no z-fighting and no buried parts', () => {
   for (const it of TOY_ITEMS)
     for (let v = 0; v < it.variants; v++) {
       const g = buildItemGeometry(it.id, v, 1);
-      const fights = findZFights(g);
-      const sites = g.userData.sites as string[];
-      if (fights.length) {
-        const f = fights[0];
-        report.push(
-          `${it.id}#${v}: ${fights.length} pairs, e.g. ${sites[f.a]} vs ${sites[f.b]} n=(${fmt(f.normal)}) at (${fmt(f.at)})`,
-        );
+      for (const mesh of [buildItemGeometry(it.id, v, 0), g]) {
+        const fights = findZFights(mesh);
+        const sites = mesh.userData.sites as string[];
+        if (fights.length) {
+          const f = fights[0];
+          report.push(
+            `${it.id}#${v}: ${fights.length} pairs, e.g. ${sites[f.a]} vs ${sites[f.b]} n=(${fmt(f.normal)}) at (${fmt(f.at)})`,
+          );
+        }
       }
       // plush puffs and shelf stock overlap on purpose; flag an item only when a lot of it is hidden
       const buried = findBuried(g);

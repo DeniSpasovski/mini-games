@@ -14,7 +14,7 @@ import {
   type Object3D,
 } from 'three';
 import { isGpu } from '../../../shared/gpu/switch';
-import { buildItemGeometry } from '../items/builders';
+import { makeItemGeometry, type Lod } from '../items/builders';
 import type { ItemStyle } from '../items/catalog';
 import { ContactShade, SHADE_MIN_SIZE } from './contact-shade';
 import { getItemMaterials } from './materials';
@@ -62,6 +62,16 @@ const _frustum = new Frustum();
 const _m = new Matrix4();
 const _cam = new Vector3();
 const _fwd = new Vector3();
+
+const meshes = new Map<string, BufferGeometry>();
+
+/** The indexed mesh of an item variant, built once per page; the triangle soup it came from is not kept. */
+function itemMesh(id: string, variant: number, lod: Lod): BufferGeometry {
+  const key = `${id}#${variant}#${lod}`;
+  let g = meshes.get(key);
+  if (!g) meshes.set(key, (g = weld(makeItemGeometry(id, variant, lod))));
+  return g;
+}
 
 /**
  * Every item of one material that shares the shadow flag, in ONE BatchedMesh:
@@ -453,11 +463,8 @@ export class ItemInstances {
           const gk = `${info.id}#${world.variant[i] % info.variants}`;
           if (!geos.has(gk)) {
             const v = world.variant[i] % info.variants;
-            const far = weld(buildItemGeometry(info.id, v, 1));
-            geos.set(gk, [
-              full ? weld(buildItemGeometry(info.id, v, 0)) : far,
-              far,
-            ]);
+            const far = itemMesh(info.id, v, 1);
+            geos.set(gk, [full ? itemMesh(info.id, v, 0) : far, far]);
           }
           count++;
         }

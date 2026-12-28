@@ -105,7 +105,7 @@ export const VEHICLE_BUILDERS: Record<string, Builder> = {
     for (const x of [-0.7, 0.7])
       m.cyl(x, 0.22, 0, 0.22, 0.22, 0.1, 8, C.rubber, { axis: 'z' });
     m.box(-0.1, 0.28, 0, 1.2, 0.22, 0.4, C.red, { paint: true });
-    m.box(-0.5, 0.5, 0, 0.5, 0.12, 0.3, C.dark);
+    m.box(-0.5, 0.5, 0, 0.5, 0.12, 0.3, C.dark, { hard: true });
     m.box(0.55, 0.3, 0, 0.1, 0.65, 0.4, C.red, { paint: true });
     m.box(0.62, 0.95, 0, 0.1, 0.08, 0.6, C.dark);
     m.box(0.68, 0.8, 0, 0.06, 0.12, 0.18, C.lamp);

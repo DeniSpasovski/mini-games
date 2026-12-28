@@ -65,7 +65,9 @@ function truckBox(
 ): void {
   const cabW = 1 - long;
   f.box(0.5 - cabW / 2, 0.16, 0, cabW, 0.5, 0.92, cab, { paint });
-  f.box(0.5 - cabW * 0.7, 0.4, 0, cabW * 0.5, 0.26, 0.96, T.glassDark);
+  f.box(0.5 - cabW * 0.7, 0.4, 0, cabW * 0.5, 0.26, 0.96, T.glassDark, {
+    hard: true,
+  });
   f.box(-0.5 + long / 2, 0.16, 0, long, 0.84, 0.96, boxC);
   f.box(-0.5 + long / 2, 0.1, 0, long, 0.08, 0.9, T.dark);
   const wx = [0.5 - cabW * 0.4, -0.5 + long * 0.22];
@@ -117,10 +119,11 @@ function inflatableRing(
   hole = 0.5,
 ): void {
   const t = (1 - hole) / 2;
-  f.puff(0, 0, 0.5 - t / 2, 1, 1, t, color, paint);
-  f.puff(0, 0, -0.5 + t / 2, 1, 1, t, color, paint);
-  f.puff(0.5 - t / 2, 0, 0, t, 1, hole, color, paint);
-  f.puff(-0.5 + t / 2, 0, 0, t, 1, hole, color, paint);
+  // plain soft boxes: a puff's two boxes are too thin here and their chamfers would share planes
+  f.box(0, 0, 0.5 - t / 2, 1, 1, t, color, { paint });
+  f.box(0, 0, -0.5 + t / 2, 1, 1, t, color, { paint });
+  f.box(0.5 - t / 2, 0, 0, t, 1, hole, color, { paint });
+  f.box(-0.5 + t / 2, 0, 0, t, 1, hole, color, { paint });
 }
 
 function floatAnimal(

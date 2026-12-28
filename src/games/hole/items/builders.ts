@@ -92,25 +92,28 @@ export function hasBuilder(id: string): boolean {
   return !!resolveBuilder(id);
 }
 
-/**
- * Geometry of an item variant (cached; shared by every instance): the modelled mesh if one is loaded
- * (`items/models.ts`), else built by its builder.
- */
+/** Geometry of an item variant as triangle soup, cached (tests and viewers; the game keeps `makeItemGeometry`'s). */
 export function buildItemGeometry(
   id: string,
   variant = 0,
   lod: Lod = 0,
 ): BufferGeometry {
   const key = `${id}#${variant}#${lod}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
+  let g = cache.get(key);
+  if (!g) cache.set(key, (g = makeItemGeometry(id, variant, lod)));
+  return g;
+}
+
+/** A newly built geometry: the modelled mesh if one is loaded (`items/models.ts`), else the builder's. */
+export function makeItemGeometry(
+  id: string,
+  variant: number,
+  lod: Lod,
+): BufferGeometry {
   const info = getItem(id);
   const v = variant % info.variants;
   const model = modelGeometry(id, v, lod, info.w, info.d, info.h);
-  if (model) {
-    cache.set(key, model);
-    return model;
-  }
+  if (model) return model;
   const b = resolveBuilder(id);
   if (!b) throw new Error(`no builder for item "${id}"`);
   const m = new Mesher(lod);
@@ -126,9 +129,7 @@ export function buildItemGeometry(
   } finally {
     Mesher.decoplanar = prev;
   }
-  const g = m.build();
-  cache.set(key, g);
-  return g;
+  return m.build();
 }
 
 /** Triangle count of a built geometry. */

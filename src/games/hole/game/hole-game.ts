@@ -431,6 +431,11 @@ export class HoleGame {
   }
 
   private toMenu(): void {
+    // leaving a speed test ends it
+    this.bench?.stop();
+    this.bench = null;
+    this.renderer.info.autoReset = true;
+    this.sfx.volume = this.settings.volume;
     this.state = 'menu';
     this.controls.enabled = false;
     this.controls.release();

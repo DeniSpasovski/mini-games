@@ -107,7 +107,7 @@ class Flat {
 
 /** Perimeter walls (non-edible): tall on three sides, low on the camera side with an entrance gap. */
 function buildWalls(hx: number, hz: number, door = 0): Mesher {
-  const m = new Mesher();
+  const m = new Mesher(1); // flat walls: no chamfers to pay for
   const T = WALL_THICKNESS;
   const H = 11;
   const LOW = 1.4;

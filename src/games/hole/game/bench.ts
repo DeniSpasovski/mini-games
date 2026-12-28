@@ -75,6 +75,11 @@ export class Bench {
     this.note = box(root, 'left:8px;bottom:8px;');
   }
 
+  /** Take the test's notes off the screen (left before the end). */
+  stop(): void {
+    this.note.remove();
+  }
+
   get done(): boolean {
     return this.index >= this.steps.length;
   }

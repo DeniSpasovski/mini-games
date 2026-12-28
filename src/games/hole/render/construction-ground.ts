@@ -28,7 +28,7 @@ const GATE_HALF = 10;
 
 /** Hoarding: plywood panels in alternating site colours with a white cap; low on the camera side, gate at x = 0. */
 function buildHoarding(hx: number, hz: number): Mesher {
-  const m = new Mesher();
+  const m = new Mesher(1); // flat panels: no chamfers to pay for
   const panel = (
     x: number,
     z: number,

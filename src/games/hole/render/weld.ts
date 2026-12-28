@@ -1,14 +1,10 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 
-const cache = new WeakMap<BufferGeometry, BufferGeometry>();
-
 /**
  * The same triangles with shared vertices and an index. Items are built as triangle soup (easy to check and
  * measure); drawn indexed, a vertex shared by neighbouring triangles is shaded once and stored once.
  */
 export function weld(g: BufferGeometry): BufferGeometry {
-  const hit = cache.get(g);
-  if (hit) return hit;
   const names = Object.keys(g.attributes);
   const attrs = names.map((n) => g.getAttribute(n) as BufferAttribute);
   const count = g.getAttribute('position').count;
@@ -66,6 +62,5 @@ export function weld(g: BufferGeometry): BufferGeometry {
   out.setIndex(new BufferAttribute(index, 1));
   if (!g.boundingBox) g.computeBoundingBox();
   out.boundingBox = g.boundingBox!.clone();
-  cache.set(g, out);
   return out;
 }

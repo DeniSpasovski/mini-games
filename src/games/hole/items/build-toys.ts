@@ -306,7 +306,7 @@ export const TOY_BUILDERS: Record<string, Builder> = {
   }),
   figure_display_case: mk((f) => {
     f.box(0, 0, 0, 1, 0.1, 1, T.wood);
-    f.box(0, 0.1, -0.4, 0.96, 0.84, 0.16, T.woodDark);
+    f.box(0, 0.1, -0.4, 0.96, 0.84, 0.16, T.woodDark, { hard: true });
     for (const sx of [-1, 1])
       f.box(sx * 0.46, 0.1, 0, 0.08, 0.84, 0.9, T.woodDark);
     f.box(0, 0.94, -0.4, 1, 0.06, 0.2, T.wood);
@@ -859,7 +859,7 @@ export const TOY_BUILDERS: Record<string, Builder> = {
   }),
   shopping_cart_toys: mk((f) => {
     f.box(0, 0.35, 0, 1, 0.4, 0.8, T.steel, { taper: 1.1 });
-    f.box(0, 0.35, 0, 0.9, 0.42, 0.7, T.light, { taper: 1.1 });
+    f.box(0, 0.35, 0, 0.9, 0.42, 0.7, T.light, { taper: 1.1, hard: true });
     f.box(-0.44, 0.75, 0, 0.06, 0.25, 0.8, T.red);
     f.box(0.0, 0.1, 0, 0.8, 0.05, 0.6, T.steel);
     f.puff(-0.15, 0.7, 0, 0.3, 0.2, 0.4, T.brown);
@@ -901,7 +901,8 @@ export const TOY_BUILDERS: Record<string, Builder> = {
   shipping_crate: mk((f) => {
     f.box(0, 0, 0, 1, 1, 1, T.wood);
     for (const y of [0.0, 0.88]) f.box(0, y, 0, 1.04, 0.12, 1.04, T.woodDark);
-    for (const sx of [-1, 1]) f.box(sx * 0.48, 0, 0, 0.1, 1, 1.04, T.woodDark);
+    for (const sx of [-1, 1])
+      f.box(sx * 0.48, 0, 0, 0.1, 1, 1.04, T.woodDark, { hard: true });
     f.box(0, 0.3, 0.5 + 0.03, 0.5, 0.3, 0.02, T.white);
   }),
   gondola_shelf: mk((f, v) => {
