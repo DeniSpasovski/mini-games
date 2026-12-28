@@ -1490,6 +1490,60 @@ const isMotorway = (e: EdgeData) => e.kind.startsWith('motorway');
 /** The frontage street along the A2: it keeps its line (the network would move it off the A2 into the gardens). */
 const A2_FRONTAGE = [4, 5, 6, 7].map((i) => `33001984.${i}`);
 
+/**
+ * The frontage street's points that move south (x, z as imported, m south): the open data's line has the A2's slip road
+ * over it, the aerial 2 m of grass and a wire fence between them.
+ */
+const A2_CLEAR = [
+  [-1420.77, 519.77, 0.7],
+  [-1455.8, 513.85, 3],
+  [-1471.44, 511.5, 2.9],
+  [-1497.02, 507.54, 2.6],
+  [-1511.94, 505.11, 2.6],
+  [-1537.18, 501.47, 2.5],
+  [-1581.85, 495.89, 1.8],
+  [-1597.07, 493.49, 1.8],
+  [-1613.82, 491.43, 1.5],
+  [-1616.42, 491.5, 1.5],
+  [-1618.48, 492.1, 1.5],
+  [-1619.76, 493.23, 1.5],
+  [-1621.03, 494.64, 1.2],
+  [-1621.78, 496.62, 1],
+];
+
+/** `pts` (flat x, z) with the frontage street's points moved. */
+const offTheA2 = (pts: number[]): number[] =>
+  pts.map((v, i) => {
+    if (!(i % 2)) return v;
+    const at = A2_CLEAR.find(
+      ([x, z]) => Math.hypot(x - pts[i - 1], z - v) < 0.1,
+    );
+    return at ? v + at[2] : v;
+  });
+
+/**
+ * The map's own paths under them, moved the same, so the ground and its surface go along. The frontage street's (from
+ * its east end) has longer pieces than the open data's line: that stretch takes the line's points.
+ */
+const pathOffTheA2 = (p: PathDef): PathDef => {
+  if (Math.hypot(p.pts[0] + 1213.2, p.pts[1] - 558) > 1)
+    return { ...p, pts: offTheA2(p.pts) };
+  const from = p.pts.findIndex((v, i) => !(i % 2) && v < -1400);
+  const to = p.pts.findIndex((v, i) => !(i % 2) && i > from && v < -1625);
+  return {
+    ...p,
+    width: 4,
+    pts: [
+      ...p.pts.slice(0, from),
+      ...A2_CLEAR.flatMap(([x, z, south]) => [x, z + south]),
+      ...p.pts.slice(to),
+    ],
+  };
+};
+
+/** The village street along the A2 (past `A2_FRONTAGE` too, to its east). */
+const A2_STREET = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `33001984.${i}`);
+
 /** A street of Ilinden's. */
 const inIlinden = (e: EdgeData): boolean => within(ILINDEN, e.pts[0], e.pts[1]);
 
@@ -1686,12 +1740,24 @@ function busShelters(): PropPlacement[] {
 export const ajvatovciMap: MapDef = {
   ...ajvatovciBase,
   props: [...ajvatovciBase.props, ...busShelters()],
+  paths: ajvatovciBase.paths?.map(pathOffTheA2),
   network: withProfile('overV1', {
     data: {
       ...net,
-      nodes: [...net.nodes, ...newNodes.values()],
+      nodes: [...net.nodes, ...newNodes.values()].map(
+        ([id, x, z, ...rest]): NetworkData['nodes'][number] => {
+          const [mx, mz] = offTheA2([x, z]);
+          return [id, mx, mz, ...rest];
+        },
+      ),
       edges: edges.map((e) =>
-        isMotorway(e) ? e : { ...e, surveyWidth: v1Width(e.pts) ?? 5 },
+        isMotorway(e)
+          ? e
+          : {
+              ...e,
+              pts: offTheA2(e.pts),
+              surveyWidth: v1Width(e.pts) ?? 5,
+            },
       ),
       // (the v1 route's own control points: the stage road stays where it was, to the centimetre)
       stage: { ...net.stage, cps: data.route as [number, number][] },
@@ -1712,6 +1778,12 @@ export const ajvatovciMap: MapDef = {
           ? [{ op: 'setTemplate', edge: e.id, template: 'mk_overpass_road' }]
           : [],
       ),
+      // (4 m of old asphalt along the A2, as on the aerial)
+      ...A2_STREET.map((edge): NetworkPatch => ({
+        op: 'sideWidths',
+        edge,
+        pave: [2, 2],
+      })),
       // (Ilinden's main street along the drain has none: grass verges on the aerial; the drain's bank came through it)
       { op: 'setSidewalk', edge: '238296543.0', sides: 'no' },
     ],
@@ -1722,6 +1794,13 @@ export const ajvatovciMap: MapDef = {
     loadFirst: LOAD_FIRST,
     pack: 'mk-rural',
     zebras: net.crossings,
+    // (between the street and the A2; the last edge turns off south after 30 m)
+    fenceBeside: A2_STREET.map((edge) => ({
+      edge,
+      side: 1,
+      off: 0.45,
+      to: edge === '33001984.7' ? 30 : undefined,
+    })),
     laneMouths,
     yards: { box: ILINDEN, main: MAIN_STREETS, lanes: dirtLanes },
     // (a Macedonian village: no kerbed islands where lanes meet)

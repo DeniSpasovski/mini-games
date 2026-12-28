@@ -48,6 +48,7 @@ import {
   zebras,
 } from './mesh-paint';
 import {
+  fenceBeside,
   goreHatches,
   hallColumns,
   laneBars,
@@ -103,7 +104,7 @@ export {
 } from './mesh-paint';
 export { cutMargin } from './mesh-junctions';
 export { streetSpaceBakeOf, streetSpacePoints } from './mesh-street-space';
-export { hallLane, roadFenceRuns } from './mesh-walls';
+export { fenceBesideRuns, hallLane, roadFenceRuns } from './mesh-walls';
 export { bridgePoint, bridgeTop } from './mesh-decks';
 export {
   TUNNEL_SHADE,
@@ -214,6 +215,7 @@ export function* drawNetwork(
     }
   if (mapPaving()) streetWear(net, tiles, has);
   if (!rest) return;
+  fenceBeside(net, field, parts);
   zebras(world, net, field, tiles);
   wornLines(net, field, tiles);
   for (const c of net.channels)
