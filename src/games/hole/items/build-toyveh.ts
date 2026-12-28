@@ -257,7 +257,10 @@ function truck(
     0.22,
     0.86,
   );
-  for (const x of [0.5 - cw * 0.45, -0.5 + long * 0.18, -0.5 + long * 0.68])
+  const axles = [0.5 - cw * 0.45, -0.5 + long * 0.18];
+  // long loads ride on a third axle
+  if (long > 0.65) axles.push(-0.5 + long * 0.68);
+  for (const x of axles)
     for (const sz of [-1, 1]) roll(f, x, 0.14, sz * 0.43, 0.14, 0.15);
   for (const sz of [-1, 1])
     ell(
@@ -3703,7 +3706,7 @@ function ferris(
   m.box(0.3 * w, 0.06 * h, 0.34 * d, 0.1 * w, 0.11 * h, 0.22 * d, T.yellow);
   m.cyl(0.3 * w, 0.17 * h, 0.34 * d, 0.075 * w, 0.004, 0.07 * h, 8, T.red);
   // two rims, spokes and a lit hub
-  const seg = full ? 24 : 10;
+  const seg = full ? 18 : 10;
   const rim = (a: number, r: number, z: number): Vec3 => [
     Math.cos(a) * r,
     hub + Math.sin(a) * r,
@@ -3725,7 +3728,7 @@ function ferris(
           path,
           path.map(() => 0.018 * R),
           c,
-          5,
+          4,
         );
       else
         for (let i = 0; i < seg; i++)

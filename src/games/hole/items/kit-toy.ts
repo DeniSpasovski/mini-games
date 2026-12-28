@@ -581,6 +581,8 @@ export function goods(
   d: number,
   c: number,
   i: number,
+  /** Box fronts with the window only (long shelf runs). */
+  plain = false,
 ): void {
   const full = m.lod === 0;
   const front = z + d / 2;
@@ -592,9 +594,9 @@ export function goods(
     if (!full) return;
     // a window with the toy in it, a name band, a stripe on the lid
     print(m, x, y + h * 0.38, front + 0.006, w * 0.76, h * 0.56, T.white);
-    dot(m, x, y + h * 0.36, front + 0.012, Math.min(w, h) * 0.22, other, 7);
+    if (plain) return;
+    dot(m, x, y + h * 0.36, front + 0.012, Math.min(w, h) * 0.22, other, 6);
     print(m, x, y + h * 0.83, front + 0.006, w * 0.86, h * 0.18, T.yellow);
-    topPrint(m, x, y + h + 0.006, z, w * 0.3, d * 0.92, T.white);
     return;
   }
   if (kind === 'game') {
@@ -914,8 +916,8 @@ export function torus(
   color: (i: number, j: number) => number,
   paint: (i: number, j: number) => boolean = () => false,
 ): void {
-  const nu = m.lod === 0 ? 24 : 10;
-  const nv = m.lod === 0 ? 8 : 4;
+  const nu = m.lod === 0 ? 20 : 10;
+  const nv = m.lod === 0 ? 7 : 4;
   const at = (i: number, j: number): [Vec3, Vec3] => {
     const u = (i / nu) * Math.PI * 2;
     const v = (j / nv) * Math.PI * 2;

@@ -124,7 +124,7 @@ function shelfUnit(
     bevel: h * 0.03,
     hard: long,
   });
-  if (full)
+  if (full && !long)
     for (let k = -2; k <= 2; k++)
       dot(
         m,
@@ -159,15 +159,14 @@ function shelfUnit(
     const room = top ? h - y - h * 0.03 : rh - h * 0.045;
     const list = kinds[(r + seed) % kinds.length];
     const wide = list[0] === 'game' ? 0.55 : list[0] === 'teddy' ? 0.5 : 0.42;
-    const n = full
-      ? Math.max(2, Math.min(top ? 7 : 8, Math.round(inner / (wide * roomy))))
-      : 3;
+    const fits = Math.round(inner / (wide * roomy));
+    const n = full ? Math.max(2, Math.min(long ? 3 : top ? 5 : 6, fits)) : 2;
     const slot = inner / n;
     for (let i = 0; i < n; i++) {
       const at = i + r * 2 + seed;
       const listed = full ? list[at % list.length] : 'box';
       const kind = long && listed === 'teddy' ? 'ball' : listed;
-      const bw = slot * (full ? 0.86 : 0.93);
+      const bw = slot * (full ? 0.88 : 0.93);
       const bh = room * (0.72 + ((at * 5) % 4) * 0.08);
       const bd = Math.min(depth - d * 0.05, bw * (kind === 'game' ? 0.7 : 0.9));
       goods(
@@ -181,6 +180,7 @@ function shelfUnit(
         bd,
         colors[(i * 5 + r * 3 + seed) % colors.length],
         at,
+        long,
       );
     }
   }
@@ -477,7 +477,7 @@ function brickCar(f: Frac, color: number, glassC: number, big: boolean): void {
   f.box(0, 0.32, 0, 1, 0.18, 0.82, color, { bevel: bv });
   f.box(-0.08, 0.5, 0, 0.5, 0.26, 0.72, glassC, { bevel: bv });
   f.box(-0.08, 0.76, 0, 0.54, 0.16, 0.76, color, { bevel: bv });
-  f.box(0.3, 0.5, 0, 0.32, 0.1, 0.72, color, { bevel: bv });
+  if (m.lod === 0) f.box(0.3, 0.5, 0, 0.32, 0.1, 0.72, color, { bevel: bv });
   for (const [x, y, n] of [
     [-0.08, 0.92, big ? 4 : 3],
     [0.3, 0.6, 2],
@@ -495,9 +495,12 @@ function brickCar(f: Frac, color: number, glassC: number, big: boolean): void {
           color,
         );
   for (const x of [-0.31, 0.31])
-    for (const z of [-1, 1])
-      wheel(f, x, 0.18, z * 0.44, 0.18, 0.12, T.rubber, T.light);
-  for (const sz of [-1, 1])
+    for (const z of [-1, 1]) {
+      if (m.lod === 0)
+        wheel(f, x, 0.18, z * 0.44, 0.18, 0.12, T.rubber, T.light);
+      else f.box(x, 0, z * 0.44, 0.18, 0.36, 0.12, T.rubber, { hard: true });
+    }
+  for (const sz of m.lod === 0 ? [-1, 1] : [])
     f.box(0.505, 0.36, sz * 0.24, 0.02, 0.09, 0.14, T.lamp);
 }
 
@@ -661,7 +664,7 @@ export const TOY_BUILDERS: Record<string, Builder> = {
           m.box(0, 0, 0, s * w, bh * h, s * 0.56 * d, c, {
             bevel: h * 0.05,
           });
-          for (const k of [-0.25, 0.25])
+          for (const k of m.lod === 0 ? [-0.25, 0.25] : [])
             m.cyl(
               k * s * w,
               bh * h,
@@ -713,10 +716,20 @@ export const TOY_BUILDERS: Record<string, Builder> = {
       const z = (Math.floor(i / 3) - 1) * 0.26 * d;
       const y = (0.48 + ((i * 2) % 3) * 0.12) * h;
       const c = STOCK[i % 8];
-      m.box(x, 0.46 * h, z, 0.22 * w, y - 0.46 * h + 0.14 * h, 0.2 * d, c, {
-        bevel: h * 0.03,
-      });
-      m.cyl(x, y + 0.14 * h, z, 0.06 * w, 0.06 * w, 0.08 * h, 6, c);
+      m.box(
+        x,
+        0.46 * h,
+        z,
+        0.22 * w,
+        y - 0.46 * h + (m.lod === 0 ? 0.14 : 0.22) * h,
+        0.2 * d,
+        c,
+        {
+          bevel: h * 0.03,
+        },
+      );
+      if (m.lod === 0)
+        m.cyl(x, y + 0.14 * h, z, 0.06 * w, 0.06 * w, 0.08 * h, 6, c);
     }
     star(m, 0, 0.3 * h, 0.5 * d + 0.008, 0.18 * h, T.red);
   }),
@@ -3552,7 +3565,8 @@ export const TOY_BUILDERS: Record<string, Builder> = {
                 f.w / 2.01,
                 f.d * 0.497,
                 f.h,
-                3,
+                // the back run shows mostly from above
+                sz < 0 ? 2 : 3,
                 stocks[(k + (sz > 0 ? 0 : 1)) % 2],
                 T.light,
                 T.red,
