@@ -12,9 +12,10 @@ import { firing } from './engine-sound';
  *    cut skips firings
  *  - per bank: header primaries and a tail pipe as waveguides (round trip 2L / c of hot gas, a lossy reflection at
  *    the collector and the open end) = the pipe resonances that make each car's tone; a turbine smooths the pulses
- *    of a turbo car; banks meet in one pipe, an X-pipe or stay true dual (two tips, two outputs)
+ *    of a turbo car; banks meet in one pipe, an X-pipe or stay true dual (two tips, two outputs,
+ *    the second a longer run away: `tipLag`)
  *  - a silencer: a chamber (notches) plus absorption (low-pass), then the jet noise of the gas leaving the tip (pulsed
- *    by the flow, after any turbine or silencer: most of the rasp) and radiation off the tip
+ *    by the flow, after any turbine or silencer: a trace; the rasp is the pulses' steep fronts) and radiation off the tip
  *  - intake: suction pulses at each intake valve through the runner and the airbox resonance, induction hiss and
  *    valve-train ticks (the engine bay output)
  * Outputs: exhaust tip A, exhaust tip B (the same pipe twice on a single system), engine bay.
@@ -46,6 +47,8 @@ export interface EngineDspConfig {
   headerTrip: number;
   tailTrip: number[];
   cross: number;
+  /** How much later bank B's sound leaves its tip (s). With equal runs two even banks cancel each other's (deep) note. */
+  tipLag: number;
   /** 0 open .. 1 heavy road silencer; 0 = no turbine .. 1 = the exhaust drives a turbine. */
   muffler: number;
   turbine: number;
@@ -131,6 +134,9 @@ export class EngineDsp {
   declare aFlow: number;
   declare aJet: number;
   declare aJetLo: number;
+  // Tip B hears its bank later (longer pipe run): its delay line and lag (samples; 0 = one pipe).
+  declare oBuf: Float32Array;
+  declare lagB: number;
 
   constructor(cfg: EngineDspConfig) {
     const sr = cfg.sampleRate;
@@ -214,6 +220,8 @@ export class EngineDsp {
     // The rasp band: ~450 Hz - 2.6 kHz (a broadband hiss would sit over the engine instead of in it).
     this.aJet = onePole(2600);
     this.aJetLo = onePole(450);
+    this.oBuf = new Float32Array(size);
+    this.lagB = Math.round(cfg.tipLag * sr);
     // Intake runner (~0.3 m, open both ends) and the airbox resonance (2-pole band-pass, RBJ).
     this.iBuf = new Float32Array(size);
     this.di = Math.max(1, Math.round((0.6 / 343) * sr));
@@ -297,18 +305,21 @@ export class EngineDsp {
     const v = this.vary * cfg.jitter;
     // Crank degrees -> samples at this speed.
     const degS = this.sr / (rpm * 6);
-    // Blow-down length: crank degrees at speed, but at most a few ms (the gas empties in its own time at idle).
-    const tau = Math.min(cfg.pulseDeg * degS, 0.0025 * cfg.attack * this.sr);
-    // The blow-down front steepens with the pressure (load): ~0.3 ms flat out, ~1.2 ms at idle, ~0.5 ms on the overrun; bigger
-    // cylinders a little slower. Independent of rpm, so a low idle still has its bark.
     const over = this.overrun();
+    // Blow-down length: crank degrees at speed, but at most a few ms (the gas empties in its own time at idle). Long pulses
+    // put the weight on the lowest firing note (short ones sound an octave high); an overrun's gas rush is over sooner.
+    const tau =
+      Math.min(cfg.pulseDeg * degS, 0.0055 * cfg.attack * this.sr) *
+      (1 - 0.56 * over);
+    // The blow-down front steepens with the pressure (load; the rasp is this edge, not noise): ~0.2 ms flat out, ~1.2 ms at idle, ~0.5 ms on the overrun; bigger
+    // cylinders a little slower. Independent of rpm, so a low idle still has its bark.
     const attack =
-      cfg.attack * (0.3 + 0.9 * (1 - load) - 0.7 * over) * 0.001 * this.sr;
+      cfg.attack * (0.17 + 1.03 * (1 - load) - 0.7 * over) * 0.001 * this.sr;
     if (kind === 0) {
       const bank = cfg.banks[cyl];
       const delay =
         (cfg.headerDelay[cyl] + 0.002) * this.sr +
-        this.gauss() * v * 0.8 * degS;
+        this.gauss() * v * 0.4 * degS;
       if (this.rand() < this.cut * (1 - over)) {
         // No spark: the piston only pumps the charge out, a soft dull pulse (an overrun pumps already).
         this.spawn(
@@ -331,7 +342,8 @@ export class EngineDsp {
       const shape =
         (1.3 - 0.4 * load) * Math.max(0.75, 1 + this.gauss() * 0.06 * v);
       const noise =
-        (0.04 + 0.3 * cfg.rasp * load) * (1 + 0.4 * Math.abs(this.gauss()) * v);
+        (0.01 + 0.09 * cfg.rasp * load) *
+        (1 + 0.4 * Math.abs(this.gauss()) * v);
       let lag = 0;
       if (over > 0) {
         // The two-way pulse is louder than one soft one: held to about its level (within ~2 dB as the throttle opens).
@@ -366,7 +378,7 @@ export class EngineDsp {
     const T = cfg.turbine;
     const m = cfg.cross;
     const km = 0.55 * cfg.muffler;
-    const outGain = 0.5 * (1 - 0.4 * cfg.muffler);
+    const outGain = 0.78 * (1 - 0.4 * cfg.muffler);
     const jet = cfg.jet * this.load * Math.min(1, this.rpm / cfg.jetRpm);
     for (let i = 0; i < n; i++) {
       this.rpm += (this.tRpm - this.rpm) * this.kRpm;
@@ -415,10 +427,10 @@ export class EngineDsp {
             this.pAmp[p] *
             ((1 - Math.exp(-t / this.pAtk[p])) * decay * 1.6 -
               (r > 0 ? 0.3 * r * Math.exp(1 - r) : 0) +
-              this.pNoise[p] * (this.rand() * 2 - 1) * Math.exp(-x / 1.2));
+              this.pNoise[p] * (this.rand() * 2 - 1) * Math.exp(-2 * x));
           if (this.pBank[p] === 0) e0 += v;
           else e1 += v;
-          end = x > 16;
+          end = x > 12.5;
         } else if (kind === 1) {
           // Suction as the valve opens, the runner's rebound after it, and the rush of air (the induction roar).
           const r = (x - 2) / 1.5;
@@ -484,14 +496,18 @@ export class EngineDsp {
         st[s + 10] += (st[s + 11] - st[s + 10]) * this.aJetLo;
         const tip = st[s + 4] + st[s + 11] - st[s + 10];
         // Radiation off the tip (lifts the highs a little), then a DC block.
-        const r = tip - 0.5 * st[s + 5];
+        const r = tip - 0.7 * st[s + 5];
         st[s + 5] = tip;
         const dcy = r - st[s + 6] + 0.997 * st[s + 7];
         st[s + 6] = r;
         st[s + 7] = dcy;
         const o = dcy * outGain;
         if (b === 0) outA[i] = o;
-        else outB[i] = o;
+        else if (this.lagB === 0) outB[i] = o;
+        else {
+          this.oBuf[w] = 0.8 * o;
+          outB[i] = this.oBuf[(w - this.lagB) & mask];
+        }
       }
 
       // Intake: runner waveguide, airbox resonance, induction hiss (load x speed).
@@ -539,8 +555,8 @@ export function engineDspConfig(
 }
 
 /**
- * The jet noise as a share of the tip's power at full load: up to ~45% for an open race exhaust, a few % for a
- * silenced economy car. Set from a render, since the pipe pressure that drives it differs ~3x between layouts (a dual
+ * The jet noise as a share of the tip's power at full load: up to 4% for an open race exhaust (more is heard as
+ * static). Set from a render, since the pipe pressure that drives it differs ~3x between layouts (a dual
  * V8's separate banks vs one collector), which would hand all the rasp to the dual-pipe cars.
  */
 function jetGain(cfg: EngineDspConfig, rpm: number): number {
@@ -566,7 +582,7 @@ function jetGain(cfg: EngineDspConfig, rpm: number): number {
   // The jet's power per unit gain, measured loud (at gain 1 it is a hair over the engine's own, lost in the noise).
   const engine = power(0);
   const unit = Math.max(1e-12, (power(100) - engine) / 1e4);
-  const share = Math.min(0.6, 0.5 * cfg.rasp * (1 - 0.6 * cfg.muffler));
+  const share = 0.04 * cfg.rasp * (1 - 0.6 * cfg.muffler);
   return Math.sqrt((share / (1 - share)) * (engine / unit));
 }
 
@@ -583,20 +599,32 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
   const rough = s.roughness ?? 0.05;
   const cylGain: number[] = [];
   const cylShift: number[] = [];
+  const headerDelay: number[] = [];
+  // No two cylinders blow alike, least of all through an open race exhaust: the notes between the firing orders (the
+  // growl). Identical ones give a clean, high, synthetic note.
+  // Fewer cylinders, less of it: a four with one weak pair sounds like a misfire.
+  const uneven = (0.12 + 0.24 * s.exhaust) * Math.min(1, n / 8);
+  // Levels spread evenly over -1..1, then shuffled: every car gets the same amount of growl / burble.
+  const spread = (): number[] => {
+    const a = f.angles.map((_, i) => (2 * i) / Math.max(1, n - 1) - 1);
+    for (let i = n - 1; i > 0; i--) {
+      const j = Math.floor(rng.next() * (i + 1));
+      const swap = a[i];
+      a[i] = a[j];
+      a[j] = swap;
+    }
+    return a;
+  };
+  const cylLoad = spread();
+  const cylOverrun = spread();
   for (let i = 0; i < n; i++) {
-    cylGain.push(1 + (rng.next() * 2 - 1) * rough * 2);
-    cylShift.push((rng.next() - 0.5) * rough * 20);
-  }
-  // Levels spread evenly over -1..1, then shuffled: every car gets the same amount of burble.
-  const cylOverrun = f.angles.map((_, i) => (2 * i) / Math.max(1, n - 1) - 1);
-  for (let i = n - 1; i > 0; i--) {
-    const j = Math.floor(rng.next() * (i + 1));
-    const swap = cylOverrun[i];
-    cylOverrun[i] = cylOverrun[j];
-    cylOverrun[j] = swap;
+    cylGain.push(1 + cylLoad[i] * (rough * 2 + uneven));
+    cylShift.push((rng.next() - 0.5) * (rough * 20 + 10 * uneven));
+    // Header primaries differ by up to ~0.3 m.
+    headerDelay.push(f.headers[i] / 24000 + 0.0012 * uneven * rng.next());
   }
   const p = s.pipes;
-  const extra = p.layout === 'dual' ? 0.25 : 0.06;
+  const extra = p.layout === 'single' ? 0.06 : 0.6;
   // Narrow intake runners and an open airbox ring higher than a road car's big silenced box; a turbo car breathes
   // through the compressor, which muffles the pulses.
   const airbox =
@@ -607,16 +635,17 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
     angles: f.angles,
     banks: f.banks,
     // The table's unequal-header delays are degrees at ~4000 rpm (24° per ms).
-    headerDelay: f.headers.map((d) => d / 24000),
+    headerDelay,
     cylGain,
     cylShift,
     cylOverrun,
-    pulseDeg: 14 + 34 * (s.displacement / n),
+    pulseDeg: 32 + 78 * (s.displacement / n),
     attack: Math.sqrt(s.displacement / n / 0.5),
     jitter: Math.min(1, 0.35 + rough * 4),
     seed: (Math.round(s.displacement * 977) + n * 131 + 7) ^ (id >>> 3),
     headerTrip: (2 * p.header) / C_HEADER,
     tailTrip: [(2 * p.tail) / C_TAIL, (2 * (p.tail + extra)) / C_TAIL],
+    tipLag: p.layout === 'single' ? 0 : extra / C_TAIL,
     cross: p.layout === 'single' ? 0.5 : p.layout === 'xpipe' ? 0.3 : 0,
     muffler: p.muffler,
     turbine: s.turbo ? 1 : 0,

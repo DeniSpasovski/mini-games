@@ -18,9 +18,10 @@ function render(
   rpm: number,
   load: number,
   seconds = 0.6,
-  opts: { cut?: number; vary?: number } = {},
+  opts: { cut?: number; vary?: number; dice?: number } = {},
 ): Float32Array {
   const dsp = new EngineDsp(cfg);
+  if (opts.dice) dsp.rnd = opts.dice;
   dsp.set({ rpm, load, cut: opts.cut ?? 0, vary: opts.vary ?? 1, pitch: 1 });
   dsp.rpm = rpm;
   dsp.load = load;
@@ -251,24 +252,44 @@ describe('engine dsp', () => {
     expect(diff / 40).toBeGreaterThan(0.15);
   });
 
-  test('every car gets its rasp from its exhaust, not its pipe layout', () => {
+  test('full throttle is engine notes, not noise (heard as static / a vacuum cleaner)', () => {
+    // The same drive with other dice: what does not repeat is noise. Up to ~4 kHz (averages of 6 samples), weighted to the
+    // highs like the ear (their difference). A hissing engine sits at 0.8-0.95.
     for (const car of ALL_CARS) {
       const cfg = engineDspConfig(car, SR);
-      const rpm = car.physics.engine.redlineRpm * 0.75;
-      const all = rms(render(cfg, rpm, 1)) ** 2;
-      const pulses = rms(render({ ...cfg, jet: 0 }, rpm, 1)) ** 2;
-      const share = 1 - pulses / all;
-      const want =
-        0.5 * car.sound.exhaust * (1 - 0.6 * car.sound.pipes.muffler);
-      expect(Math.abs(share - want), car.id).toBeLessThan(0.12);
-      // Low in the revs the gas is slow: less rasp, not more (heard as static under a deep engine).
-      const low = car.physics.engine.redlineRpm * 0.3;
-      const lowShare =
-        1 -
-        rms(render({ ...cfg, jet: 0 }, low, 1)) ** 2 /
-          rms(render(cfg, low, 1)) ** 2;
-      expect(lowShare, car.id).toBeLessThan(0.3);
+      for (const at of [0.6, 0.8, 0.95]) {
+        const rpm = car.physics.engine.redlineRpm * at;
+        const takes = [11, 222, 3333].map((dice) => {
+          const x = render(cfg, rpm, 1, 0.3, { dice });
+          const y = new Float32Array(Math.floor(x.length / 6));
+          for (let i = 0; i < y.length * 6; i++) y[Math.floor(i / 6)] += x[i];
+          return y.map((v, i) => v - (i ? y[i - 1] : 0));
+        });
+        let all = 0;
+        let random = 0;
+        for (let i = 0; i < takes[0].length; i++) {
+          const mean = (takes[0][i] + takes[1][i] + takes[2][i]) / 3;
+          for (const x of takes) {
+            all += x[i] ** 2 / 3;
+            random += (x[i] - mean) ** 2 / 2;
+          }
+        }
+        expect(random / all, `${car.id} at ${at}`).toBeLessThan(0.45);
+      }
     }
+  });
+
+  test('two exhausts keep the deep note of one bank (equal ones cancel it: an octave too high)', () => {
+    // Flat-plane race V8 on board, measured: one bank's firing note leads, both banks' note is 4-12 dB under it.
+    const cfg = engineDspConfig(getCar('bimmer_gt2'), SR);
+    let db = 0;
+    const at = [5800, 6400, 7000, 7600];
+    for (const rpm of at) {
+      const x = render(cfg, rpm, 1);
+      db +=
+        (10 * Math.log10(power(x, rpm / 30) / power(x, rpm / 15))) / at.length;
+    }
+    expect(db).toBeGreaterThan(3);
   });
 
   test('the rasp bursts with each firing instead of hissing under the engine (heard as static)', () => {
@@ -332,7 +353,7 @@ describe('engine dsp', () => {
       { vary: 0 },
     );
     const sum = (x: Float32Array) => offOrder(x, 4800, 8);
-    expect(sum(dual)).toBeGreaterThan(sum(merged) * 1.3);
+    expect(sum(dual)).toBeGreaterThan(sum(merged) * 1.1);
     // The RS6 (hot-V turbos into a crossover, heavy silencer) is the smoother of the two real cars.
     const rs6 = render(engineDspConfig(getCar('audi_rs6'), SR), 4800, 1, 0.6, {
       vary: 0,

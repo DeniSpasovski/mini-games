@@ -1075,7 +1075,7 @@ All synthesised (Web Audio, no samples), tuned per car by `CarDef.sound` (`CarSo
 
 - **Engine** (`EngineDsp`, an AudioWorklet): every firing is its own exhaust pulse with cycle-to-cycle jitter, at the crank
   angles of the firing order (`layout`, `firing()` in `engine-sound.ts`). Per bank it runs through a header waveguide, a
-  turbine, the bank merge (`pipes.layout`), a tail-pipe waveguide and a silencer, then the jet noise at the tip (`jetGain()`). Off the throttle the pulses turn two-way and uneven (`overrun()`): soft even ones hum as one pure tone.
+  turbine, the bank merge (`pipes.layout`), a tail-pipe waveguide and a silencer. Rasp = steep pulse fronts, not noise; a V's banks need unequal runs (`tipLag`) or their deep note cancels. Off the throttle the pulses turn two-way (`overrun()`): soft ones hum.
   A second output is the intake and valve train. `engineDspConfig()` maps the car to it.
 - **Levels**: `engineNorm()` measures each car once (weighted like the ear): full load gets a common level, idle sits under it.
 - **Worklet module**: a Blob URL built from `EngineDsp.toString()`, so the class has no imports, helpers or
