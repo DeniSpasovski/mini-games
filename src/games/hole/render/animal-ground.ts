@@ -474,11 +474,11 @@ export function buildAnimalGround(map: MapData): Group {
           // the fall is upright: wound to face out to sea
           skirt.tri(p0, p1, q1, SHALLOW);
           skirt.tri(p0, q1, q0, FOAM);
-          const f0 = rim(k * 1.15, 3.4 + rng.range(-0.8, 0.8), WATER_Y + 0.03);
+          const f0 = rim(k * 1.15, 3.4 + rng.range(-0.8, 0.8), WATER_Y + 0.06);
           const f1 = rim(
             (k + 0.5) * 1.15,
             3.4 + rng.range(-0.8, 0.8),
-            WATER_Y + 0.03,
+            WATER_Y + 0.06,
           );
           ground.shade([q0, q1, f1], [low, low, top]);
           ground.shade([q0, f1, f0], [low, top, top]);

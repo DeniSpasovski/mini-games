@@ -129,7 +129,8 @@ interface Arm {
   t1: number;
 }
 
-export function buildCityDecor(map: MapData): Group {
+/** `quay` = the coast the harbour was laid out on, where it is not the drawn one: the pier starts there. */
+export function buildCityDecor(map: MapData, quay = map.coast): Group {
   const group = new Group();
   const rng = new Rng(map.seed * 4099 + 71);
   const groundMat = createGroundMaterial();
@@ -231,7 +232,7 @@ export function buildCityDecor(map: MapData): Group {
   // ---- canal: deeper centre, foam along both banks; bridge parapets where a crossing spans it -----
   const water = map.rects.filter((r) => r.y === CANAL_Y);
   for (const w of water) {
-    const alongZ = w.z1 - w.z0 > w.x1 - w.x0;
+    const alongZ = Math.abs(w.x1 - w.x0 - 10) < 0.01; // 10 m wide, any length
     const s = soupAt((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2);
     const f = 0.45;
     const deep = 1.6;
@@ -526,7 +527,8 @@ export function buildCityDecor(map: MapData): Group {
   }
 
   // ---- pier at the harbour ----------------------------------------------------------------
-  if (harbourAngle !== null) group.add(buildPier(map, harbourAngle, groundMat));
+  if (harbourAngle !== null)
+    group.add(buildPier(map, harbourAngle, groundMat, quay));
   return group;
 }
 
@@ -791,15 +793,16 @@ function buildPier(
   map: MapData,
   angle: number,
   groundMat: MeshLambertMaterial,
+  quay: number[],
 ): Group {
   const g = new Group();
-  const R = coastRadius(map.coast, angle);
+  const R = coastRadius(quay, angle);
   const dx = Math.cos(angle);
   const dz = Math.sin(angle);
   const px = -dz;
   const pz = dx;
   const start = R - 1.2; // overlaps the quay a little
-  const length = 30;
+  const length = 30 + coastRadius(map.coast, angle) - R; // 30 m of it over the water
   const half = 1.7;
   const deck = new Soup();
   const planks = Math.round(length / 0.55);

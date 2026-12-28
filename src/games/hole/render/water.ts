@@ -51,7 +51,7 @@ function rippleTexture(seed: number): CanvasTexture {
  * white foam ring that breathes along the coast. `animate(seconds)` moves them (the game and the
  * map viewer call it every frame); everything is a shared texture + two planes, no per-frame allocation.
  */
-export function buildWater(map: MapData): {
+export function buildWater(map: Pick<MapData, 'coast'>): {
   group: Group;
   animate: (t: number) => void;
 } {
@@ -64,7 +64,8 @@ export function buildWater(map: MapData): {
   };
 
   const water = new Mesh(
-    new PlaneGeometry(8000, 8000).rotateX(-Math.PI / 2),
+    // in cells: one huge triangle loses so much depth precision that it hides the layers just above it
+    new PlaneGeometry(8000, 8000, 16, 16).rotateX(-Math.PI / 2),
     // the sea is cut by the hole like the ground, so the hole opens into its dark walls (not into the water)
     applyHoleCut(new MeshLambertMaterial({ color: 0x4aa3df })),
   );
@@ -77,7 +78,7 @@ export function buildWater(map: MapData): {
     const size = 5000;
     tex.repeat.set(size / tile, size / tile);
     const m = new Mesh(
-      new PlaneGeometry(size, size).rotateX(-Math.PI / 2),
+      new PlaneGeometry(size, size, 10, 10).rotateX(-Math.PI / 2),
       applyHoleCut(
         new MeshBasicMaterial({
           map: tex,
@@ -92,13 +93,13 @@ export function buildWater(map: MapData): {
     group.add(m);
     return { tex, tile };
   };
-  const rippleA = ripple(11, 22, WATER_Y + 0.004);
-  const rippleB = ripple(29, 37, WATER_Y + 0.006);
+  const rippleA = ripple(11, 22, WATER_Y + 0.03);
+  const rippleB = ripple(29, 37, WATER_Y + 0.036);
 
   // shallows: a band round the coast that runs from turquoise into the deep colour
   const shallows = new Soup();
   const BANDS: [number, number][] = [
-    [-0.2, 0x7fdbe0],
+    [0.2, 0x7fdbe0],
     [-5, 0x63c4e2],
     [-16, 0x4aa3df],
   ];
@@ -107,7 +108,7 @@ export function buildWater(map: MapData): {
     for (let b = 0; b < BANDS.length - 1; b++) {
       const [in0, inColor] = BANDS[b];
       const [out0, outColor] = BANDS[b + 1];
-      const y = WATER_Y + 0.002;
+      const y = WATER_Y + 0.018;
       const p = (k: number, inset: number): [number, number, number] => {
         const [x, z] = at(k, inset);
         return [x, y, z];
@@ -134,11 +135,11 @@ export function buildWater(map: MapData): {
   const foam = new Soup();
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    const [x0, z0] = at(i, -0.2);
-    const [x1, z1] = at(j, -0.2);
+    const [x0, z0] = at(i, 0.2);
+    const [x1, z1] = at(j, 0.2);
     const [ox0, oz0] = at(i, -2.6);
     const [ox1, oz1] = at(j, -2.6);
-    const y = WATER_Y + 0.008;
+    const y = WATER_Y + 0.048;
     foam.tri([x0, y, z0], [x1, y, z1], [ox1, y, oz1], 0xffffff);
     foam.tri([x0, y, z0], [ox1, y, oz1], [ox0, y, oz0], 0xffffff);
   }

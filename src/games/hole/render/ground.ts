@@ -5,6 +5,7 @@ import { COLORS } from '../map/generate';
 import { coastRadius, insideIsland, type MapData } from '../map/types';
 import { LOOK, blendQuad, buildCityDecor, tone } from './city-decor';
 import { createGroundMaterial } from './materials';
+import { drawnIsland } from './shoreline';
 import { Soup } from './soup';
 import { buildWater } from './water';
 
@@ -18,13 +19,15 @@ export { WATER_Y } from './water';
  */
 export function buildGround(map: MapData): Group {
   const group = new Group();
-  const n = map.coast.length;
+  const island = drawnIsland(map);
+  const { coast } = island;
+  const n = coast.length;
   const ground = new Soup();
   const skirt = new Soup();
 
   // grass fan + skirt
   const at = (a: number, inset: number): [number, number] => {
-    const r = coastRadius(map.coast, a) - inset;
+    const r = coastRadius(coast, a) - inset;
     return [Math.cos(a) * r, Math.sin(a) * r];
   };
   const noise = new Noise2D(map.seed + 57);
@@ -37,8 +40,23 @@ export function buildGround(map: MapData): Group {
     const [sx0, sz0] = at(a0, map.beachWidth);
     const [sx1, sz1] = at(a1, map.beachWidth);
     ground.tri([0, 0, 0], [sx1, 0, sz1], [sx0, 0, sz0], LOOK.grass);
-    skirt.tri([x0, 0.008, z0], [x1, 0.008, z1], [x1, -2.6, z1], COLORS.sand);
-    skirt.tri([x0, 0.008, z0], [x1, -2.6, z1], [x0, -2.6, z0], COLORS.skirt);
+    const [top, foot] = [LOOK.wetSand, COLORS.skirt];
+    skirt.blend(
+      [
+        [x0, 0.008, z0],
+        [x1, 0.008, z1],
+        [x1, -2.6, z1],
+      ],
+      [top, top, foot],
+    );
+    skirt.blend(
+      [
+        [x0, 0.008, z0],
+        [x1, -2.6, z1],
+        [x0, -2.6, z0],
+      ],
+      [top, foot, foot],
+    );
   }
 
   // open grass (outside the blocks): soft mown stripes and patches of tone, fading out before the beach
@@ -46,9 +64,9 @@ export function buildGround(map: MapData): Group {
   const covered = (x: number, z: number): boolean =>
     live.some((b) => Math.abs(x - b.cx) < 25 && Math.abs(z - b.cz) < 25);
   const size = 5;
-  const R = Math.ceil(Math.max(...map.coast) / size);
+  const R = Math.ceil(Math.max(...coast) / size);
   const grassAt = (x: number, z: number, stripe: number): number => {
-    const inside = coastRadius(map.coast, Math.atan2(z, x)) - Math.hypot(x, z);
+    const inside = coastRadius(coast, Math.atan2(z, x)) - Math.hypot(x, z);
     const fade = Math.min(1, Math.max(0, (inside - map.beachWidth - 3) / 12));
     const patches =
       noise.noise2(x / 34, z / 34) * 0.07 + noise.noise2(x / 9, z / 9) * 0.035;
@@ -65,9 +83,7 @@ export function buildGround(map: MapData): Group {
         [x0, z0 + size],
       ];
       if (
-        !p.every(([x, z]) =>
-          insideIsland(map.coast, x, z, map.beachWidth + 3),
-        ) ||
+        !p.every(([x, z]) => insideIsland(coast, x, z, map.beachWidth + 3)) ||
         covered(x0 + size / 2, z0 + size / 2)
       )
         continue;
@@ -81,7 +97,7 @@ export function buildGround(map: MapData): Group {
     }
 
   // beach: grass thinning into sand along a ragged edge, then dry and wet sand
-  const steps = n * 2;
+  const steps = n;
   const edge = (i: number): [number, number][] => {
     const a = ((i % steps) / steps) * Math.PI * 2;
     const k = noise.noise2(Math.cos(a) * 26, Math.sin(a) * 26);
@@ -121,8 +137,8 @@ export function buildGround(map: MapData): Group {
   group.add(skirtMesh);
 
   // sea (animated ripples + breathing foam) and the dressing: curbs, roundabouts, decals, rocks, pier
-  const water = buildWater(map);
-  group.add(water.group, buildCityDecor(map));
+  const water = buildWater({ coast });
+  group.add(water.group, buildCityDecor(island, map.coast));
   group.userData.animate = water.animate;
   return group;
 }
