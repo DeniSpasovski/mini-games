@@ -12,7 +12,9 @@ shut lines are rebuilt as panel gaps. In game it is **Porsche 911 (930)**: RWD, 
 - **Panel gaps (ours):** the model's 2 mm shut lines are rebuilt as cut gaps with rolled edges and dark walls (`gaps` block in
   `model.source.json`; run `scripts/car-model/panel-gaps.py` after `stl-to-glb.mjs` and
   `glb-src-parts.py`).
-- **No interior:** the model is an empty shell, so the windows are tinted.
+- **Interior (from another model):** the shell is empty, so the seats, dash, steering wheel, gear lever and floor come from a
+  second 930, simplified and painted flat; the door cards and headliner are our own body pushed inward (`interior` block in
+  `model.source.json`; run `scripts/car-model/glb-borrow-interior.mjs` last). See-through glass, driver and co-driver in the seats.
 - **Paint (ours):** factory colours, and two liveries with racing stripes (own shapes, no logos or lettering).
 
 ![Front three-quarter](screenshots/front-34.jpg)
@@ -39,19 +41,21 @@ Power and torque are the published figures; gearbox ratios, tyre grip and brake 
 
 ## Files
 
-| File                 | What                                                                    |
-| -------------------- | ----------------------------------------------------------------------- |
-| `porsche-911-930.ts` | `CarDef`: physics, hull fitted to the model, rim, glTF                  |
-| `profile.ts`         | boxy side profile baked from the GLB: fallback body and city street car |
-| `livery.ts`          | body atlas painter: flat paint, racing stripes                          |
-| `model.source.json`  | converter settings (offset, atlas, `gaps`) and `gltf` material rules    |
+| File                 | What                                                                             |
+| -------------------- | -------------------------------------------------------------------------------- |
+| `porsche-911-930.ts` | `CarDef`: physics, hull fitted to the model, rim, glTF                           |
+| `profile.ts`         | boxy side profile baked from the GLB: fallback body and city street car          |
+| `livery.ts`          | body atlas painter: flat paint, racing stripes                                   |
+| `model.source.json`  | converter settings (offset, atlas, `gaps`, `interior`) and `gltf` material rules |
 
 ## Credits and licence
 
 | What             | Source                                                                                                                                              | Licence        |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
 | Body, lamps, rim | ["Porsche 911 (930) Turbo 1975" by Lexyc16, Sketchfab](https://sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136) | **CC BY 4.0**  |
+| Interior         | "Porsche 911 Turbo 1980" by Maarten Leys (account LeysMaarten), Sketchfab                                                                           | **CC BY 4.0**  |
 | Specification    | [Porsche Classic - 911 Turbo](https://www.porsche.com/usa/accessoriesandservice/classic/models/911-g/911-turbo/)                                    | reference only |
 
 Converted and repainted by us (attribution in `gltf.credit`, `THIRD-PARTY.md`, `public/models/CREDITS.md`). The downloaded GLB
 itself is not in the repository (`sources/` is git-ignored); only the converted `porsche_911_930.glb` / `_wheel.glb` / `_lamp.png` ship.
+The interior model is treated the same way.

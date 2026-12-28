@@ -41,6 +41,41 @@
       "bottom": [0, 6.8]
     }
   },
+  "interior": {
+    "$comment": "Our model is an empty shell: the cabin is from 'Porsche 911 Turbo 1980' by LeysMaarten (Sketchfab d792213008744efa9253a9147523ca2d, CC BY 4.0), turned nose to +z and lined up on the wheel centres. Door cards, pillars and headliner are our own body turned inside out. Run glb-borrow-interior.mjs last.",
+    "source": "sources/cars/porsche-911-930/model-02-interior.glb",
+    "yawDeg": 180,
+    "scale": 0.006848,
+    "offset": [-0.096, -0.869, 1.057],
+    "parts": [
+      {
+        "node": "Tube005_bandenmix_0",
+        "material": "interior:2s",
+        "triangles": 12000
+      },
+      {
+        "node": "Box001_bandenmix_0",
+        "material": "interior:2s",
+        "triangles": 3500
+      },
+      {
+        "node": "Box006_bandenmix_0",
+        "material": "interior:2s",
+        "triangles": 3500
+      },
+      { "node": "Cylinder008_Default_0", "material": "gloss" },
+      { "node": "Cylinder009_Default_0", "material": "gloss" },
+      { "node": "Cylinder010_Default_0", "material": "gloss" },
+      { "node": "Cylinder011_Default_0", "material": "gloss" }
+    ],
+    "lining": {
+      "x": 0.8,
+      "y": [0.5, 1.32],
+      "z": [-1.15, 0.72],
+      "inset": 0.012,
+      "material": "interior"
+    }
+  },
   "gaps": {
     "floor": "trim",
     "into": "gap",

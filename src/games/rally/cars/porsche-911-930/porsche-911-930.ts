@@ -74,8 +74,8 @@ const BRAKES: BrakeSet = {
 };
 
 /**
- * Porsche 911 (930) (`porsche_911_930`) - the 1975 911 Turbo: a CC BY Sketchfab model (flat paint, own lamps and rim, no
- * interior: tinted glass), mapped to game parts by material, its shut lines rebuilt as panel gaps (model.source.json).
+ * Porsche 911 (930) (`porsche_911_930`) - the 1975 911 Turbo: a CC BY Sketchfab model (flat paint, own lamps and rim, a
+ * second model's cabin behind see-through glass), mapped to game parts by material, its shut lines rebuilt as panel gaps.
  */
 export const porsche911930: CarDef = {
   id: 'porsche_911_930',
@@ -89,6 +89,10 @@ export const porsche911930: CarDef = {
       label: '"Porsche 911 (930) Turbo 1975" by Lexyc16 (Sketchfab)',
       url: 'https://sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136',
       note: 'imported body, lamps and rim (converted + repainted), CC BY 4.0',
+    },
+    {
+      label: '"Porsche 911 Turbo 1980" by Maarten Leys (Sketchfab)',
+      note: 'interior (seats, dash, steering wheel), simplified, CC BY 4.0',
     },
     {
       label: 'Porsche Classic - 911 Turbo (G model)',
@@ -248,6 +252,15 @@ export const porsche911930: CarDef = {
       damperOn: 'upright',
       driven: ['rear'],
     },
+    // A cabin from another 930 (model.source.json `interior`): see-through glass shows it.
+    glass: { color: 0x141c24, opacity: 0.55 },
+    // Seats, steering wheel and roof of that cabin (scripts/car-model/cockpit.py): where the crew sits.
+    cockpit: {
+      seat: { x: 0.36, cushion: 0.48, back: [-0.13, 0.55, -0.23, 1.1] },
+      wheel: { at: [0.403, 0.863, 0.537], r: 0.126, tilt: 17, pull: 0.03 },
+      roof: 1.25,
+      floor: 0.42,
+    },
     // Fallback body if the GLB can't load (and the street car of the city maps): profile.ts.
     profile,
     // Door plate by the rule (scripts/car-model/door-plate.py).
@@ -301,7 +314,7 @@ export const porsche911930: CarDef = {
     gltf: {
       file: 'porsche_911_930.glb',
       credit:
-        '"Porsche 911 (930) Turbo 1975" by Lexyc16, sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136, CC BY 4.0 (converted + repainted)',
+        '"Porsche 911 (930) Turbo 1975" by Lexyc16, sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136, CC BY 4.0 (converted + repainted); interior from "Porsche 911 Turbo 1980" by Maarten Leys (Sketchfab), CC BY 4.0',
       autoFit: false,
       atlas: porscheLivery,
     },
