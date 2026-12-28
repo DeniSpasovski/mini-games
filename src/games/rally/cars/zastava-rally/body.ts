@@ -512,10 +512,10 @@ function airDam(k: Kit): void {
       rrect(0, 0.03, 0.132, 0.054, 0.018),
       hole,
       -0.004,
-      0.0035,
-      0.001,
+      0.009,
+      0.006,
     );
-    face(k.trim, duct, hole, [], 0.001);
+    face(k.trim, duct, hole, [], 0.006);
   }
   // Tow strap.
   k.paintParts.push(red(box(0.034, 0.1, 0.01, -0.42, 0.272, 1.666, -lean)));

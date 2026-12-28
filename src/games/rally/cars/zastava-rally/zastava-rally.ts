@@ -98,7 +98,7 @@ export const zastavaRally: CarDef = {
       size: { width: 0.185, aspect: 55, rim: 15 },
       byCompound: {
         tarmac: { width: 0.2, aspect: 50, rim: 15 },
-        gravel: { width: 0.175, aspect: 65, rim: 15 },
+        gravel: { width: 0.165, aspect: 65, rim: 15 },
       },
     },
     wheelInertia: 1,

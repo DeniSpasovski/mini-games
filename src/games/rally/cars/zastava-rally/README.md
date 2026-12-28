@@ -23,14 +23,14 @@ npm run dev     # /games/rally/car-viewer.html?car=zastava_rally
 | Drivetrain | FWD, close 5-speed, final drive 4.7, plated differential   |
 | Engine     | ~128 hp at 7500 rpm, 128 Nm peak, redline 8200 rpm         |
 | Mass       | 790 kg                                                     |
-| Wheels     | 15"; tarmac 200/50, mixed 185/55, gravel 175/65 R15        |
+| Wheels     | 15"; tarmac 200/50, mixed 185/55, gravel 165/65 R15        |
 | Brakes     | vented 257 mm front discs, solid 227 mm rear discs, no ABS |
 | Top speed  | 182 km/h                                                   |
 
 | 0-100 km/h / 100-0 km/h | Tarmac | Dusty tarmac | Gravel | Loose gravel |
 | ----------------------- | ------ | ------------ | ------ | ------------ |
-| 0-100 km/h              | 6.8 s  | 7.8 s        | 8.1 s  | 9.1 s        |
-| 100-0 km/h, full brake  | 34 m   | 45 m         | 47 m   | 51 m         |
+| 0-100 km/h              | 6.8 s  | 7.8 s        | 8.2 s  | 9.1 s        |
+| 100-0 km/h, full brake  | 34 m   | 45 m         | 47 m   | 50 m         |
 
 Measured as the road car's (`straight()` in `integration-tests/rally/handling-harness.ts`).
 
