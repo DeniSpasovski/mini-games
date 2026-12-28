@@ -15,6 +15,8 @@ import { WEATHER_LABELS, weatherParam, type Weather } from '../weather';
  * isn't heading back (closing on the road) for CUT_GRACE s in total, or ever
  * gets past CUT_MAX, or drives onto the road further ahead than the progress
  * window (a shortcut), it's put back where it last left the road ('cut' event).
+ * A reset must land inside the progress window, or progress can never follow
+ * the car again and every reset leads to the next.
  */
 export type StagePhase = 'countdown' | 'running' | 'finished';
 
@@ -89,7 +91,7 @@ export class StageTimer {
   splitTimes: number[] = [];
   /** Metres beyond the road edge, to the road around the progress (running only). */
   offStage = 0;
-  /** Where the car was last on the road (m along) - a cut puts it back here. */
+  /** Where the car was last on the road, never past `progress` (m along) - a cut puts it back here. */
   exitAlong = 0;
   /** Off-stage warning showing (past CUT_WARN, or on a later part of the road). */
   cutWarning = false;
@@ -163,13 +165,15 @@ export class StageTimer {
 
   /** Where a manual reset puts the car: nearest point on the road around the progress. */
   resetAlong(x: number, z: number): number {
-    return this.world.stageRoad.queryRange(
+    const { along } = this.world.stageRoad.queryRange(
       x,
       z,
       this.progress - WINDOW,
       this.progress + WINDOW,
       this.qLocal,
-    ).along;
+    );
+    // The range query can reach a sample past the window: stay inside it.
+    return Math.min(along, this.progress + WINDOW - 1);
   }
 
   /** Sector boundaries along the road: start, splits..., finish. */
@@ -306,7 +310,8 @@ export class StageTimer {
     );
     const off = Math.max(0, l.distance - l.halfWidth);
     this.offStage = off;
-    if (off <= ON_ROAD) this.exitAlong = l.along;
+    // Past the progress, `l` is only the end of the window, not where the car left the road.
+    if (off <= ON_ROAD) this.exitAlong = Math.min(l.along, this.progress);
     if (!Number.isNaN(this.prevOff)) {
       const rate = (off - this.prevOff) / dt;
       this.offRate += (rate - this.offRate) * Math.min(1, dt / 0.3);

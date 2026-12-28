@@ -26,6 +26,8 @@ export const seedingGrass = (o: {
   verge: number;
   fallow?: number;
   fallowCover?: string[];
+  /** Size (0.9 m tall at 1), default waist to knee high. */
+  scale?: [number, number];
 }): ScatterRule[] => [
   {
     asset: 'tall_grass',
@@ -35,7 +37,7 @@ export const seedingGrass = (o: {
     minRoadDist: 1,
     maxRoadDist: 3.5,
     maxSlope: 0.6,
-    scale: [0.8, 1.2],
+    scale: o.scale ?? [0.8, 1.2],
     season: ['summer', 'autumn'],
   },
   ...(o.fallow
@@ -48,7 +50,7 @@ export const seedingGrass = (o: {
           minRoadDist: 3.5,
           maxSlope: 0.5,
           mask: { scale: 45, threshold: 0.1 },
-          scale: [0.8, 1.25] as [number, number],
+          scale: o.scale ?? ([0.8, 1.25] as [number, number]),
           season: ['summer', 'autumn'] as Season[],
         },
       ]

@@ -99,6 +99,14 @@ const SLIDE_SOUND: Record<
     squeal: 1.2,
   },
   // Dull wet squelch.
+  plough: {
+    scrub: 0.8,
+    freq: 380,
+    freqSpeed: 14,
+    q: 0.8,
+    rumble: 1.7,
+    squeal: 0,
+  },
   mud: { scrub: 0.8, freq: 350, freqSpeed: 8, q: 0.7, rumble: 1.6, squeal: 0 },
   // Muffled squeaky crunch.
   snow: {

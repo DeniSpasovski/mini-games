@@ -96,6 +96,11 @@ export interface AssetMeta {
    * (world/lod-fade.ts): the plants and the people, the many small things whose pops show.
    */
   fade?: boolean;
+  /**
+   * Streamed plants end at distances of their own, spread over this share of the last level's reach: with one end for
+   * all, the edge of the grass ran over the hillsides ahead of the car.
+   */
+  thin?: number;
 }
 
 /** Standing fans (variants 0-23); 24-41 are low (SPECTATOR_SEATED_FROM..): 24-35 sit, 36-41 squat. */
@@ -126,6 +131,8 @@ const GRASS_LODS: LodSpec[] = [
  * tufts read as bare ground, so the verge looked empty as the car came close.
  */
 const GRASS_BLADES_ROAD = 0;
+/** Grass thins out over this last share of its reach (`AssetMeta.thin`). */
+const GRASS_THIN = 0.45;
 
 /** Wheat: 1 m card patches baked from the model, to 90 m (the parcel colour past that). */
 const WHEAT_LODS: LodSpec[] = [{ maxDistance: 90, castShadow: false }];
@@ -536,6 +543,16 @@ export const ASSET_CATALOG: AssetMeta[] = [
     lods: [{ maxDistance: 120, castShadow: false }],
   },
   {
+    id: 'flower_weeds',
+    name: 'Flowering weeds',
+    category: 'vegetation',
+    fade: true,
+    description:
+      'Flowering forbs of late-summer verges: the green nettle cards with white and yellow flower heads (no collision, detail layer only).',
+    variants: 3,
+    lods: [{ maxDistance: 120, castShadow: false }],
+  },
+  {
     id: 'dry_weeds',
     name: 'Dry weeds',
     category: 'vegetation',
@@ -556,6 +573,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
     lods: GRASS_LODS,
     nearBoost: NEAR_GRASS,
     nearRoad: GRASS_BLADES_ROAD,
+    thin: GRASS_THIN,
     tint: 0.2,
     patches: 1,
   },
@@ -570,6 +588,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
     lods: GRASS_LODS,
     nearBoost: NEAR_GRASS,
     nearRoad: GRASS_BLADES_ROAD,
+    thin: GRASS_THIN,
     tint: 0.18,
     patches: 0.7,
   },
@@ -584,6 +603,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
     lods: GRASS_LODS,
     nearBoost: NEAR_GRASS,
     nearRoad: GRASS_BLADES_ROAD,
+    thin: GRASS_THIN,
     tint: 0.16,
     patches: 0.9,
   },
@@ -598,6 +618,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
     lods: GRASS_LODS,
     nearBoost: NEAR_GRASS,
     nearRoad: GRASS_BLADES_ROAD,
+    thin: GRASS_THIN,
     tint: 0.16,
     patches: 0.6,
   },
