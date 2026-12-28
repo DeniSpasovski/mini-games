@@ -1,5 +1,7 @@
 import { surroundOff } from '../engine/car-reflections';
 import {
+  BufferAttribute,
+  type BufferGeometry,
   CircleGeometry,
   Color,
   Group,
@@ -7,7 +9,6 @@ import {
   LinearMipmapLinearFilter,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   OrthographicCamera,
   PerspectiveCamera,
   Scene,
@@ -33,7 +34,8 @@ import {
   disposeRenderer,
   onContextLoss,
 } from '../engine/renderer';
-import { getTexture, setTextureAnisotropy } from '../engine/textures';
+import { groundDecoded } from '../engine/ground-textures';
+import { setTextureAnisotropy } from '../engine/textures';
 import { getStage, loadStage, STAGES } from '../maps';
 import { mapSeason, stageSeason } from '../maps/shared/climate';
 import { mapInSeason } from '../maps/shared/season-map';
@@ -44,7 +46,11 @@ import { AerialTerrain } from '../world/aerial-terrain';
 import { AerialTrees } from '../world/aerial-trees';
 import { InstanceStreamer } from '../world/instance-streamer';
 import { roadMeshJob } from '../world/road-mesh';
-import { setGroundMoisture, setGroundTint } from '../world/terrain-material';
+import {
+  getTerrainMaterial,
+  setGroundMoisture,
+  setGroundTint,
+} from '../world/terrain-material';
 import { RENDER_MARGIN, World } from '../world/world';
 import {
   cardMesh,
@@ -78,6 +84,21 @@ const ORBIT_ELEVATION = Math.atan2(0.7, 0.95);
  */
 const CARD_QUADS = 34000;
 const CARD_TEXTURE = 2048;
+
+/** The turntable's ground: the stages' own scanned gravel (the terrain material, every vertex pure gravel). */
+function gravelPad(): BufferGeometry {
+  // (flat in the geometry: the terrain shader takes object normals as world normals)
+  const geo = new CircleGeometry(120, 48).rotateX(-Math.PI / 2);
+  const count = geo.getAttribute('position').count;
+  const splat = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) splat[i * 4 + 3] = 1;
+  geo.setAttribute('splat', new BufferAttribute(splat, 4));
+  geo.setAttribute(
+    'ground',
+    new BufferAttribute(new Float32Array(count * 2), 2),
+  );
+  return geo;
+}
 
 /**
  * Aerial preview of one map (built once per map, kept while the menu is open).
@@ -240,19 +261,11 @@ export class Showroom {
       this.dof = createDepthOfField(this.renderer, quality.antialias);
     if (import.meta.env.DEV)
       (globalThis as { __showroom?: Showroom }).__showroom = this;
-    const tex = getTexture('gravel').clone();
-    tex.repeat.set(40, 40);
-    tex.needsUpdate = true;
-    this.ground = new Mesh(
-      new CircleGeometry(120, 48),
-      // Little IBL: the studio softboxes are for the car's paint, not the gravel.
-      new MeshStandardMaterial({
-        map: tex,
-        roughness: 1,
-        envMapIntensity: 0.35,
-      }),
-    );
-    this.ground.rotation.x = -Math.PI / 2;
+    this.ground = new Mesh(gravelPad(), getTerrainMaterial());
+    // (WebGPU does not upload the scans again for a pad already on screen)
+    void groundDecoded().then((scans) => {
+      if (this.running) for (const t of scans) this.renderer.initTexture(t);
+    });
     this.ground.receiveShadow = true;
     this.pad.add(this.ground);
     this.scene.add(this.pad);
@@ -509,6 +522,9 @@ export class Showroom {
       view.group.visible = true;
       this.applyMapLook(view);
     } else {
+      // (a map view leaves its own ground look on the shared material)
+      setGroundTint(CAR_ENV.groundTint, mapSeason(CAR_ENV));
+      setGroundMoisture(null);
       this.env.apply(CAR_ENV, true);
       this.env.update(this.target);
     }
@@ -788,8 +804,6 @@ export class Showroom {
     this.bench?.dispose();
     for (const v of this.maps.values()) v.dispose();
     this.ground.geometry.dispose();
-    (this.ground.material as MeshStandardMaterial).map?.dispose();
-    (this.ground.material as MeshStandardMaterial).dispose();
     this.env.dispose();
     this.dof?.dispose();
     this.uploadTarget.dispose();

@@ -101,7 +101,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   re-baked with `?bakecard=<stage id>&season=all` / `?bakecards=1&season=all` only when asked, one picture per
   season, each with a small copy in the JSON that shows until the full picture has loaded; `stageCardHash` covers only
   what the card draws, so text edits need no re-bake) -> **select car** ->
-  **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands in a 3D showroom (`game/showroom.ts`): car
+  **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands on the stages' gravel in a 3D showroom (`game/showroom.ts`): car
   screens add studio strip lights to the env map (`Environment` `studio`) and a shallow depth of field
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
 - **Options** (main and pause menu): quality, object distance, volume, gearbox, traction assist and ABS (each hidden for
