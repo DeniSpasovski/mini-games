@@ -73,6 +73,14 @@ const BRAKES: BrakeSet = {
   },
 };
 
+/** Black on a white disc, as race cars of the 1970s carried it. */
+const BONNET_NUMBER = {
+  z: 1.6,
+  height: 0.27,
+  color: '#141518',
+  disc: '#f2f1ec',
+};
+
 /**
  * Porsche 911 (930) (`porsche_911_930`) - the 1975 911 Turbo: a CC BY Sketchfab model kept as it is (flat paint, own lamps
  * and rim, no interior: tinted glass), mapped to game parts by material only (model.source.json). Test car (release.ts).
@@ -230,8 +238,14 @@ export const porsche911930: CarDef = {
         base: '#a5a9ab',
         design: 'own',
         finish: 'metallic',
+        bonnetNumber: BONNET_NUMBER,
       },
-      { name: 'Sky blue and orange', base: '#8fc3df', design: 'stripe' },
+      {
+        name: 'Sky blue and orange',
+        base: '#8fc3df',
+        design: 'stripe',
+        bonnetNumber: BONNET_NUMBER,
+      },
     ],
     // The model's own five-spoke rim (porsche_911_930_wheel.glb), de-cambered and centred on the hub.
     rim: { color: '#c9ccd0', spokes: 5, style: 'spoke', caliper: false },

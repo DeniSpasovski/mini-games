@@ -118,8 +118,8 @@ export interface CarModelDef {
     style?: 'spoke' | 'steel';
     /** Brake caliper colour (default red); `false` = none (an old car whose wheel shows only the disc). */
     caliper?: string | false;
-    /** 'satin' = duller alloy (lower metalness, rougher, less sky reflection); default polished. */
-    finish?: 'polished' | 'satin';
+    /** 'satin' = duller alloy (lower metalness, rougher, less sky reflection), 'painted' = no metal; default polished. */
+    finish?: 'polished' | 'satin' | 'painted';
   };
   /**
    * Window glass tint override (default: dark, 45% opaque). On an imported body it also replaces the opaque `glass`
@@ -137,6 +137,8 @@ export interface CarModelDef {
   wheels?: (
     radius: number,
     width: number,
+    /** Rim radius of the fitted tyre size. */
+    barrel?: number,
   ) => { tire: BufferGeometry; rim: BufferGeometry; caliper: BufferGeometry };
   /**
    * Wheel GLB in public/models/cars/ (`rim` + `tyre` meshes in unit wheel space, made from STLs by
