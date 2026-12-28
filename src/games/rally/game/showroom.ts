@@ -35,7 +35,11 @@ import {
   disposeRenderer,
   onContextLoss,
 } from '../engine/renderer';
-import { groundDecoded } from '../engine/ground-textures';
+import {
+  groundDecoded,
+  groundFirst,
+  groundRest,
+} from '../engine/ground-textures';
 import { setTextureAnisotropy } from '../engine/textures';
 import { getStage, loadStage, STAGES } from '../maps';
 import { mapSeason, stageSeason } from '../maps/shared/climate';
@@ -264,11 +268,12 @@ export class Showroom {
       this.dof = createDepthOfField(this.renderer, quality.antialias);
     if (import.meta.env.DEV)
       (globalThis as { __showroom?: Showroom }).__showroom = this;
-    this.ground = new Mesh(gravelPad(), getTerrainMaterial());
-    // (WebGPU does not upload the scans again for a pad already on screen)
-    void groundDecoded().then((scans) => {
-      if (this.running) for (const t of scans) this.renderer.initTexture(t);
+    // The pad draws the gravel alone: a small copy of it first, the other scans when something needs them.
+    // (WebGPU does not upload a scan again for a pad already on screen)
+    groundFirst('gravel', (scan) => {
+      if (this.running) this.renderer.initTexture(scan);
     });
+    this.ground = new Mesh(gravelPad(), getTerrainMaterial());
     this.ground.receiveShadow = true;
     this.pad.add(this.ground);
     this.scene.add(this.pad);
@@ -458,6 +463,8 @@ export class Showroom {
       return old;
     }
     this.scene.remove(old.group);
+    // (a live view draws the map's own ground)
+    groundRest();
     const view = buildMapView(live.map, live.stage, this.quality);
     this.addView(view);
     if (this.wanted === old) this.wanted = view;
@@ -510,6 +517,8 @@ export class Showroom {
   ): Promise<void> {
     if (!import.meta.env.DEV) return; // the baker (and its chunk) never ships
     this.running = false;
+    groundRest();
+    await groundDecoded();
     const { bakeStageCard } = await import('../tools/stage-card-bake');
     for (const id of ids) {
       const own = mapSeason(getStage(id).environment);
@@ -823,6 +832,8 @@ export class Showroom {
     this.bench?.dispose();
     for (const v of this.maps.values()) v.dispose();
     this.ground.geometry.dispose();
+    // (the stage that follows draws them all, on the same shared material)
+    groundRest();
     this.env.dispose();
     this.dof?.dispose();
     this.uploadTarget.dispose();
