@@ -1,0 +1,683 @@
+/* Click Click Connect: cards on a felt table. Tokens: ui-tokens.css here and Hole Island's; rules: ../STYLEGUIDE.md */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ccc-felt-2);
+  font-family: var(--hg-font);
+  font-weight: 700;
+  color: var(--hg-ink);
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ccc-root {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: calc(var(--hg-top) + 8px) calc(var(--hg-right) + 8px)
+    calc(var(--hg-bottom) + 8px) calc(var(--hg-left) + 8px);
+  /* light and shade of the felt (one tile per card set, for every colour), over the colour */
+  --felt: radial-gradient(
+    ellipse at 50% 40%,
+    var(--ccc-felt) 35%,
+    var(--ccc-felt-2) 115%
+  );
+  background:
+    url('../assets/table.webp') 50% 50% / 512px,
+    var(--felt);
+}
+[data-cards='cars'] .ccc-root {
+  background-image: url('../assets/table-cars.webp'), var(--felt);
+}
+
+/* ------------------------------------------------------------------ HUD */
+.ccc-hud {
+  flex: none;
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.playing .ccc-hud {
+  display: flex;
+}
+.ccc-hud .ccc-stat {
+  min-width: 74px;
+}
+.ccc-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: var(--ccc-radius);
+  background: var(--hg-plate);
+  line-height: 1.15;
+}
+.ccc-stat small {
+  font-size: 12px;
+  color: var(--hg-text-2);
+}
+.ccc-stat b {
+  font-family: var(--hg-font-display);
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ccc-streak {
+  box-sizing: border-box;
+  min-width: 112px;
+  padding: 6px 12px;
+  border-radius: var(--ccc-pill);
+  background: var(--hg-plate);
+  font-family: var(--hg-font-display);
+  font-size: 19px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  text-align: center;
+}
+/* keeps its place, so the buttons do not move */
+.ccc-streak:empty {
+  visibility: hidden;
+}
+
+/* ------------------------------------------------------------------ board */
+.ccc-board {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.playing .ccc-board {
+  display: flex;
+}
+/* paused time is not thinking time */
+.paused .ccc-board {
+  visibility: hidden;
+}
+.ccc-grid {
+  position: relative;
+  flex: none;
+}
+.ccc-card {
+  position: absolute;
+  appearance: none;
+  border: 0;
+  padding: 2px;
+  border-radius: calc(var(--cell) * 0.16);
+  background-image: radial-gradient(
+    circle at 50% 35%,
+    var(--ccc-gloss),
+    var(--ccc-gloss-end) 72%
+  );
+  box-shadow:
+    0 3px 0 var(--ccc-shade),
+    0 5px 9px var(--ccc-shade-soft);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+}
+.ccc-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.ccc-card:focus {
+  outline: none;
+}
+.ccc-card:focus-visible,
+[data-input='pad'] .ccc-card:focus {
+  outline: 3px solid var(--hg-ink);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--hg-white);
+  z-index: 3;
+}
+.ccc-card.sel {
+  transform: translateY(-3px) scale(1.04);
+  box-shadow:
+    0 0 0 3px var(--hg-ink),
+    0 7px 0 var(--ccc-shade);
+  z-index: 2;
+}
+.ccc-card.hint {
+  animation: ccc-hint 0.7s ease-in-out infinite alternate;
+  z-index: 2;
+}
+.ccc-card.shake {
+  animation: ccc-shake 0.3s;
+}
+.ccc-card.empty {
+  visibility: hidden;
+}
+.ccc-card.gone {
+  cursor: default;
+  z-index: 4;
+  animation: ccc-gone 0.38s ease-in forwards;
+}
+.ccc-grid .ccc-card:not(.gone) {
+  transition:
+    transform 0.2s,
+    box-shadow 0.12s;
+}
+.ccc-grid.mixing .ccc-card:not(.empty, .gone) {
+  transform: scaleX(0);
+}
+@keyframes ccc-hint {
+  from {
+    box-shadow:
+      0 0 0 2px var(--ccc-hint),
+      0 0 0 4px var(--hg-ink);
+  }
+  to {
+    box-shadow:
+      0 0 0 6px var(--ccc-hint),
+      0 0 0 8px var(--hg-ink);
+  }
+}
+@keyframes ccc-shake {
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+}
+@keyframes ccc-gone {
+  0%,
+  45% {
+    transform: scale(1.06);
+    box-shadow:
+      0 0 0 3px var(--ccc-line),
+      0 0 0 5px var(--hg-white);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.2);
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+.ccc-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 5;
+}
+.ccc-lines polyline {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ccc-line-edge {
+  stroke: var(--hg-white);
+  stroke-width: 10px;
+}
+.ccc-line {
+  stroke: var(--ccc-line);
+  stroke-width: 5px;
+}
+.ccc-lines text {
+  fill: var(--hg-white);
+  stroke: var(--hg-ink);
+  stroke-width: 4px;
+  paint-order: stroke fill;
+  text-anchor: middle;
+  dominant-baseline: central;
+  font-family: var(--hg-font-display);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.ccc-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--hg-bottom) + 14px);
+  transform: translateX(-50%);
+  max-width: 90%;
+  padding: 8px 18px;
+  border-radius: var(--ccc-pill);
+  background: var(--hg-version-bg);
+  color: var(--hg-white);
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 6;
+  transition: opacity 0.2s;
+}
+.ccc-toast.on {
+  opacity: 1;
+}
+
+/* ------------------------------------------------------------------ screens */
+.ccc-screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--hg-top) + 10px) calc(var(--hg-right) + 10px)
+    calc(var(--hg-bottom) + 10px) calc(var(--hg-left) + 10px);
+  z-index: 8;
+}
+.ccc-screen.on {
+  display: flex;
+}
+.playing .ccc-screen.on {
+  background: var(--hg-scrim);
+}
+.ccc-panel {
+  width: min(560px, 100%);
+  max-height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  text-align: center;
+  border-radius: var(--hg-radius-card);
+  background: var(--hg-card);
+  box-shadow: var(--hg-shadow-card);
+}
+.ccc-panel > * {
+  flex: none;
+}
+/* a card taller than the screen scrolls; its last buttons stay in view */
+.ccc-panel > .ccc-row:last-child,
+.ccc-panel > .hg-btn:last-child {
+  position: sticky;
+  bottom: -12px;
+  z-index: 1;
+  background-clip: padding-box;
+}
+.ccc-panel > .ccc-row:last-child {
+  background: var(--hg-card);
+}
+.ccc-panel.narrow {
+  width: min(360px, 100%);
+}
+.ccc-title {
+  margin: 0;
+  font-family: var(--hg-font-display);
+  font-size: clamp(32px, 9vw, 52px);
+  line-height: 1;
+  color: var(--hg-white);
+  -webkit-text-stroke: 3px var(--hg-ink);
+  paint-order: stroke fill;
+  text-shadow: 0 5px 0 var(--hg-ink);
+}
+.ccc-h2,
+.ccc-h3 {
+  margin: 0;
+  font-family: var(--hg-font-display);
+  font-size: 28px;
+  font-weight: 700;
+}
+.ccc-h3 {
+  font-size: 18px;
+}
+.ccc-sub {
+  margin: 0;
+  color: var(--hg-text-2);
+}
+.ccc-strip {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.ccc-strip span {
+  width: 62px;
+  height: 62px;
+  border-radius: var(--ccc-radius);
+  box-shadow: 0 3px 0 var(--ccc-shade-soft);
+}
+.ccc-strip img {
+  width: 100%;
+  height: 100%;
+}
+.ccc-sets {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--ccc-pill);
+  background: var(--hg-card-2);
+}
+.ccc-set {
+  position: relative;
+  appearance: none;
+  min-height: 40px;
+  padding: 4px 18px;
+  border: 0;
+  border-radius: var(--ccc-pill);
+  background: none;
+  color: var(--hg-text-2);
+  font: 700 17px/1 var(--hg-font-display);
+  cursor: pointer;
+}
+.ccc-set[aria-pressed='true'] {
+  background: var(--hg-ink);
+  color: var(--hg-white);
+}
+.ccc-set:focus-visible,
+[data-input='pad'] .ccc-set:focus {
+  outline: 4px solid var(--ccc-focus);
+}
+.ccc-tables {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--hg-text-2);
+}
+.ccc-table {
+  position: relative;
+  appearance: none;
+  width: 50px;
+  height: 34px;
+  margin: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--ccc-radius) - 3px);
+  background:
+    url('../assets/table.webp') 20% 30% / 256px,
+    var(--ccc-felt);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+[data-cards='cars'] .ccc-table {
+  background-image: url('../assets/table-cars.webp');
+}
+/* a finger's height, also where the button is drawn lower */
+.ccc-set::after,
+.ccc-table::after {
+  content: '';
+  position: absolute;
+  inset: -7px -5px;
+}
+.ccc-table::after {
+  inset: -10px -8px;
+}
+.ccc-table[aria-pressed='true'] {
+  box-shadow: 0 0 0 3px var(--hg-ink);
+}
+.ccc-table:focus-visible,
+[data-input='pad'] .ccc-table:focus {
+  outline: 4px solid var(--ccc-focus);
+}
+.ccc-table[aria-pressed='true']:focus {
+  outline-offset: 3px;
+}
+.ccc-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.ccc-row > * {
+  flex: 1 1 0;
+}
+/* what is on the cards, and the table */
+.ccc-look {
+  align-items: center;
+  column-gap: 24px;
+}
+.ccc-look > * {
+  flex: none;
+}
+.ccc-list {
+  margin: 0;
+  padding-left: 20px;
+  text-align: left;
+  line-height: 1.45;
+}
+.ccc-about {
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.ccc-about small {
+  margin-left: 6px;
+  color: var(--hg-text-2);
+}
+.ccc-version {
+  font-size: 12px;
+  color: var(--hg-text-2);
+}
+.ccc-panel .ccc-stat {
+  background: var(--hg-card-2);
+}
+.ccc-panel .ccc-stat.big b {
+  font-size: 36px;
+}
+.ccc-scores {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.ccc-scores td {
+  padding: 2px 8px;
+}
+.ccc-scores tr.you {
+  background: var(--hg-you);
+}
+
+/* buttons: --b fill, --l lip; the lip is the press-down shadow, --lip high */
+.hg-btn {
+  --lip: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: var(--hg-radius);
+  padding: 14px 22px;
+  min-height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font: inherit;
+  font-family: var(--hg-font-display);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--hg-on-fill);
+  background: var(--b, var(--hg-go));
+  box-shadow: 0 var(--lip) 0 var(--l, var(--hg-go-lip));
+  margin-bottom: 6px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hg-btn:active {
+  --lip: 2px;
+  transform: translateY(4px);
+}
+.hg-btn:focus-visible,
+[data-input='pad'] .hg-btn:focus {
+  /* round the button and its lip with no gap; an outline follows the button only. The clear outline is for forced colours. */
+  outline: 4px solid transparent;
+  box-shadow:
+    0 var(--lip) 0 var(--l, var(--hg-go-lip)),
+    0 0 0 4px var(--hg-ink),
+    0 var(--lip) 0 4px var(--hg-ink);
+  position: relative;
+  z-index: 1;
+}
+.hg-btn svg {
+  width: 0.9em;
+  height: 0.9em;
+  flex: none;
+}
+.hg-btn.blue {
+  --b: var(--hg-blue);
+  --l: var(--hg-blue-lip);
+}
+.hg-btn.orange {
+  --b: var(--hg-orange);
+  --l: var(--hg-orange-lip);
+}
+.hg-btn.gray {
+  --b: var(--hg-gray);
+  --l: var(--hg-gray-lip);
+}
+.hg-btn.small {
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 17px;
+}
+/* used up: an empty cream tile, still readable */
+.hg-btn:disabled {
+  --b: var(--hg-card-2);
+  --l: var(--hg-card-2-lip);
+  color: var(--hg-text-2);
+  cursor: default;
+}
+.hg-btn em {
+  min-width: 1.5em;
+  padding: 1px 0;
+  border-radius: var(--ccc-pill);
+  background: var(--hg-white);
+  color: var(--hg-ink);
+  font-style: normal;
+}
+.hg-btn.ccc-level {
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+}
+.ccc-level b {
+  font-size: 30px;
+}
+.ccc-level span {
+  font-size: 17px;
+}
+.ccc-level small {
+  font-family: var(--hg-font);
+  font-size: 13px;
+}
+
+/* a phone held upright: the streak gets its own line, so the buttons stay on one */
+@media (max-width: 520px) {
+  .ccc-hud {
+    gap: 6px;
+  }
+  .ccc-streak {
+    order: 1;
+    padding: 3px 12px;
+    font-size: 16px;
+  }
+}
+
+/* a phone held sideways: the bar moves to the side so the cards get the full height */
+@media (orientation: landscape) and (max-height: 560px) {
+  .ccc-root {
+    flex-direction: row;
+  }
+  .ccc-hud {
+    width: 108px;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 4px;
+    min-height: 0;
+  }
+  .ccc-hud .ccc-stat {
+    align-self: stretch;
+    padding: 2px 6px;
+  }
+  .ccc-hud .ccc-stat b {
+    font-size: 19px;
+  }
+  .ccc-streak {
+    align-self: stretch;
+    min-width: 0;
+    padding: 3px 6px;
+    font-size: 15px;
+  }
+  .ccc-hud .hg-btn {
+    align-self: stretch;
+    min-height: 40px;
+    margin-bottom: 4px;
+    padding: 4px 6px;
+    font-size: 15px;
+    gap: 5px;
+  }
+  .ccc-panel {
+    gap: 6px;
+    padding: 10px 18px;
+  }
+  .ccc-title {
+    font-size: 34px;
+  }
+  .ccc-strip span {
+    width: 34px;
+    height: 34px;
+  }
+  .ccc-table {
+    height: 24px;
+  }
+  .ccc-sets {
+    padding: 3px;
+  }
+  .ccc-set {
+    min-height: 30px;
+  }
+  .ccc-h2 {
+    font-size: 22px;
+  }
+  .ccc-panel .ccc-stat.big b {
+    font-size: 26px;
+  }
+  .ccc-level b {
+    font-size: 24px;
+  }
+  .ccc-panel .hg-btn {
+    min-height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ccc-card,
+  .ccc-card.sel,
+  .ccc-grid .ccc-card:not(.gone) {
+    transition: none;
+  }
+  .ccc-card.shake {
+    animation: none;
+  }
+  .ccc-card.hint {
+    animation: none;
+    box-shadow:
+      0 0 0 5px var(--ccc-hint),
+      0 0 0 7px var(--hg-ink);
+  }
+  .ccc-card.gone {
+    animation: ccc-fade 0.38s forwards;
+  }
+}
+@keyframes ccc-fade {
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* "Play again" stays on one line beside Menu */
+.ccc-row .hg-btn.go {
+  white-space: nowrap;
+}

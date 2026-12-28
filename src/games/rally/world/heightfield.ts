@@ -138,6 +138,8 @@ export interface HeightArrays {
   splat: Uint8Array;
   /** (N+1)^2 x 2, 0..255: [rubble patch, bank shade] (the terrain's `ground` attribute). */
   ground: Uint8Array;
+  /** (N+1)^2, 0..255: the straw mat beside the road (only where the map has one, `RoadDef.verge.straw`). */
+  straw?: Uint8Array;
 }
 
 export class HeightChunk {
@@ -149,6 +151,8 @@ export class HeightChunk {
   readonly splat: Uint8Array;
   /** (N+1)^2 x 2 [rubble, bank shade] 0..255 (`TerrainGenerator.rubbleAt`, `bankShade`). */
   readonly ground: Uint8Array;
+  /** `HeightArrays.straw`. */
+  straw?: Uint8Array;
   lastUsed = 0;
 
   constructor(
@@ -163,6 +167,7 @@ export class HeightChunk {
     this.normals = from?.normals ?? new Float32Array((n + 1) * (n + 1) * 3);
     this.splat = from?.splat ?? new Uint8Array((n + 1) * (n + 1) * 4);
     this.ground = from?.ground ?? new Uint8Array((n + 1) * (n + 1) * 2);
+    this.straw = from?.straw;
   }
 
   /** Height at grid vertex (i, j), i/j in [-1, N+1]. */
@@ -395,6 +400,7 @@ export class Heightfield implements TerrainSampler {
         }
     }
     yield c;
+    if (gen.map.road.verge?.straw) c.straw = new Uint8Array((n + 1) * (n + 1));
     const sp = this.tmpSplat;
     let ni = 0;
     let si = 0;
@@ -418,6 +424,10 @@ export class Heightfield implements TerrainSampler {
         c.ground[v * 2] = Math.round(
           gen.rubbleAt(x, z, roadDist[v], roadHw[v]) * 255,
         );
+        if (c.straw)
+          c.straw[v] = Math.round(
+            gen.strawAt(x, z, roadDist[v], roadHw[v]) * 255,
+          );
       }
       yield;
     }
@@ -434,6 +444,7 @@ export class Heightfield implements TerrainSampler {
         normals: c.normals,
         splat: c.splat,
         ground: c.ground,
+        ...(c.straw && { straw: c.straw }),
       } satisfies HeightArrays);
     return c;
   }

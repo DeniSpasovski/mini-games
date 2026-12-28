@@ -50,11 +50,11 @@ tests/                 rstest tests (per game sub-folder)
 ## WebGPU (`src/shared/gpu/`)
 
 Rally draws with three's `WebGPURenderer`, the other games with `WebGLRenderer`; `?renderer=webgpu` / `webgl` on any game or tool page
-picks one, `?renderer=webgl2` the first one's WebGL 2 fallback. The WebGPU code loads only when a page draws with it.
+picks one, `?renderer=webgl2` (not rally) the first one's WebGL 2 fallback. The WebGPU code loads only when a page draws with it.
 
 - **Rally without WebGPU** gets `WebGLRenderer` (`prepareRenderer` in `engine/gpu/switch.ts`; the console says why): no WebGPU in the
   browser (or a page over plain `http` that is not localhost), only a software adapter, a device that does not start, or one lost before
-  in this tab. The trees need compute passes, so the `webgl2` fallback (a test mode there) has none. `gpuBackend()` = what a page draws with.
+  in this tab. The trees need compute passes, so three's own WebGL 2 fallback is never used there. `gpuBackend()` = what a page draws with.
 - **The other games** get the WebGL 2 fallback by themselves when `?renderer=webgpu` finds no WebGPU.
 - **Leaving a page**: one the browser keeps for Back gives its device back (`leaving.ts`), or a few stages fill the graphics memory.
 
@@ -63,7 +63,7 @@ picks one, `?renderer=webgl2` the first one's WebGL 2 fallback. The WebGPU code 
   converted one, `{ make(src, data) }` stands for a `ShaderMaterial`. Rally: `engine/gpu/materials.ts`; the other games:
   `render/gpu/materials.ts` with `picture.ts`. A look changed in GLSL is changed in its recipe in the same change.
 - **A hook without a recipe** draws plain, a `ShaderMaterial` without one draws nothing; both are named in `__gpuUnported`
-  (console, dev server). It must stay empty (but for the trees in rally's `webgl2`).
+  (console, dev server). It must stay empty.
 - **Files**: `start.ts` (renderer for a page: `prepareRenderer`, `newRenderer`), `picture.ts` (tone mapping, sRGB, backgrounds,
   shadows as WebGL has them), `renderer.ts` (three's habits that make a drive stutter, undone), `instancing.ts` (instances and
   the limit of 8 vertex buffers), `shell.ts` (`ShaderMaterial` counterparts, live uniforms and textures), `hooks.ts`.
@@ -120,12 +120,13 @@ does; `game_id` is added to every event. `?analytics=log` prints each event to t
 
 | `<event>`        | Sent when                                                                                   | Params                                                                                                                                                                                                                                                 |
 | ---------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `level_start`    | rally: stage clock starts (GO); hole: run starts (countdown); kaboom: match starts          | `game_id`, `game_level_name` (map id), `game_version`; rally `_car`, `_tyre`, `_setup`, `_gearing`, `_times_version`; hole `_difficulty`, `_seed`, `_layout`, `_scoring_version`; kaboom `_difficulty`, `_bots`, `_rounds`, `game_character` (critter) |
+| `level_start`    | rally: stage clock starts (GO); hole: run starts (countdown); kaboom / connect: start       | `game_id`, `game_level_name` (map id), `game_version`; rally `_car`, `_tyre`, `_setup`, `_gearing`, `_times_version`; hole `_difficulty`, `_seed`, `_layout`, `_scoring_version`; kaboom `_difficulty`, `_bots`, `_rounds`, `game_character` (critter) |
 | `level_end`      | run finished (`game_success: true`) or left mid-run (`game_success: false` + `game_reason`) | start params + `game_time_s`; rally `_penalty_s`, `_new_best` (quit: `_progress_pct`); hole `game_score`, `_level`, `_cleared`, `_items_eaten`, `_pct_eaten`; kaboom `_round`, `_round_wins` (success = won the match)                                 |
 | `post_score`     | run finished                                                                                | start params + `game_score` (rally: stage time in ms, lower is better; hole: points), `game_character` (car / hole colour); hole `_level`                                                                                                              |
 | `select_content` | a viewer page opens (car viewer: also on car change)                                        | `game_content_type` (`map_viewer`, `car_viewer`), `game_content_id` (map / car id)                                                                                                                                                                     |
 
-`_x` = `game_rally_x` / `game_hole_x` / `game_kaboom_x`.
+`_x` = `game_rally_x` / `game_hole_x` / `game_kaboom_x`. Click Click Connect (`game_id` `click-click-connect`) sends `level_start`, `level_end` and
+`post_score` with `game_level_name` (board), `game_version`, `game_click_click_connect_cards` (`animals` / `cars`), `game_time_s` and `game_score`.
 
 - Only ranked runs are tracked: no rally free drive / test pad, no Hole dev runs (`?time=`, `?level=`, `?bot=1`), no Kaboom autopilot or fixed-seed runs (`?bot=1`, `?seed=`).
 - Quits are tracked from the pause menu (restart, main menu, portal, rally spawn change); closing the tab is not.

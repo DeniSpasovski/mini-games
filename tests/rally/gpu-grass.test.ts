@@ -15,6 +15,7 @@ import {
   newGrassSpot,
   setGpuGrass,
 } from '../../src/games/rally/world/scatter';
+import { newRoadQuery } from '../../src/games/rally/world/road';
 import { World } from '../../src/games/rally/world/world';
 
 // The GPU grass' ground (engine/gpu/grass.ts): what grows where, and the tiles of it.
@@ -209,10 +210,41 @@ test('short dry grass stands in low tufts where nothing taller grows', () => {
     const x = ((i * 37) % 800) - 400;
     const z = ((i * 61) % 900) - 450;
     world.scatter.plantAt(x + 0.5, z + 0.5, out);
-    if (world.scatter.baldAt(x + 0.5, z + 0.5)) expect(out[0]).toBe(0);
+    // (but in the uncut verge along a field, `ScatterRule.stand`)
+    const q = world.road.query(x + 0.5, z + 0.5, newRoadQuery());
+    const verge = q.found && q.distance - q.halfWidth <= 3.5;
+    if (!verge && world.scatter.baldAt(x + 0.5, z + 0.5))
+      expect(out[0]).toBe(0);
     if (out[0] > 0 && out[3] * 2 < 0.45) low++;
     else if (out[0] === 0) none++;
   }
   expect(low).toBeGreaterThan(100);
   expect(none).toBeGreaterThan(low);
+});
+
+test('the uncut verge along a field has tall grass with no bald spots, and straw at its edge', () => {
+  const out = new Float32Array(4);
+  const lc = world.gen.landcover!;
+  let bald = 0;
+  for (let along = 650; along < 1050; along += 2)
+    for (const side of [-1, 1]) {
+      const half = world.stageRoad.at(along).halfWidth;
+      const p = beside(along, side * (half + 2.5));
+      const zone = lc.zoneAt(p.x, p.z);
+      if (zone < 0 || lc.def.zones[zone].cover !== 'crop') continue;
+      if (!world.scatter.baldAt(p.x, p.z)) continue;
+      world.scatter.plantAt(p.x, p.z, out);
+      expect(out[0]).toBeGreaterThan(0.2);
+      bald++;
+    }
+  expect(bald).toBeGreaterThan(10);
+  const straw = (along: number, off: number) => {
+    const half = world.stageRoad.at(along).halfWidth;
+    const p = beside(along, half + off);
+    return world.gen.strawAt(p.x, p.z, half + off, half);
+  };
+  expect(straw(720, 1)).toBeGreaterThan(0.8);
+  expect(straw(720, 5)).toBe(0);
+  // (not along the kerbed street at the start)
+  expect(straw(300, 1)).toBe(0);
 });

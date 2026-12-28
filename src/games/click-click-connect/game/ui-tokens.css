@@ -1,0 +1,44 @@
+/* The game's own UI tokens ("Felt Table"): connect.css uses var(--ccc-*) and Hole Island's var(--hg-*) only, so a change of
+   look starts here. Text, buttons, cards and fonts are Hole Island's (../../hole/game/ui-tokens.css).
+   Values and rules: ../STYLEGUIDE.md */
+:root {
+  /* the lines and rings on the board */
+  --ccc-line: #f47c20;
+  --ccc-hint: #ffc83d;
+  /* focus on a control whose picked state is ink */
+  --ccc-focus: var(--hg-orange);
+
+  /* the faces of the cards (game/card.ts) */
+  --ccc-cream: #fff4d6;
+  --ccc-sky: #c9e6fb;
+  --ccc-mint: #cdefd2;
+  --ccc-peach: #ffdcc0;
+  --ccc-pink: #fbd3e1;
+  --ccc-lilac: #e2dafc;
+  --ccc-butter: #fde78f;
+  --ccc-stone: #e2ded3;
+  --ccc-gloss: rgba(255, 255, 255, 0.6);
+  --ccc-gloss-end: rgba(255, 255, 255, 0);
+
+  /* a card's lip and the soft shadow under it */
+  --ccc-shade: rgba(24, 28, 44, 0.38);
+  --ccc-shade-soft: rgba(24, 28, 44, 0.22);
+
+  --ccc-radius: 14px;
+  --ccc-pill: 999px;
+}
+
+/* the table colours a player picks: on the page (html) and on the picker's own buttons */
+:root,
+[data-table='meadow'] {
+  --ccc-felt: #74bd64;
+  --ccc-felt-2: #4f9a4a;
+}
+[data-table='lagoon'] {
+  --ccc-felt: #4aa9c6;
+  --ccc-felt-2: #2c7ea3;
+}
+[data-table='berry'] {
+  --ccc-felt: #9079c6;
+  --ccc-felt-2: #67509f;
+}

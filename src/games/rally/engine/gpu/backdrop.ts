@@ -197,8 +197,9 @@ export function horizon(node: NodeMaterial, d: HorizonData): void {
   );
   after(node, 'setupDiffuseColor', () => {
     const p = positionWorld as unknown as V3;
-    if (d.land) land(p, u, d.tintRange);
+    // (first: most of the backdrop lies under the streamed terrain, on every map)
     Discard(inside(p).and(length(p.xz.sub(cameraPosition.xz)).lessThan(cut)));
+    if (d.land) land(p, u, d.tintRange);
   });
 }
 
