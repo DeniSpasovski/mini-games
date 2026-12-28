@@ -1274,11 +1274,11 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   generates (scatter chunks packed by `packObjects`, heightfield chunks, coarse terrain tiles, crop cards) is written after the load in idle time; the next load of that stage reads it back in the worker instead of generating. Keys start with the build id (`__BUILD_ID__`, new on every production build:
   no stale entry after any code or map change) and the scope `<map>|<stage>|<season>` (what `new World` is built from);
   other builds' entries are deleted on the next write, 4 stages kept. A read that fails or takes > 3 s generates.
-  Off unless Options -> Stage cache is on (`settings.stageCache`, default off: it takes disk space; switching it off
-  deletes the database) or `?gencache=1`; always off on a dev server without `?gencache=1`, keyed by the server's start
-  there (restart it after a generator change); `?gencache=0` off. Stats: `__rally.genCacheStats`.
+  Off unless Options -> Stage cache is on (`settings.stageCache`: it takes disk space; switching it off deletes the database)
+  or `?gencache=1` (on a dev server the only way, keyed by its start: restart it after a generator change). Stats:
+  `__rally.genCacheStats`.
 - **What stands on the chunks is placed by a worker** (`world/placed-chunks.ts`; not on touch devices): one of its own while the
-  stage loads. Late, missing or while driving, the page places it in slices (`Scatter.chunkSteps`), the same objects.
+  stage loads. What it has not placed the page does, in slices (`Scatter.chunkSteps`): the same objects.
 - Baked meshes are binary: a `*.data.ts` holds the numbers, its `*.data.bin` the packed meshes (`shared/data-bin.ts`,
   `scripts/data/data-bin.mjs`), fetched at the module's top level; a decoder reads a mesh through `dataView`.
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
