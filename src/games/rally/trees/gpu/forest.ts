@@ -34,7 +34,7 @@ import {
 } from '../draw';
 import type { LeafStyle } from '../leaftex';
 import type { LoadedVariant, TreeLibrary } from '../load';
-import { barkKind, treeUniforms } from '../materials';
+import { barkKind, farLeafCoverage, treeUniforms } from '../materials';
 import {
   FOREST_REACH,
   lodOf,
@@ -55,6 +55,7 @@ import {
   MAX_TREES,
   MID,
   NEAR,
+  FAR_DEPTH_ORDER,
   FAR_ORDER,
   PREPASS_ORDER,
   ROADSIDE,
@@ -559,12 +560,19 @@ export class GpuTrees implements Trees {
         });
         add(`leaves ${style} near`, draws, leafNode(source, leaf, true));
       }
-      add(
-        `leaves ${style} far`,
-        quads.draws(args, far),
-        leafNode(source, leaf, false, shape),
-        { order: FAR_ORDER },
-      );
+      // (alpha to coverage needs its edges lit as they are drawn)
+      const first = !farLeafCoverage();
+      const draws = quads.draws(args, far);
+      if (first)
+        add(
+          `leaves ${style} far depth`,
+          draws,
+          leafDepthNode(source, leaf, shape),
+          { order: FAR_DEPTH_ORDER, receive: false },
+        );
+      add(`leaves ${style} far`, draws, leafNode(source, leaf, first, shape), {
+        order: FAR_ORDER,
+      });
     }
 
     const { crowned } = this;
@@ -590,12 +598,25 @@ export class GpuTrees implements Trees {
           args,
           slot(b.sharedSlot + p, { first: 0, count: 6 }, part) * 20,
         );
+        const { atlas } = this.library.impostors!;
+        if (!p) {
+          const m = impostorNode(source, atlas, false);
+          add('impostors', g, m, { receive: false });
+          return;
+        }
         add(
-          p ? 'impostors far' : 'impostors',
+          'impostors far depth',
           g,
-          impostorNode(source, this.library.impostors!.atlas, p === 1),
-          { receive: false, order: p ? FAR_ORDER : 0 },
+          impostorNode(source, atlas, true, 'depth'),
+          {
+            receive: false,
+            order: FAR_DEPTH_ORDER,
+          },
         );
+        add('impostors far', g, impostorNode(source, atlas, true, 'lit'), {
+          receive: false,
+          order: FAR_ORDER,
+        });
       });
   }
 
@@ -885,7 +906,11 @@ export class GpuTrees implements Trees {
       if (!n) continue;
       const cast = slot >= this.b.shadowSlot;
       // (drawn twice: depth, then lit)
-      const times = part === 'near' ? 2 : 1;
+      const twice =
+        part === 'near' ||
+        part === 'farImpostors' ||
+        (part === 'far' && !farLeafCoverage());
+      const times = twice ? 2 : 1;
       if (cast) {
         s.shadowDraws++;
         s.shadowTriangles += (indices / 3) * n;
@@ -955,8 +980,9 @@ export class GpuTrees implements Trees {
   setPartVisible(part: TreePart, on: boolean): void {
     if (on) this.hiddenParts.delete(part);
     else this.hiddenParts.add(part);
+    // (the far ones stay: their lit draws write no depth)
     for (const m of this.group.children)
-      if (m.name.endsWith(' depth'))
+      if (m.name.endsWith(' depth') && m.renderOrder === PREPASS_ORDER)
         m.visible = !this.hiddenParts.has('prepass');
     this.pieces?.hide(this.hiddenParts);
     this.stale = true;
