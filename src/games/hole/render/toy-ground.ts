@@ -10,7 +10,7 @@ import {
 } from 'three';
 import { Mesher } from '../items/kit';
 import { TOY_COLORS } from '../map/toy/generate';
-import type { MapData } from '../map/types';
+import type { MapData, ZoneInfo } from '../map/types';
 import {
   applyHoleCut,
   createGroundMaterial,
@@ -105,14 +105,59 @@ class Flat {
   }
 }
 
+/** A string of pennants from a to b (horizontal), hanging just off a wall facing `n`. */
+function bunting(
+  m: Mesher,
+  a: [number, number, number],
+  b: [number, number, number],
+  n: [number, number, number],
+  seed: number,
+): void {
+  const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+  const count = Math.max(1, Math.round(len / 2.2));
+  const at = (t: number): [number, number, number] => {
+    // each 11 m span sags in the middle
+    const u = ((t * len) / 11) % 1;
+    return [
+      a[0] + (b[0] - a[0]) * t,
+      a[1] - 4 * u * (1 - u) * 0.8,
+      a[2] + (b[2] - a[2]) * t,
+    ];
+  };
+  for (let i = 0; i < count; i++) {
+    const p = at((i + 0.08) / count);
+    const q = at((i + 0.92) / count);
+    const tip = at((i + 0.5) / count);
+    m.tri(p, q, [tip[0], tip[1] - 1.5, tip[2]], BUNTING[(i + seed) % 6], n);
+    const r = at(i / count);
+    const s = at((i + 1) / count);
+    m.quad(
+      r,
+      s,
+      [s[0], s[1] + 0.12, s[2]],
+      [r[0], r[1] + 0.12, r[2]],
+      WALL_TRIM,
+      n,
+    );
+  }
+}
+
+/** A round post with a ball on top. */
+function post(m: Mesher, x: number, z: number, h: number, color: number): void {
+  m.cyl(x, 0, z, 1.25, 1.15, h, 10, WALL_TRIM);
+  m.cyl(x, h * 0.3, z, 1.34, 1.34, 0.7, 10, color, { hard: true });
+  m.cyl(x, h * 0.62, z, 1.3, 1.3, 0.7, 10, color, { hard: true });
+  m.ball(x, h + 0.9, z, 1.1, 1.1, 1.1, color, { seg: 10, rings: 6 });
+}
+
 /** Perimeter walls (non-edible): tall on three sides, low on the camera side with an entrance gap. */
 function buildWalls(hx: number, hz: number, door = 0): Mesher {
-  const m = new Mesher();
+  const m = new Mesher(1); // flat walls: no chamfers to pay for
   const T = WALL_THICKNESS;
   const H = 11;
   const LOW = 1.4;
   const gap = 14; // half width of the entrance
-  // north (far) wall = the stockroom: racks of cartons on the inner face (3 beams, 4 cartons per bay)
+  // north (far) wall = the stockroom: racks of taped cartons on the inner face (3 beams, 4 per bay)
   m.box(0, 0, -hz - T / 2, 2 * hx + 2 * T, H, T, WALL);
   m.box(0, H, -hz - T / 2, 2 * hx + 2 * T + 0.8, 0.6, T + 0.8, WALL_TRIM);
   for (let i = 0, x = -hx + 12; x < hx - 12; i++, x += 20) {
@@ -122,34 +167,78 @@ function buildWalls(hx: number, hz: number, door = 0): Mesher {
       m.box(x, y, z, 17.2, 0.35, 1.0, RACK);
       for (let n = 0; n < 4; n++) {
         const h = 1.6 + ((i * 3 + k * 5 + n * 7) % 3) * 0.45;
-        m.box(
-          x - 6.45 + n * 4.3,
-          y + 0.35,
-          z,
-          3.9,
-          h,
-          0.85,
-          CARTONS[(i + k * 2 + n) % CARTONS.length],
-        );
+        const cx = x - 6.45 + n * 4.3;
+        const col = CARTONS[(i + k * 2 + n) % CARTONS.length];
+        m.box(cx, y + 0.35, z, 3.9, h, 0.85, col);
+        const face = z + 0.44;
+        const flat = (
+          x0: number,
+          x1: number,
+          y0: number,
+          y1: number,
+          c: number,
+          dz = 0,
+        ) =>
+          m.quad(
+            [x0, y0, face + dz],
+            [x1, y0, face + dz],
+            [x1, y1, face + dz],
+            [x0, y1, face + dz],
+            c,
+            [0, 0, 1],
+          );
+        flat(cx - 0.35, cx + 0.35, y + 0.35, y + 0.35 + h, 0xe9d7ae);
+        if ((i + n + k) % 3 === 0)
+          flat(cx - 1.5, cx - 0.6, y + 0.7, y + 1.3, 0xf7f3e8, 0.02);
       }
     }
   }
-  // west / east walls
+  // west / east walls: wallpaper stripes, a dado, framed windows and bunting
   for (const sx of [-1, 1]) {
+    const face = sx * hx;
+    const n: [number, number, number] = [-sx, 0, 0];
     m.box(sx * (hx + T / 2), 0, 0, T, H, 2 * hz, WALL);
     m.box(sx * (hx + T / 2), H, 0, T + 0.8, 0.6, 2 * hz + 0.8, WALL_TRIM);
-    m.box(sx * (hx - 0.2), 4.2, 0, 0.4, 2.6, 2 * hz - 6, WINDOW);
-    for (let i = 0, z = -hz + 6; z < hz - 6; i++, z += 10)
-      m.box(
-        sx * (hx - 0.35),
-        7.4,
-        z,
-        0.5,
-        2,
-        5,
-        BUNTING[(i + 2) % BUNTING.length],
-      );
+    const panel = (
+      z0: number,
+      z1: number,
+      y0: number,
+      y1: number,
+      c: number,
+      out: number,
+    ) => {
+      const x = face - sx * out;
+      m.quad([x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0], c, n);
+    };
+    for (let z = -hz + 1; z < hz - 3; z += 6)
+      panel(z, z + 2.4, 2, H, 0xeadfc6, 0.04);
+    panel(-hz, hz, 0, 1.8, 0xc9dbe6, 0.08);
+    m.box(sx * (hx - 0.15), 1.8, 0, 0.3, 0.35, 2 * hz - 1, WALL_TRIM);
+    for (let z = -hz + 8; z < hz - 12; z += 14) {
+      panel(z, z + 9, 3.4, 7.6, WINDOW, 0.12);
+      panel(z + 0.8, z + 2.6, 3.8, 7.2, 0xcfeaf8, 0.14);
+      panel(z + 4.35, z + 4.65, 3.4, 7.6, 0xffffff, 0.16);
+      panel(z, z + 9, 5.6, 5.9, 0xffffff, 0.18);
+      m.box(sx * (hx - 0.3), 3.05, z + 4.5, 0.6, 0.35, 9.8, 0xffffff);
+      m.box(sx * (hx - 0.2), 7.6, z + 4.5, 0.4, 0.4, 9.8, 0xffffff);
+    }
+    bunting(
+      m,
+      [face - sx * 0.5, 10.4, -hz + 1],
+      [face - sx * 0.5, 10.4, hz - 1],
+      n,
+      2,
+    );
   }
+  bunting(
+    m,
+    [-hx + 1, 11.6, -hz + 0.1],
+    [hx - 1, 11.6, -hz + 0.1],
+    [0, 0, 1],
+    0,
+  );
+  for (const sx of [-1, 1])
+    post(m, sx * (hx + T / 2), -hz - T / 2, H + 0.6, BUNTING[sx < 0 ? 0 : 2]);
   // south (camera) wall: low, with a gap for the doors
   for (const sx of [-1, 1]) {
     // the wall runs from the door pillar out to the corner on each side
@@ -161,22 +250,57 @@ function buildWalls(hx: number, hz: number, door = 0): Mesher {
       m.box(mid, 0, hz + T / 2, len, LOW, T, WALL);
       m.box(mid, LOW, hz + T / 2, len, 0.3, T + 0.5, WALL_TRIM);
     }
-    // door pillars with a colour stripe
-    m.box(near, 0, hz + T / 2, 1.6, 8.6, T + 0.6, WALL_TRIM);
-    m.box(
-      near,
-      2.4,
-      hz + T / 2,
-      1.8,
-      0.8,
-      T + 0.8,
-      sx < 0 ? 0xd94a3a : 0x3b82d6,
-    );
+    post(m, near, hz + T / 2, 8.6, BUNTING[sx < 0 ? 0 : 2]);
+    post(m, sx * (hx + T / 2), hz + T / 2, 2.4, BUNTING[sx < 0 ? 1 : 3]);
   }
-  // header over the entrance (the sign hangs on its camera side) with a glass transom band under it
+  // header over the entrance (the sign hangs on its camera side), a glass transom and a striped awning
   m.box(door, 5.2, hz + T / 2, 2 * gap, 3.4, T + 0.6, WALL_TRIM);
   m.box(door, 4.4, hz + T / 2, 2 * gap - 1.6, 0.8, 0.5, WINDOW);
+  const front = hz + T + 0.3;
+  const w = (2 * gap - 2) / 13;
+  for (let i = 0; i < 13; i++) {
+    const x0 = door - gap + 1 + i * w;
+    const c = i % 2 ? 0xfff6e6 : 0xd94a3a;
+    m.quad(
+      [x0, 9.6, front - 0.3],
+      [x0 + w, 9.6, front - 0.3],
+      [x0 + w, 8.9, front + 1.1],
+      [x0, 8.9, front + 1.1],
+      c,
+      [0, 1, 0.5],
+    );
+    m.tri(
+      [x0, 8.9, front + 1.1],
+      [x0 + w, 8.9, front + 1.1],
+      [x0 + w / 2, 8.35, front + 1.1],
+      c,
+      [0, 0, 1],
+    );
+  }
   return m;
+}
+
+/** A stitched border just inside the edge of every department mat (flat paint, one mesh). */
+function matBorders(plain: Flat, zones: ZoneInfo[]): void {
+  const light = new Color(0xffffff);
+  for (const z of zones) {
+    const tint = new Color(z.color).lerp(light, 0.5).getHex();
+    const i = 2.4;
+    const x0 = z.x0 + i;
+    const x1 = z.x1 - i;
+    const z0 = z.z0 + i;
+    const z1 = z.z1 - i;
+    const y = 0.024;
+    const dash = 2.2;
+    for (let x = x0; x + dash <= x1; x += dash * 2) {
+      plain.quad(x, z0, x + dash, z0 + 0.5, y, tint);
+      plain.quad(x, z1 - 0.5, x + dash, z1, y, tint);
+    }
+    for (let zz = z0 + dash; zz + dash <= z1 - 0.5; zz += dash * 2) {
+      plain.quad(x0, zz, x0 + 0.5, zz + dash, y, tint);
+      plain.quad(x1 - 0.5, zz, x1, zz + dash, y, tint);
+    }
+  }
 }
 
 /**
@@ -210,6 +334,7 @@ export function buildToyGround(map: MapData): Group {
     } else if (r.y < 0.01) base.quad(r.x0, r.z0, r.x1, r.z1, r.y, r.color);
     else plain.quad(r.x0, r.z0, r.x1, r.z1, r.y, r.color);
   }
+  matBorders(plain, zones);
   const textured = (flat: Flat, kind: FloorKind) => {
     const mat = createGroundMaterial();
     mat.map = floorTexture(kind);

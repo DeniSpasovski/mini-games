@@ -87,7 +87,9 @@ import {
 } from './part-materials';
 import {
   badgeMaterial,
+  bonnetNumberMaterial,
   buildBadgeGeometry,
+  buildBonnetNumberGeometry,
   type BadgeTarget,
   type RallyBadge,
 } from './rally-badge';
@@ -324,18 +326,19 @@ const caliperMat = new MeshStandardMaterial({
 /**
  * Rim paint. `vertexColors` = a rim whose GLB carries its own colours (two-tone, `COLOR_0`): they show as they are, and
  * the material is double-sided because such a rim is a thin dished shell that is also seen from inside. `satin` = the
- * duller `rim.finish`.
+ * duller `rim.finish`, `painted` = plain paint, no metal.
  */
 export function createRimMaterial(
   color: ColorRepresentation,
   vertexColors = false,
   satin = false,
+  painted = false,
 ): MeshStandardMaterial {
   return new MeshStandardMaterial({
     color: vertexColors ? 0xffffff : color,
-    metalness: satin ? 0.4 : 0.75,
-    roughness: satin ? 0.65 : 0.32,
-    envMapIntensity: satin ? 0.5 : 1,
+    metalness: painted ? 0.05 : satin ? 0.4 : 0.75,
+    roughness: painted ? 0.42 : satin ? 0.65 : 0.32,
+    envMapIntensity: painted ? 0.8 : satin ? 0.5 : 1,
     vertexColors,
     // Both sides: many rim models have one-sided barrels / spoke shells that vanish from behind (see-through rims).
     side: DoubleSide,
@@ -516,6 +519,13 @@ const NO_SHADOW_PARTS = new Set([
   'brakered',
   'headlight',
   'tailc',
+  'headchrome',
+  'headbulb',
+  'lensclear',
+  'amber',
+  'reflector',
+  'tailweave',
+  'smokedred',
 ]);
 
 export class CarModel {
@@ -532,6 +542,7 @@ export class CarModel {
   private disposed = false;
   /** Painted body surfaces (body space) the door plates are projected onto; resolves after an import. */
   private paintTargets: Promise<BadgeTarget[]>;
+  private dirtyBody = false;
   private badgeMeshes: Mesh[] = [];
   private badgeKey = '';
   private importedPaint: BadgeTarget[] = [];
@@ -680,6 +691,7 @@ export class CarModel {
       def.model.rim.color,
       false,
       def.model.rim.finish === 'satin',
+      def.model.rim.finish === 'painted',
     );
     // The car's `liveryParts` in a livery with a colour of their own.
     const partsMat = info.parts ? plainMat.clone() : plainMat;
@@ -945,7 +957,11 @@ export class CarModel {
         tire: this.instanced(wheel.tire, this.tyreMaterials(), n),
         tireSharp: this.lowTyre(tireLow, 'sharp', n),
         tireBlur: this.lowTyre(tireLow, 'blur', n),
-        rim: this.instanced(wheel.rim, rimMat, n),
+        rim: this.instanced(
+          wheel.rim,
+          wheel.rim.hasAttribute('color') ? this.rimColored() : rimMat,
+          n,
+        ),
         caliper: this.instanced(wheel.caliper, this.calMat, n),
         disc:
           hasWheelModel(wheelModel) && wheel.disc
@@ -1027,7 +1043,7 @@ export class CarModel {
   }
 
   /**
-   * Rally door plates on both front doors (car number + rally name); undefined removes them.
+   * Rally door plates on both front doors (car number + rally name) and the livery's bonnet number; undefined removes them.
    * Built once the body is final (after an imported model loads).
    */
   setBadge(badge: RallyBadge | undefined): void {
@@ -1039,36 +1055,60 @@ export class CarModel {
     void this.paintTargets.then((targets) => {
       if (this.disposed || this.badgeKey !== key) return;
       this.clearBadge();
-      const mat = badgeMaterial(badge);
-      carEnv(mat);
-      for (const side of [1, -1] as const) {
-        const g = buildBadgeGeometry(targets, this.def, side);
-        if (!g.getAttribute('position')?.count) {
-          g.dispose();
-          continue;
+      const add = (
+        mat: MeshStandardMaterial,
+        geometries: BufferGeometry[],
+        name: string,
+        order = 0,
+      ) => {
+        carEnv(mat);
+        let used = false;
+        for (const g of geometries) {
+          if (!g.getAttribute('position')?.count) {
+            g.dispose();
+            continue;
+          }
+          const mesh = new Mesh(g, mat);
+          mesh.receiveShadow = true;
+          mesh.name = name;
+          mesh.renderOrder = order;
+          this.body.add(mesh);
+          this.badgeMeshes.push(mesh);
+          used = true;
         }
-        const mesh = new Mesh(g, mat);
-        mesh.receiveShadow = true;
-        mesh.name = 'rally badge';
-        this.body.add(mesh);
-        this.badgeMeshes.push(mesh);
-      }
-      if (!this.badgeMeshes.length) {
-        mat.map?.dispose();
-        mat.dispose();
+        if (!used) {
+          mat.map?.dispose();
+          mat.dispose();
+        }
+      };
+      add(
+        badgeMaterial(badge),
+        ([1, -1] as const).map((s) => buildBadgeGeometry(targets, this.def, s)),
+        'rally badge',
+      );
+      const bonnet = this.livery.bonnetNumber;
+      if (bonnet) {
+        const mat = bonnetNumberMaterial(
+          bonnet,
+          badge.number,
+          this.livery.finish === 'matte',
+        );
+        if (this.dirtyBody) dirtyCar(mat); // see-through, so `setDirtyBody` leaves it out
+        const g = buildBonnetNumberGeometry(targets, bonnet);
+        // Before the windscreen it is seen through.
+        add(mat, [g], 'bonnet number', -1);
       }
     });
   }
 
   private clearBadge(): void {
-    const mat = this.badgeMeshes[0]?.material as
-      MeshStandardMaterial | undefined;
     for (const m of this.badgeMeshes) {
+      const mat = m.material as MeshStandardMaterial;
       m.removeFromParent();
       m.geometry.dispose();
+      mat.map?.dispose();
+      mat.dispose();
     }
-    mat?.map?.dispose();
-    mat?.dispose();
     this.badgeMeshes = [];
   }
 
@@ -1499,7 +1539,12 @@ export class CarModel {
 
   private rimColored(): MeshStandardMaterial {
     if (!this.rimColoredMat) {
-      this.rimColoredMat = createRimMaterial(0xffffff, true);
+      this.rimColoredMat = createRimMaterial(
+        0xffffff,
+        true,
+        false,
+        this.def.model.rim.finish === 'painted',
+      );
       this.owned.push(this.rimColoredMat);
     }
     return this.rimColoredMat;
@@ -2159,6 +2204,7 @@ export class CarModel {
    * lamps, wheels or the crew (`userData.noDirt`). Before the first compile; once the model has loaded.
    */
   setDirtyBody(): void {
+    this.dirtyBody = true;
     const walk = (o: Object3D, visit: (o: Object3D) => void): void => {
       if (o.userData.noDirt) return;
       visit(o);
@@ -2364,7 +2410,7 @@ export function buildWheelSet(
   };
   const barrel = rimRadius(size);
   const base = def.model.wheels
-    ? def.model.wheels(radius, size.width)
+    ? def.model.wheels(radius, size.width, barrel)
     : buildWheelGeometries(
         radius,
         size.width,

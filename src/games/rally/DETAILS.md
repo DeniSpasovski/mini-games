@@ -105,7 +105,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   screens add studio strip lights to the env map (`Environment` `studio`) and a shallow depth of field
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
 - **Options** (main and pause menu): quality, object distance, volume, gearbox, traction assist and ABS (each hidden for
-  cars with `physics.noTractionControl` / `noAbs`), car number (door plates), start camera, stage cache. Saved in localStorage (`game/settings.ts`).
+  cars with `physics.noTractionControl` / `noAbs`), car number (doors, some bonnets), start camera, stage cache. Saved in localStorage (`game/settings.ts`).
 - **Auto quality**: with no `?quality`, saved choice or earlier measurement, the first Select car / stage screen measures the menu's median
   frame time for 2.5 s (`Showroom.measureFrameTime`) and saves a preset under its own key (`engine/quality.ts`); an integrated GPU (`isIntegratedGpu`, by the WebGL renderer name) always gets Low; a manual choice always wins. High (picked or measured) also sets object distance Far and Display HDR.
 - **Menu music** (main menu only): `game/menu-music.ts` loops `sources/music/*.mp3` (git-ignored, copied on build; only files present at
@@ -403,7 +403,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   Field ditches (`terrain.ditches`, opt-in per map and channel kind; Ajvatovci's drains and canal): a V ditch (`topWidth` across, a `bedWidth` bed `depth` down, `water` m of water, 0 = dry), earth in the bed and grass on the banks; on its `track` side a mown strip and a dirt track with two ruts (world/terrain-gen.ts `ditchProfile`). `reedBed`: the reed bed in the ditch (world/reed-bed.ts: crossed cards with gaps by `cover`, never above the ditch lips, within `reach` of the stage road; from 100 to 360 m a far bed of five card rows); scatter rules with `ditchTop` stand reed cards through it with level tops above the bank line, `channelSide` keeps a rule to one side. Its plants by season: Ajvatovci's `canalGrowth` (`maps/ajvatovci/map.ts`; sheets recoloured by `scripts/plants/bake-seasons.py`). Murky water: `environment.waterMurk` (world/water-mesh.ts).
   `SHEET_GAIN` brings each sheet into the measured colour bands (a test checks) and `GRASS_CARD_ALPHA` sets the card cut. Keep
   grass at two variants (it draws as a variant set). A stage loads only the sheets its season's assets use (`plantSheetsReady`, `assetIds`).
-  WebGPU has no grass, wheat or reed cards (but in ditches): the ground's shader has the short grass (`world/shader-grass.ts`), and the graphics card places every tall blade (`engine/gpu/blades.ts`, `world/shader-plants.ts`), shaped per map by `MapDef.grassCover`: `turf` (short grass), `mown` (strip beside the road), `mix` (forbs, flowers, stems).
+  WebGPU has no grass, wheat or reed cards (but in ditches): the ground's shader has the short grass (`world/shader-grass.ts`), and the graphics card places every tall blade (`engine/gpu/blades.ts`, `world/shader-plants.ts`), shaped per map by `MapDef.grassCover`: `turf` (short grass), `mown` (strip beside the road), `mix` (forbs, flowers, oats, dead stems).
   WebGL has cards, spread evenly by a low-discrepancy sequence.
   Meadow patches (`world/meadow-patches.ts`, catalog `patches`): a seeded noise field makes the grass yellower / paler or deeper green in 5-30 m
   drifts (per-instance colour over the fine `tint` jitter) and picks the variant (0 = the drier look). `tall_grass` = knee-high seeding grass (the
@@ -1003,24 +1003,25 @@ between carriageways, colliders off other pavements), the generic world / stage 
 
 ## Cars
 
-| id                | name               | drive | notes                                                                                                                 |
-| ----------------- | ------------------ | ----- | --------------------------------------------------------------------------------------------------------------------- |
-| `skoda_rally`     | Skoda Rally        | AWD   | Rally2-class hatch from a CC BY Fabia R5 model, own livery                                                            |
-| `bimmer_m3`       | Bimmer M3          | RWD   | lowered E46 coupe from a CC BY print model, own livery                                                                |
-| `bimmer_gt2`      | Bimmer GT2         | RWD   | wide-body E92 GT2 racer from a CC BY Sketchfab model, clean livery                                                    |
-| `subie_22b`       | Subaru WRX STI 22B | AWD   | 1998 22B coupe from a CC BY Sketchfab model, side swoosh                                                              |
-| `zastava_101`     | Zastava 101        | FWD   | stock "Stojadin", body hand-built from dimensions and a blueprint                                                     |
-| `fiesta`          | Fiesta WRC         | AWD   | World Rally Car from a CC BY model with its cockpit, own rim and livery                                               |
-| `citroen_c4`      | Citroen C4 WRC     | AWD   | 2007 World Rally Car from a CC BY model with its cockpit, own rim and livery                                          |
-| `lancer_evo_6`    | Lancer EVO VI      | AWD   | 1999-style Lancer from a CC BY model with its cockpit, own rim and livery                                             |
-| `ford_gt3`        | Ford Mustang GT3   | RWD   | 2024 GT3 racer from a CC BY model kept as is (own cockpit, lamps, rim), flat dark blue paint                          |
-| `merc_190`        | Mercedes 190E      | RWD   | 2.5-16 Evolution saloon from a CC BY model kept as is (own cockpit, lamps, rim), badges removed, flat dark grey paint |
-| `peugeot_206`     | Peugeot 206        | FWD   | tuned widebody 206 from a CC BY model kept as is (own cockpit, lamps, rim), flat paint                                |
-| `audi_rs6`        | Audi RS6           | AWD   | C8 RS6 Avant from a CC BY model kept as is (own cockpit, lamps, rim), flat grey paint                                 |
-| `porsche_911_930` | Porsche 911 (930)  | RWD   | 1975 911 Turbo from a CC BY model kept as is (own lamps, rim, no interior), flat yellow paint, test car               |
-| `subie_wrx_sti`   | Subaru WRX STI     | AWD   | 2019 STI saloon from a CC BY model kept as is (own cockpit, lamps, rim), flat blue paint, released                    |
-| `pezetka`         | Fiat 126p          | RWD   | 1970s rear-engined city car from a CC BY model kept as is (own cockpit, lamps, rim), blue-grey paint                  |
-| `norma_m20_fc`    | Norma M20 FC       | RWD   | open hill-climb prototype (V8, ~750 hp), our own model built in code, red with yellow stripes, test car               |
+| id                | name               | drive | notes                                                                                                       |
+| ----------------- | ------------------ | ----- | ----------------------------------------------------------------------------------------------------------- |
+| `skoda_rally`     | Skoda Rally        | AWD   | Rally2-class hatch from a CC BY Fabia R5 model, own livery                                                  |
+| `bimmer_m3`       | Bimmer M3          | RWD   | lowered E46 coupe from a CC BY print model, own livery                                                      |
+| `bimmer_gt2`      | Bimmer GT2         | RWD   | wide-body E92 GT2 racer from a CC BY Sketchfab model, clean livery                                          |
+| `subie_22b`       | Subaru WRX STI 22B | AWD   | 1998 22B coupe from a CC BY Sketchfab model, side swoosh                                                    |
+| `zastava_101`     | Zastava 101        | FWD   | stock "Stojadin", body hand-built from dimensions and a blueprint                                           |
+| `fiesta`          | Fiesta WRC         | AWD   | World Rally Car from a CC BY model with its cockpit, own rim and livery                                     |
+| `citroen_c4`      | Citroen C4 WRC     | AWD   | 2007 World Rally Car from a CC BY model with its cockpit, own rim and livery                                |
+| `lancer_evo_6`    | Lancer EVO VI      | AWD   | 1999-style Lancer from a CC BY model with its cockpit, own rim and livery                                   |
+| `ford_gt3`        | Ford Mustang GT3   | RWD   | 2024 GT3 racer from a CC BY model kept as is (own cockpit, lamps, rim), flat dark blue paint                |
+| `merc_190`        | Mercedes 190E      | RWD   | 2.5-16 Evolution saloon from a CC BY model kept as is (own cockpit, lamps, rim), no badges, dark grey paint |
+| `peugeot_206`     | Peugeot 206        | FWD   | tuned widebody 206 from a CC BY model kept as is (own cockpit, lamps, rim), flat paint                      |
+| `audi_rs6`        | Audi RS6           | AWD   | C8 RS6 Avant from a CC BY model kept as is (own cockpit, lamps, rim), flat grey paint                       |
+| `porsche_911_930` | Porsche 911 (930)  | RWD   | 1975 911 Turbo from a CC BY model kept as is (own lamps, rim, no interior), flat yellow paint, test car     |
+| `subie_wrx_sti`   | Subaru WRX STI     | AWD   | 2019 STI saloon from a CC BY model kept as is (own cockpit, lamps, rim), flat blue paint, released          |
+| `pezetka`         | Fiat 126p          | RWD   | 1970s rear-engined city car from a CC BY model kept as is (own cockpit, lamps, rim), blue-grey paint        |
+| `audi_quatro_gto` | Audi Quattro GTO   | AWD   | 1989 IMSA GTO racer (five-cylinder turbo, 720 hp), our own model built in code, turbofan wheels, test car   |
+| `norma_m20_fc`    | Norma M20 FC       | RWD   | open hill-climb prototype (V8, ~750 hp), our own model built in code, red with yellow stripes, test car     |
 
 - A car is `cars/<car>/<car>.ts` (a `CarDef`: physics + model + sound) with its README. A GLB in `public/models/cars/` replaces the
   car's own body (`cars/shared/car-gltf.ts`; credits in `public/models/CREDITS.md`). Imports: rally-car-import skill.
@@ -1065,32 +1066,29 @@ between carriageways, colliders off other pavements), the generic world / stage 
     colours, motif and optionally the suit's own design (`CrewLivery`), else the paint colour with white panels (`plainCrew`). The suit is painted
     into its uv map (`crew-suit-designs.ts`, `crew-suit-paint.ts`), the helmet cut into its mesh. No shadow: cabin and straps shade the vertex colours.
 - **Door plates** (`cars/shared/rally-badge.ts`): our own event plate (emblem, car number, map name) projected onto both front
-  doors. Liveries carry no numbers or lettering.
+  doors. Liveries have no lettering; `bonnetNumber` adds the player's number.
 - **Release flags** (`release.ts`): `CARS_LIST` / `STAGES_LIST` / `WEATHERS_LIST` list every car / stage / weather id (a map ships when one of its stages does; a hidden weather is left out of the Weather picker and `?weather=`); `hideInProd: true` = dev server + `npm run build:test` only (TEST badge). Same flag and `RELEASE_BUILD` check (`src/shared/release.ts`) as `game.json`.
   Unknown ids fall back to the defaults; `tests/rally/release.test.ts` guards the lists. The flag only hides - code still ships.
 
-## Sound (`game/audio.ts`, `game/engine-sound.ts`)
+## Sound (`game/audio.ts`, `game/engine-dsp.ts`, `game/engine-sound.ts`)
 
 All synthesised (Web Audio, no samples), tuned per car by `CarDef.sound` (`CarSoundDef` in `cars/shared/types.ts`).
 
-- **Engine**: one 4-stroke cycle of exhaust pulses from the firing order (`layout`: `i4 / i5 / i6`, `v8` cross-plane, `flat4`
-  unequal headers) becomes a PeriodicWave played at rpm / 120 Hz; uneven layouts burble between the firing orders.
-  `displacement` sets loudness and low end (a 1.3 l is thin and weak, a 4 l V8 heavy), `exhaust` the drive / rasp / brightness,
-  `intake` the induction roar, `cam` the idle lope, `roughness` the cylinder-to-cylinder variation (seeded).
-- **Events**: `turbo` = whistle + spool, then anti-lag bangs off throttle (`antiLag`) or a wastegate flutter on a lift; no
-  `turbo` = none of it. `pops` = overrun crackle (and a crack on flat upshifts); `gearbox: 'sequential'` = clunk + ignition
-  cut per shift; `gearWhine` follows road speed; rev limiter stutter.
-- **Start**: browsers block sound until a key or click. The first one unblocks it even during loading or the countdown
-  (a held throttle sends only key repeats, which do not count); pause and a hidden tab suspend it (`sync`, re-checked
-  when a resume / suspend lands).
-- **Listener** = camera mode: hood / bumper hear more intake, gearbox and wind, less exhaust; far chase is quieter and duller.
-- **Tunnels**: `World.tunnelAt` (portal slabs) -> `setEnclosure`: low-mid build-up, a slap echo per ear at each wall's
-  distance (narrow = tighter flutter), a tail that grows with the tunnel length, a whump at each headwall.
-- **Sound debugger**: car viewer "Sound" section (`debug/sound-debug.ts`) drives a `CarAudio` for the shown car: tick "Sound on"
-  (the gesture), then rpm / throttle / pedal / gear / speed / slide + surface / lock-up / impact / listener / tunnel. State in the
-  URL (`srpm`, `sthr`, `sgear`, `sspd`, `sslide`, `ssrf`, `slock`, `slis`, `stun`, `svol`); `mute=1` starts muted.
-- Ambient: wind (speed²), tyre roll on hard ground, gravel crunch, slide / lock-up per surface (`SLIDE_SOUND`), impacts. A
-  compressor keeps bangs and tunnel build-up from clipping.
+- **Engine** (`EngineDsp`, an AudioWorklet): one exhaust pulse per firing, with jitter, at the crank angles of the firing
+  order (`firing()`), through header and turbine per bank, merge (`pipes.layout`), tail pipe and silencer. Rasp = steep pulse fronts, not noise; the deep note needs unequal bank runs on a V8 (`tipLag`), long pulses on a four. Off the throttle the pulses turn two-way (`overrun()`). Second output: intake and
+  valve train. `engineDspConfig()` maps the car to it.
+- **Levels**: `engineNorm()` measures each car once: a common level at full load, idle under it.
+- **Worklet module**: a Blob URL of `EngineDsp.toString()`, so no imports, helpers or class fields. Without AudioWorklet a PeriodicWave plays (`engineWave`). A replay export waits for `CarAudio.ready`.
+- **Positional sources**: exhaust tips, engine bay and each side's tyres, placed by `frame.view` (pan, distance, Doppler). `LISTENER` shades the mix per camera mode.
+- **Events**: turbo whistle (pitch = shaft speed), spool hiss and blow-off (`turbo.bov`), anti-lag bangs, overrun `pops`, shift clack + ignition
+  cut (`gearbox: 'sequential'`), `gearWhine`, rev limiter stutter. Tyres per side (`frame.wheels`): `ROLL_SOUND`, `SLIDE_SOUND`.
+- **Start**: the first key press or click unblocks the sound (not a held key); pause / a hidden tab suspend it (`sync`).
+- **Surroundings**: open-air reverb (`openAirImpulse`), more near trees; an echo per side off a bank or
+  wall within 18 m (`RallyGame.probeSoundWalls`, only on height chunks already built).
+- **Tunnels**: `World.tunnelAt` -> `setEnclosure`. On a v2
+  map: the bore over the car (`NetField.boreAt`) or another road's deck (`overpassAt`). Never 0 under a slab, or the whump repeats.
+- **Sound debugger**: car viewer "Sound" section (`debug/sound-debug.ts`, console `__carViewer.sound`): tick "Sound on", then set
+  the driving state, surroundings and listener (in the URL, `s...`); `mute=1` starts muted.
 
 ## Physics and set-up
 

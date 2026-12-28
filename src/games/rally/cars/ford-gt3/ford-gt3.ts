@@ -114,6 +114,14 @@ export const fordGt3: CarDef = {
     gearWhine: 0.8,
     gearbox: 'sequential',
     cam: 0.6,
+    pipes: {
+      header: 0.85,
+      tail: 2.0,
+      layout: 'dual',
+      muffler: 0.2,
+      exit: 'side',
+    },
+    cabin: 'stripped',
   },
   physics: {
     mass: 1300, // GT3 class minimum weight (BoP-dependent)
@@ -207,8 +215,23 @@ export const fordGt3: CarDef = {
   },
   model: {
     paints: [
-      { name: 'Blue, white and red', base: '#1a2b55', design: 'own' },
-      { name: 'Twin stripes', base: '#ecebe2', design: 'twin' },
+      {
+        name: 'Blue, white and red',
+        base: '#1a2b55',
+        design: 'own',
+        bonnetNumber: { z: 1.6, height: 0.3, color: '#f2f1ec' },
+      },
+      {
+        name: 'Twin stripes',
+        base: '#ecebe2',
+        design: 'twin',
+        bonnetNumber: {
+          z: 1.6,
+          height: 0.22,
+          color: '#141518',
+          disc: '#f2f1ec',
+        },
+      },
       { name: 'Wimbledon white', base: '#e9e7da' },
       { name: 'Grabber blue', base: '#1f86d8' },
       { name: 'Candyapple red', base: '#a81219' },

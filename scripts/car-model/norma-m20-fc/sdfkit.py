@@ -36,7 +36,7 @@ def lin(*pts):
 
 def smax(a, b, k):
     """Smooth maximum (intersection of two fields) with a fillet of about k metres."""
-    if k <= 0:
+    if np.ndim(k) == 0 and k <= 0:
         return np.maximum(a, b)
     h = np.clip(0.5 + 0.5 * (a - b) / k, 0, 1)
     return b + (a - b) * h + k * h * (1 - h)
@@ -81,7 +81,10 @@ class Points:
 
 
 class Scene:
-    """Applies a list of ops (kind 'add' | 'cut' | 'paint' | 'bump', field, label, fillet k) on a grid or on points."""
+    """
+    Applies a list of ops (kind 'add' | 'cut' | 'paint' | 'bump', field, label, fillet k) on a grid or on points.
+    A label can also be an array: the new label for each old one, so one paint can lie over another.
+    """
 
     def __init__(self, grid):
         self.g = grid
@@ -110,7 +113,8 @@ class Scene:
         self.d = (self.d - h).astype(np.float32)
 
     def _own(self, margin, label):
-        self.lab[margin > 0] = label
+        on = margin > 0
+        self.lab[on] = label if np.isscalar(label) else label[self.lab[on]]
         if isinstance(self.g, Points):
             self.margins.append(margin.astype(np.float32))
             self.labels.append(label)
@@ -144,20 +148,171 @@ class Scene:
         return p, faces
 
 
-def labelled(verts, faces, build):
+def nets(d, field=None):
+    """
+    Surface nets over a block of field values d[z, y, x]: one vertex per cell the surface passes through, one quad per grid
+    edge it crosses. Even, square faces (marching cubes leaves slivers, which a simplifier cannot remove). Quads are made
+    for the edges that start at index >= 1 on every axis, so blocks that overlap by one cell join without a gap.
+    Returns (vertices [n, 3] in cells, in x, y, z order; quads [m, 4], wound outwards).
+    `field(points in cells, x, y, z order)`: with the field itself, each vertex goes to the point that fits the planes at
+    its cell's crossings best (dual contouring), so a sharp edge stays a straight line instead of steps.
+    """
+    inside = d < 0
+    total = np.zeros(tuple(k - 1 for k in d.shape) + (3,), np.float64)
+    count = np.zeros(total.shape[:3], np.int32)
+    for axis in range(3):
+        a = np.moveaxis(d, axis, 0).astype(np.float64)
+        s = np.moveaxis(inside, axis, 0)
+        cross = s[:-1] != s[1:]
+        with np.errstate(divide='ignore', invalid='ignore'):
+            t = np.where(cross, a[:-1] / (a[:-1] - a[1:]), 0)
+        for i in (0, 1):
+            for j in (0, 1):
+                part = (slice(None), slice(i, i - 1 or None), slice(j, j - 1 or None))
+                hit = cross[part]
+                add = np.zeros(hit.shape + (3,))
+                others = [k for k in range(3) if k != axis]
+                add[..., axis] = t[part]
+                add[..., others[0]] = i
+                add[..., others[1]] = j
+                add *= hit[..., None]
+                total += np.moveaxis(add, 0, axis)
+                count += np.moveaxis(hit, 0, axis)
+    used = count > 0
+    index = np.full(count.shape, -1)
+    index[used] = np.arange(used.sum())
+    verts = (total[used] / count[used][:, None] + np.argwhere(used))[:, ::-1]
+    if field and len(verts):
+        verts = _fit(d, inside, index, verts, np.argwhere(used)[:, ::-1], field)
+    quads = []
+    for axis in range(3):
+        s, ind = np.moveaxis(inside, axis, 0), np.moveaxis(index, axis, 0)
+        cross = (s[:-1] != s[1:])[1:, 1:-1, 1:-1]
+        at = np.argwhere(cross) + (1, 1, 1)
+        q = np.stack([ind[at[:, 0], at[:, 1] - i, at[:, 2] - j] for i, j in ((1, 1), (0, 1), (0, 0), (1, 0))], 1)
+        flip = s[at[:, 0], at[:, 1], at[:, 2]] == (axis != 1)
+        q[flip] = q[flip][:, ::-1]
+        quads.append(q)
+    return verts, np.concatenate(quads)
+
+
+def _fit(d, inside, index, verts, corner, field):
+    ends, values, cells = [], [], []
+    for axis in range(3):
+        s = np.moveaxis(inside, axis, 0)
+        a = np.moveaxis(d, axis, 0).astype(np.float64)
+        at = np.argwhere(s[:-1] != s[1:])
+        others = [k for k in range(3) if k != axis]
+        p = np.empty((2, len(at), 3))
+        p[:, :, axis] = at[:, 0], at[:, 0] + 1
+        p[:, :, others] = at[:, 1:]
+        ends.append(p[:, :, ::-1])
+        values.append(np.stack([a[tuple(at.T)], a[tuple((at + (1, 0, 0)).T)]]))
+        # the four cells round the edge (-1: outside the block)
+        ind = np.pad(np.moveaxis(index, axis, 0), ((0, 0), (1, 1), (1, 1)), constant_values=-1)
+        cells.append(np.stack([ind[at[:, 0], at[:, 1] + i, at[:, 2] + j] for i in (0, 1) for j in (0, 1)], 1))
+    (p0, p1), (f0, f1), cell = np.concatenate(ends, 1), np.concatenate(values, 1), np.concatenate(cells)
+    # where each grid edge really meets the surface: beside a crease the field bends within the cell
+    for _ in range(3):
+        t = np.clip(f0 / (f0 - f1), 0.02, 0.98)[:, None]
+        p = p0 + t * (p1 - p0)
+        f = field(p)
+        low = (f < 0) == (f0 < 0)
+        p0, f0 = np.where(low[:, None], p, p0), np.where(low, f, f0)
+        p1, f1 = np.where(low[:, None], p1, p), np.where(low, f1, f)
+    p = p0 + (f0 / np.where(f0 == f1, 1, f0 - f1))[:, None] * (p1 - p0)
+    e = np.eye(3) * 0.06
+    f = field(np.concatenate([p + k for k in e] + [p - k for k in e])).reshape(6, -1)
+    n = (f[:3] - f[3:]).T
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    AtA, Atb = np.zeros((len(verts), 3, 3)), np.zeros((len(verts), 3))
+    mid, uses = np.zeros((len(verts), 3)), np.zeros(len(verts))
+    for k in range(4):
+        c, ok = cell[:, k], cell[:, k] >= 0
+        np.add.at(mid, c[ok], p[ok])
+        np.add.at(uses, c[ok], 1)
+    mid /= uses[:, None]
+    for k in range(4):
+        c, ok = cell[:, k], cell[:, k] >= 0
+        np.add.at(AtA, c[ok], n[ok][:, :, None] * n[ok][:, None])
+        np.add.at(Atb, c[ok], n[ok] * ((p[ok] - mid[c[ok]]) * n[ok]).sum(1)[:, None])
+    w, v = np.linalg.eigh(AtA)
+    inv = np.where(w > 0.04 * w[:, -1:], 1 / np.maximum(w, 1e-9), 0)
+    new = mid + np.einsum('nij,nj,nkj,nk->ni', v, inv, v, Atb)
+    fits = ((new >= corner - 0.7) & (new <= corner + 1.7)).all(1)
+    return np.where(fits[:, None], new, mid)
+
+
+def labelled(verts, faces, build, snap=0.0):
     """
     Labels a marching-cubes surface exactly: the ops of `build(points)` are evaluated at the vertices and every triangle
     that an op's border crosses is split along it, so a part's edge is a clean line instead of voxel steps.
-    Returns (triangles [n, 3, 3], label per triangle).
+    Returns (triangles [n, 3, 3], label per triangle). `snap`: a border this close (metres) to a vertex goes through the
+    vertex instead of cutting a sliver beside it (slivers keep the simplifier from thinning the mesh).
     """
-    s = Scene(Points(verts)).apply(build(Points(verts)))
+    ops = build(Points(verts))
+    s = Scene(Points(verts)).apply(ops)
+    # where a shape is cut without a fillet the border is the crease itself, and the crease already has its vertices
+    near = [snap * (10 if op[0] in ('add', 'cut') and op[3] == 0 else 1) for op in ops]
     M = np.stack(s.margins, axis=1)[faces]  # [faces, corner, op]
     tris = verts[faces]
     lab = np.zeros(len(tris), np.uint8)
     for j, label in enumerate(s.labels):
+        if snap and not any(np.any(k) for k in s.labels[: j + 1]):
+            continue  # still all label 0: no border to cut
+        if snap:
+            M = np.concatenate([M, M[:, :, j : j + 1]], 2)
+            M[:, :, j][np.abs(M[:, :, j]) < near[j]] = 0
         tris, M, lab = _split(tris, M, lab, j)
-        lab[M[:, :, j].mean(axis=1) > 0] = label
+        own = M[:, :, j].mean(axis=1)
+        if snap:
+            on = (M[:, :, j] == 0).all(1)  # wholly on the border: the side it leans to
+            own[on] = M[on][:, :, -1].mean(1)
+            M = M[:, :, :-1]
+        lab[own > 0] = label if np.isscalar(label) else label[lab[own > 0]]
+        if snap:
+            flat = (tris[:, 0] == tris[:, 1]).all(1) | (tris[:, 1] == tris[:, 2]).all(1) | (tris[:, 0] == tris[:, 2]).all(1)
+            tris, M, lab = tris[~flat], M[~flat], lab[~flat]
     return tris, lab
+
+
+def grooved(tris, lab, seams, profile, normal, dark, label):
+    """
+    Lets gaps into a labelled surface: the triangles beside each seam are split along its cross-section, then moved in.
+    `seams(points)` -> [(signed distance, share 0 .. 1, half the extra width)], `profile` = (distance, depth) pairs from the middle outwards,
+    `normal(points)` = the skin's normals; inside the distance `dark` the triangles get `label`.
+    """
+    reach = profile[-1][0]
+
+    def depth(p):
+        return [[np.asarray(np.broadcast_to(q, len(p)), float) for q in seam] for seam in seams(Points(p))]
+
+    flat = tris.reshape(-1, 3)
+    hit = np.zeros(len(tris), bool)
+    cols = []
+    for s, there, wide in depth(flat):
+        s, there, wide = s.reshape(-1, 3), there.reshape(-1, 3), wide.reshape(-1, 3)
+        near = ((s - wide).min(1) < reach) & ((s + wide).max(1) > -reach) & (there.max(1) > 0)
+        hit |= near
+        if near.any():
+            cols += [s - side * (w + wide) for w, _ in profile for side in (-1, 1)]
+    if not hit.any():
+        return tris, lab
+    T, L, M = tris[hit], lab[hit], np.stack(cols, 2)[hit]
+    M[np.abs(M) < 2e-5] = 0
+    for j in range(M.shape[2]):
+        T, M, L = _split(T, M, L, j)
+        thin = (T[:, 0] == T[:, 1]).all(1) | (T[:, 1] == T[:, 2]).all(1) | (T[:, 0] == T[:, 2]).all(1)
+        T, M, L = T[~thin], M[~thin], L[~thin]
+    p = T.reshape(-1, 3)
+    down = np.zeros(len(p))
+    for s, there, wide in depth(p):
+        down = np.maximum(down, np.interp(np.abs(s) - wide, *zip(*profile)) * there)
+    for s, there, wide in depth(T.mean(1)):
+        L[(np.abs(s) - wide < dark) & (there > 0.3)] = label
+    moved = down > 0
+    p[moved] = p[moved] - (normal(p[moved]) * down[moved][:, None]).astype(np.float32)
+    return np.concatenate([tris[~hit], p.reshape(-1, 3, 3)]), np.concatenate([lab[~hit], L])
 
 
 def _split(tris, M, lab, j):

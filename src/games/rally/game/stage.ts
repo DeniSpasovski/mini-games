@@ -405,6 +405,7 @@ export const CAR_TIMES_VERSIONS: Record<string, number> = {
   merc_190: 1,
   peugeot_206: 1,
   audi_rs6: 1,
+  audi_quatro_gto: 1,
   subie_wrx_sti: 1,
   pezetka: 1,
   norma_m20_fc: 1,

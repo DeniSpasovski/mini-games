@@ -10,6 +10,7 @@ import {
   MAX_LIVERY,
   validLivery,
 } from '../../src/games/rally/cars/shared/livery';
+import { bonnetNumberSize } from '../../src/games/rally/cars/shared/rally-badge';
 
 const car = (id: string) => ALL_CARS.find((c) => c.id === id)!;
 const designs = (id: string) =>
@@ -37,6 +38,26 @@ describe('liveries', () => {
     expect(designs('subie_wrx_sti')).toContain('swoosh');
     expect(designs('fiesta')).toContain('twin');
     expect(designs('ford_gt3')).toContain('twin');
+  });
+
+  test("the player's number goes on race liveries only", () => {
+    for (const c of ALL_CARS)
+      for (const p of c.model.paints) {
+        const n = p.bonnetNumber;
+        const name = `${c.id} ${p.name}`;
+        if (!n) continue;
+        expect(p.design, name).toBeTruthy();
+        expect(n.color, name).not.toBe(n.disc ?? p.base);
+        // All of it ahead of the middle of the car and inside its length.
+        const half = bonnetNumberSize(n)[1] / 2;
+        expect(n.z - half, name).toBeGreaterThan(0);
+        expect(n.z + half, name).toBeLessThan(c.physics.length / 2);
+      }
+    const gto = car('audi_quatro_gto');
+    expect(liveryInfo(gto, 0).bonnetNumber).toBeDefined();
+    expect(
+      liveryInfo(gto, customLivery('#123456')).bonnetNumber,
+    ).toBeUndefined();
   });
 
   test("the player's own colour is one number, there and back", () => {

@@ -102,6 +102,16 @@ export const normaM20Fc: CarDef = {
     gearWhine: 0.9,
     gearbox: 'sequential',
     cam: 0.8,
+    // One short pipe straight out of the engine bay, no silencer; engine and air box behind the seat.
+    pipes: {
+      header: 0.6,
+      tail: 0.8,
+      layout: 'single',
+      muffler: 0,
+      exit: 'rear',
+    },
+    cabin: 'stripped',
+    rearEngine: true,
   },
   physics: {
     mass: 600,
@@ -200,7 +210,12 @@ export const normaM20Fc: CarDef = {
   },
   model: {
     paints: [
-      { name: 'Red and yellow', base: NORMA_RED, design: 'own' },
+      {
+        name: 'Red and yellow',
+        base: NORMA_RED,
+        design: 'own',
+        bonnetNumber: { z: 1.9, height: 0.22, color: '#f2f1ec' },
+      },
       { name: 'Racing blue', base: '#1f5fc4' },
       { name: 'White', base: '#eceeec' },
       { name: 'Red', base: '#b0121a' },

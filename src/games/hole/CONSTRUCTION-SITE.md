@@ -142,9 +142,10 @@ Every tier has 3+ types (tier 21 is the thinnest with 3). Heaps (`heap_*`, `spoi
 
 ## 7. Rendering (render-only, derived from the map data)
 
-- `render/construction-ground.ts`: dirt base with a 10 m checker, the district ground per plot, gravel haul roads with
-  darker tyre tracks, the mine pit as stepped terrace bands, dark foundation pits, a skirt and the ground outside;
-  everything uses the stencil-cut ground material.
+- `render/construction-ground.ts` (drawn from the layout, render-only): a textured dirt field, each district's own
+  ground (soft borders), gravel haul roads with ruts and tyre tracks, puddles, concrete slabs with joints, the mine
+  as stepped benches with a ramp, worn stencil district names, the hoarding and the ground outside; everything uses
+  the stencil-cut ground material.
 - **Hoarding** (non-edible, item material so the building fade dithers it): plywood panels in alternating site colours
   with a white cap, tall on three sides, low on the camera side, gate posts and a header at x = 0.
 - Mood: hazy warm sky (`skyTop` dome), sandy hemisphere ground colour, warm sun.

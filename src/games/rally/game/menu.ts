@@ -1329,7 +1329,7 @@ class MainMenu {
 
   /**
    * Livery row: a dropdown with the car's liveries, its plain colours and "Custom colour" (arrows step through the same
-   * list), and a swatch of the body colour that is a colour picker on "Custom colour".
+   * list; `#7` = the player's number is on its bonnet), and a swatch of the body colour that is a colour picker on "Custom colour".
    */
   private liveryPicker(): HTMLElement {
     const { paints } = this.car.model;
@@ -1338,7 +1338,7 @@ class MainMenu {
       paints
         .map((p, i) =>
           !!p.design === graphics
-            ? `<option value="${i}"${i === this.livery ? ' selected' : ''}>${p.name}</option>`
+            ? `<option value="${i}"${i === this.livery ? ' selected' : ''}>${p.name}${p.bonnetNumber ? ` #${this.badge.number}` : ''}</option>`
             : '',
         )
         .join('');
@@ -2090,7 +2090,11 @@ export function buildOptions(opts: {
     numLabel,
     numBtn('›', 1, `up to ${MAX_CAR_NUMBER}`),
   );
-  row('Car number', num, 'on the rally plates on both doors');
+  row(
+    'Car number',
+    num,
+    'on both doors, and on the bonnet of some race liveries',
+  );
   row(
     'Camera',
     choice(
