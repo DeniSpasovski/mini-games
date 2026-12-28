@@ -784,12 +784,24 @@ export const SITE_BUILDERS: Record<string, Builder> = {
   },
   water_barrier(m) {
     m.box(0, 0, 0, 1.2, 0.26, 0.48, W, { paint: true, bevel: 0.07 });
-    for (const x of [-0.41, 0, 0.41])
-      pod(m, x - 0.17, x + 0.17, 0.24, 0.75, 0.3, W, {
-        paint: true,
-        soft: 0.09,
-      });
-    m.box(0, 0.34, 0, 1.0, 0.2, 0.18, W, P);
+    // one moulded wall with three crenels
+    hull(
+      m,
+      [
+        [-0.585, 0.23, 0.73, 0.28],
+        [-0.27, 0.23, 0.75, 0.3],
+        [-0.18, 0.23, 0.55, 0.3],
+        [-0.1, 0.23, 0.55, 0.3],
+        [-0.01, 0.23, 0.74, 0.3],
+        [0.17, 0.23, 0.74, 0.3],
+        [0.26, 0.23, 0.55, 0.3],
+        [0.34, 0.23, 0.55, 0.3],
+        [0.43, 0.23, 0.75, 0.3],
+        [0.585, 0.23, 0.73, 0.28],
+      ],
+      W,
+      { paint: true, round: 0.3 },
+    );
     m.box(0, 0.09, 0.243, 1.0, 0.09, 0.012, S.reflect, { hard: true });
     for (const x of [-0.41, 0.41])
       m.cyl(x, 0.75, 0, 0.055, 0.055, 0.06, 10, S.black);
@@ -876,8 +888,10 @@ export const SITE_BUILDERS: Record<string, Builder> = {
       for (const sx of [-1, 1])
         m.box(sx * 0.635, y, 0, 0.03, 0.03, 0.8, S.hivis);
     }
-    for (const sz of [-1, 1])
-      m.box(0, 0.07, sz * 0.39, 1.24, 1.5, 0.01, S.galv, { glass: true });
+    // mesh sides as thin bars, so the bottles stay bright
+    for (const sz of m.lod === 0 ? [-1, 1] : [])
+      for (const x of [-0.3, 0, 0.3])
+        m.box(x, 0.07, sz * 0.392, 0.016, 1.5, 0.012, S.hivis, { hard: true });
   },
   tarp_pallet(m) {
     const y = pallet(m, 1.3, 1.06);
