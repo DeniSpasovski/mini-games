@@ -48,9 +48,9 @@ export const SPECK_K = 0.01;
 const PROXY_CELLS = 8;
 /**
  * Items at least `camera distance to the item x` this big are drawn at full detail (chamfers, more facets); smaller
- * ones draw the simple mesh. 0.035 is about 60 px on a tablet screen. Shadows always use the simple mesh.
+ * ones draw the simple mesh. 0.05 is about 85 px on a tablet screen. Shadows always use the simple mesh.
  */
-export const LOD_K = 0.035;
+export const LOD_K = 0.05;
 /** Items at least this big (m) cast a shadow at all. */
 const SHADOW_MIN_SIZE = 0.5;
 

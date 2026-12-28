@@ -160,13 +160,19 @@ function shelfUnit(
     const list = kinds[(r + seed) % kinds.length];
     const wide = list[0] === 'game' ? 0.55 : list[0] === 'teddy' ? 0.5 : 0.42;
     const fits = Math.round(inner / (wide * roomy));
-    const n = full ? Math.max(2, Math.min(long ? 3 : top ? 5 : 6, fits)) : 2;
+    // far away soft toys keep their fur colours and the gaps between them
+    const soft = !full && stock === 'teddies';
+    const n = full
+      ? Math.max(2, Math.min(long ? 3 : top ? 5 : 6, fits))
+      : soft
+        ? 4
+        : 2;
     const slot = inner / n;
     for (let i = 0; i < n; i++) {
       const at = i + r * 2 + seed;
-      const listed = full ? list[at % list.length] : 'box';
+      const listed = full || soft ? list[at % list.length] : 'box';
       const kind = long && listed === 'teddy' ? 'ball' : listed;
-      const bw = slot * (full ? 0.88 : 0.93);
+      const bw = slot * (full || soft ? 0.88 : 0.93);
       const bh = room * (0.72 + ((at * 5) % 4) * 0.08);
       const bd = Math.min(depth - d * 0.05, bw * (kind === 'game' ? 0.7 : 0.9));
       goods(

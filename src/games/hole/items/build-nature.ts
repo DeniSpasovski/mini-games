@@ -288,12 +288,13 @@ B.flower_patch = fit((f, _v, w, d, h) => {
           h * 0.07,
           w * 0.036,
           cols[k],
-          { seg: 5, rings: 3 },
+          { seg: 5, rings: 2, hard: true },
         );
       }
       f.ball(x, h * (hh + 0.05), z, w * 0.028, h * 0.08, w * 0.028, 0xffb52e, {
         seg: 5,
-        rings: 3,
+        rings: 2,
+        hard: true,
       });
     } else
       f.ball(x, h * hh, z, w * 0.07, h * 0.16, w * 0.07, cols[k], {
@@ -310,7 +311,7 @@ B.flower_patch = fit((f, _v, w, d, h) => {
     h * 0.24,
     d * 0.38,
     C.leafDark,
-    leafy(C.leafDark, { half: true, seg: 10, rings: 4, seed: 5 }),
+    leafy(C.leafDark, { half: true, seg: 8, rings: 3, leaves: 0 }),
   );
   for (let k = 0; k < (f.lod === 0 ? 7 : 0); k++) {
     const a = k * 0.9 + 0.3;
@@ -327,7 +328,7 @@ B.flower_patch = fit((f, _v, w, d, h) => {
         half: true,
         seg: 6,
         rings: 3,
-        seed: k,
+        leaves: 0,
       }),
     );
   }
@@ -717,23 +718,26 @@ B.redwood = fit((f, _v, w, _d, h) => {
         [w * 0.1, h * 0.85],
       ],
       0x8a4a2a,
-      { seg: 14, surf: 'wood' },
+      { seg: 11, surf: 'wood' },
     );
     // root buttresses and the deep furrows of old bark
     for (let k = 0; k < 7; k++) {
       const a = k * 0.9;
       const [x, z] = [Math.cos(a), Math.sin(a)];
-      f.capsule(
-        [x * w * 0.42, 0, z * w * 0.42],
-        [x * w * 0.31, h * 0.085, z * w * 0.31],
-        w * 0.065,
-        0x7a3f24,
-      );
+      if (k % 2 === 0)
+        f.capsule(
+          [x * w * 0.42, 0, z * w * 0.42],
+          [x * w * 0.31, h * 0.085, z * w * 0.31],
+          w * 0.065,
+          0x7a3f24,
+          { seg: 5, caps: false },
+        );
       f.capsule(
         [x * w * 0.325, h * 0.09, z * w * 0.325],
         [x * w * 0.27, h * 0.33, z * w * 0.27],
         w * 0.028,
         k % 2 ? 0x6d3820 : 0xa15c38,
+        { seg: 3, caps: false },
       );
     }
   } else f.cyl(0, 0, 0, w * 0.42, w * 0.12, h * 0.85, 8, 0x8a4a2a);

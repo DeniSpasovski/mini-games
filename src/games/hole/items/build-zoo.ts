@@ -907,15 +907,22 @@ B.growth_reactor = fit((f, _v, w, d, h) => {
         );
       }
     }
-    // the hoop that carries the coils
-    for (let k = 0; k < 12; k++) {
-      const at = (i: number, z: number): [number, number, number] => {
-        const a = ((i + 0.5) / 12) * Math.PI * 2;
-        return [Math.cos(a) * w * 0.38, h * 0.55 + Math.sin(a) * h * 0.38, z];
-      };
-      for (const z of [-d * 0.09, d * 0.09])
-        f.capsule(at(k, z), at(k + 1, z), w * 0.018, TEAL, METAL);
-    }
+    // the two hoops that carry the coils
+    for (const z of [-d * 0.09, d * 0.09])
+      f.lathe(
+        0,
+        h * 0.55,
+        z,
+        [
+          [w * 0.365, -d * 0.012],
+          [w * 0.4, -d * 0.012],
+          [w * 0.4, d * 0.012],
+          [w * 0.365, d * 0.012],
+          [w * 0.365, -d * 0.012],
+        ],
+        TEAL,
+        { axis: 'z', seg: 24, caps: false, ...METAL },
+      );
   }
   for (let k = 0; k < 12; k++) {
     const a = (k / 12) * Math.PI * 2;
