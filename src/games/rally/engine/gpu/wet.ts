@@ -244,8 +244,8 @@ const plantSoak = (c: V3): F =>
 export function wetPhysical(node: NodeMaterial): void {
   const defs = definesOf(node);
   const gloss = Number(defs.RALLY_WET ?? 0.55);
-  /** Ferns, weeds, corn, vines: a plant all over (`WS_PLANTS`: a set of variants, engine/materials.ts). */
-  const leaf = 'RALLY_FOLIAGE' in defs || 'WS_PLANTS' in defs;
+  /** Ferns, weeds, corn, vines: a plant all over. */
+  const leaf = 'RALLY_FOLIAGE' in defs;
   const film = shared('float', 'wetFilm');
   const pool = shared('float', 'wetPool');
   const deep = shared('float', 'wetDeep');

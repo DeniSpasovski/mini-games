@@ -535,9 +535,8 @@ export function variantMaterial(base: Material): Material {
   let m = variantMats.get(base);
   if (m) return m;
   m = base.clone();
-  // (clone() resets a standard material's defines: rain has to know a plant from soil, `WS_PLANTS`.)
-  if (base.defines && 'RALLY_FOLIAGE' in base.defines)
-    m.defines = { ...m.defines, WS_PLANTS: '1.0' };
+  // (copy() resets a standard material's defines: wind, light through the leaves, the ground's shade.)
+  if (base.defines) m.defines = { ...base.defines };
   // (clone() copies userData as JSON: the depth hook is a function.)
   m.userData.depthVertex = depthVertexOf(base);
   const baseHook = Object.prototype.hasOwnProperty.call(base, 'onBeforeCompile')
