@@ -23,6 +23,7 @@ import { getCar } from '../cars';
 import { CarModel } from '../cars/shared/car-model';
 import type { RallyBadge } from '../cars/shared/rally-badge';
 import { createDepthOfField } from '../engine/depth-of-field';
+import { ContactShadow } from './contact-shadow';
 import { Environment } from '../engine/environment';
 import type { TyreId } from '../physics/tyres';
 import { SetupBench } from './setup-bench';
@@ -198,6 +199,8 @@ export class Showroom {
   private dof?: ReturnType<typeof createDepthOfField>;
   private ground: Mesh;
   private model?: CarModel;
+  /** The stages' soft patch under the car (contact-shadow.ts). */
+  private contact?: ContactShadow;
   /** Setup screen: the car's tyres and coil-overs, one little studio per picker box (setup-bench.ts). */
   private bench?: SetupBench;
   private benchCar = '';
@@ -330,6 +333,21 @@ export class Showroom {
     m.setRideHeight(this.ride);
     this.pad.add(m.root);
     this.model = m;
+    this.contact?.mesh.removeFromParent();
+    this.contact?.dispose();
+    const { front, rear, wheelRadius: radius } = def.physics;
+    this.contact = new ContactShadow(
+      {
+        wheels: [front, rear].map((a) => ({
+          mount: { x: a.track / 2, z: a.z },
+          radius,
+        })),
+      },
+      () => 0,
+    );
+    // (the car stands still: the patch is laid once)
+    this.contact.update(m.root);
+    this.pad.add(this.contact.mesh);
     // Loading cue until the real model replaces the grey placeholder.
     this.loadCue.classList.add('on');
     void m.ready.then(() => {
@@ -801,6 +819,7 @@ export class Showroom {
   dispose(): void {
     this.running = false;
     this.model?.dispose();
+    this.contact?.dispose();
     this.bench?.dispose();
     for (const v of this.maps.values()) v.dispose();
     this.ground.geometry.dispose();
