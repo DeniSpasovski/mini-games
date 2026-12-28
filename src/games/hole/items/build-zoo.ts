@@ -852,6 +852,71 @@ B.lab_tower = fit((f, _v, w, d, h) => {
 });
 B.growth_reactor = fit((f, _v, w, d, h) => {
   f.box(0, 0, 0, w, h * 0.12, d, 0x6a7076);
+  if (f.lod === 0) {
+    // the deck: pale panels round a glowing pit, hazard edges, cable runs and control desks
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1])
+        f.box(
+          sx * w * 0.245,
+          h * 0.12,
+          sz * d * 0.3,
+          w * 0.44,
+          h * 0.012,
+          d * 0.34,
+          LAB_WHITE,
+          { bevel: h * 0.005 },
+        );
+    f.cyl(0, h * 0.12, 0, w * 0.17, w * 0.17, h * 0.03, 20, STEEL, METAL);
+    f.cyl(0, h * 0.15, 0, w * 0.13, w * 0.13, h * 0.006, 20, GLOW, {
+      glow: true,
+    });
+    for (const sz of [-1, 1]) {
+      for (let k = 0; k < 9; k++)
+        f.box(
+          (k - 4) * w * 0.108,
+          h * 0.12,
+          sz * d * 0.485,
+          w * 0.054,
+          h * 0.014,
+          d * 0.022,
+          k % 2 ? 0x25282b : HAZARD,
+        );
+      f.box(0, h * 0.05, sz * d * 0.5, w * 0.8, h * 0.018, d * 0.006, GLOW, {
+        glow: true,
+      });
+      for (const sx of [-1, 1]) {
+        f.box(
+          sx * w * 0.3,
+          h * 0.13,
+          sz * d * 0.36,
+          w * 0.12,
+          h * 0.06,
+          d * 0.05,
+          TEAL,
+          PLASTIC,
+        );
+        f.box(
+          sx * w * 0.3,
+          h * 0.19,
+          sz * d * 0.36,
+          w * 0.1,
+          h * 0.008,
+          d * 0.036,
+          GLOW,
+          { glow: true },
+        );
+      }
+    }
+    // the hoop that carries the coils
+    for (let k = 0; k < 12; k++) {
+      const at = (i: number, z: number): [number, number, number] => {
+        const a = ((i + 0.5) / 12) * Math.PI * 2;
+        return [Math.cos(a) * w * 0.38, h * 0.55 + Math.sin(a) * h * 0.38, z];
+      };
+      for (const z of [-d * 0.09, d * 0.09])
+        f.capsule(at(k, z), at(k + 1, z), w * 0.018, TEAL, METAL);
+    }
+  }
   for (let k = 0; k < 12; k++) {
     const a = (k / 12) * Math.PI * 2;
     f.ball(
@@ -862,7 +927,7 @@ B.growth_reactor = fit((f, _v, w, d, h) => {
       h * 0.1,
       d * 0.14,
       k % 2 ? STEEL : LAB_WHITE,
-      { seg: 6, rings: 4 },
+      { seg: f.lod === 0 ? 10 : 6, rings: f.lod === 0 ? 6 : 4, ...METAL },
     );
   }
   f.ball(0, h * 0.55, 0, w * 0.2, h * 0.2, d * 0.2, GLOW, {

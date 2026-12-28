@@ -276,16 +276,61 @@ B.flower_patch = fit((f, _v, w, d, h) => {
     const z = Math.sin(a) * r * d;
     const hh = 0.55 + (k % 3) * 0.15;
     f.cyl(x, 0, z, w * 0.02, w * 0.015, h * hh, 4, C.leaf);
-    f.ball(x, h * hh, z, w * 0.07, h * 0.16, w * 0.07, cols[k], {
-      seg: 6,
-      rings: 4,
-    });
+    if (f.lod === 0) {
+      // five petals round a yellow eye
+      for (let i = 0; i < 5; i++) {
+        const b = (i / 5) * Math.PI * 2 + k;
+        f.ball(
+          x + Math.cos(b) * w * 0.045,
+          h * hh,
+          z + Math.sin(b) * w * 0.045,
+          w * 0.036,
+          h * 0.07,
+          w * 0.036,
+          cols[k],
+          { seg: 5, rings: 3 },
+        );
+      }
+      f.ball(x, h * (hh + 0.05), z, w * 0.028, h * 0.08, w * 0.028, 0xffb52e, {
+        seg: 5,
+        rings: 3,
+      });
+    } else
+      f.ball(x, h * hh, z, w * 0.07, h * 0.16, w * 0.07, cols[k], {
+        seg: 6,
+        rings: 4,
+      });
   }
-  f.ball(0, 0, 0, w * 0.46, h * 0.2, d * 0.46, C.leafDark, {
-    half: true,
-    seg: 8,
-    rings: 4,
-  });
+  // a low cushion of leaves in a few clumps, so the rim is not a neat plate
+  f.ball(
+    0,
+    0,
+    0,
+    w * 0.38,
+    h * 0.24,
+    d * 0.38,
+    C.leafDark,
+    leafy(C.leafDark, { half: true, seg: 10, rings: 4, seed: 5 }),
+  );
+  for (let k = 0; k < (f.lod === 0 ? 7 : 0); k++) {
+    const a = k * 0.9 + 0.3;
+    const r = 0.12 + (k % 3) * 0.02;
+    f.ball(
+      Math.cos(a) * w * 0.34,
+      0,
+      Math.sin(a) * d * 0.34,
+      w * r,
+      h * 0.2,
+      d * r,
+      k % 2 ? C.leaf : C.leafDark,
+      leafy(k % 2 ? C.leaf : C.leafDark, {
+        half: true,
+        seg: 6,
+        rings: 3,
+        seed: k,
+      }),
+    );
+  }
 });
 B.berry_bush = fit((f, _v, w, d, h) => {
   blob(
@@ -659,7 +704,39 @@ B.jungle_tree = fit((f, _v, w, _d, h) => {
   );
 });
 B.redwood = fit((f, _v, w, _d, h) => {
-  f.cyl(0, 0, 0, w * 0.5, w * 0.12, h * 0.85, 8, 0x8a4a2a);
+  if (f.lod === 0) {
+    f.lathe(
+      0,
+      0,
+      0,
+      [
+        [w * 0.5, 0],
+        [w * 0.4, h * 0.02],
+        [w * 0.34, h * 0.07],
+        [w * 0.29, h * 0.3],
+        [w * 0.1, h * 0.85],
+      ],
+      0x8a4a2a,
+      { seg: 14, surf: 'wood' },
+    );
+    // root buttresses and the deep furrows of old bark
+    for (let k = 0; k < 7; k++) {
+      const a = k * 0.9;
+      const [x, z] = [Math.cos(a), Math.sin(a)];
+      f.capsule(
+        [x * w * 0.42, 0, z * w * 0.42],
+        [x * w * 0.31, h * 0.085, z * w * 0.31],
+        w * 0.065,
+        0x7a3f24,
+      );
+      f.capsule(
+        [x * w * 0.325, h * 0.09, z * w * 0.325],
+        [x * w * 0.27, h * 0.33, z * w * 0.27],
+        w * 0.028,
+        k % 2 ? 0x6d3820 : 0xa15c38,
+      );
+    }
+  } else f.cyl(0, 0, 0, w * 0.42, w * 0.12, h * 0.85, 8, 0x8a4a2a);
   const tiers: [number, number, number][] = [
     [0.9, 0.2, 0.3],
     [0.72, 0.22, 0.5],

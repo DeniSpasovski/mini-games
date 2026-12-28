@@ -4,7 +4,7 @@ usage:  pip install bpy scikit-image
         python3 scripts/hole/models/bake.py animal
 
 Families share one generator, so every size of an animal looks the same; `_big` / `_giant` wear a glowing collar and a
-plain patch.
+barcode tag.
 Each builder gets the catalog size scaled to about 2 units (w long, d wide, h high) and fills that box: the game
 scales the model to the catalog size, so a shape drawn to other proportions would come out squashed. Legs are parts
 of their own.
@@ -62,23 +62,27 @@ def lab_patch(c, at, r):
 
 
 def stick_patch(m, c):
-    """A small white square draped over the body, as a part of its own so its corners stay square."""
+    """A small barcode tag draped over the body, as a part of its own so its corners stay square."""
     if not c.patch or m.core is None:
         return
     (x, y, z), h = c.patch
-    n = m.q(4, 3)
-    u, w = np.meshgrid(np.linspace(-1.2, 1.2, n) * h + x, np.linspace(-1, 1, n) * h + y, indexing="ij")
-    p = np.stack([u.ravel(), w.ravel(), np.full(n * n, z + h * 2)], 1)
+    h *= 0.8
+    bars = m.q((1.6, 1, 0.5, 0.6, 1, 0.6, 0.5, 0.6, 1.6), (1.6, 1.4, 1.4, 1.4, 1.6))  # pale, dark, pale, ...
+    cuts = np.concatenate([[0], np.cumsum(bars)]) / sum(bars) * 2 - 1
+    k, n = len(cuts), m.q(4, 3)
+    u, w = np.meshgrid(cuts * 1.2 * h + x, np.linspace(-1, 1, n) * h * 0.8 + y, indexing="ij")
+    p = np.stack([u.ravel(), w.ravel(), np.full(k * n, z + h * 2)], 1)
     for _ in range(40):  # drop the grid onto the skin
         p[:, 2] -= np.clip(m.core(p), 0, h * 0.25)
     nrm = m.core.grad(p)
     p = p + nrm * 0.007
-    faces = []
-    for a in range(n - 1):
-        for b in range(n - 1):
-            q = a * n + b
-            faces += [(q, q + n, q + n + 1), (q, q + n + 1, q + 1)]
-    m.add(p, np.array(faces), nrm, "#f4f4f0", "plush")
+    for ink, first in (("#eef0e6", 0), ("#2f3b3a", 1)):
+        faces = []
+        for a in range(first, k - 1, 2):
+            for b in range(n - 1):
+                q = a * n + b
+                faces += [(q, q + n, q + n + 1), (q, q + n + 1, q + 1)]
+        m.add(p, np.array(faces), nrm, ink, "plush")
 
 
 # ------------------------------------------------------------------------------------------ four legs

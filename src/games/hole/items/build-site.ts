@@ -42,10 +42,7 @@ const rnd = (a: number, b: number): number => {
   return v - Math.floor(v);
 };
 
-/**
- * One tipped pile: a cone with a rounded crest, slumping ridges down its sides and a ragged foot.
- * `tone` picks the colour of a band by height (0 = foot).
- */
+/** One tipped pile: a cone with a rounded crest, slumping ridges down its sides and a ragged foot. */
 function pile(
   m: Mesher,
   cx: number,
@@ -99,51 +96,55 @@ function pile(
     const l = Math.hypot(...n) || 1;
     return [n[0] / l, n[1] / l, n[2] / l];
   };
+  // darker furrows and pale crests that follow the ridges, blended from vertex to vertex
+  const tone = (i: number, k: number): number => {
+    const a = ((k % seg) / seg) * Math.PI * 2;
+    const furrow =
+      0.5 -
+      0.32 * Math.sin(a * 3 + seed) -
+      0.24 * Math.sin(a * 7 + seed * 2.3 + i * 0.6);
+    const height = i / (last + 1);
+    const dark = Math.max(0, Math.min(1, furrow)) * (1 - height) * 0.75;
+    const base = mixColor(colors[0], colors[2], height * height);
+    return mixColor(base, colors[1], dark);
+  };
   // the kit has no public way to shape a surface: set the part's material the way its own shapes do
   m['style'](colors[0], { surf, mat: 'matte' });
   for (let k = 0; k < seg; k++) {
-    for (let i = 0; i <= last; i++) {
-      const band = i / (last + 1);
-      const streak = rnd(k + seed, i) > 0.82;
-      const color = streak ? colors[1] : band > 0.7 ? colors[2] : colors[0];
-      const hint: Vec3 = [
-        Math.cos(((k + 0.5) / seg) * Math.PI * 2),
-        0.8,
-        Math.sin(((k + 0.5) / seg) * Math.PI * 2),
-      ];
-      if (i < last)
-        m.quad(
-          point(i, k),
-          point(i, k + 1),
-          point(i + 1, k + 1),
-          point(i + 1, k),
-          color,
-          hint,
-          false,
-          undefined,
-          [
-            normal(i, k),
-            normal(i, k + 1),
-            normal(i + 1, k + 1),
-            normal(i + 1, k),
-          ],
-        );
-      else
-        m.tri(
-          point(i, k),
-          point(i, k + 1),
-          tip,
-          color,
-          hint,
-          false,
-          undefined,
-          [normal(i, k), normal(i, k + 1), [0, 1, 0]],
-        );
+    const mid = ((k + 0.5) / seg) * Math.PI * 2;
+    const hint: Vec3 = [Math.cos(mid), 0.8, Math.sin(mid)];
+    const face = (...at: [number, number][]): void =>
+      m.tri(
+        point(...at[0]),
+        point(...at[1]),
+        at[2] ? point(...at[2]) : tip,
+        colors[0],
+        hint,
+        false,
+        undefined,
+        at[2]
+          ? at.map((q) => normal(...q))
+          : [...at.map((q) => normal(...q)), [0, 1, 0]],
+        at[2]
+          ? at.map((q) => tone(...q))
+          : [...at.map((q) => tone(...q)), colors[2]],
+      );
+    for (let i = 0; i < last; i++) {
+      face([i, k], [i, k + 1], [i + 1, k + 1]);
+      face([i, k], [i + 1, k + 1], [i + 1, k]);
     }
+    face([last, k], [last, k + 1]);
   }
   m['unstyle']();
 }
 
+/** Colour `a` moved `t` (0..1) of the way to colour `b`. */
+const mixColor = (a: number, b: number, t: number): number =>
+  [16, 8, 0].reduce((out, shift) => {
+    const from = (a >> shift) & 255;
+    const to = (b >> shift) & 255;
+    return out | (Math.round(from + (to - from) * t) << shift);
+  }, 0);
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: Vec3, b: Vec3): Vec3 => [
   a[1] * b[2] - a[2] * b[1],

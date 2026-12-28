@@ -303,7 +303,7 @@ const rgb = new Color();
 
 /**
  * A district floor with a ragged, faded border: a field inset by `f`, then a ring out to the plot edge
- * that blends into the dirt under it.
+ * that blends into the ground under it (colour `under`, surface `edge`), so no tile ends in a hard line.
  */
 function floor(
   g: Ground,
@@ -313,6 +313,7 @@ function floor(
   surf: Surface,
   y = 0.008,
   f = 2.2,
+  edge: Surface = 'dirt',
 ): void {
   const x0 = q.x0 + f;
   const z0 = q.z0 + f;
@@ -349,9 +350,9 @@ function floor(
       ia,
       under(a.out[0], a.out[1]),
       under(b.out[0], b.out[1]),
-      surf,
+      edge,
     );
-    g.tri(a.in, b.out, b.in, y, ia, under(b.out[0], b.out[1]), ib, surf);
+    g.tri(a.in, b.out, b.in, y, ia, under(b.out[0], b.out[1]), ib, edge);
   });
 }
 
@@ -698,7 +699,7 @@ function district(g: Ground, rng: Rng, q: Plot, dirt: ColorAt): void {
           const x0 = q.x0 + 7 + i * (pw + 5);
           const z0 = s < 0 ? q.z0 + 8 : cz + 8;
           const plot = { x0, z0, x1: x0 + pw, z1: z0 + d / 2 - 16 };
-          floor(g, plot, soil, col, 'dirt', 0.0175, 1.3);
+          floor(g, plot, soil, col, 'dirt', 0.0175, 1.3, 'grass');
           const gx = x0 + pw * (0.3 + 0.4 * rng.next());
           tracks(
             g,

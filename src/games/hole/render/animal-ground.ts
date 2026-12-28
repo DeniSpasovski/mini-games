@@ -62,13 +62,18 @@ class BlendSoup extends Soup {
     });
   }
 
-  /** A strip along `line`: one row of corners per offset (metres to the left), coloured by `colour`. */
+  /**
+   * A strip along `line`: one row of corners per offset (metres to the left), coloured by `colour`.
+   * `rim` = surface of the two outer lanes, where the strip fades into the land.
+   */
   ribbon(
     line: Line,
     offsets: number[],
     y: number,
     colour: (lane: number, x: number, z: number) => Color,
+    rim: Surface = this.surf,
   ): void {
+    const middle = this.surf;
     const at = (i: number, k: number): [V3, Color] => {
       const x = line.pts[i][0] + line.side[i][0] * offsets[k];
       const z = line.pts[i][1] + line.side[i][1] * offsets[k];
@@ -80,9 +85,11 @@ class BlendSoup extends Soup {
         const [b, cb] = at(i + 1, k);
         const [c, cc] = at(i + 1, k + 1);
         const [d, cd] = at(i, k + 1);
+        this.surf = k === 0 || k + 2 === offsets.length ? rim : middle;
         this.shade([a, b, c], [ca, cb, cc]);
         this.shade([a, c, d], [ca, cc, cd]);
       }
+    this.surf = middle;
   }
 }
 
@@ -204,8 +211,12 @@ export function buildAnimalGround(map: MapData): Group {
       ? { p: [(x / r) * max, (z / r) * max], out: true }
       : { p: [x, z], out: false };
   };
+  /** The land triangles by grid cell, to read the colour the land really has at a point. */
+  const cells = new Map<string, { p: Pt[]; c: Color[] }[]>();
   for (let iz = -reach; iz < reach; iz++)
     for (let ix = -reach; ix < reach; ix++) {
+      const tris: { p: Pt[]; c: Color[] }[] = [];
+      cells.set(`${ix},${iz}`, tris);
       const q = [
         corner(ix, iz),
         corner(ix + 1, iz),
@@ -223,12 +234,33 @@ export function buildAnimalGround(map: MapData): Group {
           (p[0][1] + p[1][1] + p[2][1]) / 3,
         );
         ground.surf = LOOK[mid ?? 'beach'].surf;
-        ground.shade(
-          p.map(([x, z]): V3 => [x, 0.002, z]) as [V3, V3, V3],
-          p.map(([x, z]) => landColor(x, z)) as [Color, Color, Color],
-        );
+        const c = p.map(([x, z]) => landColor(x, z)) as [Color, Color, Color];
+        tris.push({ p, c });
+        ground.shade(p.map(([x, z]): V3 => [x, 0.002, z]) as [V3, V3, V3], c);
       }
     }
+  /** The colour drawn on the land at a point: what a trail or a bank has to fade into. */
+  const landAt = (x: number, z: number): Color => {
+    const cx = Math.floor(x / CELL);
+    const cz = Math.floor(z / CELL);
+    for (let iz = cz - 1; iz <= cz + 1; iz++)
+      for (let ix = cx - 1; ix <= cx + 1; ix++)
+        for (const { p, c } of cells.get(`${ix},${iz}`) ?? []) {
+          const [[ax, az], [bx, bz], [dx, dz]] = p;
+          const area = (bx - ax) * (dz - az) - (dx - ax) * (bz - az);
+          if (Math.abs(area) < 1e-6) continue;
+          const u = ((bx - x) * (dz - z) - (dx - x) * (bz - z)) / area;
+          const v = ((dx - x) * (az - z) - (ax - x) * (dz - z)) / area;
+          if (u < 0 || v < 0 || u + v > 1) continue;
+          const w = 1 - u - v;
+          return new Color(
+            c[0].r * u + c[1].r * v + c[2].r * w,
+            c[0].g * u + c[1].g * v + c[2].g * w,
+            c[0].b * u + c[1].b * v + c[2].b * w,
+          );
+        }
+    return landColor(x, z);
+  };
 
   // ---- beach: grass fades into dry sand, wet sand at the water
   const at = (i: number, inset: number): Pt => {
@@ -238,7 +270,7 @@ export function buildAnimalGround(map: MapData): Group {
   };
   ground.surf = 'sand';
   const rings: [number, (x: number, z: number) => Color][] = [
-    [BEACH + 0.6, landColor],
+    [BEACH + 0.6, landAt],
     [BEACH - 3.5, () => col(SAND)],
     [3, () => col(SAND)],
     [1.2, () => col(WET_SAND)],
@@ -317,8 +349,12 @@ export function buildAnimalGround(map: MapData): Group {
       (x < c.x0 || x > c.x1 || z < c.z0 || z > c.z1);
     ground.surf = 'dirt';
     for (const run of split(sample(path, 4), open))
-      ground.ribbon(run, [-3.2, -1.4, 1.4, 3.2], 0.005, (lane, x, z) =>
-        lane === 0 || lane === 3 ? landColor(x, z) : dirt,
+      ground.ribbon(
+        run,
+        [-3.2, -1.4, 1.4, 3.2],
+        0.005,
+        (lane, x, z) => (lane === 0 || lane === 3 ? landAt(x, z) : dirt),
+        'grass',
       );
   }
 
@@ -361,7 +397,8 @@ export function buildAnimalGround(map: MapData): Group {
         run,
         [-r.half - 3, -r.half - 1, r.half + 1, r.half + 3],
         0.0075,
-        (lane, x, z) => (lane === 0 || lane === 3 ? landColor(x, z) : col(MUD)),
+        (lane, x, z) => (lane === 0 || lane === 3 ? landAt(x, z) : col(MUD)),
+        'grass',
       );
   const disc = (
     x: number,
@@ -392,7 +429,9 @@ export function buildAnimalGround(map: MapData): Group {
   const shallow = () => col(SHALLOW);
   const water = () => col(WATER);
   for (const pd of t.ponds) {
-    disc(pd.x, pd.z, pd.r + 1, pd.r + 3, 0.0085, mud, landColor);
+    ground.surf = 'grass';
+    disc(pd.x, pd.z, pd.r + 1, pd.r + 3, 0.0085, mud, landAt);
+    ground.surf = 'dirt';
     disc(pd.x, pd.z, 0, pd.r + 1, 0.0085, mud, mud);
   }
   ground.surf = 'none';

@@ -94,7 +94,7 @@ export function groundPatch(g: BufferGeometry): GroundPatch | null {
     height * 0.25,
   );
   const strength =
-    ramp(height, 0.22, 0.55) * ramp(size, 0.3, 0.8) * ramp(fill, 0.15, 0.55);
+    ramp(height, 0.22, 0.55) * ramp(size, 0.3, 0.8) * ramp(fill, 0.17, 0.55);
   if (strength < 0.2) return null;
   const margin = 2 * MARGIN * Math.min(w, d);
   return {
