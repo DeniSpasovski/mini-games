@@ -1159,15 +1159,15 @@ function pulloffStone(
       noise.fbm(x / 3.2 + 9, z / 3.2 - 4, 3),
     );
     let a =
-      0.72 * fade * (0.3 + 0.7 * patch) * (0.85 + 0.15 * noise.noise2(x, z));
+      0.8 * fade * (0.45 + 0.55 * patch) * (0.85 + 0.15 * noise.noise2(x, z));
     for (const [cx, cz, rx, rz] of WORN) {
       const e = Math.hypot((x - cx) / rx, (z - cz) / rz);
       a *= 0.25 + 0.75 * smoothstep(0.4, 1.6, e + 0.5 * noise.noise2(x, z));
     }
     return a;
   };
-  const GRIT = new Color('#d9d3c8');
-  const DUST = new Color('#d6bb98');
+  const GRIT = new Color('#ecebe6');
+  const DUST = new Color('#ddcdb4');
   const outline = poly.map(([x, z]) => new Vector2(x - l.site.x, z - l.site.z));
   const tris = ShapeUtils.triangulateShape(outline, []).flatMap(([a, b, c]) =>
     subdivide([outline[a], outline[b], outline[c]], 1.5),
