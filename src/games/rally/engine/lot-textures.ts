@@ -27,6 +27,7 @@ export type LotTextureId =
   | 'lot_barrier'
   | 'lot_sign_mileks'
   | 'lot_sign_station'
+  | 'lot_sign_market'
   | 'lot_ashlar'
   | 'lot_rubble'
   | 'lot_roof_tiles'
@@ -759,6 +760,24 @@ export const LOT_DEFS: Record<LotTextureId, LotTexDef> = {
       ctx.fillText('ИЛИНДЕН', w / 2, h * 0.38);
       ctx.font = '600 50px "Arial Narrow", Arial, Helvetica, sans-serif';
       ctx.fillText('ILINDEN', w / 2, h * 0.78);
+    },
+  },
+  lot_sign_market: {
+    // 6 : 1 board over a village shop (Ginovci): white letters on dark grey. The word for a shop, no real name.
+    name: 'Lot: village shop board',
+    size: [768, 128],
+    color: true,
+    draw(ctx, w, h) {
+      ctx.fillStyle = '#2b2d31';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#8d9094';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(5, 5, w - 10, h - 10);
+      ctx.fillStyle = '#f3f3ef';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 84px "Arial Narrow", Arial, Helvetica, sans-serif';
+      ctx.fillText('МАРКЕТ', w / 2, h * 0.54);
     },
   },
   lot_ashlar: {

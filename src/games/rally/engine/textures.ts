@@ -112,6 +112,7 @@ const TEXT_TEXTURES = new Set<TextureId>([
   'village_sign',
   'lot_sign_mileks',
   'lot_sign_station',
+  'lot_sign_market',
 ]);
 
 /** Whether a worker may draw this texture (engine/texture-prefetch.ts): not text, and not the facades (they draw decoded scans). */
@@ -2543,30 +2544,44 @@ const DEFS: Record<TextureId, TexDef> = {
     },
   },
   village_sign: {
-    name: 'Village name board, front (top) and back with the red end slash (bottom)',
-    size: [512, 384],
+    name: 'Village name boards, two villages: front, then back with the red end slash, top to bottom',
+    size: [512, 768],
     color: true,
     draw(ctx, w, h) {
-      const ph = h / 2;
-      for (const end of [false, true]) {
-        const y0 = end ? ph : 0;
-        ctx.fillStyle = '#f4f4f1';
-        ctx.fillRect(0, y0, w, ph);
-        ctx.strokeStyle = '#1d3c78';
-        ctx.lineWidth = 10;
-        ctx.strokeRect(8, y0 + 8, w - 16, ph - 16);
-        ctx.fillStyle = '#16181c';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.font = `bold ${Math.round(ph * 0.3)}px Arial, Helvetica, sans-serif`;
-        ctx.fillText('Ajvatovci', w / 2, y0 + ph * 0.34, w - 50);
-        ctx.fillText(
-          '\u0410\u0458\u0432\u0430\u0442\u043e\u0432\u0446\u0438',
-          w / 2,
-          y0 + ph * 0.7,
-          w - 50,
-        );
-        if (end) {
+      const ph = h / 4;
+      // (the town's white board; the state road's blue one, Cyrillic first)
+      const boards = [
+        {
+          ground: '#f4f4f1',
+          ink: '#16181c',
+          rim: '#1d3c78',
+          lines: [
+            'Ajvatovci',
+            '\u0410\u0458\u0432\u0430\u0442\u043e\u0432\u0446\u0438',
+          ],
+        },
+        {
+          ground: '#1c4f9c',
+          ink: '#f6f6f3',
+          rim: '#f6f6f3',
+          lines: ['\u0413\u0438\u043d\u043e\u0432\u0446\u0438', 'Ginovci'],
+        },
+      ];
+      boards.forEach(({ ground, ink, rim, lines }, i) => {
+        for (const end of [false, true]) {
+          const y0 = (2 * i + (end ? 1 : 0)) * ph;
+          ctx.fillStyle = ground;
+          ctx.fillRect(0, y0, w, ph);
+          ctx.strokeStyle = rim;
+          ctx.lineWidth = 10;
+          ctx.strokeRect(8, y0 + 8, w - 16, ph - 16);
+          ctx.fillStyle = ink;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.font = `bold ${Math.round(ph * 0.3)}px Arial, Helvetica, sans-serif`;
+          ctx.fillText(lines[0], w / 2, y0 + ph * 0.34, w - 50);
+          ctx.fillText(lines[1], w / 2, y0 + ph * 0.7, w - 50);
+          if (!end) continue;
           // End of village: red slash from top right to bottom left, inside the border.
           ctx.save();
           ctx.beginPath();
@@ -2581,7 +2596,7 @@ const DEFS: Record<TextureId, TexDef> = {
           ctx.stroke();
           ctx.restore();
         }
-      }
+      });
     },
   },
   water_normal: {

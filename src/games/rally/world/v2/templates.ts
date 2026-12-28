@@ -107,6 +107,8 @@ export interface Template {
   /** At a junction its edge lines run on round the corner into the next road's, where that has them too. */
   cornerLines?: boolean;
   edgeInset?: number;
+  /** Length and spacing of `centreLine`'s dashes (m, default 6 every 18). */
+  centreDash?: [number, number];
   /**
    * A motorway's lines where they are not the US ones (yellow left edge, 3 m dashes every 12 m): both edges white, their
    * width, the lane line's dash length and period (m).
@@ -824,6 +826,29 @@ export const TEMPLATES: Record<string, Template> = Object.fromEntries(
       lampEvery: 0,
       parked: 0,
     }),
+    // The old main road through Ginovci: two 3.25 m lanes, a dashed white centre line and edge lines.
+    t('mk_old_road', {
+      rank: 6,
+      laneW: 3.25,
+      lanes: [1, 1],
+      onewayLanes: 1,
+      parkW: 0,
+      shoulder: [0.4, 0.4],
+      kerbH: 0,
+      sidewalkW: 0,
+      vergeW: 0.8,
+      pave: 'asphalt',
+      surface: 'tarmac',
+      edgeLinesTwoWay: true,
+      edgeInset: 0.35,
+      centreLine: 'white_dashed',
+      centreDash: [5, 10],
+      daylight: MK_DAYLIGHT,
+      smoothing: 40,
+      maxGrade: 0.12,
+      lampEvery: 0,
+      parked: 0,
+    }),
     // A North Macedonian state road in the open country (the E-871 past Ginovci): 9 m of asphalt, two lanes and paved
     // strips beside them. Its lines are the highway tile's (`pathTexture`).
     t('mk_trunk', {
@@ -1450,8 +1475,8 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
           dash: true,
           double: false,
           w: W,
-          dashLen: 6,
-          dashEvery: 18,
+          dashLen: tpl.centreDash?.[0] ?? 6,
+          dashEvery: tpl.centreDash?.[1] ?? 18,
         });
     } else if (o.oneway || lanesB === 0) {
       const n = lanesF;
@@ -1506,8 +1531,8 @@ export function buildSection(tpl: Template, o: SectionOpts): Section {
           dash: true,
           double: false,
           w: W,
-          dashLen: 6,
-          dashEvery: 18,
+          dashLen: tpl.centreDash?.[0] ?? 6,
+          dashEvery: tpl.centreDash?.[1] ?? 18,
         });
       if (tpl.centreLine === 'double_yellow' && laneL + laneR >= 5.6)
         paint.push({

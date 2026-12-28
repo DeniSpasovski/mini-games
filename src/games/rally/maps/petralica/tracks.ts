@@ -69,6 +69,7 @@ const TRACKS: Track[] = [
   [714007480, 1023.7, 3007.8, 1437.7, 2258.1],
   [714022714, 2116.9, 1816, 1858.7, 1070.2],
   [714022715, 1970.4, 1786.8, 2043.2, 1860.6],
+  [714581565, -1283.9, 4388.4, -1313.1, 3888.9],
   [714061132, 1437.7, 2258.1, 1641.8, 155.6],
   [716753467, -2011.4, 4983.7, -1987.8, 5046.1],
   [716753468, -2199.4, 4971.2, -2154.4, 5086.9],
@@ -89,6 +90,8 @@ export const GRAVEL = 4800;
  * stays as it was driven.
  */
 const STAGE_APRON = 45;
+/** ... and this close where it meets another road behind the start, off the stage. */
+const SHORT_APRON = new Map([[714581565, 11]]);
 /** A paved stretch shorter than this (m) is not worth a network road of its own. */
 const MIN_PAVED = 8;
 /** A dirt gap shorter than this (m) between two paved stretches stays paved (a lane leaving the apron and back). */
@@ -163,7 +166,9 @@ export function trackPaths(paths: PathDef[]): {
     const all = samples(p.pts, 2);
     const near = all.map(([x, z]) => nearStage(x, z));
     const paved = all.map(
-      ([, , s], i) => inStretch(s) || near[i].off < STAGE_APRON,
+      ([, , s], i) =>
+        inStretch(s) ||
+        near[i].off < (SHORT_APRON.get(track[0]) ?? STAGE_APRON),
     );
     let gap = paved[0] ? 0 : -1;
     for (let i = 1; i < paved.length; i++) {

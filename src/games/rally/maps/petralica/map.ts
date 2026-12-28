@@ -75,10 +75,34 @@ const DRY = ['grass', 'shrub', 'bare', 'urban', 'industrial'];
 /** Ginovci (x0, z0, x1, z1): where the house plots along the streets are fenced. */
 const GINOVCI: [number, number, number, number] = [-1800, 2850, -550, 3900];
 /** Fences along the stage road stand this far off its middle line, and none closer anywhere (m). */
-const FRONT_LINE = 7.6;
+const FRONT_LINE = 5.2;
+
+/** The route's points up to here run past the fences set by hand (ginovci/layout.ts). */
+const HAND_LAID = 8;
+
+/** Paving of the old main road behind the start (m); the bake drew it as narrow as a lane. */
+const OLD_ROAD = 7.3;
+
+/** Village land under the plough (x, z rings): the field across the street at 130-200 m, the plots behind the houses. */
+const STRIPS = [
+  [-1243, 3690, -1130, 3706, -1130, 3766, -1239, 3750],
+  [-1335, 3680, -1284, 3680, -1284, 3728, -1335, 3728],
+  [-1235, 3796, -1150, 3806, -1150, 3838, -1228, 3838],
+  [-1345, 3776, -1300, 3780, -1300, 3806, -1345, 3806],
+  [-1232, 3628, -1140, 3642, -1140, 3664, -1210, 3658],
+];
 
 /** The baked paths, with the roads that are field tracks on the ground turned to dirt (tracks.ts). */
-const { paths, paved } = trackPaths(data.paths as PathDef[]);
+const { paths, paved } = trackPaths(
+  (data.paths as PathDef[]).map((p) =>
+    p.kind === 'unclassified' && p.lanes === 2 ? { ...p, width: OLD_ROAD } : p,
+  ),
+);
+
+/** Is this the old main road (`unclassified` in OSM since the new E-871 opened, still 80 km/h)? */
+const isOldRoad = (net: NetworkData, e: NetworkData['edges'][number]) =>
+  e.kind === 'unclassified' &&
+  e.tags.some(([, t]) => net.tagSets[t]?.maxspeed === 80);
 
 /** `network.json` (`python scripts/realmap/network.py scripts/realmap/petralica-network.json`). */
 function roadNetwork(): NetworkData {
@@ -88,8 +112,13 @@ function roadNetwork(): NetworkData {
     edges: net.edges.map((e) => ({
       ...e,
       // (the widths the map drew its roads at, so nothing beside them moves)
-      surveyWidth:
-        e.kind === 'residential' ? 5 : e.kind === 'service' ? 4 : 5.5,
+      surveyWidth: isOldRoad(net, e)
+        ? OLD_ROAD
+        : e.kind === 'residential'
+          ? 5
+          : e.kind === 'service'
+            ? 4
+            : 5.5,
     })),
     // (the map's own control points: the stage road stays where it was)
     stage: { ...net.stage, cps: data.route as [number, number][] },
@@ -98,7 +127,7 @@ function roadNetwork(): NetworkData {
 
 /**
  * Farm tracks are not the network's to draw, nor the short underpass the new motorway's works left (the map has no
- * tunnel there). The E-871 is a wide state road, not a village street.
+ * tunnel there). The E-871 is a wide state road, not a village street, and so is the old main road behind the start.
  */
 function roadPatches(): NetworkPatch[] {
   const net = network as unknown as NetworkData;
@@ -107,17 +136,19 @@ function roadPatches(): NetworkPatch[] {
       return [{ op: 'dropEdge', edge: e.id }];
     if (e.kind === 'trunk')
       return [{ op: 'setTemplate', edge: e.id, template: 'mk_trunk' }];
+    if (isOldRoad(net, e))
+      return [{ op: 'setTemplate', edge: e.id, template: 'mk_old_road' }];
     return [];
   });
 }
 
-/** The stage road from the start through Ginovci, as a street with house plots on it. */
+/** The stage road through Ginovci, past the street laid out by hand (ginovci/), as a street with house plots on it. */
 function stageFronts(): { pts: number[]; width: number } {
   const [x0, z0, x1, z1] = GINOVCI;
   const route = data.route as [number, number][];
   const out = route.findIndex(([x, z]) => x < x0 || x > x1 || z < z0 || z > z1);
   return {
-    pts: route.slice(0, out < 0 ? route.length : out).flat(),
+    pts: route.slice(HAND_LAID, out < 0 ? route.length : out).flat(),
     // (`yards` puts a lane's fence 1 m off its edge)
     width: 2 * (FRONT_LINE - 1),
   };
@@ -154,8 +185,9 @@ export const petralicaMap: MapDef = {
     buildingsFromData({ ...data.buildings, kinds: undefined }),
     data.route as [number, number][],
   ),
-  // Fenced hazelnut farm + yard, tall trees along the road through the hedge (maps/petralica/properties/).
-  landmarks: ['petralica-properties'],
+  // Fenced hazelnut farm + yard, tall trees along the road through the hedge (properties/); the village street, shop and
+  // old main road at the start (ginovci/).
+  landmarks: ['petralica-properties', 'petralica-ginovci'],
   // Far land around the map (terrain + land cover) as a backdrop: scripts/realmap/horizon.py.
   horizon: horizon as HorizonDef,
   terrain: {
@@ -169,7 +201,7 @@ export const petralicaMap: MapDef = {
     ],
     edgeRise: 0,
     flatAreas: [],
-    lawns: villageLawns,
+    lawns: villageLawns.map((l) => ({ ...l, holes: STRIPS })),
   },
   landcover: {
     ...(data.landcover as Omit<LandcoverDef, 'splat' | 'fields'>),
@@ -181,6 +213,8 @@ export const petralicaMap: MapDef = {
         poly: [-2500, -4900, 2500, -4900, 2500, 4900, -2500, 4900],
         over: ['urban'],
       },
+      // Strips worked right behind the houses along the start's street and the main road (by eye from aerial photos).
+      ...STRIPS.map((poly) => ({ cover: 'crop', angle: 0.25, poly })),
     ],
     canopy: {
       cover: canopy.cover as RasterDef,
@@ -206,19 +240,29 @@ export const petralicaMap: MapDef = {
       vineyard: [0.3, 0.7, 0, 0],
       cemetery: [0.7, 0.2, 0, 0.1],
     },
-    // Small strips across the valley floor: ploughed, stubble and fallow.
+    // Narrow strips across the valley floor, a family's each: ploughed, grain (the weight left unused: gold in summer,
+    // stubble by autumn), maize, meadow and fallow.
     fields: {
       covers: ['crop'],
       angle: 0.25,
-      width: [16, 34],
+      width: [9, 24],
       length: [70, 160],
       palette: [
-        [0.1, 0.9, 0, 0],
-        [0.2, 0.8, 0, 0],
+        [0.06, 0.94, 0, 0],
+        [0.06, 0.94, 0, 0],
+        [0, 0.04, 0, 0],
+        [0, 0.04, 0, 0],
+        [0.25, 0.75, 0, 0],
         [0.85, 0.15, 0, 0],
         [1, 0, 0, 0],
         [0.6, 0.4, 0, 0],
       ],
+      ploughed: [0, 1],
+      crops: {
+        spring: ['ploughed', 'ploughed'],
+        summer: ['ploughed', 'ploughed', null, null, 'maize'],
+        autumn: ['ploughed', 'ploughed'],
+      },
     },
   },
   // Roads over the river get a short bridge deck (OSM has no bridge way at most crossings; the brook is a culvert).
@@ -453,6 +497,19 @@ export const petralicaMap: MapDef = {
       minRoadDist: 5,
       minPathDist: 2.5,
       scale: [0.85, 1],
+    },
+    // The maize strips of the fields, within sight of the road.
+    {
+      asset: 'corn_row',
+      cover: ['crop'],
+      crop: 'maize',
+      season: ['summer'],
+      density: 0,
+      rows: { spacing: 3, rowSpacing: 1.1, face: true },
+      minRoadDist: 5,
+      maxRoadDist: 140,
+      minPathDist: 2.5,
+      scale: [0.9, 1.05],
     },
     // Open pasture: scrub and autumn thicket in the gaps between the real trees (`realTrees`).
     {

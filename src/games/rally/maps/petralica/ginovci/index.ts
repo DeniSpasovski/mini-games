@@ -1,0 +1,263 @@
+import type { StaticCollider } from '../../../physics/types';
+import type { Landmark } from '../../../world/landmarks';
+import type { ScatterInstance } from '../../../world/scatter';
+import type { TerrainSampler } from '../../../world/heightfield';
+import {
+  FENCE,
+  FENCE_GATE,
+  FENCE_LEN,
+  STREET_FENCE,
+} from '../../../assets/builders/yard-fences';
+import { fitOf, inside } from '../../ajvatovci/farms';
+import { roofOf, roofRise } from '../../ajvatovci/farms/models';
+import { buildGinovci } from './build';
+import {
+  BUS_SIGN,
+  CANOPY,
+  CONTAINERS,
+  FENCES,
+  FENCE_T,
+  GREEN,
+  HEDGES,
+  HOUSES,
+  LAYBY,
+  MAIN_HALF,
+  MAIN_YAW,
+  mainRoadZ,
+  nearPolygon,
+  OLD_TREES,
+  PARKING,
+  POLE_LINES,
+  POPLARS,
+  REPLACED,
+  SHELTER,
+  SHOP_WALK,
+  STREET_END,
+  streetAt,
+  TUNNELS,
+  YARD,
+  type FenceKind,
+} from './layout';
+
+/**
+ * Ginovci where the stage starts (layout.ts): the houses and walls of the village street, the shop and the bus stop at
+ * the junction, the poles, the poplars and the tunnels, along the old main road behind the start.
+ */
+
+const PANEL: Record<
+  Exclude<FenceKind, 'mesh'>,
+  [panel: number, gate: number]
+> = {
+  iron: [STREET_FENCE.iron, FENCE_GATE.railing],
+  greenIron: [STREET_FENCE.greenIron, FENCE_GATE.railing],
+  stone: [STREET_FENCE.stone, STREET_FENCE.blueGate],
+  blueGate: [STREET_FENCE.blueGate, STREET_FENCE.blueGate],
+  block: [FENCE.block[0], STREET_FENCE.blueGate],
+  white: [FENCE.railing[2], FENCE_GATE.railing],
+  boards: [FENCE.boards[0], FENCE_GATE.boards],
+};
+
+const PAVED = [LAYBY, PARKING, SHOP_WALK, YARD];
+const deg = Math.PI / 180;
+
+/** Nearest approach to the street's fences: inside its verge? */
+function onVerge(x: number, z: number, m: number): boolean {
+  for (let s = 20; s < STREET_END; s += 4) {
+    const p = streetAt(s);
+    const dx = x - p.x;
+    const dz = z - p.z;
+    const along = dx * p.tx + dz * p.tz;
+    if (along < -2.5 || along > 6) continue;
+    const t = dx * p.tz - dz * p.tx;
+    if (t < 0 && s > 128 && s < 202) continue;
+    if (Math.abs(t) < FENCE_T + 0.3 + m) return true;
+  }
+  return false;
+}
+
+export const ginovciLandmark: Landmark = {
+  id: 'petralica-ginovci',
+
+  occupies: (x, z, m) => {
+    if (x < -1420 || x > -1200 || z < 3640 || z > 3895) return false;
+    return (
+      HOUSES.some(({ b, m: model }) =>
+        inside(b, x, z, m + roofOf(model).over),
+      ) ||
+      PAVED.some((p) => nearPolygon(p, x, z, m)) ||
+      (m > 0.5 && nearPolygon(GREEN, x, z, 0)) ||
+      TUNNELS.some((t) => Math.hypot(x - t.x, (z - t.z) * 2.2) < 8 + m) ||
+      onVerge(x, z, m)
+    );
+  },
+
+  replaces: (b) => REPLACED.has(b.id),
+
+  colliders: (ground) => {
+    const out: StaticCollider[] = [];
+    const box = (
+      x: number,
+      z: number,
+      hx: number,
+      hz: number,
+      rot: number,
+      h: number,
+    ) =>
+      out.push({
+        kind: 'box',
+        x,
+        z,
+        y: ground.height(x, z) - 0.3,
+        h: h + 0.3,
+        hx,
+        hz,
+        rot,
+        r: Math.hypot(hx, hz),
+      });
+    const post = (x: number, z: number, r: number, h: number) =>
+      out.push({
+        kind: 'cylinder',
+        x,
+        z,
+        y: ground.height(x, z) - 0.3,
+        h: h + 0.3,
+        r,
+      });
+    for (const { b, m } of HOUSES)
+      out.push({
+        kind: 'box',
+        x: b.x,
+        z: b.z,
+        y: fitOf(b, ground).base - 0.5,
+        h: b.h + roofRise(b, m) + 0.5,
+        hx: b.w / 2,
+        hz: b.d / 2,
+        rot: -b.angle,
+        r: Math.hypot(b.w / 2, b.d / 2),
+      });
+    for (const p of POLE_LINES.flat())
+      if (p.kind === 'concrete') post(p.x, p.z, 0.17, 9);
+    for (const run of FENCES) {
+      if (run.kind !== 'mesh') continue;
+      for (let s = run.from; s < run.to; s += 4) {
+        const l = Math.min(4, run.to - s);
+        const p = streetAt(s + l / 2, run.side * FENCE_T);
+        box(p.x, p.z, l / 2, 0.08, -Math.atan2(p.tz, p.tx), 1.5);
+      }
+    }
+    box(SHELTER.x, SHELTER.z, 2.2, 0.9, MAIN_YAW, 2.5);
+    post(...BUS_SIGN, 0.05, 2.8);
+    for (const c of CONTAINERS) box(c.x, c.z, 0.75, 0.6, MAIN_YAW, 1.4);
+    const [x0, z0, x1, z1] = CANOPY.box;
+    for (const x of [x0, x1])
+      for (const z of [z0, z1]) post(x, z, 0.08, CANOPY.h);
+    return out;
+  },
+
+  instances: (ground: TerrainSampler) => {
+    const out: ScatterInstance[] = [];
+    const put = (
+      asset: string,
+      x: number,
+      z: number,
+      rotY: number,
+      o: { variant?: number; scale?: number; y?: number } = {},
+    ) =>
+      out.push({
+        asset,
+        variant: o.variant ?? 0,
+        x,
+        y: o.y ?? ground.height(x, z),
+        z,
+        rotY,
+        scale: o.scale ?? 1,
+        tiltX: 0,
+        tiltZ: 0,
+      });
+
+    // The street's fences, a panel every 3 m, its front to the road.
+    for (const { side, from, to, kind, gates = [] } of FENCES) {
+      if (kind === 'mesh') continue;
+      const [panel, gate] = PANEL[kind];
+      const n = Math.floor((to - from) / FENCE_LEN);
+      const at = (i: number) => streetAt(from + i * FENCE_LEN, side * FENCE_T);
+      const gated = new Set(
+        gates.map((g) =>
+          Math.max(0, Math.min(n - 1, Math.floor((g - from) / FENCE_LEN))),
+        ),
+      );
+      for (let i = 0; i < n; i++) {
+        const a = at(i);
+        const b = at(i + 1);
+        put(
+          'yard_fence',
+          (a.x + b.x) / 2,
+          (a.z + b.z) / 2,
+          -Math.atan2(side * (b.z - a.z), side * (b.x - a.x)),
+          {
+            variant: gated.has(i) ? gate : panel,
+            y:
+              Math.min(ground.height(a.x, a.z), ground.height(b.x, b.z)) + 0.05,
+          },
+        );
+      }
+    }
+    for (const p of POLE_LINES.flat())
+      if (p.kind === 'wood')
+        put('power_pole', p.x, p.z, -Math.atan2(p.tz, p.tx), {
+          y: ground.height(p.x, p.z) - 0.2,
+        });
+
+    // Along the main road: name boards where the village begins and ends, delineators.
+    for (const [x, side] of [
+      [-1192, -1],
+      [-1476, 1],
+    ])
+      put(
+        'village_sign',
+        x,
+        mainRoadZ(x) + side * (MAIN_HALF + 1.9),
+        MAIN_YAW - (side * Math.PI) / 2,
+        { variant: 1 },
+      );
+    for (let x = -1660; x <= -960; x += 50)
+      for (const side of [-1, 1]) {
+        const z = mainRoadZ(x) + side * (MAIN_HALF + 1);
+        if (side < 0 && x > -1380 && x < -1300) continue;
+        put('marker_post_mk', x, z, MAIN_YAW - (side * Math.PI) / 2);
+      }
+
+    // The green and the shop's front.
+    put('bench', -1326.6, 3864.2, 0.2);
+    put('bench', -1325, 3869, Math.PI + 0.1);
+    put('street_bin', -1323.6, 3868.8, 0);
+    put('street_bin', SHELTER.x + 2.9, SHELTER.z, 0);
+    const bin = streetAt(35, FENCE_T - 0.7);
+    put('wheelie_bin', bin.x, bin.z, 1);
+    put('wheelie_bin', -1274.2, 3783.6, 1.2);
+    put('utility_box', -1312.2, 3863.4, 1.1, { variant: 1 });
+    // Parked: before the shop, in the yard.
+    put('street_car', -1346, 3866, 1.5, { variant: 4 });
+    put('street_car', -1341.4, 3866.4, 1.62, { variant: 7 });
+    put('street_car', -1272.4, 3769.6, 0.2, { variant: 2 });
+
+    for (const t of TUNNELS)
+      put('greenhouse_tunnel', t.x, t.z, t.yaw * deg, { variant: t.variant });
+
+    // Trees (placement.ts turns and shapes them).
+    const tree = (asset: string, x: number, z: number, scale: number) =>
+      put(asset, x, z, 0, { scale, y: ground.height(x, z) - 0.2 });
+    POPLARS.forEach(([x, z], i) =>
+      tree('poplar_tree', x, z, 1.3 + 0.35 * Math.abs(Math.sin(i * 7.31))),
+    );
+    for (const { at, asset, scale } of OLD_TREES) tree(asset, ...at, scale);
+    for (const [side, from, to] of HEDGES)
+      for (let s = from; s < to; s += 0.9) {
+        const p = streetAt(s, side * (FENCE_T + 1));
+        tree('hedge_cypress', p.x, p.z, 0.4 + 0.08 * Math.abs(Math.sin(s * 5)));
+      }
+    return out;
+  },
+
+  build: buildGinovci,
+};

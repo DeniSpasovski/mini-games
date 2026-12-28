@@ -405,7 +405,8 @@ describe('petralica keeps its v1 drive on the road network', () => {
   const v2 = new World(moved, moved.stages[0]);
   keepsDrive(petralicaMap, v1, v2);
 
-  test('no village fence or parked car stands near the stage road', () => {
+  // the yards by the road in Ginovci are fenced at the verge, as they are there (5.2 m off its middle)
+  test('no village fence or parked car stands on the stage road or its verge', () => {
     const w = new World(petralicaMap, petralicaMap.stages[0]);
     const out: StaticCollider[] = [];
     const bare: StaticCollider[] = [];
@@ -417,7 +418,7 @@ describe('petralica keeps its v1 drive on the road network', () => {
       added += n - m;
       for (const c of out.slice(0, n))
         if (!bare.slice(0, m).some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 1))
-          expect(Math.hypot(c.x - s.x, c.z - s.z)).toBeGreaterThan(7);
+          expect(Math.hypot(c.x - s.x, c.z - s.z)).toBeGreaterThan(5);
     }
     expect(added).toBeGreaterThan(100);
   });

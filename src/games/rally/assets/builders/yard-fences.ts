@@ -7,7 +7,8 @@ import type { AssetBuilder } from '../types';
 /**
  * Street fronts of the house plots in a North Macedonian town (`yard_fence`): 3 m panels along local X, the street on
  * +Z, set end to end by world/v2/yards.ts. A concrete plinth under a steel railing is the usual one; rendered walls,
- * bare hollow block, boards, and the double gate of the drive. The foot runs 0.6 m into the ground, so panels step down
+ * bare hollow block, boards, and the double gate of the drive. Ginovci's street (maps/petralica/ginovci) adds iron
+ * railings on a kerb, stone-faced plinths and blue sheet gates. The foot runs 0.6 m into the ground, so panels step down
  * a slope without a gap.
  */
 
@@ -21,6 +22,13 @@ export const FENCE = {
   rendered: [3, 4],
   block: [5],
   boards: [6],
+} as const;
+/** The fences of a village street set by hand (not in the town's draw). */
+export const STREET_FENCE = {
+  iron: 9,
+  greenIron: 10,
+  stone: 11,
+  blueGate: 12,
 } as const;
 /** The gate of each kind of fence. */
 export const FENCE_GATE = {
@@ -68,6 +76,110 @@ function bars(
 const PLINTH = '#a9a59b';
 const RAILS = ['#2f3a34', '#5a4636', '#d9d8d2'];
 const RENDER = ['#cfc3a6', '#b9b4a8'];
+const STONES = ['#a89c86', '#8f8778', '#b7ab95', '#9a8d7a', '#c0b6a3'];
+
+/** Split-stone facing, `w` x `h` m from x0, y0 on both faces of a wall `d` thick: courses of uneven stones. */
+function stones(
+  x0: number,
+  w: number,
+  y0: number,
+  h: number,
+  d: number,
+  near: boolean,
+  rng: Rng,
+): BufferGeometry[] {
+  const p = [box(w, h, d, x0 + w / 2, y0, 0, '#8b8478')];
+  if (!near) return p;
+  const courses = Math.max(1, Math.round(h / 0.17));
+  const ch = h / courses;
+  for (let c = 0; c < courses; c++)
+    for (let x = 0; x < w - 0.02;) {
+      const left = w - x;
+      const l = left < 0.45 ? left : rng.range(0.16, 0.36);
+      p.push(
+        box(
+          l - 0.02,
+          ch - 0.02,
+          d + rng.range(0.02, 0.055),
+          x0 + x + l / 2,
+          y0 + c * ch + 0.01,
+          0,
+          rng.pick(STONES),
+          rng,
+        ),
+      );
+      x += l;
+    }
+  return p;
+}
+
+/** The fences of `STREET_FENCE`. */
+function streetFence(
+  variant: number,
+  rng: Rng,
+  near: boolean,
+  far: boolean,
+): BufferGeometry[] {
+  const L = FENCE_LEN;
+  const p: BufferGeometry[] = [];
+  const railing = (y0: number, y1: number, c: string, x0: number) => {
+    const x1 = L / 2 - 0.04;
+    for (const y of [y0 + 0.06, y1 - 0.16])
+      p.push(box(x1 - x0, 0.035, 0.025, (x0 + x1) / 2, y, 0, c));
+    p.push(
+      ...bars(
+        x0,
+        x1,
+        near ? 22 : far ? 5 : 11,
+        y0,
+        y1 - y0,
+        near ? 0.018 : far ? 0.05 : 0.03,
+        c,
+      ),
+    );
+  };
+  if (variant === STREET_FENCE.stone) {
+    p.push(
+      box(L, FOOT + 0.05, 0.24, 0, -FOOT, 0, PLINTH),
+      ...stones(-L / 2 + 0.4, L - 0.4, 0.05, 0.6, 0.24, near, rng),
+      box(L, 0.05, 0.34, 0, 0.65, 0, '#b9b5ab'),
+      box(0.42, FOOT + 0.05, 0.42, -L / 2 + 0.2, -FOOT, 0, PLINTH),
+      ...stones(-L / 2, 0.4, 0.05, 1.5, 0.4, near, rng),
+      box(0.52, 0.07, 0.52, -L / 2 + 0.2, 1.55, 0, '#b9b5ab'),
+    );
+    railing(0.7, 1.45, '#26282a', -L / 2 + 0.42);
+  } else if (variant === STREET_FENCE.blueGate) {
+    const c = '#3f6f9e';
+    for (const s of [-1, 1]) {
+      const x = s * (L / 2 - 0.2);
+      p.push(
+        box(0.42, FOOT + 0.05, 0.42, x, -FOOT, 0, PLINTH),
+        ...stones(x - 0.2, 0.4, 0.05, 1.7, 0.4, near, rng),
+        box(0.52, 0.07, 0.52, x, 1.75, 0, '#b9b5ab'),
+        box(1.07, 1.5, 0.025, s * 0.545, 0.1, 0, c, rng),
+      );
+      if (far) continue;
+      // the leaf's tube frame, its ribs, the handle
+      for (const y of [0.1, 0.82, 1.56])
+        p.push(box(1.07, 0.045, 0.05, s * 0.545, y, 0, '#355f88'));
+      if (near)
+        for (let k = 0; k < 7; k++)
+          p.push(
+            box(0.02, 1.4, 0.04, s * (0.1 + k * 0.15), 0.14, 0, '#38648f'),
+          );
+      p.push(box(0.03, 0.14, 0.09, s * 0.06, 0.9, 0, '#c9cbcc'));
+    }
+  } else {
+    const c = variant === STREET_FENCE.iron ? '#1f2123' : '#2f5a41';
+    p.push(
+      box(L, 0.28 + FOOT, 0.18, 0, -FOOT, 0, PLINTH, rng),
+      box(0.07, 1.25, 0.07, -L / 2, 0.2, 0, c),
+      box(0.1, 0.03, 0.1, -L / 2, 1.45, 0, c),
+    );
+    railing(0.34, 1.4, c, -L / 2 + 0.04);
+  }
+  return p;
+}
 
 export const yardFence: AssetBuilder = ({ variant, seed, lod }) => {
   const rng = new Rng(seed);
@@ -75,7 +187,9 @@ export const yardFence: AssetBuilder = ({ variant, seed, lod }) => {
   const far = lod >= 2;
   const L = FENCE_LEN;
   const p: BufferGeometry[] = [];
-  if (variant <= 2) {
+  if (variant >= STREET_FENCE.iron) {
+    p.push(...streetFence(variant, rng, near, far));
+  } else if (variant <= 2) {
     const c = RAILS[variant];
     p.push(
       box(L, 0.5 + FOOT, 0.2, 0, -FOOT, 0, PLINTH, rng),

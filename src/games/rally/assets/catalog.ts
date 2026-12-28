@@ -949,8 +949,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Village sign',
     category: 'props',
     description:
-      'Village name board on two posts, "Ajvatovci / Ајватовци" (Latin + Cyrillic), front faces +Z, back plate has the red end-of-village slash. Solid posts.',
-    variants: 1,
+      'Village name board on two posts (variant 0 Ajvatovci, 1 Ginovci; Latin + Cyrillic), front faces +Z, back plate has the red end-of-village slash. Solid posts.',
+    variants: 2,
     lods: [
       { maxDistance: 140, castShadow: true },
       { maxDistance: 600, castShadow: false },
@@ -1900,9 +1900,9 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Yard fence',
     category: 'structures',
     description:
-      'Street front of a house plot in a Macedonian town, 3 m panels along local X (street on +Z). Variants: 0-2 railing on a concrete plinth (green, brown, white), 3-4 rendered wall, 5 bare hollow block, 6 boards, 7 railing gate, 8 sheet steel gate. Solid.',
-    variants: 9,
-    // (a set would draw all nine kinds for every panel, and a town has thousands of them)
+      'Street front of a house plot in a Macedonian town, 3 m panels along local X (street on +Z). Variants: 0-2 railing on a concrete plinth (green, brown, white), 3-4 rendered wall, 5 bare hollow block, 6 boards, 7 railing gate, 8 sheet steel gate, 9-10 iron railing on a kerb (black, green), 11 stone-faced plinth and piers with a railing, 12 blue sheet gate between stone piers. Solid.',
+    variants: 13,
+    // (a set would draw every kind for every panel, and a town has thousands of them)
     lods: [
       { maxDistance: 40, castShadow: true, separateVariants: true },
       { maxDistance: 110, castShadow: true, separateVariants: true },

@@ -4633,6 +4633,7 @@ export class TerrainGenerator {
   private lawnPolys?: {
     pts: Float64Array;
     wet: number;
+    holes: Float64Array[];
     minX: number;
     maxX: number;
     minZ: number;
@@ -4658,7 +4659,10 @@ export class TerrainGenerator {
           maxZ = Math.max(maxZ, pts[i + 1]);
         }
         const wet = Array.isArray(lawn) ? 1 : lawn.wet;
-        return { pts, wet, minX, maxX, minZ, maxZ };
+        const holes = (Array.isArray(lawn) ? [] : (lawn.holes ?? [])).map((h) =>
+          Float64Array.from(h),
+        );
+        return { pts, wet, holes, minX, maxX, minZ, maxZ };
       },
     ));
     let w = 0;
@@ -4666,7 +4670,9 @@ export class TerrainGenerator {
     for (const p of polys) {
       if (x < p.minX - 1 || x > p.maxX + 1 || z < p.minZ - 1 || z > p.maxZ + 1)
         continue;
-      const pw = 1 - smoothstep(0, 1, polygonDistance(p.pts, x, z));
+      let pw = 1 - smoothstep(0, 1, polygonDistance(p.pts, x, z));
+      for (const h of p.holes)
+        pw = Math.min(pw, smoothstep(0, 1, polygonDistance(h, x, z)));
       if (pw > w) {
         w = pw;
         wet = p.wet;
