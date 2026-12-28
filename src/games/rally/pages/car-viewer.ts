@@ -929,9 +929,10 @@ if (spot.surface)
     shell.onFrame(() => b.update(camera, shell.env.sun));
   });
 
-// Console handle for debugging: __carViewer.model, __carViewer.shell
+// Console handle for debugging: __carViewer.model, __carViewer.shell, __carViewer.sound (the Sound section (SoundDebug))
 (window as unknown as Record<string, unknown>).__carViewer = {
   shell,
+  sound: soundDebug,
   get backdrop() {
     return backdrop;
   },
