@@ -73,6 +73,34 @@ const NET_MAT: Partial<Record<SurfacingId, MatId>> = {
   concrete: 'concrete_pave',
 };
 
+/** A road tile's edge this far under another road's paving is drawn this much lower, so that road covers it (m). */
+const COVERED = 0.15;
+const UNDER = 0.015;
+const above = new Map<number, Projection>();
+
+/**
+ * Whether another road's paving lies over this point of way `w`'s edge (a slip road along a street): its tile's dirt
+ * edge would show through that road as ragged holes, the two being as good as level.
+ */
+function covered(
+  net: Network,
+  w: Way,
+  x: number,
+  y: number,
+  z: number,
+): boolean {
+  net.nearLines(x, z, 12, above, (q) => q === w || q.internal);
+  for (const [i, p] of above) {
+    const o = net.ways[i];
+    if (o.tpl.footpath || o.tpl.pave === 'gravel' || o.tpl.pave === 'terrain')
+      continue;
+    if (p.s <= o.cut0 || p.s >= o.al.length - o.cut1) continue;
+    if (p.t > o.sec.paveL - COVERED || p.t < COVERED - o.sec.paveR) continue;
+    if (Math.abs(net.surfaceAt(o, p.i, p.f, p.t) - y) < 0.3) return true;
+  }
+  return false;
+}
+
 /** Way `w`'s paving at s (m along it; default its middle), from its property track (roads 2.5, `props.ts`). */
 const pavingAt = (w: Way, s = w.al.length / 2) =>
   SURFACINGS[w.props.at(s).material];
@@ -602,6 +630,12 @@ export function waySurface(
           }
         }
         const [x, z] = lat(fr, t);
+        if (
+          (t0 === sec.paveL || t0 === -sec.paveR) &&
+          sideTexture(w, fr.s) &&
+          covered(net, w, x, h, z)
+        )
+          h -= UNDER;
         // (u of the network's world-tiled pavings, then of a tile laid edge to edge)
         r.push(
           x,
