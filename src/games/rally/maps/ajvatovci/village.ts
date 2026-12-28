@@ -152,7 +152,12 @@ function poolBox(
 
 /** In a garden pool or within `m` metres of its coping (nothing grows or stands there). */
 export function inPool(x: number, z: number, m: number): boolean {
-  return POOLS.some((p) => poolBox(p, m).inside(x, z));
+  return POOLS.some(
+    (p) =>
+      // (asked for every plant of the map: most are nowhere near)
+      Math.hypot(x - p[0], z - p[1]) < 5 * p[3] + 1.5 * m &&
+      poolBox(p, m).inside(x, z),
+  );
 }
 
 /**

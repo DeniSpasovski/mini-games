@@ -1,4 +1,3 @@
-import type { GrassWindow } from './gpu-grass-field';
 import { WorkerPool } from '../../../shared/worker-pool';
 import type { Season } from '../season';
 import type { HeightArrays } from './heightfield';
@@ -13,12 +12,14 @@ export interface TerrainScope {
   season: Season;
   /** The GPU draws the grass (engine/gpu/grass.ts): the world scatters none and answers `grass` tiles. */
   gpuGrass?: boolean;
+  /** The page's `shaderGrass()` (world/shader-grass.ts). */
+  shaderGrass?: boolean;
 }
 
 export type TerrainJob = { id: number; scope: TerrainScope } & (
   | { kind: 'warm' }
   | { kind: 'chunk'; cx: number; cz: number }
-  | { kind: 'grass'; tx: number; tz: number; window: GrassWindow }
+  | { kind: 'grass'; tx: number; tz: number }
   /** The paving of a chunk of the road network (v2/net-chunks.ts). */
   | { kind: 'roads'; chunk: number }
   /** The roads the stage loads with (v2/mesh.ts `netGeometry`). */
@@ -143,10 +144,9 @@ export class TerrainJobs {
   grass(
     tx: number,
     tz: number,
-    window: GrassWindow,
     done: (r: TerrainAnswer | null) => void,
   ): boolean {
-    return this.send({ kind: 'grass', tx, tz, window }, done, true);
+    return this.send({ kind: 'grass', tx, tz }, done, true);
   }
 
   /** The road network the stage loads with, made while the page builds other things; null = the page draws it. */

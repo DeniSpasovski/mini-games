@@ -163,7 +163,7 @@ scripts/realmap/<id>.json` (config `trace`: screenshot, start / end marker pixel
    Season look: `environment.groundTint` (the map's own season, `environment.season`; `groundTints` = the other two, same fields; a stage opens in another one with `StageDef.season`; `grass` + `amount`, `crop` = ripe crop colour, `moisture` = wet hollows / dry
    ridges strength, default 1); a `fields.palette` entry
    whose weights sum to < 1 leaves the rest as ripe crop (`[0, 0, 0, 0]` = wheat field, drives like grass). Match the
-   detail grass cards to the ground: `spring_grass` (bright green), `dry_grass` (golden), `grass_tuft` (olive,
+   detail grass rules to the ground (`MapDef.grassCover` shapes how it is drawn): `spring_grass` (bright green), `dry_grass` (golden), `grass_tuft` (olive,
    untinted ground). Example: `ajvatovci` is spring (mostly green palette, a few ploughed / wheat parcels).
 5. Verify as below. Map viewer "Picked point" shows lat/lon, cover class and Google Maps / Street View links -
    use it to match screenshots. Keep `maps/<id>/TODO.md` updated (missing assets, screenshots needed); a new map
