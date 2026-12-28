@@ -100,12 +100,16 @@ test('animal items: builder, catalog size, ground contact, paint list, tri budge
             `${it.id}#${v} lod ${lod}: ${triCount(g)} tris > ${budget}`,
           );
         if (it.map === 'animal') {
-          const sites = g.userData.sites as string[];
+          // modelled meshes have no builder lines: the report names the place instead
+          const sites = g.userData.sites as string[] | undefined;
           const fights = findZFights(g);
-          if (fights.length)
+          if (fights.length) {
+            const { a, b, at } = fights[0];
+            const where = at.map((x) => x.toFixed(3)).join(',');
             problems.push(
-              `${it.id}#${v} lod ${lod}: z-fight ${sites[fights[0].a]} vs ${sites[fights[0].b]}`,
+              `${it.id}#${v} lod ${lod}: z-fight ${sites?.[a] ?? where} vs ${sites?.[b] ?? fights.length}`,
             );
+          }
           const buried = findBuried(g);
           if (buried.length)
             problems.push(`${it.id}#${v}: buried ${buried.join(' ')}`);

@@ -32,15 +32,79 @@ function paw(f: F, x: number, y: number, z: number, s: number) {
     });
 }
 
+const METAL = { mat: 'metal' } as const;
+const PLASTIC = { mat: 'plastic' } as const;
+
+/** A tyre on the z axis with a steel hub on its outer face (full detail). */
+function wheel(f: F, x: number, r: number, z: number, t: number) {
+  f.cyl(x, r, z, r, r, t, 10, 0x25282b, { axis: 'z', mat: 'matte' });
+  if (f.lod === 0)
+    f.ball(
+      x,
+      r,
+      z + Math.sign(z) * t * 0.55,
+      r * 0.45,
+      r * 0.45,
+      t * 0.2,
+      STEEL,
+      { seg: 8, rings: 4, ...METAL },
+    );
+}
+
+/** A flat lab roof: rim, a fan unit and a row of tilted solar panels (full detail). */
+function roofKit(f: F, x: number, y: number, z: number, w: number, d: number) {
+  if (f.lod !== 0) return;
+  for (const sz of [-1, 1])
+    f.box(x, y, z + sz * d * 0.47, w, d * 0.07, d * 0.05, LAB_WHITE);
+  for (const sx of [-1, 1])
+    f.box(x + sx * w * 0.47, y, z, w * 0.05, d * 0.065, d * 0.86, LAB_WHITE);
+  for (let k = 0; k < 3; k++)
+    f.xf(
+      x - w * 0.3 + k * w * 0.19,
+      y + d * 0.07,
+      z + d * 0.18,
+      () =>
+        f.box(0, 0, 0, w * 0.15, d * 0.02, d * 0.3, 0x2b4a7a, {
+          mat: 'glass',
+        }),
+      0,
+      0.35,
+    );
+  f.cyl(x - w * 0.2, y, z - d * 0.22, d * 0.11, d * 0.11, d * 0.1, 10, STEEL, {
+    ...METAL,
+  });
+  f.cyl(
+    x - w * 0.2,
+    y + d * 0.1,
+    z - d * 0.22,
+    d * 0.075,
+    d * 0.075,
+    d * 0.012,
+    10,
+    STEEL_DARK,
+  );
+}
+
 // ------------------------------------------------------------------------------------------ fences, cages
 B.fence_wood = fit((f, _v, w, d, h) => {
-  for (const x of [-0.45, 0, 0.45])
-    f.box(x * w, 0, 0, w * 0.07, h, d * 1.4, C.wood);
+  for (const x of [-0.45, 0, 0.45]) {
+    f.box(x * w, 0, 0, w * 0.07, h * 0.93, d * 1.4, C.wood, { surf: 'wood' });
+    f.hip(x * w, h * 0.93, 0, w * 0.085, d * 1.6, h * 0.07, 0.35, C.woodDark);
+  }
   for (const y of [0.35, 0.7])
-    f.box(0, y * h, d * 0.2, w, h * 0.12, d * 0.7, 0xb8844f);
+    f.box(0, y * h, d * 0.2, w, h * 0.12, d * 0.7, 0xb8844f, { surf: 'wood' });
 });
 B.zoo_fence = fit((f, _v, w, d, h) => {
-  for (const x of [-0.47, 0.47]) f.box(x * w, 0, 0, w * 0.05, h, d, STEEL_DARK);
+  for (const x of [-0.47, 0.47]) {
+    f.box(x * w, 0, 0, w * 0.05, h, d, STEEL_DARK, METAL);
+    if (f.lod === 0)
+      f.ball(x * w, h, 0, w * 0.035, h * 0.04, d * 0.6, STEEL, {
+        half: true,
+        seg: 8,
+        rings: 4,
+        ...METAL,
+      });
+  }
   f.box(0, h * 0.9, 0, w * 0.88, h * 0.06, d * 0.8, STEEL_DARK);
   f.box(0, h * 0.02, 0, w * 0.88, h * 0.05, d * 0.8, STEEL_DARK);
   for (let k = 1; k < 9; k++)
@@ -49,8 +113,11 @@ B.zoo_fence = fit((f, _v, w, d, h) => {
 });
 B.lab_fence = fit((f, _v, w, d, h) => {
   for (const x of [-0.48, 0.48])
-    f.box(x * w, 0, 0, w * 0.06, h, d * 1.5, 0xc9cdd1);
-  f.box(0, h * 0.05, 0, w, h * 0.55, d, 0xdfe3e6);
+    f.box(x * w, 0, 0, w * 0.06, h, d * 1.5, 0xc9cdd1, METAL);
+  f.box(0, h * 0.05, 0, w, h * 0.55, d, 0xdfe3e6, PLASTIC);
+  if (f.lod === 0)
+    for (const x of [-0.22, 0.22])
+      f.box(x * w, h * 0.12, 0, w * 0.34, h * 0.4, d * 1.12, 0xc3cad0, METAL);
   f.box(0, h * 0.6, 0, w, h * 0.06, d * 1.2, STEEL_DARK);
   f.box(0, h * 0.82, d * 0.1, w * 0.92, h * 0.025, d * 0.2, GLOW, {
     glow: true,
@@ -74,24 +141,29 @@ B.cage_bars = fit((f, _v, w, d, h) => {
       h * 0.88,
       5,
       STEEL,
+      METAL,
     );
-  f.box(0, h * 0.5, 0, w, h * 0.03, d * 0.7, STEEL_DARK);
+  f.box(0, h * 0.5, 0, w, h * 0.03, d * 0.7, STEEL_DARK, METAL);
 });
 
 // ------------------------------------------------------------------------------------------ zoo and farm props
 B.feed_bucket = fit((f, _v, w, _d, h) => {
-  f.cyl(0, 0, 0, w * 0.34, w * 0.5, h, 8, 0x3b82d6);
+  f.cyl(0, 0, 0, w * 0.34, w * 0.5, h, 10, 0x3b82d6, PLASTIC);
   f.cyl(0, h * 0.98, 0, w * 0.44, w * 0.44, h * 0.04, 8, 0xe8c070);
   f.box(0, h * 0.9, 0, w * 0.04, h * 0.45, w * 0.7, STEEL_DARK);
 });
 B.feeding_trough = fit((f, _v, w, d, h) => {
-  f.box(0, 0, 0, w, h * 0.6, d, C.wood);
+  f.box(0, 0, 0, w, h * 0.6, d, C.wood, { surf: 'wood' });
   f.box(0, h * 0.58, 0, w * 0.88, h * 0.4, d * 0.7, 0xe8c070);
   for (const x of [-0.42, 0.42])
     f.box(x * w, 0, d * 0.54, w * 0.08, h * 0.9, d * 0.12, C.woodDark);
 });
 B.hay_bale = fit((f, _v, w, d, h) => {
-  f.box(0, 0, 0, w, h, d, 0xe0c060);
+  f.box(0, 0, 0, w, h, d, 0xe0c060, {
+    surf: 'fabric',
+    bevel: h * 0.22,
+    mat: 'plush',
+  });
   for (const x of [-0.28, 0.28])
     f.box(x * w, 0, 0, w * 0.04, h * 1.03, d * 1.03, 0x6a5a3a);
   f.ball(w * 0.1, h * 1.0, d * 0.1, w * 0.18, h * 0.08, d * 0.18, 0xd8b850, {
@@ -112,8 +184,14 @@ B.beehive = fit((f, _v, w, d, h) => {
         d * 0.1,
         C.woodDark,
       );
-  f.box(0, h * 0.25, 0, w * 0.9, h * 0.3, d * 0.9, 0xf2c230);
-  f.box(0, h * 0.55, 0, w * 0.86, h * 0.25, d * 0.86, 0xe8b020);
+  f.box(0, h * 0.25, 0, w * 0.9, h * 0.3, d * 0.9, 0xf2c230, {
+    bevel: h * 0.08,
+    ...PLASTIC,
+  });
+  f.box(0, h * 0.55, 0, w * 0.86, h * 0.25, d * 0.86, 0xe8b020, {
+    bevel: h * 0.08,
+    ...PLASTIC,
+  });
   f.ball(0, h * 0.78, 0, w * 0.5, h * 0.22, d * 0.5, 0xd89a20, {
     half: true,
     seg: 8,
@@ -141,12 +219,22 @@ B.giant_carrot = fit((f, _v, w, _d, h) => {
 });
 B.keeper_hut = fit((f, _v, w, d, h) => {
   f.box(0, 0, 0, w, h * 0.68, d, 0xc9a070, { wall: false });
-  f.hip(0, h * 0.68, 0, w * 1.12, d * 1.12, h * 0.32, 0.12, C.roof);
+  f.hip(0, h * 0.68, 0, w * 1.12, d * 1.12, h * 0.32, 0.12, C.roof, false, {
+    surf: 'roof',
+  });
   f.box(w * 0.2, 0, d * 0.505, w * 0.24, h * 0.5, d * 0.02, C.woodDark);
   f.box(-w * 0.2, h * 0.3, d * 0.505, w * 0.2, h * 0.2, d * 0.02, C.glass);
 });
 B.zoo_shed = fit((f, _v, w, d, h) => {
-  f.box(0, 0, 0, w, h * 0.65, d, 0xb8744a);
+  f.box(0, 0, 0, w, h * 0.65, d, 0xb8744a, { surf: 'wood' });
+  if (f.lod === 0) {
+    f.box(0, h * 0.98, 0, w * 1.12, h * 0.04, d * 0.1, STEEL, METAL);
+    for (const sx of [-1, 1])
+      f.box(sx * w * 0.49, 0, d * 0.49, w * 0.05, h * 0.65, d * 0.05, C.wood);
+    f.box(w * 0.33, h * 0.3, d * 0.505, w * 0.18, h * 0.18, d * 0.02, C.glass, {
+      mat: 'glass',
+    });
+  }
   f.gable(
     0,
     h * 0.65,
@@ -172,7 +260,7 @@ B.feeding_station = fit((f, _v, w, d, h) => {
         d * 0.07,
         C.woodDark,
       );
-  f.box(0, h * 0.85, 0, w, h * 0.15, d, 0x8a5a3a);
+  f.box(0, h * 0.85, 0, w, h * 0.15, d, 0x8a5a3a, { surf: 'roof' });
   f.box(0, h * 0.3, 0, w * 0.7, h * 0.18, d * 0.4, 0xe8c070);
   f.box(0, 0, 0, w * 0.74, h * 0.3, d * 0.44, C.wood);
 });
@@ -190,8 +278,55 @@ B.barn = fit((f, _v, w, d, h) => {
     0xc4452f,
   );
   f.box(0, 0, d * 0.51, w * 0.3, h * 0.45, d * 0.02, C.white);
-  f.box(0, h * 0.04, d * 0.52, w * 0.012, h * 0.4, d * 0.012, 0xc4452f);
+  f.box(0, h * 0.04, d * 0.53, w * 0.012, h * 0.4, d * 0.012, 0xc4452f);
   f.box(0, h * 0.7, d * 0.51, w * 0.14, h * 0.14, d * 0.02, C.white);
+  if (f.lod !== 0) return;
+  // ridge cap, white corner boards, door braces, side windows and a roof vent
+  f.box(0, h * 0.975, 0, w * 1.08, h * 0.035, d * 0.07, C.white);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1])
+      f.box(
+        sx * w * 0.495,
+        0,
+        sz * d * 0.495,
+        w * 0.035,
+        h * 0.62,
+        d * 0.035,
+        C.white,
+      );
+    f.box(
+      sx * w * 0.32,
+      h * 0.2,
+      d * 0.505,
+      w * 0.15,
+      h * 0.2,
+      d * 0.02,
+      C.glass,
+      {
+        mat: 'glass',
+      },
+    );
+    f.box(
+      sx * w * 0.32,
+      h * 0.41,
+      d * 0.515,
+      w * 0.18,
+      h * 0.025,
+      d * 0.025,
+      C.white,
+    );
+    f.xf(
+      0,
+      h * 0.23,
+      d * (0.52 + sx * 0.003),
+      () => f.box(0, -h * 0.24, 0, w * 0.014, h * 0.48, d * 0.01, 0xc4452f),
+      0,
+      0,
+      sx * 0.6,
+    );
+  }
+  f.box(-w * 0.2, h * 0.93, 0, w * 0.09, h * 0.1, d * 0.14, C.white);
+  f.hip(-w * 0.2, h * 1.03, 0, w * 0.12, d * 0.18, h * 0.06, 0.1, 0x6a7076);
 });
 /** A thin round strut from (ax, ay, az) to (bx, by, bz): a cylinder tilted onto the segment (open frames). */
 function strut(
@@ -216,10 +351,37 @@ function strut(
   );
 }
 
+/** Steel meridians over a glass dome of radii w/2, d/2 and height `rise` standing at `y0`. */
+function domeRibs(
+  f: F,
+  w: number,
+  d: number,
+  y0: number,
+  rise: number,
+  n: number,
+) {
+  for (let k = 0; k < n; k++) {
+    const az = (k / n) * Math.PI * 2 + 0.2;
+    const at = (el: number): [number, number, number] => [
+      Math.cos(el) * Math.cos(az) * w * 0.508,
+      y0 + Math.sin(el) * rise * 1.01,
+      Math.cos(el) * Math.sin(az) * d * 0.508,
+    ];
+    for (let i = 0; i < 4; i++)
+      strut(f, at(i * 0.34), at((i + 1) * 0.34), w * 0.008, STEEL);
+  }
+  f.ball(0, y0 + rise * 0.99, 0, w * 0.09, rise * 0.05, d * 0.09, STEEL, {
+    half: true,
+    seg: 10,
+    rings: 4,
+    ...METAL,
+  });
+}
+
 // an open net dome (ribs + rings, so the birds inside show) on a steel base ring
 B.aviary = fit((f, _v, w, d, h) => {
   const base = h * 0.06;
-  f.cyl(0, 0, 0, w * 0.52, w * 0.52, base, 12, STEEL_DARK);
+  f.cyl(0, 0, 0, w * 0.52, w * 0.52, base, 12, STEEL_DARK, METAL);
   const rim = h * 0.012;
   const at = (az: number, el: number): [number, number, number] => [
     Math.cos(el) * Math.cos(az) * w * 0.5,
@@ -278,7 +440,10 @@ B.aviary = fit((f, _v, w, d, h) => {
 
 // ------------------------------------------------------------------------------------------ the laboratory
 B.serum_barrel = fit((f, _v, w, _d, h) => {
-  f.cyl(0, 0, 0, w * 0.5, w * 0.5, h, 8, 0x4a7a96);
+  f.cyl(0, 0, 0, w * 0.5, w * 0.5, h, 10, 0x4a7a96, METAL);
+  if (f.lod === 0)
+    for (const y of [0.12, 0.8])
+      f.cyl(0, h * y, 0, w * 0.53, w * 0.53, h * 0.05, 10, STEEL, METAL);
   f.cyl(0, h * 0.4, 0, w * 0.52, w * 0.52, h * 0.16, 8, GLOW, { glow: true });
   f.cyl(0, h * 0.98, 0, w * 0.42, w * 0.42, h * 0.05, 8, STEEL_DARK);
 });
@@ -305,7 +470,7 @@ B.warning_sign = fit((f, _v, w, d, h) => {
   paw(f, 0, h * 0.58, d * 0.5, w * 0.1);
 });
 B.camera_pole = fit((f, _v, w, _d, h) => {
-  f.cyl(0, 0, 0, w * 0.22, w * 0.15, h * 0.96, 6, 0x6a7076);
+  f.cyl(0, 0, 0, w * 0.22, w * 0.15, h * 0.96, 8, 0x6a7076, METAL);
   f.box(w * 0.25, h * 0.9, 0, w * 0.9, h * 0.08, w * 0.4, 0x3a3f45);
   f.ball(w * 0.72, h * 0.95, 0, w * 0.1, w * 0.1, w * 0.1, 0xff3a3a, {
     glow: true,
@@ -317,18 +482,8 @@ B.lab_cart = fit((f, _v, w, d, h) => {
   f.box(0, h * 0.3, 0, w, h * 0.12, d, 0xd94a3a, { paint: true });
   for (const sx of [-1, 1])
     for (const sz of [-1, 1])
-      f.cyl(
-        sx * w * 0.38,
-        h * 0.12,
-        sz * d * 0.42,
-        h * 0.12,
-        h * 0.12,
-        d * 0.12,
-        6,
-        0x25282b,
-        { axis: 'z' },
-      );
-  f.box(-w * 0.46, h * 0.42, 0, w * 0.06, h * 0.58, d * 0.9, STEEL);
+      wheel(f, sx * w * 0.36, h * 0.15, sz * d * 0.42, d * 0.12);
+  f.box(-w * 0.46, h * 0.42, 0, w * 0.06, h * 0.58, d * 0.9, STEEL, METAL);
   for (let k = 0; k < 4; k++)
     f.cyl(
       (-0.25 + k * 0.17) * w,
@@ -343,7 +498,9 @@ B.lab_cart = fit((f, _v, w, d, h) => {
     );
 });
 B.lab_crate = fit((f, _v, w, d, h) => {
-  f.box(0, 0, 0, w, h, d, 0xd8d2c0);
+  f.box(0, 0, 0, w, h, d, 0xd8d2c0, PLASTIC);
+  if (f.lod === 0)
+    f.box(0, h, 0, w * 0.6, h * 0.05, d * 0.6, 0xc4bea8, PLASTIC);
   for (const sx of [-1, 1])
     for (const sz of [-1, 1])
       f.box(
@@ -354,6 +511,7 @@ B.lab_crate = fit((f, _v, w, d, h) => {
         h * 1.02,
         d * 0.1,
         STEEL_DARK,
+        METAL,
       );
   paw(f, 0, h * 0.35, d * 0.5, w * 0.16);
 });
@@ -367,24 +525,30 @@ B.lab_desk = fit((f, _v, w, d, h) => {
   });
 });
 B.growth_vat = fit((f, _v, w, _d, h) => {
-  f.cyl(0, 0, 0, w * 0.5, w * 0.5, h * 0.12, 10, STEEL_DARK);
+  f.cyl(0, 0, 0, w * 0.5, w * 0.5, h * 0.12, 10, STEEL_DARK, METAL);
+  if (f.lod === 0)
+    for (const y of [0.36, 0.6])
+      f.cyl(0, h * y, 0, w * 0.45, w * 0.45, h * 0.035, 12, STEEL, METAL);
   f.cyl(0, h * 0.12, 0, w * 0.42, w * 0.42, h * 0.72, 10, 0x2a9a5a, {
     glow: true,
   });
-  f.cyl(0, h * 0.84, 0, w * 0.48, w * 0.48, h * 0.1, 10, STEEL_DARK);
+  f.cyl(0, h * 0.84, 0, w * 0.48, w * 0.48, h * 0.1, 10, STEEL_DARK, METAL);
   f.ball(0, h * 0.94, 0, w * 0.22, h * 0.06, w * 0.22, 0xf0a0a8, {
     half: true,
     seg: 8,
     rings: 4,
   });
-  f.cyl(w * 0.55, 0, 0, w * 0.05, w * 0.05, h * 0.8, 5, STEEL);
+  f.cyl(w * 0.55, 0, 0, w * 0.05, w * 0.05, h * 0.8, 6, STEEL, METAL);
 });
 B.growth_chamber = fit((f, _v, w, _d, h) => {
   f.cyl(0, 0, 0, w * 0.5, w * 0.5, h * 0.1, 12, STEEL_DARK);
   f.cyl(0, h * 0.1, 0, w * 0.42, w * 0.42, h * 0.6, 12, 0x2a9a5a, {
     glow: true,
   });
+  if (f.lod === 0)
+    f.cyl(0, h * 0.68, 0, w * 0.46, w * 0.46, h * 0.05, 14, STEEL_DARK, METAL);
   f.ball(0, h * 0.7, 0, w * 0.44, h * 0.3, w * 0.44, STEEL, {
+    mat: 'metal',
     half: true,
     seg: 12,
     rings: 6,
@@ -402,7 +566,18 @@ B.growth_chamber = fit((f, _v, w, _d, h) => {
     );
 });
 B.container = fit((f, _v, w, d, h) => {
-  f.box(0, 0, 0, w, h, d, 0xd94a3a, { paint: true });
+  f.box(0, 0, 0, w, h, d, 0xd94a3a, { paint: true, ...PLASTIC });
+  if (f.lod === 0)
+    for (let k = 0; k < 8; k++)
+      f.box(
+        (-0.42 + k * 0.12) * w,
+        h,
+        0,
+        w * 0.04,
+        h * 0.03,
+        d * 0.92,
+        0xc8452f,
+      );
   for (let k = 0; k < 9; k++)
     f.box(
       (-0.46 + k * 0.115) * w,
@@ -416,7 +591,31 @@ B.container = fit((f, _v, w, d, h) => {
   f.box(w * 0.5, h * 0.05, 0, w * 0.02, h * 0.9, d * 0.7, STEEL);
 });
 B.lab_generator = fit((f, _v, w, d, h) => {
-  f.box(0, 0, 0, w, h * 0.7, d, 0x6a7076);
+  f.box(0, 0, 0, w, h * 0.7, d, 0x6a7076, METAL);
+  if (f.lod === 0) {
+    for (let k = 0; k < 4; k++)
+      f.box(
+        (-0.34 + k * 0.1) * w,
+        h * 0.7,
+        0,
+        w * 0.045,
+        h * 0.035,
+        d * 0.7,
+        STEEL,
+        METAL,
+      );
+    f.cyl(
+      w * 0.08,
+      h * 0.7,
+      d * 0.12,
+      d * 0.17,
+      d * 0.17,
+      h * 0.06,
+      10,
+      STEEL_DARK,
+      METAL,
+    );
+  }
   f.cyl(w * 0.3, h * 0.7, 0, d * 0.12, d * 0.1, h * 0.3, 6, STEEL_DARK);
   f.box(-w * 0.2, h * 0.2, d * 0.505, w * 0.4, h * 0.3, d * 0.02, GLOW, {
     glow: true,
@@ -433,6 +632,7 @@ B.satellite_dish = fit((f, _v, w, d, h) => {
         half: true,
         seg: 10,
         rings: 4,
+        ...PLASTIC,
       }),
     0,
     0,
@@ -452,7 +652,20 @@ B.watchtower = fit((f, _v, w, d, h) => {
         d * 0.08,
         0x6a7076,
       );
-  f.box(0, h * 0.7, 0, w, h * 0.12, d, 0x8a8f95);
+  if (f.lod === 0)
+    for (const sz of [-1, 1])
+      for (const up of [-1, 1])
+        f.xf(
+          0,
+          h * 0.35,
+          sz * d * (0.38 + up * 0.012),
+          () =>
+            f.box(0, -h * 0.42, 0, w * 0.035, h * 0.84, d * 0.02, STEEL, METAL),
+          0,
+          0,
+          up * 0.95 * Math.atan(w / h),
+        );
+  f.box(0, h * 0.7, 0, w, h * 0.12, d, 0x8a8f95, METAL);
   f.box(0, h * 0.82, 0, w * 0.8, h * 0.1, d * 0.8, 0xdfe3e6);
   f.hip(0, h * 0.92, 0, w * 1.0, d * 1.0, h * 0.08, 0.2, TEAL);
   f.box(0, h * 0.85, d * 0.41, w * 0.5, h * 0.05, d * 0.02, GLOW, {
@@ -477,6 +690,21 @@ B.greenhouse = fit((f, _v, w, d, h) => {
     false,
     0xcfe8f0,
   );
+  if (f.lod === 0) {
+    for (let k = 0; k <= 4; k++)
+      for (const sz of [-1, 1])
+        f.box(
+          (-0.47 + k * 0.235) * w,
+          0,
+          sz * d * 0.505,
+          w * 0.02,
+          h * 0.6,
+          d * 0.015,
+          C.white,
+          METAL,
+        );
+    f.box(0, h * 0.985, 0, w * 1.04, h * 0.025, d * 0.05, C.white, METAL);
+  }
   // plants on benches under the glass
   for (const sx of [-1, 1])
     f.box(sx * w * 0.3, h * 0.1, 0, w * 0.22, h * 0.12, d * 0.7, 0x8a6a4a);
@@ -488,7 +716,11 @@ B.greenhouse = fit((f, _v, w, d, h) => {
     });
 });
 B.lab_dome = fit((f, _v, w, d, h) => {
-  f.cyl(0, 0, 0, w * 0.5, w * 0.5, h * 0.35, 12, LAB_WHITE);
+  f.cyl(0, 0, 0, w * 0.5, w * 0.5, h * 0.35, 12, LAB_WHITE, PLASTIC);
+  if (f.lod === 0) {
+    f.cyl(0, h * 0.34, 0, w * 0.52, w * 0.52, h * 0.045, 24, STEEL, METAL);
+    domeRibs(f, w, d, h * 0.35, h * 0.65, 8);
+  }
   f.ball(0, h * 0.35, 0, w * 0.5, h * 0.65, d * 0.5, 0xdcecf0, {
     half: true,
     seg: 12,
@@ -510,31 +742,26 @@ B.lab_dome = fit((f, _v, w, d, h) => {
 B.lab_block = fit((f, _v, w, d, h) => {
   f.box(0, 0, 0, w, h, d, LAB_WHITE, { wall: true });
   f.box(0, h, 0, w * 0.96, h * 0.04, d * 0.96, STEEL_DARK);
-  f.box(w * 0.22, h * 1.04, 0, w * 0.26, h * 0.12, d * 0.3, STEEL);
+  f.box(w * 0.22, h * 1.04, 0, w * 0.26, h * 0.12, d * 0.3, STEEL, METAL);
+  roofKit(f, -w * 0.13, h * 1.04, 0, w * 0.64, d * 0.9);
   f.box(-w * 0.1, h * 0.0, d * 0.505, w * 0.14, h * 0.2, d * 0.02, TEAL);
 });
 B.lab_wing = fit((f, _v, w, d, h) => {
   f.box(0, 0, 0, w, h * 0.7, d, LAB_WHITE, { wall: true });
   f.box(0, h * 0.7, 0, w * 0.98, h * 0.06, d * 0.98, STEEL_DARK);
-  f.box(-w * 0.2, h * 0.76, 0, w * 0.3, h * 0.24, d * 0.5, STEEL);
+  f.box(-w * 0.2, h * 0.76, 0, w * 0.3, h * 0.24, d * 0.5, STEEL, METAL);
+  roofKit(f, w * 0.2, h * 0.76, -d * 0.05, w * 0.46, d * 0.85);
   f.box(0, h * 0.62, d * 0.505, w * 0.9, h * 0.05, d * 0.02, GLOW, {
     glow: true,
   });
   f.box(w * 0.3, h * 0.76, d * 0.1, w * 0.12, h * 0.18, w * 0.12, TEAL);
 });
 B.lab_hangar = fit((f, _v, w, d, h) => {
-  f.box(0, 0, 0, w, h * 0.7, d, 0x9aa4ac);
-  f.gable(
-    0,
-    h * 0.7,
-    0,
-    w * 1.03,
-    d * 1.03,
-    h * 0.3,
-    STEEL_DARK,
-    false,
-    0x9aa4ac,
-  );
+  f.box(0, 0, 0, w, h * 0.7, d, 0x9aa4ac, METAL);
+  f.vault(0, h * 0.7, 0, w * 1.03, d * 1.03, h * 0.3, STEEL_DARK, {
+    endColor: 0x9aa4ac,
+    ...METAL,
+  });
   f.box(0, 0, d * 0.51, w * 0.6, h * 0.6, d * 0.02, 0x4a5258);
   f.box(w * 0.2, 0, d * 0.53, w * 0.2, h * 0.6, d * 0.02, 0x2a3036);
   f.box(w * 0.22, 0, d * 0.62, w * 0.18, h * 0.3, d * 0.16, 0xd8d2c0);
@@ -591,6 +818,7 @@ B.biodome = fit((f, _v, w, d, h) => {
     8,
     0x4aa3df,
   );
+  if (f.lod === 0) domeRibs(f, w, d, h * 0.1, h * 0.9, 10);
   for (const t of [0.3, 0.6]) {
     const r = 0.5 * Math.sqrt(1 - t * t) * 1.025;
     f.cyl(0, h * (0.1 + t * 0.9), 0, w * r, w * r, h * 0.02, 14, STEEL, {
@@ -657,7 +885,10 @@ B.lab_hq = fit((f, _v, w, d, h) => {
     half: true,
     seg: 10,
     rings: 4,
+    ...PLASTIC,
   });
+  roofKit(f, -w * 0.43, h * 0.355, 0, w * 0.13, d * 0.8);
+  roofKit(f, w * 0.43, h * 0.355, 0, w * 0.13, d * 0.8);
   f.box(0, h * 0.34, 0, w * 1.02, h * 0.03, d * 1.02, STEEL_DARK);
   f.box(0, h * 0.64, 0, w * 0.74, h * 0.03, d * 0.74, STEEL_DARK);
   f.box(0, h * 0.12, d * 0.505, w * 0.3, h * 0.12, d * 0.02, GLOW, {
@@ -678,13 +909,50 @@ function person(
   d: number,
   h: number,
 ) {
-  f.box(-w * 0.2, 0, 0, w * 0.26, h * 0.45, d * 0.34, trousers);
-  f.box(w * 0.2, 0, 0, w * 0.26, h * 0.45, d * 0.34, trousers);
-  f.box(0, h * 0.45, 0, w * 0.82, h * 0.34, d * 0.62, coat, { paint });
-  for (const sx of [-1, 1])
-    f.box(sx * w * 0.5, h * 0.46, 0, w * 0.18, h * 0.32, d * 0.3, coat, {
+  if (f.lod === 0) {
+    for (const sx of [-1, 1]) {
+      f.capsule(
+        [sx * w * 0.2, w * 0.13, 0],
+        [sx * w * 0.2, h * 0.46, 0],
+        w * 0.13,
+        trousers,
+      );
+      f.capsule(
+        [sx * w * 0.43, h * 0.73, 0],
+        [sx * w * 0.54, h * 0.48, 0],
+        w * 0.095,
+        coat,
+        { paint },
+      );
+    }
+    f.box(0, h * 0.42, 0, w * 0.76, h * 0.39, d * 0.64, coat, {
       paint,
+      bevel: w * 0.24,
+      taper: 0.86,
     });
+    for (const sx of [-1, 1])
+      f.ball(
+        sx * w * 0.1,
+        h * 0.865,
+        d * 0.2,
+        w * 0.035,
+        h * 0.014,
+        d * 0.03,
+        0x25282b,
+        {
+          seg: 6,
+          rings: 3,
+        },
+      );
+  } else {
+    f.box(-w * 0.2, 0, 0, w * 0.26, h * 0.45, d * 0.34, trousers);
+    f.box(w * 0.2, 0, 0, w * 0.26, h * 0.45, d * 0.34, trousers);
+    f.box(0, h * 0.45, 0, w * 0.82, h * 0.34, d * 0.62, coat, { paint });
+    for (const sx of [-1, 1])
+      f.box(sx * w * 0.5, h * 0.46, 0, w * 0.18, h * 0.32, d * 0.3, coat, {
+        paint,
+      });
+  }
   f.ball(0, h * 0.8, 0, w * 0.26, h * 0.12, d * 0.4, 0xf0c49a, {
     seg: 8,
     rings: 5,
@@ -713,24 +981,39 @@ B.zookeeper = fit((f, _v, w, d, h) => {
 
 // ------------------------------------------------------------------------------------------ vehicles
 B.research_jeep = fit((f, _v, w, d, h) => {
-  f.box(0, h * 0.2, 0, w * 0.94, h * 0.35, d * 0.9, 0xf2f2f2, { paint: true });
-  f.box(-w * 0.1, h * 0.55, 0, w * 0.5, h * 0.3, d * 0.8, 0xf2f2f2, {
-    paint: true,
+  const body = { paint: true, ...PLASTIC };
+  f.box(0, h * 0.2, 0, w * 0.94, h * 0.35, d * 0.9, 0xf2f2f2, {
+    ...body,
+    bevel: h * 0.11,
   });
-  f.box(-w * 0.1, h * 0.6, 0, w * 0.46, h * 0.2, d * 0.84, C.glass);
+  f.box(-w * 0.1, h * 0.55, 0, w * 0.5, h * 0.3, d * 0.8, 0xf2f2f2, {
+    ...body,
+    taper: 0.9,
+    bevel: h * 0.08,
+  });
+  f.box(-w * 0.1, h * 0.6, 0, w * 0.46, h * 0.2, d * 0.84, C.glass, {
+    mat: 'glass',
+  });
   for (const sx of [-1, 1])
     for (const sz of [-1, 1])
-      f.cyl(
-        sx * w * 0.32,
-        h * 0.2,
-        sz * d * 0.46,
-        h * 0.2,
-        h * 0.2,
-        d * 0.14,
-        8,
-        0x25282b,
-        { axis: 'z' },
-      );
+      wheel(f, sx * w * 0.32, h * 0.2, sz * d * 0.46, d * 0.14);
+  if (f.lod === 0) {
+    f.box(
+      w * 0.48,
+      h * 0.2,
+      0,
+      w * 0.04,
+      h * 0.12,
+      d * 0.94,
+      STEEL_DARK,
+      METAL,
+    );
+    f.box(w * 0.12, h * 0.42, 0, w * 0.012, h * 0.16, d * 0.92, STEEL, METAL);
+    f.ball(-w * 0.48, h * 0.46, 0, w * 0.05, h * 0.18, d * 0.2, 0x25282b, {
+      seg: 10,
+      rings: 6,
+    });
+  }
   f.box(-w * 0.1, h * 0.85, 0, w * 0.5, h * 0.06, d * 0.7, TEAL);
   f.ball(w * 0.48, h * 0.4, d * 0.28, h * 0.06, h * 0.06, h * 0.06, LAMP, {
     glow: true,
@@ -745,21 +1028,15 @@ B.research_jeep = fit((f, _v, w, d, h) => {
 });
 B.transport_truck = fit((f, _v, w, d, h) => {
   f.box(-w * 0.1, h * 0.18, 0, w * 0.74, h * 0.1, d * 0.95, 0x6a7076);
-  f.box(w * 0.36, h * 0.18, 0, w * 0.22, h * 0.62, d * 0.92, 0xf2f2f2);
-  f.box(w * 0.42, h * 0.5, 0, w * 0.12, h * 0.26, d * 0.9, C.glass);
-  for (const x of [-0.42, 0.1, 0.34])
-    for (const sz of [-1, 1])
-      f.cyl(
-        x * w,
-        h * 0.16,
-        sz * d * 0.46,
-        h * 0.16,
-        h * 0.16,
-        d * 0.1,
-        8,
-        0x25282b,
-        { axis: 'z' },
-      );
+  f.box(w * 0.36, h * 0.18, 0, w * 0.22, h * 0.62, d * 0.92, 0xf2f2f2, {
+    bevel: h * 0.16,
+    ...PLASTIC,
+  });
+  f.box(w * 0.42, h * 0.5, 0, w * 0.12, h * 0.26, d * 0.94, C.glass, {
+    mat: 'glass',
+  });
+  for (const x of [-0.36, 0.1, 0.34])
+    for (const sz of [-1, 1]) wheel(f, x * w, h * 0.16, sz * d * 0.46, d * 0.1);
   f.ball(-w * 0.12, h * 0.5, 0, w * 0.2, h * 0.2, d * 0.28, 0x8a6a4a, {
     seg: 8,
     rings: 5,
@@ -785,10 +1062,20 @@ B.helicopter = fit((f, _v, w, d, h) => {
   f.ball(w * 0.05, h * 0.5, 0, w * 0.26, h * 0.3, d * 0.34, 0xf2f2f2, {
     seg: 10,
     rings: 6,
+    ...PLASTIC,
   });
-  f.ball(w * 0.18, h * 0.55, 0, w * 0.12, h * 0.16, d * 0.35, C.glass, {
+  if (f.lod === 0) {
+    f.ball(w * 0.04, h * 0.5, 0, w * 0.13, h * 0.305, d * 0.352, TEAL, {
+      seg: 14,
+      rings: 9,
+      ...PLASTIC,
+    });
+    f.box(-w * 0.57, h * 0.55, 0, w * 0.07, h * 0.025, d * 0.4, TEAL);
+  }
+  f.ball(w * 0.18, h * 0.55, 0, w * 0.135, h * 0.17, d * 0.36, C.glass, {
     seg: 8,
     rings: 5,
+    mat: 'glass',
   });
   f.cyl(-w * 0.4, h * 0.55, 0, d * 0.06, d * 0.03, w * 0.5, 6, 0xf2f2f2, {
     axis: 'x',
