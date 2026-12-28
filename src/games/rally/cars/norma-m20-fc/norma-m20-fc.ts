@@ -200,7 +200,12 @@ export const normaM20Fc: CarDef = {
   },
   model: {
     paints: [
-      { name: 'Red and yellow', base: NORMA_RED, design: 'own' },
+      {
+        name: 'Red and yellow',
+        base: NORMA_RED,
+        design: 'own',
+        bonnetNumber: { z: 1.9, height: 0.22, color: '#f2f1ec' },
+      },
       { name: 'Racing blue', base: '#1f5fc4' },
       { name: 'White', base: '#eceeec' },
       { name: 'Red', base: '#b0121a' },
