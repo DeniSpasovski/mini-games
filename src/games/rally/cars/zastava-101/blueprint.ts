@@ -282,3 +282,22 @@ export const SEAM_REAR: P2[] = [
   [-1.067, 0.32],
 ];
 export const DOOR_BOTTOM = 0.32;
+
+/** The two-door body (the Rally Edition): a longer front door, then a fixed side window. */
+export const TWO_DOOR = {
+  seam: -0.66,
+  windows: [
+    [
+      [0.339, 0.897],
+      [0.074, 1.251],
+      [-0.605, 1.259],
+      [-0.605, 0.895],
+    ],
+    [
+      [-0.715, 0.895],
+      [-0.715, 1.26],
+      [-1.055, 1.262],
+      [-1.281, 0.895],
+    ],
+  ] as P2[][],
+};

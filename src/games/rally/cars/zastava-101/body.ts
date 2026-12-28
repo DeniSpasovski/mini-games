@@ -265,7 +265,7 @@ const shellCut: Grooved[] = [];
 
 /**
  * `rally`: the shell for the Rally Edition (cars/zastava-rally), which fits its own nose (grille, lamps, valance),
- * bucket seats and exhaust: leaves out the road car's grille and headlamps, front bumper, seats and rear bench,
+ * bucket seats and exhaust, and has two doors: leaves out the road car's grille and headlamps, front bumper, seats and rear bench,
  * bonnet vents, tail number plate and exhaust pipe, and has a slim chrome rear bumper.
  */
 export function buildZastavaBody(rally = false): {
@@ -427,7 +427,9 @@ export function buildZastavaBody(rally = false): {
       .reverse()
       .map(edge),
   ];
-  const windows = [B.WINDOW_F, B.WINDOW_R].map((w) => roundedPoly(w, 0.035, 5));
+  const windows = (
+    rally ? B.TWO_DOOR.windows : [B.WINDOW_F, B.WINDOW_R]
+  ).map((w) => roundedPoly(w, 0.035, 5));
   for (const s of [1, -1]) {
     const on = (dx: number) => (z: number, y: number) =>
       vtx(s * (B.cabinX(z, y) + dx), y, z, uvSide(s, z, y));
@@ -446,7 +448,8 @@ export function buildZastavaBody(rally = false): {
 
   // The quarter vents' bars, a little proud of the glass (seen from inside too).
   for (const s of [1, -1])
-    for (const bar of B.VENT_BARS)
+    // The two-door's rear side window is one pane.
+    for (const bar of rally ? B.VENT_BARS.slice(0, 1) : B.VENT_BARS)
       trim.sweep(
         bar.map(([z, y]): V3 => [s * B.cabinX(z, y), y, z]),
         () => ({ n: [s, 0, 0], up: [0, 0, 1] }),
@@ -1006,10 +1009,12 @@ export function buildZastavaBody(rally = false): {
       rbox(0.14, 0.095, 0.05, 0.02, s * (mx + 0.115), 0.955, 0.375),
       box(0.08, 0.02, 0.03, s * (mx + 0.03), 0.925, 0.385),
     );
-    for (const [z, y] of [
-      [-0.33, 0.815],
-      [-1.168, 0.805],
-    ])
+    for (const [z, y] of rally
+      ? [[-0.53, 0.815]]
+      : [
+          [-0.33, 0.815],
+          [-1.168, 0.805],
+        ])
       trimParts.push(
         rbox(0.02, 0.036, 0.13, 0.008, s * (sideX(z, y) + 0.006), y, z),
       );

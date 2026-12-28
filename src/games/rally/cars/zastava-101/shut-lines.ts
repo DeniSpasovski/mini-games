@@ -1,4 +1,4 @@
-import { roundedPoly, type P2 } from '../shared/mesh-kit';
+import { roundedPoly, type P2, type V3 } from '../shared/mesh-kit';
 import type { Seam } from '../shared/panel-gaps';
 import * as B from './blueprint';
 
@@ -35,18 +35,22 @@ const aLine = (y: number, off: number) => {
   return a0[0] + ((a1[0] - a0[0]) * (y - a0[1])) / (a1[1] - a0[1]) - off;
 };
 
+/**
+ * Front door with its rear edge at `rear` (z, y); the frame runs up beside the A pillar and along the roof rail.
+ * Listed from the foot of its rear edge to the head, so the rounding leaves both square: the gaps meet the rear
+ * door's in a T.
+ */
+const frontDoor = (rear: number): P2[] => [
+  [rear, B.DOOR_BOTTOM],
+  [B.SEAM_FRONT, B.DOOR_BOTTOM],
+  [B.SEAM_FRONT, 0.86],
+  [aLine(0.9, 0.105), 0.9],
+  [aLine(FRAME_Y, 0.11), FRAME_Y],
+  [rear, FRAME_Y],
+];
 /** Body side: (z, y). */
 const DOORS: P2[][] = [
-  // Front door; the frame runs up beside the A pillar and along the roof rail. Listed from the foot of
-  // its rear edge to the head, so the rounding leaves both square: the gaps meet the rear door's in a T.
-  [
-    [B.SEAM_MID, B.DOOR_BOTTOM],
-    [B.SEAM_FRONT, B.DOOR_BOTTOM],
-    [B.SEAM_FRONT, 0.86],
-    [aLine(0.9, 0.105), 0.9],
-    [aLine(FRAME_Y, 0.11), FRAME_Y],
-    [B.SEAM_MID, FRAME_Y],
-  ],
+  frontDoor(B.SEAM_MID),
   // Rear door: its rear edge follows the C pillar, then the wheel arch.
   // Its top and bottom start and end a little past that gap, to close the T.
   [
@@ -102,7 +106,16 @@ const hatchBottom: P2[] = [
   [HATCH_X, 0.78],
 ];
 
-/** `rally`: the Rally Edition's wide rear arches cover the filler flap. */
+/** The bonnet's front edge on the Rally Edition: across the nose face, a strip above the grille. (x, y). */
+const BONNET_Y = 0.741;
+const bonnetFront: P2[] = [
+  [-0.6, 0.8],
+  [-0.6, BONNET_Y],
+  [0.6, BONNET_Y],
+  [0.6, 0.8],
+];
+
+/** `rally`: two doors, a bonnet that ends above the grille; the wide rear arches cover the filler flap. */
 export function zastavaSeams(rally = false): Seam[] {
   const side = (s: number, path: P2[], closed = false): Seam => ({
     path,
@@ -116,7 +129,8 @@ export function zastavaSeams(rally = false): Seam[] {
     plane: ([x, , z]) => [z, x],
     // The strips of the nose and tail faces under the lips too: the bonnet's and hatch's sides carry on down them.
     on: ([, y, z], [, ny]) =>
-      (y > 0.6 && (ny > 0.3 || z > B.Z_TIP - 0.03)) ||
+      (y > (rally && z > B.Z_TIP - 0.03 ? BONNET_Y + 0.012 : 0.6) &&
+        (ny > 0.3 || z > B.Z_TIP - 0.03)) ||
       (y > 0.73 && z < B.Z_TAIL + 0.03),
   });
   const tail: Seam = {
@@ -128,14 +142,31 @@ export function zastavaSeams(rally = false): Seam[] {
   return [
     ...[1, -1].flatMap((s) => [
       {
-        ...side(s, rounded(DOORS[0], 0.035), true),
+        ...side(
+          s,
+          rally
+            ? roundedPoly(frontDoor(B.TWO_DOOR.seam), 0.035, 4)
+            : rounded(DOORS[0], 0.035),
+          true,
+        ),
         wide: DOOR_WIDE,
       },
-      { ...side(s, rounded(DOORS[1], 0.02)), wide: DOOR_WIDE },
+      ...(rally
+        ? []
+        : [{ ...side(s, rounded(DOORS[1], 0.02)), wide: DOOR_WIDE }]),
       top(bonnetSide(s)),
     ]),
     // Filler flap on the left rear wing.
-    ...(rally ? [] : [side(1, roundedPoly(FILLER, 0.02, 3), true)]),
+    ...(rally
+      ? [
+          {
+            path: rounded(bonnetFront, 0.012),
+            plane: ([x, y]: V3): P2 => [x, y],
+            on: ([, y, z]: V3, [, , nz]: V3) =>
+              y > 0.7 && z > B.Z_TIP - 0.05 && nz > 0.7,
+          },
+        ]
+      : [side(1, roundedPoly(FILLER, 0.02, 3), true)]),
     top(bonnetRear),
     top(rounded(hatchTop, 0.04)),
     tail,
