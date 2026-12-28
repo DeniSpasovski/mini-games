@@ -148,14 +148,13 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
           );
       });
     }
-    // The same pair over the tail, clear of the lamps: rear screen frame, hatch and tail panel.
+    // The same pair over the tail, clear of the lamps: hatch and tail panel.
     for (const s of [1, -1])
       for (const [d0, d1, color] of BAND) {
         const [x0, x1] = [s * (0.33 - d0), s * (0.33 - d1)];
         on('rear', () => fill(rect(x0, 0.15, x1, 0.8), rearPx, color));
         on('top', () => {
           fill(rect(-2.2, x0, -1.66, x1), topPx, color);
-          fill(rect(-1.31, x0, -1.16, x1), topPx, color);
         });
       }
   }
