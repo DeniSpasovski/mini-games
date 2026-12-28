@@ -31,6 +31,7 @@
   },
   {
     "id": "ajvatovci-night",
+    "quality": "medium",
     "file": "src/games/rally/maps/ajvatovci/screenshots/night.jpg",
     "stage": "ajvatovci",
     "car": "skoda_rally",
@@ -81,6 +82,7 @@
   },
   {
     "id": "jackie-night",
+    "quality": "medium",
     "file": "src/games/rally/maps/jackie/screenshots/night.jpg",
     "stage": "jackie",
     "car": "ford_gt3",
@@ -121,6 +123,7 @@
   },
   {
     "id": "petralica-night",
+    "quality": "medium",
     "file": "src/games/rally/maps/petralica/screenshots/night.jpg",
     "stage": "petralica",
     "car": "skoda_rally",
@@ -161,6 +164,7 @@
   },
   {
     "id": "rattler-night",
+    "quality": "medium",
     "file": "src/games/rally/maps/rattler/screenshots/night.jpg",
     "stage": "rattler",
     "car": "subie_wrx_sti",
