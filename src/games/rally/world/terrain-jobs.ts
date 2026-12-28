@@ -1,5 +1,6 @@
 import { WorkerPool } from '../../../shared/worker-pool';
 import type { Season } from '../season';
+import type { PackedObjects } from './gen-cache';
 import type { HeightArrays } from './heightfield';
 import type { PlantBox } from './plant-samples';
 import type { SkyTileJob } from './sky-bake';
@@ -15,6 +16,8 @@ export interface TerrainScope {
   gpuGrass?: boolean;
   /** The page's `shaderGrass()` (world/shader-grass.ts). */
   shaderGrass?: boolean;
+  /** Free drive: the deep woods keep every tree (`World` `thinDeep`). */
+  everyTree?: boolean;
 }
 
 export type TerrainJob = { id: number; scope: TerrainScope } & (
@@ -25,6 +28,8 @@ export type TerrainJob = { id: number; scope: TerrainScope } & (
   | { kind: 'plants'; box: PlantBox }
   /** The paving of a chunk of the road network (v2/net-chunks.ts). */
   | { kind: 'roads'; chunk: number }
+  /** What stands on some chunks (world/placed-chunks.ts). */
+  | { kind: 'placed'; cells: (readonly [cx: number, cz: number])[] }
   /** The roads the stage loads with (v2/mesh.ts `netGeometry`). */
   | { kind: 'network' }
   | {
@@ -58,6 +63,8 @@ export interface TerrainAnswer {
   /** A road chunk's meshes. */
   roads?: ChunkMesh[];
   network?: NetGeometry<PackedGeometry>;
+  /** Each asked chunk's objects (null: they cannot be packed). */
+  placed?: (PackedObjects | null)[];
 }
 
 // One worker: it holds a whole World of the stage (memory), and one keeps up with the streamer at rally speed (more
@@ -79,22 +86,29 @@ export const warmTerrainWorker = (): boolean => workers().available;
 
 /** Jobs the worker holds at once: one to work on and the next, so it never waits for this thread. */
 const IN_HAND = 2;
+/** Who goes first in the queue: what a late answer shows of soonest. */
+export const LANE = {
+  /** Grass tiles and plants: a few ms each, but behind a map's slow ground tiles they came after the car had passed. */
+  grass: 0,
+  ground: 1,
+  /** Ground asked for long before it is needed (`TerrainRenderer.request`). */
+  early: 2,
+} as const;
 interface Waiting {
   job: object;
-  small: boolean;
+  lane: number;
   done: (r: TerrainAnswer | null) => void;
 }
 const waiting: Waiting[] = [];
 let inHand = 0;
 
-/**
- * Hands the worker its next jobs. Grass tiles and plants go first: a few ms each, but behind a map's slow ground tiles (0.1 s and
- * more) they came after the car had passed.
- */
+/** Hands the worker its next jobs, by lane (`LANE`), first come first served in each. */
 function next(): void {
   while (inHand < IN_HAND && waiting.length) {
-    const grass = waiting.findIndex((w) => w.small);
-    const [w] = waiting.splice(Math.max(0, grass), 1);
+    let first = 0;
+    for (let i = 1; i < waiting.length; i++)
+      if (waiting[i].lane < waiting[first].lane) first = i;
+    const [w] = waiting.splice(first, 1);
     inHand++;
     const sent = workers().post(w.job, [], (r) => {
       inHand--;
@@ -126,14 +140,14 @@ export class TerrainJobs {
   private send(
     job: object,
     done: (r: TerrainAnswer | null) => void,
-    small = false,
+    lane: number = LANE.ground,
   ): boolean {
     if (this.failed) return false;
     if (!workers().available) {
       this.failed = true;
       return false;
     }
-    waiting.push({ job: { ...job, scope: this.scope }, small, done });
+    waiting.push({ job: { ...job, scope: this.scope }, lane, done });
     next();
     return true;
   }
@@ -142,8 +156,9 @@ export class TerrainJobs {
     cx: number,
     cz: number,
     done: (r: TerrainAnswer | null) => void,
+    lane?: number,
   ): boolean {
-    return this.send({ kind: 'chunk', cx, cz }, done);
+    return this.send({ kind: 'chunk', cx, cz }, done, lane);
   }
 
   grass(
@@ -151,11 +166,11 @@ export class TerrainJobs {
     tz: number,
     done: (r: TerrainAnswer | null) => void,
   ): boolean {
-    return this.send({ kind: 'grass', tx, tz }, done, true);
+    return this.send({ kind: 'grass', tx, tz }, done, LANE.grass);
   }
 
   plants(box: PlantBox, done: (r: TerrainAnswer | null) => void): boolean {
-    return this.send({ kind: 'plants', box }, done, true);
+    return this.send({ kind: 'plants', box }, done, LANE.grass);
   }
 
   /** The road network the stage loads with, made while the page builds other things; null = the page draws it. */
@@ -184,8 +199,9 @@ export class TerrainJobs {
       closed?: boolean;
     },
     done: (r: TerrainAnswer | null) => void,
+    lane?: number,
   ): boolean {
-    return this.send({ kind: 'tile', ...g }, done);
+    return this.send({ kind: 'tile', ...g }, done, lane);
   }
 
   sky(job: SkyTileJob, done: (r: TerrainAnswer | null) => void): boolean {

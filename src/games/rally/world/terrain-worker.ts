@@ -28,6 +28,7 @@ const modules = Promise.all([
   import('./v2/net-geometry'),
   import('./shader-grass'),
   import('./plant-samples'),
+  import('./gen-cache'),
 ]);
 
 type World = InstanceType<Awaited<typeof modules>[2]['World']>;
@@ -46,7 +47,7 @@ const plantSamplers = new WeakMap<
 
 /** The stage's world, one at a time (a new stage drops the old one). */
 function worldFor(s: TerrainScope): Promise<World> {
-  const key = `${s.map}|${s.stage}|${s.season}|${!!s.gpuGrass}|${!!s.shaderGrass}`;
+  const key = `${s.map}|${s.stage}|${s.season}|${!!s.gpuGrass}|${!!s.shaderGrass}|${!!s.everyTree}`;
   if (current?.key !== key) {
     current = {
       key,
@@ -55,7 +56,11 @@ function worldFor(s: TerrainScope): Promise<World> {
         const map = await maps.loadMapDef(s.map);
         scatter.setGpuGrass(!!s.gpuGrass);
         grass.tellShaderGrass(!!s.shaderGrass);
-        return new World(season.mapInSeason(map, s.season), s.stage);
+        return new World(
+          season.mapInSeason(map, s.season),
+          s.stage,
+          !s.everyTree,
+        );
       }),
     };
   }
@@ -111,6 +116,22 @@ scope.onmessage = async (e) => {
       scope.postMessage({ id: job.id, plants } satisfies TerrainAnswer, [
         plants.buffer as ArrayBuffer,
       ]);
+    } else if (job.kind === 'placed') {
+      const { packObjects } = (await modules)[12];
+      await world.streetSpaceReady;
+      const placed = [];
+      for (const [cx, cz] of job.cells)
+        placed.push(
+          packObjects(await sliced(world.scatter.placeSteps(cx, cz))),
+        );
+      scope.postMessage(
+        { id: job.id, placed } satisfies TerrainAnswer,
+        placed.flatMap((p) =>
+          p
+            ? [p.values.buffer as ArrayBuffer, p.shape.buffer as ArrayBuffer]
+            : [],
+        ),
+      );
     } else if (job.kind === 'sky') {
       const height = (x: number, z: number) => world.analytic.height(x, z);
       let heights = skyHeights.get(world);

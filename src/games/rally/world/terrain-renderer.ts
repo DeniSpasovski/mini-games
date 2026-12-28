@@ -12,7 +12,7 @@ import { farShadowCaster } from './far-shadow';
 import { CHUNK_CELLS, deRidge } from './heightfield';
 import type { GenCache } from './gen-cache';
 import { FarGround } from './far-ground';
-import type { TerrainAnswer, TerrainJobs } from './terrain-jobs';
+import { LANE, type TerrainAnswer, type TerrainJobs } from './terrain-jobs';
 import type { TerrainGenerator } from './terrain-gen';
 import {
   getTerrainMaterial,
@@ -242,6 +242,54 @@ export class TerrainRenderer {
     this.planned.x = Infinity;
   }
 
+  /** The low-detail ground, once there is a worker for it (the road network maps' own: their far tiles are too slow to stream). */
+  private farGround(focus: Vector3): FarGround | undefined {
+    const { jobs } = this.opts;
+    if (!this.far && jobs && !jobs.failed && this.world.gen.net) {
+      this.far = new FarGround(this.lim, this.cs, jobs, focus.z);
+      this.far.mesh.renderOrder = GROUND_ORDER;
+      this.group.add(this.far.mesh);
+      for (const t of this.tiles.values()) this.coverTile(t);
+    }
+    return this.far;
+  }
+
+  /**
+   * Has the worker sample the ground round `focus` while the page builds other things (the load); `update` takes it when it
+   * is called. The tiles within `reach` m first, then the low-detail ground, then the other tiles.
+   */
+  request(focus: Vector3, reach: number): void {
+    const { jobs } = this.opts;
+    if (!jobs || jobs.failed) return;
+    this.farGround(focus);
+    this.replan(focus, 0);
+    for (const w of this.todo)
+      if (!this.ask(w, jobs, w.d <= reach ? LANE.ground : LANE.early)) return;
+    this.far?.sample(true);
+    // (without a far ground every tile has to be there: the page begins at the other end, they meet)
+    if (!this.far) this.todo.reverse();
+  }
+
+  /**
+   * Whether every tile is there, or those within `reach` m where the low-detail ground lies past them (`whole`: and is there,
+   * so the stage can open).
+   */
+  ready(reach: number, whole = false): boolean {
+    if (this.pending === 0) return true;
+    if (!this.far || (whole && !this.far.whole)) return false;
+    return (this.todo[this.next]?.d ?? Infinity) > reach;
+  }
+
+  /** A new plan for `focus`, `h` m over the ground. */
+  private replan(focus: Vector3, h: number): void {
+    this.planned = { x: focus.x, z: focus.z, h };
+    this.heightAbove = h;
+    this.plan(focus);
+    this.pending = this.todo.length;
+    if (this.world.map.culverts)
+      setCulvertHoles(this.world.gen.culverts, focus.x, focus.z);
+  }
+
   /**
    * Load / unload / re-LOD tiles around `focus`. Returns true when nothing
    * is left to build. `heightAboveGround` makes LODs coarser for aerial views.
@@ -253,15 +301,7 @@ export class TerrainRenderer {
     const p = this.planned;
     const h = Math.max(0, heightAboveGround);
     const moved = Math.hypot(focus.x - p.x, focus.z - p.z, h - p.h) >= REPLAN;
-    const jobsOn = this.opts.jobs && !this.opts.jobs.failed;
-    // (the far ground is the road network maps' own: their far tiles are too slow to stream)
-    if (!this.far && jobsOn && this.world.gen.net) {
-      this.far = new FarGround(this.lim, this.cs, this.opts.jobs!, focus.z);
-      this.far.mesh.renderOrder = GROUND_ORDER;
-      this.group.add(this.far.mesh);
-      for (const t of this.tiles.values()) this.coverTile(t);
-    }
-    if (this.far && jobsOn) this.far.update();
+    if (this.farGround(focus) && !this.opts.jobs?.failed) this.far!.update();
     this.plants?.update(focus);
     if (moved) {
       const mx = focus.x - p.x;
@@ -272,13 +312,7 @@ export class TerrainRenderer {
         this.heading.x = mx / ml;
         this.heading.z = mz / ml;
       }
-      p.x = focus.x;
-      p.z = focus.z;
-      p.h = h;
-      this.heightAbove = h;
-      this.plan(focus);
-      if (this.world.map.culverts)
-        setCulvertHoles(this.world.gen.culverts, focus.x, focus.z);
+      this.replan(focus, h);
     } else if (this.pending === 0) {
       this.world.heightfield.tick();
       return true;
@@ -327,8 +361,9 @@ export class TerrainRenderer {
       // A coarse tile the load generated last time (the disk cache, world/gen-cache.ts).
       const id = `t:${w.cx},${w.cz},${w.span},${w.lod}`;
       if (!job && w.lod > 0) job = this.cache?.take<Vertices>(id);
-      if (!job && jobs) {
-        const r = this.fromWorker(w, jobs, near);
+      const asked = !job && this.inflight.get(spareKey(w))?.r;
+      if (!job && (jobs || asked)) {
+        const r = this.fromWorker(w, this.opts.jobs!, near);
         if (r === 'wait') {
           if (held < 0) held = i;
           continue;
@@ -740,37 +775,7 @@ export class TerrainRenderer {
     const f = this.inflight.get(k);
     if (!f) {
       if (this.inflightOpen >= MAX_INFLIGHT) return near ? undefined : 'wait';
-      const e: { t: number; r?: TerrainAnswer | null } = { t: now };
-      const done = (r: TerrainAnswer | null): void => {
-        this.inflightOpen--;
-        e.r = r;
-        // (the chunk serves the physics too)
-        if (r?.chunk) this.world.heightfield.put(w.cx, w.cz, r.chunk);
-      };
-      this.inflightOpen++;
-      let sent: boolean;
-      if (w.lod === 0) sent = jobs.chunk(w.cx, w.cz, done);
-      else {
-        const step = STEPS[w.lod];
-        const g = this.grid(w.cx, w.cz, w.span, w.lod);
-        sent = jobs.tile(
-          {
-            x: g.x * this.cs,
-            z: g.z * this.cs,
-            d: step * this.world.heightfield.cell,
-            nx: g.nx,
-            nz: g.nz,
-            chunkStep: CHUNK_CELLS / step,
-          },
-          done,
-        );
-      }
-      if (!sent) {
-        this.inflightOpen--;
-        return undefined;
-      }
-      this.inflight.set(k, e);
-      return 'wait';
+      return this.ask(w, jobs) ? 'wait' : undefined;
     }
     if (f.r === undefined) {
       // (a near tile late from the worker is begun here, and taken from there if that comes first)
@@ -779,6 +784,45 @@ export class TerrainRenderer {
     this.inflight.delete(k);
     if (!f.r) return undefined;
     return w.lod === 0 ? { sink: f.r.sink } : { tile: f.r.tile };
+  }
+
+  /** Hands tile `w` to the worker; its answer comes into `inflight`. With a `lane`: ahead of its time, not one of the MAX_INFLIGHT. */
+  private ask(w: Want, jobs: TerrainJobs, lane?: number): boolean {
+    const open = lane === undefined ? 1 : 0;
+    const e: { t: number; r?: TerrainAnswer | null } = {
+      t: performance.now(),
+    };
+    const done = (r: TerrainAnswer | null): void => {
+      this.inflightOpen -= open;
+      e.r = r;
+      // (the chunk serves the physics too)
+      if (r?.chunk) this.world.heightfield.put(w.cx, w.cz, r.chunk);
+    };
+    this.inflightOpen += open;
+    let sent: boolean;
+    if (w.lod === 0) sent = jobs.chunk(w.cx, w.cz, done, lane);
+    else {
+      const step = STEPS[w.lod];
+      const g = this.grid(w.cx, w.cz, w.span, w.lod);
+      sent = jobs.tile(
+        {
+          x: g.x * this.cs,
+          z: g.z * this.cs,
+          d: step * this.world.heightfield.cell,
+          nx: g.nx,
+          nz: g.nz,
+          chunkStep: CHUNK_CELLS / step,
+        },
+        done,
+        lane,
+      );
+    }
+    if (!sent) {
+      this.inflightOpen -= open;
+      return false;
+    }
+    this.inflight.set(spareKey(w), e);
+    return true;
   }
 
   private buildTile(w: Want, sampled?: Vertices, sinkAt?: Float64Array): void {
