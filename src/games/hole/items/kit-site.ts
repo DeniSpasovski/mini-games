@@ -882,15 +882,21 @@ export function bucket(
     hull(
       m,
       [
-        [x + len * 0.02, y0 + h * 0.3, y0 + h * 0.8, t, z + (s * wid) / 2],
-        [x + len * 0.3, y0, y0 + h, t, z + (s * wid) / 2],
-        [x + len * 0.86, y0, y0 + h * 0.28, t, z + (s * wid) / 2],
+        [
+          x + len * 0.02,
+          y0 + h * 0.3,
+          y0 + h * 0.8,
+          t,
+          z + s * (wid / 2 + 0.015),
+        ],
+        [x + len * 0.3, y0, y0 + h, t, z + s * (wid / 2 + 0.015)],
+        [x + len * 0.845, y0, y0 + h * 0.28, t, z + s * (wid / 2 + 0.015)],
       ],
       color,
       o,
     );
   // the steel lip and its teeth
-  m.box(x + len * 0.86, y0, z, len * 0.08, t * 1.9, wid + t, S.steelDark, {
+  m.box(x + len * 0.86, y0, z, len * 0.08, t * 2.3, wid + t, S.steelDark, {
     mat: 'metal',
   });
   const n = m.lod === 0 ? (o.teeth ?? 4) : 0;
