@@ -198,8 +198,7 @@ export function buildCityDecor(map: MapData): Group {
       const x = (x0 + x1) / 2;
       const z = (z0 + z1) / 2;
       const wet = map.rects.some(
-        (w) =>
-          w.y === CANAL_Y && x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1,
+        (w) => w.y === CANAL_Y && x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1,
       );
       if (!wet) s.flat(x0, z0, x1, z1, 0.0185, LOOK.gutter);
     }
@@ -363,10 +362,7 @@ export function buildCityDecor(map: MapData): Group {
       const s = rng.pick([-1, 1]) * rng.range(0.6, 2);
       const len = rng.range(2.5, 6);
       const k = rng.pick([0.9, 1.09]);
-      const p = [
-        pt(a, t, s),
-        pt(a, t, s + Math.sign(s) * rng.range(1.6, 2.6)),
-      ];
+      const p = [pt(a, t, s), pt(a, t, s + Math.sign(s) * rng.range(1.6, 2.6))];
       const far = a.axis === 'z' ? p[1][0] - a.mid : p[1][1] - a.mid;
       so.quad(
         [p[0], p[1], pt(a, t + len, far), pt(a, t + len, s)],
@@ -379,7 +375,15 @@ export function buildCityDecor(map: MapData): Group {
       const end = dir > 0 ? a.t1 : a.t0;
       if (!rng.chance(0.6)) continue;
       const [x, z] = pt(a, end - dir * rng.range(6, 9), sign * 2.5);
-      blob(so, x, z, rng.range(0.6, 1.1), 0.018, LOOK.tyre - 0x050505, LOOK.road);
+      blob(
+        so,
+        x,
+        z,
+        rng.range(0.6, 1.1),
+        0.018,
+        LOOK.tyre - 0x050505,
+        LOOK.road,
+      );
     }
     so.surf = 'none';
   }
@@ -597,14 +601,24 @@ function slabs(
         r.x0 + (i + 1) * w,
         r.z0 + (j + 1) * d,
         r.y,
-        tone(color, 1 + ((i + j) % 2 ? vary : -vary) + rng.range(-0.012, 0.012)),
+        tone(
+          color,
+          1 + ((i + j) % 2 ? vary : -vary) + rng.range(-0.012, 0.012),
+        ),
       );
   if (joint === undefined) return;
   const y = r.y + 0.001;
   for (let i = 1; i < n; i++)
     so.flat(r.x0 + i * w - 0.06, r.z0, r.x0 + i * w + 0.06, r.z1, y, joint);
   for (let j = 1; j < m; j++)
-    so.flat(r.x0, r.z0 + j * d - 0.06, r.x1, r.z0 + j * d + 0.06, y + 0.001, joint);
+    so.flat(
+      r.x0,
+      r.z0 + j * d - 0.06,
+      r.x1,
+      r.z0 + j * d + 0.06,
+      y + 0.001,
+      joint,
+    );
 }
 
 /** Four strips of width `w` along the inside of a rect. */

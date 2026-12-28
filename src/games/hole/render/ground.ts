@@ -3,12 +3,7 @@ import { Noise2D } from '../../../shared/noise';
 import type { Surface } from '../items/surfaces';
 import { COLORS } from '../map/generate';
 import { coastRadius, insideIsland, type MapData } from '../map/types';
-import {
-  LOOK,
-  blendQuad,
-  buildCityDecor,
-  tone,
-} from './city-decor';
+import { LOOK, blendQuad, buildCityDecor, tone } from './city-decor';
 import { createGroundMaterial } from './materials';
 import { Soup } from './soup';
 import { buildWater } from './water';
@@ -53,8 +48,7 @@ export function buildGround(map: MapData): Group {
   const size = 5;
   const R = Math.ceil(Math.max(...map.coast) / size);
   const grassAt = (x: number, z: number, stripe: number): number => {
-    const inside =
-      coastRadius(map.coast, Math.atan2(z, x)) - Math.hypot(x, z);
+    const inside = coastRadius(map.coast, Math.atan2(z, x)) - Math.hypot(x, z);
     const fade = Math.min(1, Math.max(0, (inside - map.beachWidth - 3) / 12));
     const patches =
       noise.noise2(x / 34, z / 34) * 0.07 + noise.noise2(x / 9, z / 9) * 0.035;
