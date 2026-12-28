@@ -466,6 +466,18 @@ const BOOT_REVERSE = 2.4;
 /** Livery brightness (linear) inside a recess (CarModel.recessMaterial). */
 const RECESS_SHADE = 0.12;
 
+/**
+ * Casts a body with both its faces. Three casts with the one turned away from the sun: the bumper's own back, so close
+ * to the road that the shadow map's bias (24 cm, environment.ts) left a strip of sunlight right behind the car.
+ */
+function castWhole(body: Object3D): void {
+  body.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh || !mesh.castShadow) return;
+    for (const m of [mesh.material].flat()) m.shadowSide ??= DoubleSide;
+  });
+}
+
 /** Imported-model parts that never cast a shadow (hidden by the body's own shadow or too small to show). */
 const NO_SHADOW_PARTS = new Set([
   'interior',
@@ -866,6 +878,7 @@ export class CarModel {
               geometry: m.geometry,
               matrix: m.matrixWorld.clone(),
             }));
+            castWhole(obj);
             this.body.add(obj);
             this.brakeLamps = undefined;
             this.setBrake(Math.max(0, this.brakeLevel), this.reversing); // keep the lamp state set before the import landed
