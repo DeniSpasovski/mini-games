@@ -1,5 +1,7 @@
 import { surroundOff } from '../engine/car-reflections';
 import {
+  BufferAttribute,
+  type BufferGeometry,
   CircleGeometry,
   Color,
   Group,
@@ -7,7 +9,6 @@ import {
   LinearMipmapLinearFilter,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   OrthographicCamera,
   PerspectiveCamera,
   Scene,
@@ -22,6 +23,7 @@ import { getCar } from '../cars';
 import { CarModel } from '../cars/shared/car-model';
 import type { RallyBadge } from '../cars/shared/rally-badge';
 import { createDepthOfField } from '../engine/depth-of-field';
+import { ContactShadow } from './contact-shadow';
 import { Environment } from '../engine/environment';
 import type { TyreId } from '../physics/tyres';
 import { SetupBench } from './setup-bench';
@@ -33,7 +35,12 @@ import {
   disposeRenderer,
   onContextLoss,
 } from '../engine/renderer';
-import { getTexture, setTextureAnisotropy } from '../engine/textures';
+import {
+  groundDecoded,
+  groundFirst,
+  groundRest,
+} from '../engine/ground-textures';
+import { setTextureAnisotropy } from '../engine/textures';
 import { getStage, loadStage, STAGES } from '../maps';
 import { mapSeason, stageSeason } from '../maps/shared/climate';
 import { mapInSeason } from '../maps/shared/season-map';
@@ -44,7 +51,11 @@ import { AerialTerrain } from '../world/aerial-terrain';
 import { AerialTrees } from '../world/aerial-trees';
 import { InstanceStreamer } from '../world/instance-streamer';
 import { roadMeshJob } from '../world/road-mesh';
-import { setGroundMoisture, setGroundTint } from '../world/terrain-material';
+import {
+  getTerrainMaterial,
+  setGroundMoisture,
+  setGroundTint,
+} from '../world/terrain-material';
 import { RENDER_MARGIN, World } from '../world/world';
 import {
   cardMesh,
@@ -78,6 +89,21 @@ const ORBIT_ELEVATION = Math.atan2(0.7, 0.95);
  */
 const CARD_QUADS = 34000;
 const CARD_TEXTURE = 2048;
+
+/** The turntable's ground: the stages' own scanned gravel (the terrain material, every vertex pure gravel). */
+function gravelPad(): BufferGeometry {
+  // (flat in the geometry: the terrain shader takes object normals as world normals)
+  const geo = new CircleGeometry(120, 48).rotateX(-Math.PI / 2);
+  const count = geo.getAttribute('position').count;
+  const splat = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) splat[i * 4 + 3] = 1;
+  geo.setAttribute('splat', new BufferAttribute(splat, 4));
+  geo.setAttribute(
+    'ground',
+    new BufferAttribute(new Float32Array(count * 2), 2),
+  );
+  return geo;
+}
 
 /**
  * Aerial preview of one map (built once per map, kept while the menu is open).
@@ -177,6 +203,8 @@ export class Showroom {
   private dof?: ReturnType<typeof createDepthOfField>;
   private ground: Mesh;
   private model?: CarModel;
+  /** The stages' soft patch under the car (contact-shadow.ts). */
+  private contact?: ContactShadow;
   /** Setup screen: the car's tyres and coil-overs, one little studio per picker box (setup-bench.ts). */
   private bench?: SetupBench;
   private benchCar = '';
@@ -240,19 +268,12 @@ export class Showroom {
       this.dof = createDepthOfField(this.renderer, quality.antialias);
     if (import.meta.env.DEV)
       (globalThis as { __showroom?: Showroom }).__showroom = this;
-    const tex = getTexture('gravel').clone();
-    tex.repeat.set(40, 40);
-    tex.needsUpdate = true;
-    this.ground = new Mesh(
-      new CircleGeometry(120, 48),
-      // Little IBL: the studio softboxes are for the car's paint, not the gravel.
-      new MeshStandardMaterial({
-        map: tex,
-        roughness: 1,
-        envMapIntensity: 0.35,
-      }),
-    );
-    this.ground.rotation.x = -Math.PI / 2;
+    // The pad draws the gravel alone: a small copy of it first, the other scans when something needs them.
+    // (WebGPU does not upload a scan again for a pad already on screen)
+    groundFirst('gravel', (scan) => {
+      if (this.running) this.renderer.initTexture(scan);
+    });
+    this.ground = new Mesh(gravelPad(), getTerrainMaterial());
     this.ground.receiveShadow = true;
     this.pad.add(this.ground);
     this.scene.add(this.pad);
@@ -317,6 +338,21 @@ export class Showroom {
     m.setRideHeight(this.ride);
     this.pad.add(m.root);
     this.model = m;
+    this.contact?.mesh.removeFromParent();
+    this.contact?.dispose();
+    const { front, rear, wheelRadius: radius } = def.physics;
+    this.contact = new ContactShadow(
+      {
+        wheels: [front, rear].map((a) => ({
+          mount: { x: a.track / 2, z: a.z },
+          radius,
+        })),
+      },
+      () => 0,
+    );
+    // (the car stands still: the patch is laid once)
+    this.contact.update(m.root);
+    this.pad.add(this.contact.mesh);
     // Loading cue until the real model replaces the grey placeholder.
     this.loadCue.classList.add('on');
     void m.ready.then(() => {
@@ -427,6 +463,8 @@ export class Showroom {
       return old;
     }
     this.scene.remove(old.group);
+    // (a live view draws the map's own ground)
+    groundRest();
     const view = buildMapView(live.map, live.stage, this.quality);
     this.addView(view);
     if (this.wanted === old) this.wanted = view;
@@ -479,6 +517,8 @@ export class Showroom {
   ): Promise<void> {
     if (!import.meta.env.DEV) return; // the baker (and its chunk) never ships
     this.running = false;
+    groundRest();
+    await groundDecoded();
     const { bakeStageCard } = await import('../tools/stage-card-bake');
     for (const id of ids) {
       const own = mapSeason(getStage(id).environment);
@@ -509,6 +549,9 @@ export class Showroom {
       view.group.visible = true;
       this.applyMapLook(view);
     } else {
+      // (a map view leaves its own ground look on the shared material)
+      setGroundTint(CAR_ENV.groundTint, mapSeason(CAR_ENV));
+      setGroundMoisture(null);
       this.env.apply(CAR_ENV, true);
       this.env.update(this.target);
     }
@@ -785,11 +828,12 @@ export class Showroom {
   dispose(): void {
     this.running = false;
     this.model?.dispose();
+    this.contact?.dispose();
     this.bench?.dispose();
     for (const v of this.maps.values()) v.dispose();
     this.ground.geometry.dispose();
-    (this.ground.material as MeshStandardMaterial).map?.dispose();
-    (this.ground.material as MeshStandardMaterial).dispose();
+    // (the stage that follows draws them all, on the same shared material)
+    groundRest();
     this.env.dispose();
     this.dof?.dispose();
     this.uploadTarget.dispose();

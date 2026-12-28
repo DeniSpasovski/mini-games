@@ -25,7 +25,6 @@ interface Gpu {
     face?: number,
   ): Promise<Data>;
   backend: {
-    isWebGPUBackend?: boolean;
     device: GPUDevice;
     get(t: Texture): { texture: GPUTexture };
     generateMipmaps(t: Texture): void;
@@ -62,21 +61,6 @@ export function copyPart(
   const depth = image.depth ?? 1;
   const z = (at as Vector3).z ?? 0;
   const texel = image.data.length / (image.width * image.height * depth);
-  if (!gpu.backend.isWebGPUBackend) {
-    // (the WebGL 2 fallback: into the texture's own copy, all of it goes up again)
-    const to = dst.image as typeof image;
-    if (to.data && to.data !== image.data)
-      for (let k = 0; k < depth; k++)
-        for (let j = 0; j < h; j++) {
-          const from = ((k * image.height + y + j) * image.width + x) * texel;
-          to.data.set(
-            image.data.subarray(from, from + w * texel),
-            (((z + k) * to.height + at.y + j) * to.width + at.x) * texel,
-          );
-        }
-    dst.needsUpdate = true;
-    return;
-  }
   gpu.initTexture(dst);
   const row = image.width * texel * image.data.BYTES_PER_ELEMENT;
   gpu.backend.device.queue.writeTexture(
@@ -114,11 +98,10 @@ export async function readPixels<T extends Data>(
     return out;
   }
   const gpu = renderer as unknown as Gpu;
-  const top = gpu.backend.isWebGPUBackend === true;
   const px = await gpu.readRenderTargetPixelsAsync(
     target,
     x,
-    top ? target.height - y - h : y,
+    target.height - y - h,
     w,
     h,
     0,
@@ -126,9 +109,6 @@ export async function readPixels<T extends Data>(
   );
   const row = px.length / h;
   for (let j = 0; j < h; j++)
-    out.set(
-      px.subarray(j * row, (j + 1) * row) as never,
-      (top ? h - 1 - j : j) * row,
-    );
+    out.set(px.subarray(j * row, (j + 1) * row) as never, (h - 1 - j) * row);
   return out;
 }
