@@ -1,4 +1,5 @@
 import {
+  CatmullRomCurve3,
   CylinderGeometry,
   Quaternion,
   SphereGeometry,
@@ -18,9 +19,11 @@ import {
   clamp,
   lerp,
   roundedPoly,
+  smoothstep,
   vtx,
   type P2,
   type V3,
+  type Vtx,
 } from '../shared/mesh-kit';
 import * as B from '../zastava-101/blueprint';
 import {
@@ -31,7 +34,6 @@ import {
 } from '../zastava-101/body';
 import {
   bulb,
-  dish,
   face,
   frame,
   plane,
@@ -40,75 +42,87 @@ import {
   walls,
   type Plane,
 } from '../zastava-101/lamps';
-import { uvFront, uvSide, uvTop } from '../zastava-101/paint';
+import { uvFront, uvSide } from '../zastava-101/paint';
 import { uvRed, uvStrip } from './paint';
 
 /**
  * Zastava 101 Rally Edition: the road car's shell (cars/zastava-101/body.ts, so its fixes carry over) with the rally
  * kit on it - wide bolt-on arches, air dam, splitter and canards, side skirts, diffuser and twin exhaust, rear wing,
- * the early round-lamp nose with four covered driving lamps, vents, roof scoop, roll cage, bucket seats and mud flaps.
+ * the round-lamp nose with four covered driving lamps, vents, roof scoop, roll cage, bucket seats and mud flaps.
  * Model space as the road car: +X left, +Y up from the ground, +Z forward.
  */
 
-/** Outer face of the arch flares, and of the side skirts (half widths). */
+/** Outer face of the arch flares, and of the side skirts between them (half widths). */
 const FLARE_X = 0.848;
 const SKIRT_X = 0.812;
+/** Ground clearance of the splitter and the air dam's lower edge. */
+const SPLITTER_Y = 0.222;
 
-/** Bolt-on arch: outer outline on the body side (z, y), front bottom -> rear bottom, and the opening's radius. */
+/** A point of a flare's outer edge (z, y); `box` = how much of a box it is there (0 = blends into the body, 1 = stands off it). */
+type EdgePoint = [z: number, y: number, box: number];
+/** Bolt-on arch: outer edge on the body side, front bottom -> rear bottom, and the opening's radius. */
 interface Flare {
   z: number;
   r: number;
-  outline: P2[];
+  /** Smooth runs of the edge; they meet at corners. */
+  edge: EdgePoint[][];
 }
 const FLARES: Flare[] = [
   {
     z: B.AXLE_F,
     r: 0.335,
-    outline: [
-      [1.37, 0.25],
-      [1.355, 0.46],
-      [1.27, 0.63],
-      [1.14, 0.705],
-      [0.8, 0.705],
-      [0.67, 0.625],
-      [0.565, 0.43],
-      [0.55, 0.23],
+    edge: [
+      [
+        [1.4, 0.24, 0],
+        [1.385, 0.42, 0],
+        [1.325, 0.585, 0],
+        [1.205, 0.695, 0],
+        [1.05, 0.738, 0],
+        [0.9, 0.735, 0],
+        [0.77, 0.675, 0],
+        [0.65, 0.53, 0],
+        [0.575, 0.37, 0],
+        [0.545, 0.225, 0],
+      ],
     ],
   },
   {
     z: B.AXLE_R,
     r: 0.318,
-    outline: [
-      [-1.08, 0.23],
-      [-1.095, 0.42],
-      [-1.19, 0.59],
-      [-1.31, 0.682],
-      [-1.63, 0.682],
-      [-1.76, 0.6],
-      [-1.84, 0.44],
-      [-1.86, 0.27],
+    edge: [
+      [
+        [-1.02, 0.225, 0],
+        [-1.05, 0.37, 0],
+        [-1.12, 0.53, 0],
+        [-1.225, 0.66, 0],
+        [-1.36, 0.72, 0],
+        [-1.52, 0.735, 0],
+      ],
+      // Behind the wheel it runs on to the tail lamps as a box, open at the back.
+      [
+        [-1.52, 0.735, 0],
+        [-1.7, 0.735, 0.4],
+        [-1.86, 0.722, 0.9],
+        [-1.915, 0.7, 1],
+        [-1.94, 0.65, 1],
+        [-1.945, 0.57, 1],
+        [-1.93, 0.49, 0.95],
+        [-1.89, 0.41, 0.5],
+        [-1.85, 0.33, 0.1],
+        [-1.835, 0.25, 0],
+      ],
     ],
   },
 ];
 
-/** `n` points evenly spaced along an open polyline. */
-function resample(pts: P2[], n: number): P2[] {
-  const at = [0];
-  for (let i = 1; i < pts.length; i++)
-    at.push(
-      at[i - 1] +
-        Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]),
-    );
-  return Array.from({ length: n }, (_, k) => {
-    const d = (k / (n - 1)) * at[at.length - 1];
-    let i = 0;
-    while (i + 2 < pts.length && at[i + 1] < d) i++;
-    const t = clamp((d - at[i]) / (at[i + 1] - at[i]), 0, 1);
-    return [
-      lerp(pts[i][0], pts[i + 1][0], t),
-      lerp(pts[i][1], pts[i + 1][1], t),
-    ];
-  });
+/** `n` points evenly spaced along a smooth curve through `pts`. */
+function smoothLine(pts: V3[], n: number): V3[] {
+  const curve = new CatmullRomCurve3(
+    pts.map((p) => new Vector3(...p)),
+    false,
+    'centripetal',
+  );
+  return curve.getSpacedPoints(n - 1).map((p) => p.toArray());
 }
 
 const UP = new Vector3(0, 1, 0);
@@ -148,12 +162,48 @@ function plate(
 const finPlate = (soup: Soup, outline: P2[], x: number, t: number) =>
   plate(soup, outline, (z, y, side) => [x + (side - 0.5) * t, y, z]);
 
+/**
+ * Turned part round (a, b) of a plane: profile = [radius, depth] from the back up the outside, over the rim and
+ * down the inside (its surface lies on the left of that path).
+ */
+function lathe(
+  soup: Soup,
+  pl: Plane,
+  a: number,
+  b: number,
+  profile: P2[],
+  segs = 40,
+): void {
+  const at = (i: number, [r, d]: P2): Vtx => {
+    const t = (i / segs) * Math.PI * 2;
+    const [ca, cb] = [a + r * Math.cos(t), b + r * Math.sin(t)];
+    const p = pl.o.map(
+      (o, k) => o + pl.a[k] * ca + pl.b[k] * cb + pl.n[k] * d,
+    ) as V3;
+    return vtx(...p);
+  };
+  for (let i = 0; i < segs; i++) {
+    const t = ((i + 0.5) / segs) * Math.PI * 2;
+    for (let j = 0; j + 1 < profile.length; j++) {
+      const [p, q] = [profile[j], profile[j + 1]];
+      const nr = q[1] - p[1];
+      const nd = p[0] - q[0];
+      const out = pl.n.map(
+        (n, k) => n * nd + (pl.a[k] * Math.cos(t) + pl.b[k] * Math.sin(t)) * nr,
+      ) as V3;
+      soup.quad(at(i, p), at(i + 1, p), at(i + 1, q), at(i, q), out);
+    }
+  }
+}
+
 interface Kit {
   paint: Soup;
-  /** Painted parts whose UVs come from the roof's chart. */
-  roof: Soup;
   trim: Soup;
   carbon: Soup;
+  chromeSoup: Soup;
+  /** White, unpainted: the driving lamps' covers. */
+  white: Soup;
+  lens: Soup;
   trimParts: BufferGeometry[];
   cage: BufferGeometry[];
   chrome: BufferGeometry[];
@@ -161,7 +211,6 @@ interface Kit {
   interiorParts: BufferGeometry[];
   paintParts: BufferGeometry[];
   headDish: Soup;
-  lensParts: BufferGeometry[];
   amberRefl: Soup;
   amberLens: Soup;
 }
@@ -173,196 +222,376 @@ function red(g: BufferGeometry): BufferGeometry {
   return g;
 }
 
-/** Map a part onto the atlas's top chart (plain paint up on the roof). */
-function roofUvs(g: BufferGeometry): BufferGeometry {
-  const p = g.getAttribute('position');
-  const at = g.getAttribute('uv');
-  for (let i = 0; i < p.count; i++) at.setXY(i, ...uvTop(p.getZ(i), p.getX(i)));
-  return g;
-}
+/** Across a flare: [share of the way from its edge to the opening, share of its rise off the body]. */
+const RISE: P2[] = [
+  [0, 0.05],
+  [0.1, 0.065],
+  [0.16, 0.12],
+  [0.23, 0.26],
+  [0.31, 0.46],
+  [0.39, 0.65],
+  [0.48, 0.81],
+  [0.58, 0.92],
+  [0.69, 0.98],
+  [0.8, 1],
+  [0.89, 0.995],
+  [0.95, 0.97],
+  [1, 0.91],
+];
 
 function arches(k: Kit): void {
   for (const f of FLARES) {
-    const outline = resample(f.outline, 34);
+    const runs = f.edge.map((run) =>
+      smoothLine(
+        run.map(([z, y, box]): V3 => [z, y, box]),
+        run.length * 6,
+      ),
+    );
     for (const s of [1, -1]) {
       /** Body side at (z, y), clamped to where the side has one. */
       const skin = (z: number, y: number) =>
         sideX(z, clamp(y, B.lowerEdge(z), B.shoulder(z) - 0.03));
-      /** Cross-section at one outline point: body -> crest -> lip of the opening. */
-      const section = ([z, y]: P2) => {
+      const section = ([z, y, box]: V3) => {
         const dz = z - f.z;
         const dy = y - B.WHEEL_R;
         const d = Math.hypot(dz, dy);
         const lip: P2 = [f.z + (dz / d) * f.r, B.WHEEL_R + (dy / d) * f.r];
-        const at = (t: number): P2 => [lerp(z, lip[0], t), lerp(y, lip[1], t)];
-        const x0 = skin(z, y) - 0.006;
-        const pts: V3[] = (
-          [
-            [0, x0],
-            [0.07, lerp(x0, FLARE_X, 0.55)],
-            [0.2, FLARE_X - 0.012],
-            [0.45, FLARE_X],
-            [0.86, FLARE_X],
-            [1, FLARE_X - 0.008],
-          ] as const
-        ).map(([t, x]) => {
-          const [pz, py] = at(t);
-          return [s * x, py, pz];
+        const x0 = skin(z, y);
+        const pts = RISE.map(([t, h]): V3 => {
+          // A box starts high and only leans out a little more towards the wheel.
+          const up = lerp(
+            h,
+            0.5 + 0.5 * Math.sqrt(1 - (1 - Math.min(1, t * 2.4)) ** 2),
+            box,
+          );
+          const over = h * (1 - box);
+          const px = lerp(x0, FLARE_X, up) + (h > 0.9 ? 0 : 0.002 * over);
+          return [s * px, lerp(y, lip[1], t), lerp(z, lip[0], t)];
         });
+        const foot: V3 = [s * (x0 - 0.004), y, z];
         const back: V3 = [s * (skin(...lip) - 0.03), lip[1], lip[0]];
-        return { pts, back, at };
+        return { pts, foot, back };
       };
-      const secs = outline.map(section);
-      k.paint.grid(
-        secs.map(({ pts }) =>
-          pts.map(([x, y, z]) => vtx(x, y, z, uvSide(s, z, y))),
-        ),
-        [s, 0.2, 0],
-      );
-      // Underside of the lip, and the two lower ends.
-      k.trim.grid(secs.map(({ pts, back }) => [vtx(...pts[5]), vtx(...back)]));
-      for (const e of [secs[0], secs[secs.length - 1]])
+      const uvAt = ([x, y, z]: V3) => vtx(x, y, z, uvSide(s, z, y));
+      const all = runs.map((run) => run.map(section));
+      for (const secs of all) {
+        k.paint.grid(
+          secs.map(({ pts }) => pts.map(uvAt)),
+          [s, 0.2, 0],
+        );
+        // The edge's own thickness, or the box's wall, down to the body.
+        for (let i = 0; i + 1 < secs.length; i++) {
+          const [a, b] = [secs[i], secs[i + 1]];
+          const out: V3 = [
+            0,
+            a.foot[1] - B.WHEEL_R + (b.foot[1] - B.WHEEL_R),
+            a.foot[2] - f.z + (b.foot[2] - f.z),
+          ];
+          k.paint.quad(
+            uvAt(a.foot),
+            uvAt(b.foot),
+            uvAt(b.pts[0]),
+            uvAt(a.pts[0]),
+            out,
+          );
+        }
+        // Underside of the lip.
+        k.trim.grid(
+          secs.map(({ pts, back }) => [
+            vtx(...pts[pts.length - 1]),
+            vtx(...back),
+          ]),
+        );
+      }
+      // The two lower ends.
+      const flat = all.flat();
+      for (const e of [flat[0], flat[flat.length - 1]])
         for (let j = 0; j + 1 < e.pts.length; j++)
           k.trim.tri(vtx(...e.back), vtx(...e.pts[j]), vtx(...e.pts[j + 1]));
-      // Rivets along the joint.
-      for (const [z, y] of resample(f.outline, 14).slice(1, -1)) {
-        const { at } = section([z, y]);
-        const [pz, py] = at(0.16);
-        k.chrome.push(cyl(0.0065, 0.012, 8, s * (FLARE_X - 0.02), py, pz, 'x'));
+      // Rivets along the flange.
+      const line = runs.flat().filter(([, y, box]) => box < 0.05 && y > 0.36);
+      for (let i = 2; i < line.length; i += 4) {
+        const { pts } = section(line[i]);
+        const [a, b] = [pts[0], pts[1]];
+        k.chrome.push(
+          cyl(
+            0.0055,
+            0.006,
+            8,
+            (a[0] + b[0]) / 2 + s * 0.001,
+            (a[1] + b[1]) / 2,
+            (a[2] + b[2]) / 2,
+            'x',
+          ),
+        );
       }
     }
   }
-  // Brake-duct louvres on the back of the rear arches.
-  for (const s of [1, -1])
-    for (let i = 0; i < 6; i++) {
-      const y = 0.4 + i * 0.027;
-      const z = -1.82 - (0.6 - y) * 0.14 + 0.012;
-      k.trimParts.push(box(0.045, 0.012, 0.02, s * 0.795, y, z));
-    }
+  // Louvred outlets in the back of the rear arches' boxes.
+  for (const s of [1, -1]) {
+    const back = plane(
+      [s * 0.75, 0.605, -1.9445],
+      [s, 0, 0],
+      [0, 1, 0],
+      [0, 0, -1],
+    );
+    const hole = roundedPoly(
+      [
+        [-0.034, -0.088],
+        [0.03, -0.088],
+        [0.03, 0.055],
+        [-0.034, 0.09],
+      ],
+      0.008,
+      3,
+    );
+    face(k.trim, back, hole, [], 0.0035);
+    for (let i = 0; i < 6; i++)
+      k.trimParts.push(
+        box(0.05, 0.004, 0.012, s * 0.748, 0.538 + i * 0.025, -1.949, 0.35),
+      );
+  }
 }
 
 function skirts(k: Kit): void {
-  const profile: P2[] = [
-    [0.69, 0.315],
-    [0.775, 0.305],
-    [SKIRT_X - 0.008, 0.28],
-    [SKIRT_X, 0.215],
-    [SKIRT_X - 0.012, 0.198],
+  // Out to the arches' faces at both ends, and a step up ahead of the rear wheel.
+  const zs = [
+    0.6, 0.545, 0.5, 0.44, 0.37, 0.3, 0.1, -0.2, -0.5, -0.66, -0.74, -0.82,
+    -0.9, -0.97, -1.02, -1.1,
   ];
-  const zs = [0.6, 0.2, -0.2, -0.65, -1.12];
-  for (const s of [1, -1]) {
-    k.paint.grid(
-      zs.map((z) => profile.map(([x, y]) => vtx(s * x, y, z, uvSide(s, z, y)))),
-      [s, 0.6, 0],
+  const outer = (z: number) =>
+    lerp(
+      SKIRT_X,
+      FLARE_X - 0.0015,
+      Math.max(smoothstep(0.26, 0.55, z), smoothstep(-0.68, -1.03, z)),
     );
+  const top = (z: number) => 0.318 + 0.075 * smoothstep(-0.6, -0.96, z);
+  for (const s of [1, -1]) {
+    const rows = zs.map((z) => {
+      const x = outer(z);
+      const y = top(z);
+      return (
+        [
+          [sideX(z, Math.max(y + 0.012, B.lowerEdge(z))) - 0.004, y + 0.012],
+          [x - 0.026, y - 0.002],
+          [x - 0.01, y - 0.009],
+          [x - 0.002, y - 0.02],
+          [x, y - 0.036],
+          [x, 0.25],
+          [x - 0.004, 0.236],
+          [x - 0.014, 0.226],
+        ] as P2[]
+      ).map(([px, py]) => vtx(s * px, py, z, uvSide(s, z, py)));
+    });
+    k.paint.grid(rows, [s, 0.6, 0]);
+    // Closed at both ends, in the wheel openings.
+    for (const [row, z] of [
+      [rows[0], zs[0]],
+      [rows[rows.length - 1], zs[zs.length - 1]],
+    ] as const)
+      for (let j = 0; j + 1 < row.length; j++)
+        k.trim.tri(vtx(s * 0.66, 0.24, z), row[j], row[j + 1]);
     k.carbon.grid(
-      zs.map((z) => [
-        vtx(s * (SKIRT_X - 0.012), 0.198, z),
-        vtx(s * (SKIRT_X + 0.004), 0.19, z),
-        vtx(s * (SKIRT_X + 0.004), 0.178, z),
-        vtx(s * 0.69, 0.19, z),
-      ]),
+      zs.map((z) => {
+        const x = outer(z);
+        return [
+          vtx(s * (x - 0.014), 0.226, z),
+          vtx(s * (x + 0.003), 0.221, z),
+          vtx(s * (x + 0.003), 0.211, z),
+          vtx(s * 0.69, 0.216, z),
+        ];
+      }),
     );
   }
 }
 
-/** Half of the air dam's outline in plan (x, z), from beside the front wheel to the centre. */
-const DAM: P2[] = [
-  [0.8, 1.34],
-  [0.8, 1.47],
-  [0.775, 1.565],
-  [0.71, 1.615],
-  [0.6, 1.64],
-  [0.3, 1.652],
-  [0, 1.655],
+/** Half of the air dam's lower edge in plan (x, z), from beside the front wheel to the centre. */
+const DAM = smoothLine(
+  [
+    [FLARE_X - 0.002, 0, 1.325],
+    [FLARE_X - 0.002, 0, 1.42],
+    [0.828, 0, 1.515],
+    [0.77, 0, 1.59],
+    [0.67, 0, 1.63],
+    [0.5, 0, 1.65],
+    [0.34, 0, 1.655],
+  ],
+  22,
+).map(([x, , z]): P2 => [x, z]);
+/** The dam's surface: [share of the way in to the body, height]. */
+const DAM_SECTION: P2[] = [
+  [0.07, SPLITTER_Y + 0.004],
+  [0.02, SPLITTER_Y + 0.01],
+  [0, SPLITTER_Y + 0.02],
+  [0.015, SPLITTER_Y + 0.034],
+  [0.215, 0.372],
+  [0.25, 0.386],
+  [0.31, 0.395],
+  [1, 0.408],
+];
+/** A point of the dam: from its lower edge towards the body behind. */
+const onDam = ([x, z]: P2, inset: number, y: number): V3 => [
+  lerp(x, clamp(x, -0.69, 0.69), inset),
+  y,
+  lerp(z, Math.min(z, 1.5), inset),
 ];
 
 function airDam(k: Kit): void {
   const path: P2[] = [
     ...DAM,
-    ...DAM.slice(0, -1)
-      .reverse()
-      .map(([x, z]): P2 => [-x, z]),
-  ];
-  // Cross-section: [inset from the outline, height]; the top shelf runs back to the nose panel.
-  const section: P2[] = [
-    [0.03, 0.165],
-    [0, 0.185],
-    [0, 0.355],
-    [0.014, 0.378],
-    [0.15, 0.4],
+    [0.17, 1.655],
+    [0, 1.655],
+    [-0.17, 1.655],
+    ...[...DAM].reverse().map(([x, z]): P2 => [-x, z]),
   ];
   k.paint.grid(
-    path.map(([x, z]) =>
-      section.map(([inset, y]) => {
-        // Inset towards the car: sideways on the ends, backwards across the front.
-        const end = clamp((1.62 - z) / 0.12, 0, 1);
-        const px = x - Math.sign(x) * inset * end;
-        const pz = z - inset * (1 - end);
-        return vtx(px, y, pz, uvFront(px, y));
+    path.map((p) =>
+      DAM_SECTION.map(([inset, y]) => {
+        const v = onDam(p, inset, y);
+        return vtx(...v, uvFront(clamp(v[0], -0.8, 0.8), y));
       }),
     ),
     [0, 0.1, 1],
   );
-  // Radiator intake in the middle, brake ducts at the corners.
-  const front = plane([0, 0, 1.656], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
-  const intake = rrect(0, 0.278, 0.6, 0.108, 0.018);
+  // The leaning front face between the two bends: radiator intake in the middle, brake ducts at the corners.
+  const [i0, y0] = DAM_SECTION[3];
+  const [i1, y1] = DAM_SECTION[4];
+  const lean = Math.atan2((i1 - i0) * 0.155, y1 - y0);
+  const frontAt = (x: number, z: number, ry = 0) =>
+    plane(
+      onDam([x, z], i0, y0),
+      [Math.cos(ry), 0, -Math.sin(ry)],
+      [0, Math.cos(lean), -Math.sin(lean)],
+      [
+        Math.sin(ry) * Math.cos(lean),
+        Math.sin(lean),
+        Math.cos(ry) * Math.cos(lean),
+      ],
+    );
+  const front = frontAt(0, 1.655);
+  const intake = rrect(0, 0.062, 0.62, 0.086, 0.014);
   frame(
     k.trim,
     front,
-    rrect(0, 0.278, 0.63, 0.132, 0.026),
+    rrect(0, 0.062, 0.644, 0.104, 0.022),
     intake,
     -0.004,
-    0.004,
-    -0.002,
+    0.006,
+    0.001,
   );
-  // A core behind a coarse stone guard.
-  face(k.trim, front, intake, [], -0.001);
-  for (let i = -9; i <= 9; i++)
-    k.trimParts.push(box(0.004, 0.108, 0.004, i * 0.031, 0.278, 1.657));
-  for (let i = -1; i <= 1; i++)
-    k.trimParts.push(box(0.6, 0.004, 0.004, 0, 0.278 + i * 0.027, 1.658));
-  for (const s of [1, -1])
-    face(k.trim, front, rrect(s * 0.54, 0.235, 0.13, 0.048, 0.01), [], 0.003);
+  // A core behind a fine stone guard.
+  face(k.trim, front, intake, [], 0.001);
+  for (let i = -21; i <= 21; i++)
+    slab(
+      k.carbon,
+      front,
+      i * 0.0143 - 0.0012,
+      i * 0.0143 + 0.0012,
+      0.02,
+      0.104,
+      0.001,
+      0.0036,
+    );
+  for (let i = -2; i <= 2; i++)
+    slab(
+      k.carbon,
+      front,
+      -0.308,
+      0.308,
+      0.062 + i * 0.0145 - 0.0012,
+      0.062 + i * 0.0145 + 0.0012,
+      0.001,
+      0.0042,
+    );
+  for (const s of [1, -1]) {
+    const duct = frontAt(s * 0.545, 1.6462, s * 0.09);
+    const hole = rrect(0, 0.03, 0.12, 0.042, 0.012);
+    frame(
+      k.trim,
+      duct,
+      rrect(0, 0.03, 0.132, 0.054, 0.018),
+      hole,
+      -0.004,
+      0.0035,
+      0.001,
+    );
+    face(k.trim, duct, hole, [], 0.001);
+  }
   // Tow strap.
-  k.paintParts.push(red(box(0.04, 0.1, 0.012, -0.44, 0.235, 1.663)));
+  k.paintParts.push(red(box(0.034, 0.1, 0.01, -0.42, 0.272, 1.666, -lean)));
   // Splitter: a carbon plate under the dam, proud of it all round.
-  const lip: P2[] = [
-    [0.83, 1.335],
-    [0.845, 1.52],
-    [0.815, 1.62],
-    [0.72, 1.685],
-    [0.45, 1.712],
-    [0, 1.72],
-  ];
+  const lip = smoothLine(
+    [
+      [0.862, 0, 1.325],
+      [0.866, 0, 1.45],
+      [0.845, 0, 1.56],
+      [0.775, 0, 1.65],
+      [0.6, 0, 1.692],
+      [0.3, 0, 1.708],
+      [0, 0, 1.71],
+    ],
+    26,
+  ).map(([x, , z]): P2 => [x, z]);
   const outline: P2[] = [
     ...lip,
     ...lip
       .slice(0, -1)
       .reverse()
       .map(([x, z]): P2 => [-x, z]),
-    [-0.72, 1.335],
+    [-0.72, 1.325],
     [-0.6, 1.5],
     [0.6, 1.5],
-    [0.72, 1.335],
+    [0.72, 1.325],
   ];
-  plate(k.carbon, outline, (x, z, side) => [x, 0.145 + side * 0.018, z]);
-  // Canards: two on each corner, rising towards the rear.
-  for (const s of [1, -1])
-    for (const [y, out] of [
-      [0.215, 0.085],
-      [0.32, 0.07],
-    ])
-      plate(
-        k.carbon,
-        [
-          [0.77, 1.6],
-          [0.8 + out, 1.45],
-          [0.8 + out, 1.37],
-          [0.77, 1.38],
-        ],
-        (x, z, side) => [s * x, y + (1.6 - z) * 0.32 + side * 0.008, z],
+  plate(k.carbon, outline, (x, z, side) => [
+    x,
+    SPLITTER_Y - 0.012 + side * 0.014,
+    z,
+  ]);
+  for (const s of [1, -1]) {
+    // A fence at the splitter's rear corner.
+    finPlate(
+      k.carbon,
+      [
+        [1.328, SPLITTER_Y],
+        [1.328, 0.318],
+        [1.36, 0.312],
+        [1.5, SPLITTER_Y],
+      ],
+      s * 0.854,
+      0.007,
+    );
+    // Canard: a winglet sweeping up round the corner, its outer edge turned up.
+    const rows = DAM.slice(0, 12).map((p, i, all) => {
+      const u = 1 - i / (all.length - 1);
+      const q = all[Math.min(all.length - 1, i + 1)];
+      const o = all[Math.max(0, i - 1)];
+      const l = Math.hypot(q[0] - o[0], q[1] - o[1]) || 1;
+      // Outwards in plan (the path runs from the wheel to the centre).
+      const n: P2 = [(q[1] - o[1]) / l, -(q[0] - o[0]) / l];
+      const y = 0.3 + 0.1 * u ** 1.7;
+      const inset = lerp(
+        DAM_SECTION[3][0],
+        DAM_SECTION[4][0],
+        clamp((y - y0) / (y1 - y0), 0, 1.1),
       );
+      const base = onDam(p, inset + 0.05, y);
+      const w = 0.01 + 0.06 * smoothstep(0, 0.55, u);
+      const at = (out: number, up: number) =>
+        vtx(s * (base[0] + n[0] * out), y + up, base[2] + n[1] * out);
+      return [
+        at(0, 0),
+        at(w, 0.003),
+        at(w + 0.005, 0.02 * u + 0.004),
+        at(w, 0.02 * u + 0.004),
+        at(w - 0.004, 0.009),
+        at(0, 0.006),
+      ];
+    });
+    k.carbon.grid(rows);
+    for (const e of [rows[0], rows[rows.length - 1]])
+      for (let j = 1; j + 1 < e.length; j++) k.carbon.tri(e[0], e[j], e[j + 1]);
+  }
 }
 
 /** Height of the hatch's surface near its sides (what the wing's legs stand on). */
@@ -476,33 +705,103 @@ function nosePlane(): Plane {
 }
 const noseZ = (y: number) => B.Z_TIP - B.noseSetback(y);
 
-/** A covered driving lamp facing forward, its face at z. */
+/** A driving lamp under its white cover, facing forward with its rim at z. */
 function spotLamp(k: Kit, x: number, y: number, z: number): void {
-  const r = 0.087;
-  const back = new SphereGeometry(r, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-  back.rotateX(-Math.PI / 2);
-  back.scale(1, 1, 0.75);
-  back.translate(x, y, z - 0.035);
-  k.trimParts.push(flat(back), cyl(r, 0.036, 22, x, y, z - 0.018, 'z', true));
-  const ring = new TorusGeometry(r - 0.003, 0.006, 6, 26);
-  ring.translate(x, y, z);
-  k.trimParts.push(flat(ring));
-  // The white cover, gently domed, with a blank black mark.
-  const cover = new SphereGeometry(
-    r - 0.006,
-    24,
-    6,
-    0,
-    Math.PI * 2,
-    0,
-    Math.PI / 2,
+  const pl = plane([x, y, z], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
+  const bowl = Array.from({ length: 7 }, (_, i): P2 => {
+    const t = (i / 6) * (Math.PI / 2);
+    return [0.03 + 0.056 * Math.sin(t), -0.095 + 0.06 * (1 - Math.cos(t))];
+  });
+  lathe(k.trim, pl, 0, 0, [
+    [0, -0.095],
+    ...bowl,
+    [0.086, -0.012],
+    [0.089, -0.01],
+    [0.089, -0.002],
+    [0.085, 0],
+  ]);
+  lathe(k.white, pl, 0, 0, [
+    [0.0865, -0.006],
+    [0.0875, 0.004],
+    [0.0855, 0.0105],
+    [0.08, 0.0145],
+    [0.072, 0.0155],
+    [0.068, 0.0135],
+    [0.064, 0.0145],
+    [0.045, 0.0185],
+    [0.022, 0.021],
+    [0, 0.0215],
+  ]);
+}
+
+/** Round headlamp at (a, b) of the nose: bucket, chrome ring, reflector, shielded bulb, fluted glass. */
+function headlamp(k: Kit, n: Plane, a: number, b: number): void {
+  const R = 0.075;
+  lathe(k.trim, n, a, b, [
+    [0.091, -0.052],
+    [0.091, 0.001],
+    [0.088, 0.006],
+    [0.083, 0.006],
+  ]);
+  lathe(k.chromeSoup, n, a, b, [
+    [0.084, 0.003],
+    [0.0838, 0.009],
+    [0.0815, 0.0125],
+    [0.0785, 0.0125],
+    [0.0755, 0.009],
+    [R, 0.002],
+  ]);
+  // A deep parabola with a dark socket in the middle.
+  lathe(
+    k.headDish,
+    n,
+    a,
+    b,
+    Array.from({ length: 11 }, (_, i): P2 => {
+      const r = lerp(R, 0.013, i / 10);
+      return [r, 0.003 - 0.05 * (1 - (r / R) ** 2)];
+    }),
   );
-  cover.rotateX(Math.PI / 2);
-  cover.scale(1, 1, 0.22);
-  cover.translate(x, y, z);
-  k.cage.push(flat(cover));
-  k.trimParts.push(rbox(0.04, 0.032, 0.006, 0.008, x - 0.014, y, z + 0.018));
-  k.trimParts.push(box(0.034, 0.008, 0.004, x + 0.03, y, z + 0.016));
+  lathe(k.trim, n, a, b, [
+    [0.014, -0.046],
+    [0, -0.046],
+  ]);
+  k.lights.push(bulb(n, a, b, -0.028, 0.009));
+  lathe(
+    k.chromeSoup,
+    n,
+    a,
+    b,
+    [
+      [0.0125, -0.026],
+      [0.0125, -0.017],
+      [0.009, -0.012],
+      [0, -0.0105],
+    ],
+    20,
+  );
+  // The glass: domed, with vertical flutes moulded in.
+  const flutes = 26;
+  const dome = (x: number, y: number, i: number) =>
+    0.004 +
+    0.012 * (1 - Math.min(1, (x * x + y * y) / (R * R))) -
+    (i % 2 ? 0.0011 : 0);
+  k.lens.grid(
+    Array.from({ length: flutes + 1 }, (_, i) => {
+      const x = lerp(-R, R, i / flutes) * 0.9995;
+      const h = Math.sqrt(R * R - x * x);
+      return Array.from({ length: 11 }, (_, j) => {
+        const y = lerp(-h, h, j / 10);
+        const d = dome(x, y, i);
+        return vtx(
+          ...(n.o.map(
+            (o, c) => o + n.a[c] * (a + x) + n.b[c] * (b + y) + n.n[c] * d,
+          ) as V3),
+        );
+      });
+    }),
+    n.n,
+  );
 }
 
 function nose(k: Kit): void {
@@ -524,36 +823,29 @@ function nose(k: Kit): void {
   const surround = rrect(0, gC, 2 * B.GRILLE_X - 0.012, gH - 0.012, 0.07);
   face(k.trim, n, opening, [surround], -0.008);
   walls(k.trim, n, surround, -0.008, -0.05, true);
-  face(k.trim, n, surround, [], -0.05);
-  for (let i = 1; i < 10; i++) {
-    const b = lerp(gC - gH / 2 + 0.008, gC + gH / 2 - 0.008, i / 10);
-    slab(k.trim, n, -0.4, 0.4, b - 0.003, b + 0.003, -0.044, -0.016);
+  const LAMP_X = 0.487;
+  face(
+    k.trim,
+    n,
+    surround,
+    [1, -1].map((s) =>
+      Array.from({ length: 32 }, (_, i): P2 => {
+        const t = (i / 32) * Math.PI * 2;
+        return [s * LAMP_X + 0.085 * Math.cos(t), gC + 0.085 * Math.sin(t)];
+      }),
+    ),
+    -0.05,
+  );
+  for (let i = 1; i < 12; i++) {
+    const b = lerp(gC - gH / 2 + 0.008, gC + gH / 2 - 0.008, i / 12);
+    // Up to the headlamps' buckets.
+    const clear = Math.sqrt(Math.max(0, 0.09 ** 2 - (b - gC) ** 2));
+    const end = LAMP_X - clear;
+    slab(k.trim, n, -end, end, b - 0.0025, b + 0.0025, -0.044, -0.014);
   }
-  // Blank shield in the middle.
-  const shield = rrect(0, gC, 0.048, 0.07, 0.012);
-  const shieldIn = rrect(0, gC, 0.036, 0.056, 0.008);
-  walls(k.trim, n, shield, -0.04, -0.008);
-  const chrome = new Soup();
-  face(chrome, n, shield, [shieldIn], -0.008);
-  walls(chrome, n, shieldIn, -0.008, -0.012, true);
-  k.chrome.push(chrome.geometry(30));
-  face(k.trim, n, shieldIn, [], -0.012);
+  const y = 0.6 + gC * Math.cos(B.NOSE_LEAN);
   for (const s of [1, -1]) {
-    // Round headlamp: chrome ring, reflector and bulb, domed glass.
-    const x = s * 0.497;
-    const y = 0.6 + gC * Math.cos(B.NOSE_LEAN);
-    const z = noseZ(y);
-    dish(k.headDish, n, x, gC, 0.15, 0.15, 0.075, -0.006, 0.042, 5);
-    const ring = new TorusGeometry(0.08, 0.008, 8, 30);
-    ring.rotateX(-B.NOSE_LEAN);
-    ring.translate(x, y, z);
-    k.chrome.push(flat(ring));
-    k.lights.push(bulb(n, x, gC, -0.032, 0.012));
-    const lens = new SphereGeometry(0.13, 24, 6, 0, Math.PI * 2, 0, 0.617);
-    lens.rotateX(Math.PI / 2 - B.NOSE_LEAN);
-    const out = 0.004 - 0.106;
-    lens.translate(x, y - out * Math.sin(B.NOSE_LEAN), z + out);
-    k.lensParts.push(flat(lens));
+    headlamp(k, n, s * LAMP_X, gC);
     // Indicator outboard of the grille.
     const ix = s * 0.63;
     frame(
@@ -587,17 +879,22 @@ function nose(k: Kit): void {
       0.012,
       ribs,
     );
-    // The four driving lamps: two over the grille, two lower on brackets over the dam.
-    spotLamp(k, s * 0.252, y, noseZ(y) + 0.075);
-    spotLamp(k, s * 0.375, 0.445, 1.655);
-    k.trimParts.push(
-      tube([s * 0.375, 0.37, 1.63], [s * 0.375, 0.4, 1.6], 0.012),
-      tube(
-        [s * 0.252, y - 0.085, noseZ(y)],
-        [s * 0.252, y - 0.07, noseZ(y) + 0.05],
-        0.01,
-      ),
-    );
+    // The four driving lamps: two over the grille, two lower in front of the dam, on brackets.
+    spotLamp(k, s * 0.252, y, noseZ(y) + 0.085);
+    spotLamp(k, s * 0.375, 0.452, 1.7);
+    for (const e of [0.03, -0.03])
+      k.trimParts.push(
+        tube(
+          [s * 0.375 + e, 0.39, 1.6],
+          [s * 0.375 + e * 0.6, 0.4, 1.655],
+          0.007,
+        ),
+        tube(
+          [s * 0.252 + e, 0.505, noseZ(0.505)],
+          [s * 0.252 + e * 0.6, y - 0.06, noseZ(y) + 0.035],
+          0.007,
+        ),
+      );
   }
   // Cooling slots under the grille.
   for (const x of [-0.195, -0.065, 0.065, 0.195])
@@ -628,7 +925,7 @@ function patch(
   );
 }
 
-/** Raised scoop: a wedge with its mouth at the front. */
+/** Raised scoop, rounded over and narrowing to the back, with an open mouth at the front. */
 function scoop(
   soup: Soup,
   dark: Soup,
@@ -637,48 +934,51 @@ function scoop(
   zFront: number,
   zBack: number,
   h: number,
-  yFront: number,
-  yBack: number,
+  floor: (z: number) => number,
 ): void {
-  finPlate(
-    soup,
-    [
-      [zFront, yFront],
-      [zFront, yFront + h],
-      [zBack, yBack + 0.004],
-      [zBack, yBack - 0.004],
-    ],
-    x,
-    w,
+  const ring = (t: number, inset = 0) => {
+    const z = lerp(zFront, zBack, t);
+    const y = floor(z) - 0.003;
+    const half = (w / 2) * (1 - 0.3 * t * t) - inset;
+    const top = h * (1 - t ** 1.7) - inset;
+    return [
+      [-1, 0],
+      [-0.97, 0.55],
+      [-0.9, 0.88],
+      [-0.78, 1],
+      [0, 1.06],
+      [0.78, 1],
+      [0.9, 0.88],
+      [0.97, 0.55],
+      [1, 0],
+    ].map(([a, b]) => vtx(x + a * half, y + Math.max(0, b * top), z));
+  };
+  const lip = ring(0);
+  const inner = ring(0, 0.006);
+  soup.grid(
+    Array.from({ length: 9 }, (_, i) => ring(i / 8)),
+    [0, 1, 0.2],
   );
-  dark.quad(
-    vtx(x - w * 0.42, yFront + h * 0.18, zFront + 0.002),
-    vtx(x + w * 0.42, yFront + h * 0.18, zFront + 0.002),
-    vtx(x + w * 0.42, yFront + h * 0.8, zFront + 0.002),
-    vtx(x - w * 0.42, yFront + h * 0.8, zFront + 0.002),
-  );
+  soup.grid([lip, inner], [0, 0, 1]);
+  // Inside, back to a dark wall.
+  const deep = ring(0.35, 0.006);
+  dark.grid([inner, deep]);
+  for (let j = 1; j + 1 < deep.length; j++)
+    dark.tri(deep[0], deep[j], deep[j + 1], [0, 0, 1]);
 }
 
 function topSide(k: Kit): void {
   for (const s of [1, -1]) {
     // Bonnet louvres near the front corners.
-    const [x0, x1] = s > 0 ? [0.445, 0.605] : [-0.605, -0.445];
+    const [x0, x1] = s > 0 ? [0.44, 0.58] : [-0.58, -0.44];
     patch(k.trim, x0, x1, 0.93, 1.24, 0.003, bonnetY);
     for (let i = 0; i < 7; i++) {
       const z = 0.95 + i * 0.043;
       patch(k.carbon, x0 + 0.01, x1 - 0.01, z, z + 0.02, 0.011, bonnetY);
     }
-    // Small scoops by the scuttle.
-    scoop(
-      k.carbon,
-      k.trim,
-      s * 0.27,
-      0.16,
-      0.81,
-      0.69,
-      0.028,
-      bonnetY(0.27, 0.81),
-      bonnetY(0.27, 0.69),
+    // Scoops by the scuttle.
+    scoop(k.carbon, k.trim, s * 0.27, 0.23, 0.83, 0.68, 0.034, (z) =>
+      bonnetY(0.27, z),
     );
     // Bonnet pins.
     const y = bonnetY(0.55, 1.42);
@@ -688,17 +988,7 @@ function topSide(k: Kit): void {
     );
   }
   // Roof scoop and aerial.
-  scoop(
-    k.roof,
-    k.trim,
-    0,
-    0.19,
-    0.08,
-    -0.13,
-    0.038,
-    B.centre(0.08) - 0.003,
-    B.centre(-0.13),
-  );
+  scoop(k.carbon, k.trim, 0, 0.27, 0.12, -0.17, 0.05, B.centre);
   k.trimParts.push(
     cyl(0.014, 0.012, 10, 0, B.centre(-0.22) + 0.004, -0.22, 'y'),
     tube([0, B.centre(-0.22), -0.22], [0, 1.66, -0.4], 0.0035, 5),
@@ -800,9 +1090,11 @@ export function buildZastavaRallyBody(): {
   const base = buildZastavaBody(true);
   const k: Kit = {
     paint: new Soup(),
-    roof: new Soup(),
     trim: new Soup(),
     carbon: new Soup(),
+    chromeSoup: new Soup(),
+    white: new Soup(),
+    lens: new Soup(),
     trimParts: [],
     cage: [],
     chrome: [],
@@ -810,7 +1102,6 @@ export function buildZastavaRallyBody(): {
     interiorParts: [],
     paintParts: [],
     headDish: new Soup(),
-    lensParts: [],
     amberRefl: new Soup(),
     amberLens: new Soup(),
   };
@@ -827,22 +1118,17 @@ export function buildZastavaRallyBody(): {
     ...more: BufferGeometry[]
   ): BufferGeometry => mergeAll(a ? [a, ...more] : more);
   return {
-    paint: mergeAll([
-      base.paint,
-      k.paint.geometry(35),
-      roofUvs(k.roof.geometry(30)),
-      ...k.paintParts,
-    ]),
+    paint: mergeAll([base.paint, k.paint.geometry(35), ...k.paintParts]),
     parts: {
       ...p,
       trim: add(p.trim, k.trim.geometry(40), ...k.trimParts),
       carbon: add(p.carbon, k.carbon.geometry(30)),
       lights: add(p.lights, ...k.lights),
       interior: add(p.interior, ...k.interiorParts),
-      cage: add(p.cage, ...k.cage),
-      chrome: add(p.chrome, ...k.chrome),
-      headReflector: add(p.headReflector, k.headDish.geometry(30)),
-      lens: add(p.lens, ...k.lensParts),
+      cage: add(p.cage, k.white.geometry(40), ...k.cage),
+      chrome: add(p.chrome, k.chromeSoup.geometry(40), ...k.chrome),
+      headReflector: add(p.headReflector, k.headDish.geometry(35)),
+      lens: add(p.lens, k.lens.geometry(12)),
       amberReflector: add(p.amberReflector, k.amberRefl.geometry(20)),
       amberLens: add(p.amberLens, k.amberLens.geometry(30)),
       amber: p.amber,

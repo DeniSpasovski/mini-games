@@ -128,8 +128,8 @@ export interface CarModelDef {
   glass?: { color: number; opacity: number };
   /** The cockpit as modelled: with it (and see-through glass) the car gets its crew (game/car-crew.ts). */
   cockpit?: Cockpit;
-  /** Paint finish: 'satin' = old weathered paint (rough, thin clearcoat). Default 'gloss'. */
-  paintFinish?: 'gloss' | 'satin';
+  /** Paint finish: 'satin' = old weathered paint (rough, thin clearcoat), 'pearl' = pearl coat. Default 'gloss'. */
+  paintFinish?: 'gloss' | 'satin' | 'pearl';
   /**
    * Car-specific rim + caliper geometry (axis X, outer face +X, see buildWheelGeometries). The returned `tire` is
    * ignored: every tyre comes from cars/shared/tyre-mesh.ts (size + tread per compound).
@@ -166,19 +166,9 @@ export interface CarModelDef {
     /** Roll in the door plane, degrees, + = front edge down (a car whose lines slope). */ tilt?: number;
     /** Imported parts the plate also covers (material names, e.g. a `trim` moulding running across the door). */
     over?: string[];
-    /**
-     * A period start-number disc instead of the plate (white, black ring, the number; no rally name): its diameter on the
-     * doors, plus discs facing up (bonnet) or back (tail) at a point of the body.
-     */
-    round?: {
-      size: number;
-      extra?: {
-        face: 'top' | 'rear';
-        at: [number, number, number];
-        size: number;
-      }[];
-    };
   };
+  /** The start number in a ring on the bonnet too: a point on it (model space) and the ring's diameter. */
+  bonnetNumber?: { at: [number, number, number]; size: number };
   /**
    * Hand-built body (see cars/zastava-101/body.ts). A car needs this or `profile`: it is the body when there is
    * no `gltf`, and the stand-in while / if the GLB fails.

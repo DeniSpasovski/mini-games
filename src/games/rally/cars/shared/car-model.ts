@@ -1028,7 +1028,8 @@ export class CarModel {
   }
 
   /**
-   * Rally door plates on both front doors (car number + rally name); undefined removes them.
+   * Rally door plates on both front doors (car number + rally name), and the number on the bonnet where the car has
+   * one; undefined removes them.
    * Built once the body is final (after an imported model loads).
    */
   setBadge(badge: RallyBadge | undefined): void {
@@ -1040,42 +1041,35 @@ export class CarModel {
     void this.paintTargets.then((targets) => {
       if (this.disposed || this.badgeKey !== key) return;
       this.clearBadge();
-      const { round } = this.def.model.doorBadge;
-      const mat = badgeMaterial(badge, !!round);
-      carEnv(mat);
-      const plates = [
-        ...([1, -1] as const).map((side) =>
-          buildBadgeGeometry(targets, this.def, side),
-        ),
-        ...(round?.extra ?? []).map((d) => buildRoundelGeometry(targets, d)),
-      ];
-      for (const g of plates) {
-        if (!g.getAttribute('position')?.count) {
-          g.dispose();
-          continue;
-        }
+      const plate = badgeMaterial(badge);
+      const plates: [BufferGeometry, MeshStandardMaterial][] = (
+        [1, -1] as const
+      ).map((side) => [buildBadgeGeometry(targets, this.def, side), plate]);
+      const { bonnetNumber } = this.def.model;
+      if (bonnetNumber)
+        plates.push([
+          buildRoundelGeometry(targets, bonnetNumber),
+          badgeMaterial(badge, 'roundel'),
+        ]);
+      for (const [g, mat] of plates) {
+        carEnv(mat);
         const mesh = new Mesh(g, mat);
         mesh.receiveShadow = true;
         mesh.name = 'rally badge';
         this.body.add(mesh);
         this.badgeMeshes.push(mesh);
       }
-      if (!this.badgeMeshes.length) {
-        mat.map?.dispose();
-        mat.dispose();
-      }
     });
   }
 
   private clearBadge(): void {
-    const mat = this.badgeMeshes[0]?.material as
-      MeshStandardMaterial | undefined;
     for (const m of this.badgeMeshes) {
+      const mat = m.material as MeshStandardMaterial;
       m.removeFromParent();
       m.geometry.dispose();
+      mat.map?.dispose();
+      mat.dispose();
     }
-    mat?.map?.dispose();
-    mat?.dispose();
     this.badgeMeshes = [];
   }
 

@@ -142,7 +142,7 @@ export const zastavaRally: CarDef = {
     drivetrain: {
       frontSplit: 1,
       centerLock: 0,
-      frontDiffLock: 450,
+      frontDiffLock: 380,
       rearDiffLock: 0,
     },
     // The road car's hull, out to the arches, and the wing.
@@ -166,8 +166,13 @@ export const zastavaRally: CarDef = {
   },
   model: {
     paints: [
-      { name: 'Rally stripes', base: '#ecebe5', design: 'own' },
-      { name: 'White', base: '#ecebe5' },
+      {
+        name: 'Rally stripes',
+        base: '#eeebe4',
+        finish: 'pearl',
+        design: 'own',
+      },
+      { name: 'Pearl white', base: '#eeebe4', finish: 'pearl' },
       { name: 'Signal red', base: '#b01c1c' },
       { name: 'English green', base: '#004225' },
       { name: 'Dark blue', base: '#1b2b4f' },
@@ -175,17 +180,8 @@ export const zastavaRally: CarDef = {
     rim: { color: '#b4924e', spokes: 14, style: 'spoke', caliper: '#c0141c' },
     wheelModel: 'fiesta_wheel.glb',
     custom: { atlas: zastavaRallyAtlas, build: buildZastavaRallyBody },
-    doorBadge: {
-      z: -0.07,
-      y: 0.62,
-      round: {
-        size: 0.42,
-        extra: [
-          { face: 'top', at: [0, 0.875, 1.1], size: 0.42 },
-          { face: 'rear', at: [-0.34, 0.6, -2.12], size: 0.19 },
-        ],
-      },
-    },
+    doorBadge: { z: -0.07, y: 0.62 },
+    bonnetNumber: { at: [0, 0.875, 1.1], size: 0.42 },
     wipers: zastava101.model.wipers,
     paintFinish: 'gloss',
     glass: { color: 0x2a343c, opacity: 0.4 },

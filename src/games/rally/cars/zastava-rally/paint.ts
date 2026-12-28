@@ -1,14 +1,15 @@
+import { Rng } from '../../../../shared/rng';
 import { atlasKit, type Pt } from '../shared/atlas-painter';
 import type { LiveryInfo } from '../shared/livery';
 import type { CarAtlas } from '../shared/types';
 import { ATLAS } from '../zastava-101/paint';
 
 /**
- * Paint of the Rally Edition, on the road car's atlas layout (cars/zastava-101/paint.ts): the three-colour stripes,
- * lettering and stickers. The atlas's unused bottom chart holds the windscreen sun strip and a red patch (mud flaps,
- * harness). The start numbers are not painted: they are the rally plates (`doorBadge.round`).
+ * Paint of the Rally Edition, on the road car's atlas layout (cars/zastava-101/paint.ts): the three-colour stripes and
+ * the dust of a stage. The atlas's unused bottom chart holds the windscreen sun strip and a red patch (mud flaps,
+ * harness). The start numbers are not painted: door plates and `bonnetNumber`.
  */
-const { K, sidePx, topPx, rearPx } = atlasKit(ATLAS);
+const { K, sidePx, topPx, frontPx, rearPx } = atlasKit(ATLAS);
 const W = Math.ceil(ATLAS.width * K);
 const H = Math.ceil(ATLAS.height * K);
 const uv = ([x, y]: Pt): Pt => [x / W, y / H];
@@ -29,7 +30,6 @@ export const uvRed = uv([
 const NAVY = '#1b2455';
 const YELLOW = '#f0b323';
 const RED = '#c5161d';
-const INK = '#15171b';
 
 /** An open polyline moved `d` to the side (mitred). */
 function offset(pts: Pt[], d: number): Pt[] {
@@ -52,12 +52,14 @@ const BAND: [number, number, string][] = [
   [0.008, 0.066, RED],
 ];
 
-/** Flank stripe (z, y): off the bonnet, level along the doors, up the rear pillar. */
+/** Flank stripe (z, y): off the bonnet, level along the front door, a step up to the handle line, up the rear pillar. */
 const FLANK: Pt[] = [
-  [0.89, 0.955],
-  [0.355, 0.535],
-  [-0.93, 0.535],
-  [-1.62, 1.12],
+  [0.86, 0.985],
+  [0.5, 0.545],
+  [-0.67, 0.545],
+  [-0.915, 0.818],
+  [-1.46, 0.818],
+  [-1.74, 1.2],
 ];
 /** Its run over the bonnet (z, x): in from the wing top, then straight to the nose. */
 const BONNET: Pt[] = [
@@ -72,12 +74,13 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
   ctx.fillRect(0, 0, W, H);
 
   const on = (
-    chart: 'left' | 'right' | 'top' | 'rear',
+    chart: 'left' | 'right' | 'top' | 'front' | 'rear',
     draw: () => void,
   ): void => {
     const [cx, cy] = ATLAS.charts[chart];
     const B = ATLAS.bounds;
-    const w = chart === 'rear' ? B.x[1] - B.x[0] : B.z[1] - B.z[0];
+    const w =
+      chart === 'rear' || chart === 'front' ? B.x[1] - B.x[0] : B.z[1] - B.z[0];
     const h = chart === 'top' ? B.x[1] - B.x[0] : B.y[1] - B.y[0];
     ctx.save();
     ctx.beginPath();
@@ -130,6 +133,15 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
       on('top', () =>
         band(BONNET, (z, x) => topPx(z, s * x) /* mirrored on the right */),
       );
+      // ... and down the bonnet's lip to the grille.
+      on('front', () => {
+        for (const [d0, d1, color] of BAND)
+          fill(
+            rect(s * (0.365 - d0), 0.7, s * (0.365 - d1), 0.8),
+            frontPx,
+            color,
+          );
+      });
     }
     // One stripe over the tail, left of centre: up the tail panel and hatch, and over the rear screen's frame.
     const tail: [number, number, string][] = [
@@ -146,44 +158,12 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
     }
   }
 
-  // Lettering and stickers (our own, no trade marks).
-  for (const s of ['left', 'right'] as const)
-    on(s, () => {
-      text('ZASTAVA', sidePx(s, -1.86, 0.775), 0.044, 0.26, INK);
-      const sticker = (
-        z: number,
-        y: number,
-        w: number,
-        label: string,
-        back: string,
-        ink: string,
-      ) => {
-        const [x, py] = sidePx(s, z, y);
-        ctx.fillStyle = '#f7f7f4';
-        ctx.fillRect(
-          x - (w / 2) * K - 3,
-          py - 0.025 * K - 3,
-          w * K + 6,
-          0.05 * K + 6,
-        );
-        ctx.fillStyle = back;
-        ctx.fillRect(x - (w / 2) * K, py - 0.025 * K, w * K, 0.05 * K);
-        text(label, [x, py], 0.027, w - 0.012, ink);
-      };
-      sticker(0.56, 0.71, 0.17, 'STOJADIN', '#f7f7f4', RED);
-      sticker(-0.95, 0.47, 0.1, '1300', NAVY, '#ffffff');
-      sticker(-0.95, 0.405, 0.1, 'YU', '#f7f7f4', INK);
-    });
-  on('rear', () =>
-    text('ZASTAVA 1300', rearPx(-0.3, 0.74), 0.026, 0.3, INK, 'italic bold'),
-  );
-
-  // Windscreen sun strip (both lines of the lamp covers and flaps live on this chart too).
+  // Windscreen sun strip.
   const [sx, sy] = [(BX + 0.02) * K, (BY + 0.02) * K];
   ctx.fillStyle = NAVY;
   ctx.fillRect(sx - 4, sy - 4, STRIP.w * K + 8, STRIP.h * K + 8);
   text(
-    'ZASTAVA RALLY',
+    'GRAVEL RALLY',
     [sx + (STRIP.w / 2) * K, sy + (STRIP.h / 2) * K],
     0.085,
     STRIP.w * 0.86,
@@ -198,17 +178,48 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
     RED_PATCH[2] * K,
   );
 
-  // A light film of road dust along the sills.
+  // Use: dust thrown up along the sills and behind the wheels, stone chips on the leading edges.
+  const rng = new Rng(1300);
   for (const s of ['left', 'right'] as const)
     on(s, () => {
-      const [, y0] = sidePx(s, 0, 0.45);
-      const [, y1] = sidePx(s, 0, 0.18);
+      const [, y0] = sidePx(s, 0, 0.5);
+      const [, y1] = sidePx(s, 0, 0.2);
       const g = ctx.createLinearGradient(0, y0, 0, y1);
-      g.addColorStop(0, 'rgba(120,100,74,0)');
-      g.addColorStop(1, 'rgba(120,100,74,0.34)');
+      g.addColorStop(0, 'rgba(116,96,70,0)');
+      g.addColorStop(1, 'rgba(116,96,70,0.4)');
       ctx.fillStyle = g;
       ctx.fillRect(0, y0, W, y1 - y0);
+      // Specks thrown back from the front wheels, thinning out along the doors.
+      for (let i = 0; i < 900; i++) {
+        const t = rng.next() ** 2;
+        const [x, y] = sidePx(
+          s,
+          0.5 - t * 1.4,
+          0.22 + rng.next() ** 1.5 * (0.3 - 0.2 * t),
+        );
+        const r = (0.0012 + 0.0022 * rng.next() ** 3) * K;
+        ctx.fillStyle = `rgba(104,86,62,${0.25 + 0.35 * rng.next()})`;
+        ctx.fillRect(x, y, r * 1.5, r);
+      }
     });
+  on('front', () => {
+    const [, y0] = frontPx(0, 0.5);
+    const [, y1] = frontPx(0, 0.22);
+    const g = ctx.createLinearGradient(0, y0, 0, y1);
+    g.addColorStop(0, 'rgba(116,96,70,0)');
+    g.addColorStop(1, 'rgba(116,96,70,0.32)');
+    ctx.fillStyle = g;
+    ctx.fillRect(frontPx(-0.82, 0)[0], y0, 1.64 * K, y1 - y0);
+    ctx.fillStyle = 'rgba(70,66,60,0.55)';
+    for (let i = 0; i < 170; i++) {
+      const [x, y] = frontPx(
+        (rng.next() - 0.5) * 1.6,
+        0.24 + 0.5 * rng.next() ** 1.6,
+      );
+      const r = (0.0008 + 0.0016 * rng.next()) * K;
+      ctx.fillRect(x - r / 2, y - r / 2, r, r * 1.3);
+    }
+  });
 }
 
 export const zastavaRallyAtlas: CarAtlas = { width: W, height: H, paint };

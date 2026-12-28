@@ -407,5 +407,12 @@
     "car": "zastava_101",
     "file": "src/games/rally/cars/zastava-101/screenshots",
     "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-zastava_rally",
+    "kind": "car",
+    "car": "zastava_rally",
+    "file": "src/games/rally/cars/zastava-rally/screenshots",
+    "views": ["front-34", "rear-34", "side"]
   }
 ]

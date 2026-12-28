@@ -82,7 +82,7 @@ model, parts, livery, glTF import) lives in `cars/shared/`.
   car: rally-car-import step 6c.
   `tests/rally/car-fallback.test.ts` checks it; see it with `car-viewer.html?car=<id>&fallback=1`.
 - `model.wheels(radius, width)` = car-specific tyre + rim geometry (a tyre with a `color` attribute is drawn with vertex colours);
-  `model.glass` = window tint; `model.paintFinish: 'satin'` = old paint; `rim.style: 'steel'` = holed steel wheel, no caliper.
+  `model.glass` = window tint; `model.paintFinish: 'satin'` = old paint, `'pearl'` = pearl coat; `rim.style: 'steel'` = holed steel wheel, no caliper.
 - `model.wheelModel` = a wheel GLB made from rim + tyre STLs (`scripts/car-model/wheel-stl-to-glb.mjs`, unit wheel
   space, scaled per car by `cars/shared/stl-wheel.ts`; adds a brake disc + hat + caliper behind the open spokes).
   `skoda_rally_wheel.glb` (the imported model's own rim, `--keep`) is on the Skoda Rally. For another wheel STL, re-measure
