@@ -18,7 +18,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const GAMES = ['rally', 'hole', 'kaboom'];
+export const GAMES = ['rally', 'hole', 'kaboom', 'click-click-connect'];
 const EXT = [
   '',
   '.ts',
@@ -69,7 +69,7 @@ const CAR = /^src\/games\/rally\/cars\/([^/]+)\//;
 const DOCS = [/\.md$/i, /^LICENSE$/, /(^|\/)screenshots\//];
 
 const walk = (dir) =>
-  readdirSync(dir).flatMap((n) => {
+  (existsSync(dir) ? readdirSync(dir) : []).flatMap((n) => {
     const p = join(dir, n);
     return statSync(p).isDirectory() ? walk(p) : [p];
   });

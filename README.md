@@ -8,12 +8,13 @@ for a level, feel free to suggest it!
 
 **Play it in the browser: [games.deni.io](https://games.deni.io)**
 
-| Game                                          | What it is                                                                                                                     |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| [Gravel Rally](src/games/rally/)              | Point-to-point rally on real-world roads (OpenStreetMap + elevation data), custom raycast-vehicle physics                      |
-| [Hole Island](src/games/hole/)                | Touch-first "swallow everything" game on a blocky toy city and a giant toy store                                               |
-| [3, 2, 1 Kabooom](src/games/kaboom/)          | Tilted-3D arena game: animal demolition crew, TNT chain reactions, bots                                                        |
-| [Ballistic Chess](src/games/ballistic-chess/) | Chess where any piece may shoot instead of moving; a link to its own site, [ballistic-chess.com](https://ballistic-chess.com/) |
+| Game                                                  | What it is                                                                                                                     |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| [Gravel Rally](src/games/rally/)                      | Point-to-point rally on real-world roads (OpenStreetMap + elevation data), custom raycast-vehicle physics                      |
+| [Hole Island](src/games/hole/)                        | Touch-first "swallow everything" game on a blocky toy city and a giant toy store                                               |
+| [3, 2, 1 Kabooom](src/games/kaboom/)                  | Tilted-3D arena game: animal demolition crew, TNT chain reactions, bots                                                        |
+| [Click Click Connect](src/games/click-click-connect/) | Join matching animal or car cards with a line until the board is empty (in testing, not on the portal yet)                     |
+| [Ballistic Chess](src/games/ballistic-chess/)         | Chess where any piece may shoot instead of moving; a link to its own site, [ballistic-chess.com](https://ballistic-chess.com/) |
 
 [![Gravel Rally - Zastava at the Ajvatovci start](src/games/rally/screenshots/start.jpg)](src/games/rally/)
 
