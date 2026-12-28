@@ -82,8 +82,13 @@ export function cornerPole(
     0,
   );
   const uv = stub.getAttribute('uv');
+  const up = stub.getAttribute('normal');
   for (let i = 0; i < uv.count; i++)
-    uv.setXY(i, uv.getX(i) * side + 0.4, uv.getY(i) * tall);
+    uv.setXY(
+      i,
+      uv.getX(i) * side + 0.4,
+      uv.getY(i) * (Math.abs(up.getY(i)) > 0.5 ? side : tall),
+    );
   f.add('castPole', weather(stub, tall * 3), '#cbc6b8', {
     matrix: matrix
       .clone()
@@ -91,19 +96,34 @@ export function cornerPole(
   });
   // Straps: two round both, one more up the pole.
   for (const h of [0.42, 1.6]) {
-    const r = radiusAt(foot, h) + 0.012;
-    const end = off + side / 2 + 0.012;
+    const r = radiusAt(foot, h) + 0.006;
+    const half = side / 2 + 0.004;
+    // (the stub leans to the pole by 2 cm a metre)
+    const end = off - 0.02 * h + half;
+    // From the pole's flanks in to the stub's, and across its far face.
     for (const s of [1, -1])
       f.box(
         'metal',
-        [0, h, s * r - 0.006],
-        [end, h + 0.045, s * r + 0.006],
+        [0, h, -0.004],
+        [Math.hypot(end, r - half), h + 0.045, 0.004],
         '#6d747a',
-        { matrix },
+        {
+          matrix: matrix
+            .clone()
+            .multiply(
+              new Matrix4()
+                .makeRotationY(s * Math.atan2(r - half, end))
+                .setPosition(0, 0, s * r),
+            ),
+        },
       );
-    f.box('metal', [end - 0.012, h, -r], [end, h + 0.045, r], '#6d747a', {
-      matrix,
-    });
+    f.box(
+      'metal',
+      [end - 0.004, h, -half],
+      [end + 0.004, h + 0.045, half],
+      '#6d747a',
+      { matrix },
+    );
   }
   const band = (h: number, tallness: number, from: number, arc: number) => {
     const at = (v: number) => radiusAt(foot, v) + 0.008;
