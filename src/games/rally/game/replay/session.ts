@@ -5,6 +5,7 @@
  */
 import type { PerspectiveCamera } from 'three';
 import type { World } from '../../world/world';
+import type { CameraCar } from '../camera-rig';
 import { decodeReplay } from './codec';
 import { ReplayClock, ReplayTrack } from './playback';
 import { ReplayDirector } from './replay-cameras';
@@ -167,6 +168,7 @@ export class ReplaySession {
     world: World,
     camera: PerspectiveCamera,
     cams: TvCamera[],
+    car: CameraCar,
   ) {
     const st = world.stage;
     this.clock = new ReplayClock(track, [st.start, ...st.splits, st.finish]);
@@ -175,6 +177,7 @@ export class ReplaySession {
       (x, z) => world.heightAt(x, z),
       world.stageRoad,
       cams,
+      car,
     );
     // Start a moment before GO: the launch is part of the show.
     this.time = Math.max(0, track.goTime - 1.5);
@@ -184,6 +187,7 @@ export class ReplaySession {
     file: Uint8Array,
     world: World,
     camera: PerspectiveCamera,
+    car: CameraCar,
   ): Promise<ReplaySession> {
     const [decoded, cams] = await Promise.all([
       decodeReplay(file),
@@ -195,6 +199,7 @@ export class ReplaySession {
       world,
       camera,
       cams,
+      car,
     );
   }
 

@@ -7,8 +7,14 @@ import {
   plainOf,
   regrown,
 } from '../../src/games/rally/trees/refine';
+import { derive } from '../../src/games/rally/trees/grammar';
 import { atlasShape, styleKind } from '../../src/games/rally/trees/leaftex';
 import { allSeasons, seasonal } from '../../src/games/rally/trees/seasons';
+import {
+  buildSkeleton,
+  segmentDir,
+  type Segment,
+} from '../../src/games/rally/trees/skeleton';
 import {
   FINE_GROWN,
   SPECIES,
@@ -44,6 +50,13 @@ describe('fine tree shapes', () => {
         const top = fine.meshes.height / plain.meshes.height;
         expect(top).toBeGreaterThan(0.93);
         expect(top).toBeLessThan(1.05);
+      } else if (fineOf(def).form) {
+        // The same limbs, but none hangs and no stem necks in below its fork.
+        const top = fine.meshes.height / plain.meshes.height;
+        expect(top).toBeGreaterThan(0.85);
+        expect(top).toBeLessThan(1.05);
+        expect(own.index.length / far.index.length).toBeGreaterThan(0.7);
+        expect(own.index.length / far.index.length).toBeLessThan(1.5);
       } else if (FINE_GROWN[def.name]) {
         // A bark of its own on the plain branches.
         expect(own.position).toEqual(far.position);
@@ -69,6 +82,58 @@ describe('fine tree shapes', () => {
     );
     expect(triangles).toBeLessThanOrEqual(own.maxBranchTriangles);
     expect(fine.sprites.count).toBeLessThanOrEqual(own.maxSprites * 2);
+  });
+
+  test('broadleaf trees carry their leaves at the ends of their limbs, near and far; conifers and shrubs all over', () => {
+    const by = (name: string) => SPECIES.find((s) => s.name === name)!;
+    const crown = (def: SpeciesDef) => {
+      const { info, meshes } = generateVariant(def, 1);
+      const { count, position } = meshes.sprites;
+      let out = 0;
+      for (let i = 0; i < position.length; i += 3)
+        out += Math.hypot(position[i], position[i + 2]) / position.length;
+      return { count, far: count * info.farShare!, out };
+    };
+    for (const name of ['Oak', 'Beech', 'Walnut']) {
+      const def = fineOf(by(name));
+      const { clumps: _none, ...fine } = def.fine!;
+      const [own, full] = [crown(def), crown({ ...def, fine })];
+      for (const k of ['count', 'far'] as const) {
+        expect(own[k] / full[k]).toBeGreaterThan(0.6);
+        expect(own[k] / full[k]).toBeLessThan(0.95);
+      }
+      expect(own.out).toBeGreaterThan(full.out);
+    }
+    for (const name of ['Spruce', 'White pine', 'Hazel', 'Bush'])
+      expect(fineOf(by(name)).fine!.clumps).toBeUndefined();
+    // A late-autumn crown has shed enough by itself.
+    const oak = by('Oak');
+    expect(fineOf(seasonal(oak, 'autumn', 10)).fine!.clumps).toBeDefined();
+    expect(fineOf(seasonal(oak, 'autumn', 11)).fine!.clumps).toBeUndefined();
+  });
+
+  test('a broadleaf limb points no further down than its sag, a stem stays thick up to its fork; the plain ones keep theirs', () => {
+    const oak = SPECIES.find((s) => s.name === 'Oak')!;
+    const grown = (def: SpeciesDef, i: number) =>
+      buildSkeleton(derive(def, variantSeed(def, i)), def).segments;
+    const lowest = (segs: Segment[]) =>
+      Math.max(...segs.map((s) => -segmentDir(s)[1]));
+    const fork = (segs: Segment[]) => {
+      const stem = segs.filter((s) => s.order === 0).at(-1)!;
+      return stem.r1 / stem.r0;
+    };
+    const fine = fineOf(oak);
+    for (let i = 0; i < 6; i++) {
+      expect(lowest(grown(fine, i))).toBeLessThanOrEqual(
+        Math.sin((fine.form!.sag! * Math.PI) / 180) + 1e-6,
+      );
+      // (its foot is eased into the stem below too)
+      expect(fork(grown(fine, i))).toBeGreaterThan(0.77);
+      expect(fork(grown(oak, i))).toBeLessThan(0.73);
+    }
+    expect(plainOf(fine).form).toBeUndefined();
+    const willow = SPECIES.find((s) => s.name === 'Willow')!;
+    expect(fineOf(willow).form!.sag).toBeUndefined();
   });
 
   test('the regrown species are ones there are', () => {

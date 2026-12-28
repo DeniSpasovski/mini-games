@@ -98,6 +98,7 @@ import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import type { GpuGrass } from '../engine/gpu/grass';
 import { GrassField } from '../world/gpu-grass-field';
 import { setGpuGrass } from '../world/scatter';
+import { shaderGrass } from '../world/shader-grass';
 import { CanopyShadows } from '../world/canopy-shadows';
 import { TrunkShade } from '../world/trunk-shade';
 import { CarSurround } from '../world/car-surround';
@@ -552,6 +553,7 @@ export class RallyGame {
       stage: stage.id,
       season: this.season,
       gpuGrass,
+      shaderGrass: shaderGrass(),
     });
     if (opts.map.network) this.roadNetwork = this.terrainJobs.network();
     // (the crowd dresses for the hour and weather of the run)
@@ -573,8 +575,9 @@ export class RallyGame {
     // The stage's generated chunks from an earlier visit of this build: read while the load's first phases run. Free
     // drive where the woods are thinned generates its scatter (it keeps every tree; the cached chunks are thinned).
     setGenCacheEnabled(opts.settings.stageCache);
+    // (WebGL's grass cards are part of the scattered chunks)
     this.genCache = new GenCache(
-      `${opts.map.id}|${this.world.stageDef.id}|${this.season}`,
+      `${opts.map.id}|${this.world.stageDef.id}|${this.season}${shaderGrass() ? '' : '|cards'}`,
     );
     this.world.heightfield.cache = this.genCache;
     if (!(this.freeDrive && this.world.scatter.marksDeep))
@@ -739,7 +742,6 @@ export class RallyGame {
         this.world.scatter.springGrass(),
         this.terrainJobs,
       );
-      this.scene.add(this.grass.group);
     }
     await this.streamer.updateSliced(spawn.position, frame);
     // The map may end its trees sooner (MapDef.forestDistance: a flat closed forest); the far forest follows.
@@ -1037,7 +1039,11 @@ export class RallyGame {
       this.gravel.points,
       this.forceLines.lines,
     );
-    this.rig = new CameraRig(this.camera, (x, z) => this.world.heightAt(x, z));
+    this.rig = new CameraRig(
+      this.camera,
+      (x, z) => this.world.heightAt(x, z),
+      this.car,
+    );
     this.hud = new Hud(
       this.container,
       `${this.world.stageDef.name} · ${this.car.name}`,
@@ -1242,7 +1248,6 @@ export class RallyGame {
 
   /** WebGPU lists the grass and trees `camera` and the shadow maps see right before a frame is drawn. */
   private placePlants(camera: PerspectiveCamera, trees = true): void {
-    this.grass?.place(camera);
     if (!trees) return;
     this.trees.place(camera, [
       this.env.sun,
@@ -1889,7 +1894,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       throw new Error('run longer than the replay limit');
     if (!file && this.replayHeader) this.finishReplay();
     const f = file ?? (await this.currentReplay());
-    const session = await ReplaySession.open(f, this.world, this.camera);
+    const session = await ReplaySession.open(
+      f,
+      this.world,
+      this.camera,
+      this.car,
+    );
     const h = session.track.header;
     if (h.stage !== this.world.stageDef.id || h.car !== this.car.id)
       throw new Error(

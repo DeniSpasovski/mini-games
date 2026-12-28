@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { Noise2D } from '../../../shared/noise';
+import { Noise2D, smoothstep } from '../../../shared/noise';
 import { hash3, hashString, Rng } from '../../../shared/rng';
 import { getAssetMeta } from '../assets/catalog';
 import type {
@@ -18,6 +18,12 @@ import {
   type TreePose,
 } from '../trees/placement';
 import { speciesOfType, variantCount } from '../trees/species';
+import {
+  plantHeight,
+  plantKind,
+  type PlantKind,
+  shaderGrass,
+} from './shader-grass';
 import { mix32 } from '../trees/math';
 import { variantFoliage, variantInfo } from '../trees/variants';
 import {
@@ -36,6 +42,21 @@ import { outcropRow } from './outcrops';
 import { splitRuns, tapeRun } from './tape';
 import { inPolygon } from './v2/alignment';
 
+/** Noise level above which the carpet has a bald spot (~9 % of the ground, patches ~5 m across). */
+const BALD_THRESHOLD = 0.45;
+/** Ground that short dry grass covers with tufts: for a plant per m2, and at most (`plantAt`). */
+const LOW_COVER = 2.5;
+const LOW_MOST = 0.35;
+/** The grass assets the carpet placement applies to (not the wheat, which shares `nearBoost`). */
+const CARPET_GRASS = new Set([
+  'grass_tuft',
+  'dry_grass',
+  'tall_grass',
+  'spring_grass',
+]);
+/** The R2 sequence's steps (1 / plastic number, 1 / plastic number squared). */
+const R2_A = 0.7548776662466927;
+const R2_B = 0.5698402909980532;
 /** Real-world map data the scatter respects (land cover classes, other roads, canals). */
 export interface ScatterContext {
   landcover?: Landcover;
@@ -56,6 +77,8 @@ export interface ScatterContext {
   treeCrownHigh?: MapDef['treeCrownHigh'];
   /** `MapDef.heroTrees`: pack models standing in for generated trees near the stage road. */
   heroTrees?: MapDef['heroTrees'];
+  /** `MapDef.grassCover`: thinner detail grass with more bare ground. */
+  grassCover?: MapDef['grassCover'];
   /**
    * No instance here (v2: on or under a deck), tested after placement: the others keep the draws, placement indices
    * and so the poses and sizes they had without it.
@@ -351,6 +374,10 @@ export const newGrassSpot = (): GrassSpot => ({
   looks: new Float32Array(4 * SORTS.length),
 });
 
+/** `cropDepth` says no more than this (m); the weedy strip round a parcel (`cropAt`'s margin). */
+const CROP_FAR = 12;
+const CROP_MARGIN = 0.8;
+
 /** Boosted grass (catalog `nearBoost`) is denser this close to a road edge (m). */
 export const NEAR_BOOST_ROAD = 20;
 
@@ -402,7 +429,13 @@ export class ScatterField {
   }
   private deepMarked?: boolean;
   private detailRules: ScatterRule[];
+  /** The rules drawn by world/shader-plants.ts instead of cards. */
+  readonly plantRules: { rule: ScatterRule; kind: PlantKind }[] = [];
+  /** The share of the grass kept and its bald spots (`MapDef.grassCover`), for the grass this page draws. */
+  private readonly thinning: { density?: number; bald?: number };
   private nearRules: ScatterRule[];
+  /** The rules of the standing crops (`cropDepth`). */
+  readonly cropRules: ScatterRule[];
   private q = newRoadQuery();
   /** The grass rules the GPU draws instead (`setGpuGrass`); `notHere`: they and their boosts, never placed. */
   private grassRules: ScatterRule[] = [];
@@ -433,15 +466,14 @@ export class ScatterField {
       out.clearance = 0;
       return;
     }
+    // (the carpet's bald spots and the map's own thinning, as the scattered grass has them)
+    if (this.baldAt(x, z)) return;
+    const thin = this.thinning.density ?? 1;
     let green = 0;
     let dry = 0;
     let tall = 0;
-    // On a rock cut's face (the scatter's own test: only ground-aligned rules grow there).
-    const onCut =
-      !!this.ctx.cutAt &&
-      q.found &&
-      clear < CUT_REACH &&
-      this.ctx.cutAt(x, z, q) > 0.3;
+    // (only ground-aligned rules grow there)
+    const onCut = this.onCut(x, z, q, clear);
     for (const r of this.grassRules) {
       if (onCut && !r.alignToGround) continue;
       const mask = this.coverMasks.get(r);
@@ -486,7 +518,7 @@ export class ScatterField {
       const keep = canopy
         ? Math.min(1, canopyKeep(r.canopy!, canopy.cover.at(x, z)))
         : 1;
-      const d = (r.density / 1000) * Math.max(0, keep);
+      const d = (r.density / 1000) * thin * Math.max(0, keep);
       out.density += d;
       const sort = sortOf(r.asset);
       if (sort === 'green') green += d;
@@ -502,6 +534,22 @@ export class ScatterField {
     });
     out.dry = out.density > 0 ? dry / out.density : 0;
     out.tall = dry > 0 ? tall / dry : 0;
+  }
+  /** Metres inside a standing crop (`landcover.fields.crops` with a rule to grow it), below 0 outside, within CROP_FAR. */
+  cropDepth(x: number, z: number): number {
+    const out = -CROP_FAR;
+    if (!this.cropRules.length || !this.inBounds(x, z)) return out;
+    const edge = this.ctx.fieldEdgeAt?.(x, z);
+    if (edge === undefined || this.excluded(x, z) || this.nearPath(x, z, 0.4))
+      return out;
+    const crop = this.ctx.cropAt?.(x, z);
+    let road = Infinity;
+    for (const r of this.cropRules)
+      if (r.crop === crop) road = Math.min(road, r.minRoadDist ?? 0);
+    if (road === Infinity) return Math.max(out, -edge - CROP_MARGIN);
+    const q = this.road.query(x, z, this.q);
+    const clear = q.found ? q.distance - q.halfWidth - road : CROP_FAR;
+    return Math.max(out, Math.min(edge - CROP_MARGIN, clear, CROP_FAR));
   }
   private placeOf(r: ScatterRule): number {
     const at = this.detailRules.indexOf(r);
@@ -538,6 +586,7 @@ export class ScatterField {
     const onGpu = (r: ScatterRule) =>
       gpuGrass && !!r.detail && GPU_GRASS_ASSETS.has(r.asset) && !r.channelDist;
     this.grassRules = scatter.filter(onGpu);
+    this.cropRules = scatter.filter((r) => r.crop && plantKind(r) === 'crop');
     const detail = scatter
       .filter((r) => r.detail)
       .flatMap((r) => {
@@ -554,11 +603,174 @@ export class ScatterField {
       });
     this.detailRules = detail.filter((r) => reachOf(r.asset) > NEAR_DETAIL_MAX);
     this.nearRules = detail.filter((r) => reachOf(r.asset) <= NEAR_DETAIL_MAX);
+    for (const rule of scatter) {
+      const kind = plantKind(rule);
+      if (kind) this.plantRules.push({ rule, kind });
+    }
+    for (const rule of this.grassRules)
+      if (rule.asset === 'dry_grass' && !plantKind(rule))
+        this.plantRules.push({ rule, kind: 'low' });
+    const shaded = shaderGrass();
+    this.thinning = (!shaded && ctx.grassCover?.cards) || ctx.grassCover || {};
     // (they keep their place among the rules: the others' plants and every patch stand where they do without a GPU)
     for (const r of this.grassRules) this.notHere.add(r);
+    // (shader grass: the ground draws the turf, world/shader-plants.ts the tall plants, no cards)
+    if (shaded)
+      for (const r of [...this.detailRules, ...this.nearRules])
+        if (CARPET_GRASS.has(r.asset) || plantKind(r)) this.notHere.add(r);
     if (ctx.landcover)
       for (const r of [...scatter, ...detail, ...this.grassRules])
         if (r.cover) this.coverMasks.set(r, ctx.landcover.zoneMask(r.cover));
+  }
+
+  /** On a rock cut's face, `clear` m from the stage road's edge (`q` = the road there): the scatter's own test. */
+  private onCut(x: number, z: number, q: RoadQuery, clear: number): boolean {
+    const { cutAt } = this.ctx;
+    return !!cutAt && q.found && clear < CUT_REACH && cutAt(x, z, q) > 0.3;
+  }
+
+  /**
+   * What the shader plants' rules grow at (x, z), by the tests the scattered cards take: `out` = the cover (0..1) of tall
+   * grass, crop and reeds, and the tall grass's height / 2 m.
+   */
+  plantAt(
+    x: number,
+    z: number,
+    out: Float32Array,
+    steep?: (x: number, z: number) => number,
+  ): void {
+    out.fill(0);
+    const lc = this.ctx.landcover;
+    const zone = lc ? lc.zoneAt(x, z) : -1;
+    let rd = -1;
+    let slope = -1;
+    let crop: string | null | undefined;
+    let tall = 0;
+    let height = 0;
+    let reed = 0;
+    let low = 0;
+    let lowHeight = 0;
+    for (let i = 0; i < this.plantRules.length; i++) {
+      const { rule, kind } = this.plantRules[i];
+      const mask = this.coverMasks.get(rule);
+      if (mask && lc && (zone < 0 || !mask[zone])) continue;
+      if (rule.crop) {
+        if (crop === undefined) crop = this.ctx.cropAt?.(x, z) ?? null;
+        if (crop !== rule.crop) continue;
+      }
+      if (rd < 0) {
+        const q = this.road.query(x, z, this.q);
+        rd = q.found
+          ? Math.max(0, q.distance - q.halfWidth)
+          : this.farRoadDist(x, z);
+      }
+      if (rd < (rule.minRoadDist ?? 0) || rd > (rule.maxRoadDist ?? Infinity))
+        continue;
+      if (rule.mask) {
+        const g = rule.mask.group;
+        const m = this.maskNoise.fbm(
+          x / rule.mask.scale +
+            (g === undefined ? this.placeOf(rule) * 3.1 : 517 + g * 7.3),
+          z / rule.mask.scale,
+          3,
+        );
+        if (m > rule.mask.threshold === !!rule.mask.invert) continue;
+      }
+      if (rule.maxSlope !== undefined) {
+        if (slope < 0)
+          slope = steep?.(x, z) ?? 1 - this.near.normal(x, z, this.n).y;
+        if (slope > rule.maxSlope) continue;
+      }
+      if (kind === 'crop') {
+        out[1] = 1;
+        continue;
+      }
+      // Plants per m2, each covering an area that grows with its scale.
+      const s = (rule.scale[0] + rule.scale[1]) / 2;
+      const n = (rule.density / 1000) * s * s;
+      if (kind === 'reed') {
+        reed += n;
+        continue;
+      }
+      if (kind === 'low') {
+        low += n;
+        lowHeight += n * plantHeight(rule);
+        continue;
+      }
+      const boost =
+        rd < NEAR_BOOST_ROAD ? (getAssetMeta(rule.asset).nearBoost ?? 1) : 1;
+      // (mown and driven over beside the road, its full height a few metres on)
+      const { mown = 0, density = 1 } = this.ctx.grassCover ?? {};
+      const grown = mown
+        ? smoothstep(0, mown, rd - (rule.minRoadDist ?? 0))
+        : 1;
+      const w = n * boost * 0.4 * density * (0.6 + 0.4 * grown);
+      tall += w;
+      height += w * plantHeight(rule) * (0.5 + 0.5 * grown);
+    }
+    if (tall + reed + low + out[1] <= 0) return;
+    if (
+      !this.inBounds(x, z) ||
+      this.onCut(x, z, this.q, rd) ||
+      this.excluded(x, z) ||
+      this.nearPath(x, z, 0.4)
+    ) {
+      out.fill(0);
+      return;
+    }
+    if (tall > 0) {
+      const edge = this.edgeOf(x, z, rd);
+      out[3] = (height / tall / 2) * (0.5 + 0.5 * edge);
+      out[0] = this.baldAt(x, z)
+        ? 0
+        : 1 - Math.exp(-tall * (0.45 + 0.55 * edge));
+    }
+    // Short dry grass stands in tufts a metre or so wide where nothing taller does (on soil the ground draws none).
+    const tufts = Math.min(LOW_MOST, 1 - Math.exp(-low * LOW_COVER));
+    if (tufts > 0.01 && !out[1] && !this.baldAt(x, z)) {
+      const m = this.maskNoise.fbm(x / 1.7 + 211, z / 1.7 - 87, 2);
+      const c = 0.5 * smoothstep(0, 0.2, m - (0.56 - 1.25 * tufts));
+      if (c > out[0]) {
+        out[0] = c;
+        out[3] = lowHeight / low / 2;
+      }
+    }
+    out[2] = 1 - Math.exp(-reed);
+  }
+
+  /**
+   * 0 at the end of the ground with tall grass (`rd` m from the road) .. 1 a few metres in: it gets thin and low towards
+   * it, or the cover raster's square cells stand there as clipped hedges.
+   */
+  private edgeOf(x: number, z: number, rd: number): number {
+    const lc = this.ctx.landcover;
+    if (!lc) return 1;
+    const here = lc.zoneAt(x, z);
+    const grows = (zone: number) =>
+      this.plantRules.some(({ rule, kind }) => {
+        if (kind !== 'tall') return false;
+        if (rd < (rule.minRoadDist ?? 0)) return false;
+        if (rd > (rule.maxRoadDist ?? Infinity)) return false;
+        const mask = this.coverMasks.get(rule);
+        return !mask || !!mask[zone];
+      });
+    let n = 0;
+    for (let k = 0; k < 16; k++) {
+      const r = k < 8 ? 1.3 : 2.8;
+      const a = ((k % 8) + 0.5) * (Math.PI / 4);
+      const zone = lc.zoneAt(x + r * Math.cos(a), z + r * Math.sin(a));
+      if (zone === here || grows(zone)) n++;
+    }
+    if (n === 16) return 1;
+    // (half of them lie past a straight edge; frayed by half a metre or so)
+    const fray = this.maskNoise.fbm(x / 1.7 - 97, z / 1.7 + 41, 2) * 0.4;
+    return smoothstep(0, 1, Math.max(0, (n / 16 - 0.5) * 2 + fray));
+  }
+
+  /** A bald spot of the grass carpet at (x, z): no grass there. */
+  baldAt(x: number, z: number): boolean {
+    const level = this.thinning.bald ?? BALD_THRESHOLD;
+    return this.maskNoise.fbm(x / 5 + 733, z / 5 - 311, 2) > level;
   }
 
   get chunkSize(): number {
@@ -1160,9 +1372,21 @@ export class ScatterField {
       const pts = rule.rows
         ? this.rowPoints(rule, coverMask!, x0, z0, cs, rng)
         : null;
+      const grassy = !pts && !!rule.detail && CARPET_GRASS.has(rule.asset);
       const count = pts
         ? pts.length / 2
-        : Math.round((rule.density * area) / 1000 + rng.gauss() * 0.5);
+        : Math.round(
+            (rule.density *
+              (grassy ? (this.thinning.density ?? 1) : 1) *
+              area) /
+              1000 +
+              rng.gauss() * 0.5,
+          );
+      // Even cover: the points of a low-discrepancy sequence (R2) from a random start, so no clumps and holes of white
+      // noise and no rows of a grid either (a lattice shows from afar).
+      const carpet = grassy && count > 0;
+      const r2x = carpet ? rng.next() : 0;
+      const r2z = carpet ? rng.next() : 0;
       const solid = assetSolid(rule.asset);
       // Grass / plants never grow on other roads either (only up to their edge).
       const minPath = rule.minPathDist ?? (solid ? 1.5 : 0.4);
@@ -1177,14 +1401,23 @@ export class ScatterField {
           yield;
           since = performance.now();
         }
-        const x = pts ? pts[i * 2] : x0 + rng.next() * cs;
-        const z = pts ? pts[i * 2 + 1] : z0 + rng.next() * cs;
+        const x = pts
+          ? pts[i * 2]
+          : carpet
+            ? x0 + cs * ((r2x + (i + 1) * R2_A) % 1)
+            : x0 + rng.next() * cs;
+        const z = pts
+          ? pts[i * 2 + 1]
+          : carpet
+            ? z0 + cs * ((r2z + (i + 1) * R2_B) % 1)
+            : z0 + rng.next() * cs;
         if (coverMask && lc) {
           const zone = lc.zoneAt(x, z);
           if (zone < 0 || !coverMask[zone]) continue;
         }
         if (rule.within && !isWithin(rule.within, x, z)) continue;
         if (rule.crop && this.ctx.cropAt?.(x, z) !== rule.crop) continue;
+        if (rule.notCrop && this.ctx.cropAt?.(x, z) === rule.notCrop) continue;
         if (rule.fieldEdge) {
           const e = this.ctx.fieldEdgeAt?.(x, z);
           if (e === undefined || e < rule.fieldEdge[0] || e > rule.fieldEdge[1])
@@ -1228,6 +1461,8 @@ export class ScatterField {
           )
             continue;
         }
+        // Bald spots: a few metres of bare ground in the carpet (~9 % of it, more with `grassCover`).
+        if (carpet && this.baldAt(x, z)) continue;
         if (!this.inBounds(x, z)) continue;
         const q = this.road.query(x, z, this.q);
         const rd = q.found

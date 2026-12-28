@@ -120,6 +120,7 @@ export const citroenC4: CarDef = {
     penumbra: 0.45,
     spill: 0.2,
   },
+  cameras: { hood: [1.15, 1.17], bumper: [0.55, 2.16] },
   // 2.0 turbo four, open rally exhaust, anti-lag, sequential box.
   sound: {
     layout: 'i4',

@@ -9,6 +9,7 @@ import {
   HemisphereLight,
   NeutralToneMapping,
   type Camera,
+  type PerspectiveCamera,
   type FogExp2,
   type InstancedMesh,
   type Material,
@@ -75,6 +76,7 @@ import { Unchanged } from './unchanged';
 import { renderDepth, shadowTwin, twinKey, twinOf } from './depth';
 import { GroundOcclusion } from './ground-ao';
 import { isScreen, outputKey, shareScreen } from './output';
+import { PlantBlades } from './blades';
 import { GpuDepthOfField, GpuPostFx } from './post';
 import { gpuRecipe, RENDERER } from './switch';
 import {
@@ -206,6 +208,13 @@ class RallyRenderer extends WebGPURenderer {
     // (a depth pass inside the frame's render leaves the frame's fog as it is)
     if (scene.fog && !scene.overrideMaterial && !this.getRenderObjectFunction())
       syncFog(scene, isScreen(this));
+    if (
+      (camera as { isPerspectiveCamera?: boolean }).isPerspectiveCamera &&
+      !scene.overrideMaterial &&
+      !this.getRenderObjectFunction()
+    ) {
+      PlantBlades.of(scene)?.place(this, camera as PerspectiveCamera);
+    }
     // A plain background is cleared to, past any shader: encoded as the picture is.
     const back = scene.background as Color | null;
     const plain = back?.isColor && isScreen(this) ? back : null;
@@ -394,6 +403,10 @@ export async function settled(renderer: unknown): Promise<void> {
 /** The GPU time of the frames drawn between its `begin` and `end` (null where the graphics card has no clock to read). */
 export const gpuClock = (renderer: unknown): GPUTimer =>
   new GPUTimer(renderer as WebGPURenderer);
+
+export const plantBlades = (
+  ...args: ConstructorParameters<typeof PlantBlades>
+): PlantBlades => new PlantBlades(...args);
 
 export const gpuGrass = (
   ...args: ConstructorParameters<typeof GpuGrass>

@@ -93,6 +93,7 @@ export function buildSkeleton(modules: Module[], def: SpeciesDef): Skeleton {
     e: def.tropismStrength,
   };
   const stack: Turtle[] = [];
+  const sag = (def.form?.sag ?? 0) * DEG;
   const turn = (axis: V3, a: number) => {
     t.h = rotate(t.h, axis, a);
     t.l = rotate(t.l, axis, a);
@@ -105,6 +106,16 @@ export function buildSkeleton(modules: Module[], def: SpeciesDef): Skeleton {
       case 'F':
       case 'f': {
         const length = (m.a.length ? m.a[0] : 1) * def.lengthScale;
+        if (sag && t.h[1] < 0) {
+          // A limb heading down is turned up, the more the steeper it is: it keeps its way round and its shoots.
+          const down = Math.asin(Math.min(1, -t.h[1]));
+          const out = cross(t.h, [0, 1, 0]);
+          const n = len(out);
+          turn(
+            n > 1e-6 ? scale(out, 1 / n) : t.l,
+            down - sag * Math.tanh(down / sag),
+          );
+        }
         const end = madd(t.pos, t.h, length);
         if (m.s === 'F') {
           segments.push({
@@ -197,6 +208,8 @@ export function buildSkeleton(modules: Module[], def: SpeciesDef): Skeleton {
 
 /** A shoot's radius where it ends in a leaf spray (m), unless the species sets its own `tipRadius`. */
 export const TIP_RADIUS = 0.006;
+/** Wood thinner than this (m) keeps its neck under a fork: it does not show, and thicker twigs take the branch budget. */
+const STEM = 0.03;
 /** Bounds of the pipe model exponent (botany: 2 to 3; lower keeps a sparse skeleton's trunk thick). */
 const PIPE_EXP: [number, number] = [1.6, 3];
 
@@ -239,6 +252,23 @@ function pipeRadii(
     const s = segments[i];
     if (s.parent >= 0)
       segments[s.parent].r1 = Math.max(segments[s.parent].r1, s.r0);
+  }
+  // Where a stem splits into limbs of their own it stays about as thick up to the fork, and the thickest limb runs on.
+  if (def.form) {
+    const main = new Int32Array(segments.length).fill(-1);
+    segments.forEach((s, i) => {
+      const p = s.parent;
+      if (p >= 0 && next[p] < 0 && (main[p] < 0 || s.r0 > segments[main[p]].r0))
+        main[p] = i;
+    });
+    main.forEach((m, i) => {
+      if (m < 0 || segments[i].r0 < STEM) return;
+      next[i] = m;
+      segments[i].r1 = Math.max(
+        segments[i].r1,
+        segments[i].r0 * def.form!.fork,
+      );
+    });
   }
   // Ease each joint towards the middle of its two neighbouring ends, so a branch tapers along its length instead of
   // a long even pipe ending in a short cone (still never thicker than the segment before).

@@ -95,6 +95,7 @@ export const audiRs6: CarDef = {
     penumbra: 0.3,
     spill: 0.22,
   },
+  cameras: { hood: [1.17, 1], bumper: [0.61, 2.25] },
   // 4.0 litre twin-turbo V8 on a sports exhaust, eight-speed torque-converter automatic.
   sound: {
     layout: 'v8',
