@@ -1,4 +1,4 @@
-import type { MapDef } from '../maps/shared/types';
+import { type MapDef, roadSurfaceAt } from '../maps/shared/types';
 import type { StaticCollider } from '../physics/types';
 import type { TerrainSampler } from './heightfield';
 import type { Road, RoadSample } from './road';
@@ -91,9 +91,8 @@ export interface StageSigns {
   colliders: StaticCollider[];
 }
 
-/** Gantry pillars stand at least this far outside the road edge, split boards this far. */
+/** Gantry pillars stand at least this far outside the road edge. */
 const PILLAR_CLEAR = 1.8;
-const BOARD_CLEAR = 3;
 /** Narrowest gantry (pillar centre to the road centre line, m). */
 const MIN_HALF = 4.8;
 export const PILLAR_RADIUS = 0.55;
@@ -111,6 +110,16 @@ export const BOARD_TURN = (35 * Math.PI) / 180;
 export const BOARD_W = 1;
 export const BOARD_H = 1.5;
 export const BOARD_LEAN = (14 * Math.PI) / 180;
+
+/** A split board's nearest foot from the road edge (m): road (asphalt) and gravel stages. */
+export const BOARD_GAP = 0.25;
+export const BOARD_GAP_GRAVEL = 0.5;
+/** Half the turned A-frame's footprint across the road (m). */
+export const BOARD_REACH =
+  (BOARD_W / 2) * Math.cos(BOARD_TURN) +
+  BOARD_H * Math.sin(BOARD_LEAN) * Math.sin(BOARD_TURN);
+/** A barrier's line this close past the A-frame leaves no room for it (half a barrier's thickness, m). */
+const BARRIER_HALF = 0.3;
 
 /** Yaw (about Y, road-local frame) of the front panel of the A-frame on `side`: faces the oncoming driver and the road. */
 export const boardYaw = (side: 1 | -1): number =>
@@ -146,6 +155,31 @@ function clearance(
     lat = Math.max(lat, s.halfWidth + b.offset + 0.9);
   }
   return lat;
+}
+
+/** The solid barrier the map's rules put on `side` of the stage road at `along` (maps without a road network). */
+function ruleBarrier(
+  map: MapDef,
+  road: Road,
+  along: number,
+  side: 1 | -1,
+  reverse: boolean,
+): { t: number; kind: string } | undefined {
+  const s = road.at(along);
+  // Rules are along the map's road: on a reverse stage its distances and sides are mirrored.
+  const dist = reverse ? road.length - along : along;
+  const mapSide = (reverse ? -side : side) === 1 ? 'left' : 'right';
+  let best: { t: number; kind: string } | undefined;
+  for (const b of map.barriers ?? []) {
+    if (b.kind === 'edge' || b.kind === 'gutter') continue;
+    if (b.side !== 'both' && b.side !== mapSide) continue;
+    if (dist < (b.from ?? 0) || dist > (b.to ?? Infinity)) continue;
+    if (b.onBridge !== undefined && !!road.bridgeAt(along) !== b.onBridge)
+      continue;
+    const lat = s.halfWidth + b.offset;
+    if (!best || lat < Math.abs(best.t)) best = { t: side * lat, kind: b.kind };
+  }
+  return best;
 }
 
 export function stageSigns(
@@ -267,18 +301,19 @@ export function stageSigns(
 
   stage.splits.forEach((along, i) => {
     const s = road.at(along);
+    const { surface } = roadSurfaceAt(
+      map.road,
+      reverse ? road.length - along : along,
+    );
+    const gap =
+      surface === 'gravel' || surface === 'dirt' ? BOARD_GAP_GRAVEL : BOARD_GAP;
+    const lateral = s.halfWidth + gap + BOARD_REACH;
     for (const side of [1, -1] as const) {
-      const lateral = clearance(
-        map,
-        s,
-        side,
-        BOARD_CLEAR,
-        road.length,
-        reverse,
-      );
-      // A barrier hugging the road hides the A-frame: a small plate sits on top of it instead.
-      const bar = barrierAt?.(along, side);
-      if (bar && Math.abs(bar.t) <= s.halfWidth + BOARD_CLEAR) {
+      // A barrier where the A-frame would stand: a small plate sits on top of it instead.
+      const bar = barrierAt
+        ? barrierAt(along, side)
+        : ruleBarrier(map, road, along, side, reverse);
+      if (bar && Math.abs(bar.t) <= lateral + BOARD_REACH + BARRIER_HALF) {
         const bp = roadLocal(s, bar.t);
         out.boards.push({
           split: i + 1,

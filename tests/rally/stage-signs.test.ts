@@ -1,6 +1,11 @@
 import { describe, expect, test } from '@rstest/core';
 import { ALL_STAGE_DEFS } from '../../src/games/rally/maps/all';
 import { newRoadQuery } from '../../src/games/rally/world/road';
+import {
+  BOARD_GAP,
+  BOARD_GAP_GRAVEL,
+  BOARD_REACH,
+} from '../../src/games/rally/world/stage-signs';
 import { World } from '../../src/games/rally/world/world';
 
 describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
@@ -28,10 +33,15 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
       for (const b of boards) {
         const s = world.stageRoad.at(b.along);
         // (a plate on a barrier stands on the barrier line, beyond the road edge but not as far as the A-frame)
-        expect(b.lateral).toBeGreaterThanOrEqual(
-          s.halfWidth + (b.onBarrier ? 0.3 : 3),
-        );
-        if (b.onBarrier) expect(b.lateral).toBeLessThanOrEqual(s.halfWidth + 3);
+        const reach = b.lateral - s.halfWidth - BOARD_REACH;
+        if (b.onBarrier) {
+          expect(b.lateral).toBeGreaterThanOrEqual(s.halfWidth + 0.3);
+          expect(b.lateral).toBeLessThanOrEqual(s.halfWidth + 2.3);
+        } else {
+          // Just off the edge: closer on asphalt than on gravel (the nearest foot's distance).
+          expect(reach).toBeGreaterThanOrEqual(BOARD_GAP - 1e-6);
+          expect(reach).toBeLessThanOrEqual(BOARD_GAP_GRAVEL + 1e-6);
+        }
       }
       // 2 pillars per gantry, 1 footprint box per A-frame (a plate on a barrier has none): none may reach into the carriageway.
       expect(colliders).toHaveLength(
