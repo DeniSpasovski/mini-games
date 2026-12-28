@@ -640,63 +640,29 @@ export function goods(
     return;
   }
   if (kind === 'ball') {
-    ell(m, x, y + r, z, r, r, r, c, { seg: 8, rings: 5, mat: 'plastic' });
+    ell(m, x, y + r, z, r, r, r, c, { seg: 7, rings: 4, mat: 'plastic' });
     dot(m, x, y + r, z + r * 1.01, r * 0.42, T.white, 7);
   } else if (kind === 'teddy') {
+    // two soft balls; ears, muzzle and face are flat discs
     const fur = FUR[i % FUR.length];
-    const s = Math.min(h, w * 1.25);
-    const soft = { seg: 7, rings: 4, mat: 'plush' as const };
-    const tiny = { seg: 5, rings: 3, mat: 'plush' as const };
-    ell(m, x, y + s * 0.26, z, s * 0.27, s * 0.28, s * 0.23, fur, {
+    const k = Math.min(h, w * 1.25);
+    const soft = { seg: 7, mat: 'plush' as const };
+    const f = z + k * 0.26;
+    ell(m, x, y + k * 0.27, z, k * 0.27, k * 0.29, k * 0.23, fur, {
       ...soft,
       rings: 3,
     });
-    ell(m, x, y + s * 0.66, z, s * 0.31, s * 0.25, s * 0.25, fur, soft);
+    ell(m, x, y + k * 0.68, z, k * 0.31, k * 0.26, k * 0.25, fur, {
+      ...soft,
+      rings: 4,
+    });
     for (const sx of [-1, 1]) {
-      ell(
-        m,
-        x + sx * s * 0.23,
-        y + s * 0.88,
-        z,
-        s * 0.11,
-        s * 0.11,
-        s * 0.07,
-        fur,
-        tiny,
-      );
-      ell(
-        m,
-        x + sx * s * 0.2,
-        y + s * 0.08,
-        z + s * 0.17,
-        s * 0.1,
-        s * 0.09,
-        s * 0.16,
-        fur,
-        tiny,
-      );
-      dot(
-        m,
-        x + sx * s * 0.12,
-        y + s * 0.71,
-        z + s * 0.262,
-        s * 0.045,
-        T.black,
-        5,
-      );
+      dot(m, x + sx * k * 0.23, y + k * 0.89, z + 0.006, k * 0.12, fur, 7);
+      dot(m, x + sx * k * 0.19, y + k * 0.11, f + 0.006, k * 0.1, T.tan, 6);
+      dot(m, x + sx * k * 0.12, y + k * 0.73, f + 0.006, k * 0.048, T.black, 5);
     }
-    ell(
-      m,
-      x,
-      y + s * 0.59,
-      z + s * 0.23,
-      s * 0.13,
-      s * 0.09,
-      s * 0.08,
-      T.tan,
-      tiny,
-    );
-    dot(m, x, y + s * 0.62, z + s * 0.316, s * 0.042, T.black, 5);
+    dot(m, x, y + k * 0.6, f + 0.012, k * 0.13, T.tan, 7);
+    dot(m, x, y + k * 0.63, f + 0.019, k * 0.045, T.black, 5);
   } else if (kind === 'jar') {
     m.cyl(x, y, z, r, r, h * 0.72, 7, c, { hard: true, mat: 'glass' });
     m.cyl(x, y + h * 0.72, z, r * 0.8, r * 0.8, h * 0.14, 7, T.red, {
@@ -704,11 +670,11 @@ export function goods(
     });
     print(m, x, y + h * 0.36, z + r * 0.96, r * 1.1, h * 0.28, T.white);
   } else if (kind === 'rings') {
-    for (let k = 0; k < 4; k++) {
-      const rr = r * (1 - k * 0.17);
+    for (let k = 0; k < 3; k++) {
+      const rr = r * (1 - k * 0.22);
       m.cyl(
         x,
-        y + k * h * 0.21,
+        y + k * h * 0.28,
         z,
         rr,
         rr * 0.9,
@@ -720,13 +686,12 @@ export function goods(
         },
       );
     }
-    ell(m, x, y + h * 0.88, z, r * 0.25, h * 0.09, r * 0.25, T.yellow, {
-      seg: 6,
-      rings: 3,
-    });
+    dot(m, x, y + h * 0.84 + 0.008, z, r * 0.3, T.yellow, 6, true);
   } else if (kind === 'rocket') {
-    m.cyl(x, y + h * 0.14, z, r * 0.62, r * 0.62, h * 0.54, 8, T.white);
-    m.cyl(x, y + h * 0.68, z, r * 0.62, 0, h * 0.32, 8, c, { bevel: 0 });
+    m.cyl(x, y + h * 0.14, z, r * 0.62, r * 0.62, h * 0.54, 8, T.white, {
+      hard: true,
+    });
+    m.cyl(x, y + h * 0.68, z, r * 0.62, 0, h * 0.32, 8, c, { hard: true });
     for (const sx of [-1, 1])
       m.box(x + sx * r * 0.65, y, z, r * 0.3, h * 0.36, r * 0.25, c, {
         hard: true,
@@ -748,9 +713,9 @@ export function goods(
     });
   } else {
     // a little car, side on
-    m.box(x, y + h * 0.14, z, w, h * 0.34, d * 0.7, c, { bevel: h * 0.12 });
+    m.box(x, y + h * 0.14, z, w, h * 0.34, d * 0.7, c, { hard: true });
     m.box(x - w * 0.06, y + h * 0.48, z, w * 0.52, h * 0.3, d * 0.62, T.sky, {
-      bevel: h * 0.1,
+      hard: true,
     });
     for (const sx of [-1, 1]) {
       dot(
@@ -761,15 +726,6 @@ export function goods(
         h * 0.17,
         T.rubber,
         8,
-      );
-      dot(
-        m,
-        x + sx * w * 0.29,
-        y + h * 0.17,
-        z + d * 0.35 + 0.013,
-        h * 0.07,
-        T.light,
-        6,
       );
     }
   }

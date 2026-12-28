@@ -86,6 +86,8 @@ function shelfUnit(
   /** Slot width factor: long runs carry bigger, fewer goods. */
   roomy = 1,
 ): void {
+  // long runs: fewer, plainer goods and square edges
+  const long = roomy > 1;
   const { rows: kinds, colors } = STOCKS[stock];
   const full = m.lod === 0;
   const side = Math.min(0.09, w * 0.05);
@@ -101,10 +103,12 @@ function shelfUnit(
   for (const sx of [-1, 1])
     m.box(sx * (w / 2 - side / 2), 0, 0, side, h * 0.6, d, frame, {
       bevel: side * 0.4,
+      hard: long,
     });
   // header sign with a row of bright dots
   m.box(0, h * 0.86, -d / 2 + d * 0.08, w, h * 0.14, d * 0.16, sign, {
     bevel: h * 0.03,
+    hard: long,
   });
   if (full)
     for (let k = -2; k <= 2; k++)
@@ -147,7 +151,8 @@ function shelfUnit(
     const slot = inner / n;
     for (let i = 0; i < n; i++) {
       const at = i + r * 2 + seed;
-      const kind = full ? list[at % list.length] : 'box';
+      const listed = full ? list[at % list.length] : 'box';
+      const kind = long && listed === 'teddy' ? 'ball' : listed;
       const bw = slot * (full ? 0.86 : 0.93);
       const bh = room * (0.72 + ((at * 5) % 4) * 0.08);
       const bd = Math.min(depth - d * 0.05, bw * (kind === 'game' ? 0.7 : 0.9));
@@ -1684,13 +1689,13 @@ export const TOY_BUILDERS: Record<string, Builder> = {
     ];
     sets.forEach(([stock, sign], k) =>
       f.at((k - 1) / 3, 0, 0, () =>
-        shelfUnit(f.m, f.w / 3.01, f.d, f.h, 3, stock, T.light, sign, k),
+        shelfUnit(f.m, f.w / 3.01, f.d, f.h, 3, stock, T.light, sign, k, 1.3),
       ),
     );
   }),
   aisle_shelf_double: mk((f) => {
     // two runs back to back
-    const stocks = ['mixed', 'machines', 'games'] as const;
+    const stocks = ['mixed', 'games'] as const;
     for (const sz of [-1, 1])
       f.at(
         0,
@@ -1698,18 +1703,18 @@ export const TOY_BUILDERS: Record<string, Builder> = {
         sz * 0.25,
         () =>
           stocks.forEach((_, k) =>
-            f.m.xf(((k - 1) * f.w) / 3, 0, 0, () =>
+            f.m.xf(((k - 0.5) * f.w) / 2, 0, 0, () =>
               shelfUnit(
                 f.m,
-                f.w / 3.01,
+                f.w / 2.01,
                 f.d * 0.497,
                 f.h,
                 3,
-                stocks[(k + (sz > 0 ? 0 : 1)) % 3],
+                stocks[(k + (sz > 0 ? 0 : 1)) % 2],
                 T.light,
                 T.red,
                 k + (sz > 0 ? 1 : 0),
-                1.8,
+                2.2,
               ),
             ),
           ),
