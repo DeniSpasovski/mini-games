@@ -1073,15 +1073,12 @@ between carriageways, colliders off other pavements), the generic world / stage 
 
 All synthesised (Web Audio, no samples), tuned per car by `CarDef.sound` (`CarSoundDef` in `cars/shared/types.ts`).
 
-- **Engine** (`EngineDsp`, an AudioWorklet): every firing is its own exhaust pulse with some jitter, at the crank
-  angles of the firing order (`layout`, `firing()` in `engine-sound.ts`). Per bank it runs through a header waveguide, a
-  turbine, the bank merge (`pipes.layout`), a tail-pipe waveguide and a silencer. Rasp = steep pulse fronts, not noise; the deep note needs unequal bank runs on a V8 (`tipLag`), long pulses on a four. Off the throttle the pulses turn two-way (`overrun()`).
-  A second output is the intake and valve train. `engineDspConfig()` maps the car to it.
-- **Levels**: `engineNorm()` measures each car once (weighted like the ear): a common level at full load, idle under it.
-- **Worklet module**: a Blob URL built from `EngineDsp.toString()`, so it has no imports, helpers or
-  class fields. Without AudioWorklet a PeriodicWave plays (`engineWave`). A replay export waits for `CarAudio.ready`.
-- **Positional sources**: exhaust tips, engine bay and each side's tyres, panned by `frame.view` (car + camera) with distance,
-  air absorption and Doppler. `LISTENER` shades the mix per camera mode.
+- **Engine** (`EngineDsp`, an AudioWorklet): one exhaust pulse per firing, with jitter, at the crank angles of the firing
+  order (`firing()`), through header and turbine per bank, merge (`pipes.layout`), tail pipe and silencer. Rasp = steep pulse fronts, not noise; the deep note needs unequal bank runs on a V8 (`tipLag`), long pulses on a four. Off the throttle the pulses turn two-way (`overrun()`). Second output: intake and
+  valve train. `engineDspConfig()` maps the car to it.
+- **Levels**: `engineNorm()` measures each car once: a common level at full load, idle under it.
+- **Worklet module**: a Blob URL of `EngineDsp.toString()`, so no imports, helpers or class fields. Without AudioWorklet a PeriodicWave plays (`engineWave`). A replay export waits for `CarAudio.ready`.
+- **Positional sources**: exhaust tips, engine bay and each side's tyres, placed by `frame.view` (pan, distance, Doppler). `LISTENER` shades the mix per camera mode.
 - **Events**: turbo whistle (pitch = shaft speed), spool hiss and blow-off (`turbo.bov`), anti-lag bangs, overrun `pops`, shift clack + ignition
   cut (`gearbox: 'sequential'`), `gearWhine`, rev limiter stutter. Tyres per side (`frame.wheels`): `ROLL_SOUND`, `SLIDE_SOUND`.
 - **Start**: the first key press or click unblocks the sound (not a held key); pause / a hidden tab suspend it (`sync`).

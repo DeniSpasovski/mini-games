@@ -81,6 +81,15 @@ const ROLL_SOUND: Record<
     crunch: 0.3,
     crunchFreq: 2200,
   },
+  // Clods breaking up under the wheel: low, dull and uneven.
+  plough: {
+    roll: 0.25,
+    freq: 380,
+    q: 0.8,
+    rough: 0.7,
+    crunch: 0.7,
+    crunchFreq: 460,
+  },
   mud: {
     roll: 0.3,
     freq: 300,
