@@ -97,9 +97,15 @@ const open = async (id) => {
   });
 };
 await open(opt('car', 'skoda_rally').split(',')[0]);
-const cars =
-  opt('car')?.split(',') ??
-  (await page.evaluate(() => window.__carViewer.cars));
+const every = await page.evaluate(() => window.__carViewer.cars);
+const cars = opt('car')?.split(',') ?? every;
+// (the viewer shows the Skoda for a car it does not know)
+const unknown = cars.filter((id) => !every.includes(id));
+if (unknown.length) {
+  console.error(`no such car: ${unknown.join(', ')} (${every.join(', ')})`);
+  await browser.close();
+  process.exit(2);
+}
 mkdirSync(out, { recursive: true });
 
 /** Runs in the page: `shots` of a car, and how much of each picture is brighter than the state before it. */
