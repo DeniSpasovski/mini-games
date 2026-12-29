@@ -47,7 +47,7 @@ const plantSamplers = new WeakMap<
 
 /** The stage's world, one at a time (a new stage drops the old one). */
 function worldFor(s: TerrainScope): Promise<World> {
-  const key = `${s.map}|${s.stage}|${s.season}|${!!s.gpuGrass}|${!!s.shaderGrass}|${!!s.everyTree}`;
+  const key = `${s.map}|${s.stage}|${s.season}|${!!s.gpuGrass}|${!!s.shaderGrass}|${!!s.everyTree}|${s.roadsWithin}`;
   if (current?.key !== key) {
     current = {
       key,
@@ -56,11 +56,13 @@ function worldFor(s: TerrainScope): Promise<World> {
         const map = await maps.loadMapDef(s.map);
         scatter.setGpuGrass(!!s.gpuGrass);
         grass.tellShaderGrass(!!s.shaderGrass);
-        return new World(
+        const world = new World(
           season.mapInSeason(map, s.season),
           s.stage,
           !s.everyTree,
         );
+        if (world.gen.net) world.gen.net.loadWithin = s.roadsWithin;
+        return world;
       }),
     };
   }

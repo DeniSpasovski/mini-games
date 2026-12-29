@@ -147,8 +147,6 @@ const NEAR: Peak[] = [
   [0.98, 0.79, 0.7, 0.75],
   [0.08, 0.495, 0.5, 0.55],
 ];
-/** The bumper corner stands under a bare one: snow would only leave scraps between the lamp and the duct. */
-const CORNER: Peak[] = [[1.75, 0.66, 0.6, 0.9]];
 /** Green foothills along the sill, between the wheels ([z, y]). */
 const HILLS: Pt[] = [
   [0.95, 0.27],
@@ -181,8 +179,17 @@ const BONNET_NEAR: Peak[] = [
   [-0.46, 0.45, 0.5, 0.45],
   [0.44, 0.48, 0.45, 0.5],
 ];
-/** The nose under the bonnet's edge is all navy: the grille bars, and the bumper's ledges with the front of the arch flares. */
+/** The nose under the bonnet's edge is all navy, round the corner to the front wheels: the bumper with its ledges and the front of the arch flares. */
 const NOSE_Y = 0.7;
+/** The same on the flanks ([z, y]): back to the front wheel arch, up to the head lamp. */
+const NOSE_SIDE: Pt[] = [
+  [Z_NOSE, 0],
+  [1.2, 0],
+  [1.2, 0.5],
+  [1.42, 0.7],
+  [1.5, 0.74],
+  [Z_NOSE, 0.74],
+];
 const NOSE_BARS: Pt = [1.86, 0.6];
 const NOSE_LEDGE: Pt[] = [
   [Z_NOSE, 0.5],
@@ -256,7 +263,7 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
   const side = (pts: Pt[], color: string) => sides(ctx, pts, color);
   mountains(side, FAR, far);
   mountains(side, NEAR, near);
-  mountains(side, CORNER, { ...near, snow: undefined });
+  side(NOSE_SIDE, near.shade);
   side([[HILLS[0][0], 0], ...HILLS, [HILLS[HILLS.length - 1][0], 0]], hills);
 
   // --- tail: the range goes on round the corners ---
