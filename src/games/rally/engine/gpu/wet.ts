@@ -44,7 +44,16 @@ import { camDistance, shared, type Assignable } from './ground';
 import { after, hooked } from '../../../../shared/gpu/hooks';
 import { definesOf, lampBack, lightEnd } from './lights';
 import { mirrored, mirrors } from './wet-mirror';
-import { dryAt, fogScene, ws, type F, type V2, type V3 } from './world';
+import { CROWN_DRY } from '../../weather';
+import {
+  canopyCoverByVertex,
+  dryAt,
+  fogScene,
+  ws,
+  type F,
+  type V2,
+  type V3,
+} from './world';
 
 /**
  * Rain on every surface (`WET_PHYSICAL`, `PUDDLE_SKY` in engine/world-shading.ts): darker and glossier where water
@@ -256,7 +265,7 @@ const HIT_CELL = 0.1;
 const HIT_FAR = 11;
 /** A hit's brightness (x the sky low over the land), by day and at night. */
 const HIT_LIGHT = 0.45;
-const HIT_NIGHT = 0.15;
+const HIT_NIGHT = 0.2;
 /** Drops hitting the ground: a tiny ring that jumps up and is gone in about a tenth of a second, 0..1. */
 const hits = Fn(([xz, rate]: [V2, F]) => {
   const q = xz.div(HIT_CELL).toVar();
@@ -281,7 +290,7 @@ const hits = Fn(([xz, rate]: [V2, F]) => {
     .select(
       max(ring.mul(0.55), drop)
         .mul(left)
-        .mul(size.mul(size).mul(size).mul(1.5).add(0.12)),
+        .mul(size.mul(size).mul(size).mul(1.7).add(0.07)),
       0,
     );
 }).setLayout({
@@ -363,7 +372,13 @@ export function wetPhysical(node: NodeMaterial): void {
           hit.assign(
             hits(
               wp.xz as unknown as V2,
-              clamp(ws.wet.y.div(8), 0, 1).mul(0.9) as unknown as F,
+              clamp(ws.wet.y.div(8), 0, 1)
+                .mul(0.6)
+                .mul(
+                  float(1).sub(
+                    canopyCoverByVertex(wp.xz as unknown as V2).mul(CROWN_DRY),
+                  ),
+                ) as unknown as F,
             )
               .mul(w)
               .mul(float(1).sub(smoothstep(4, HIT_FAR, camDistance()))),

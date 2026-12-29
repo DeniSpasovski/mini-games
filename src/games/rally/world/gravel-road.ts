@@ -381,7 +381,7 @@ export function gravelShader(
           grLitM = max( max( 1.0 - smoothstep( 0.25, 1.6, vGrX.y ), 0.3 * ( 1.0 - smoothstep( 0.05, 0.7, abs( x ) ) ) * smoothstep( 0.3, 0.75, grNoise( vec2( along / 3.5, 7.0 ) ) ) ), 0.25 ) * ( 1.0 - smoothstep( 0.05, 0.45, rut ) );
           // Wet (engine/world-shading.ts wsWet.x): water stands in the packed tracks (darker, glossier: roughness below) and
           // drains out of the loose stones first.
-          a *= ( 1.0 - 0.45 * wsWet.x * rut + 0.05 * wsWet.x * loose ) * mix( vec3( 1.0 ), vec3( 1.02, 0.94, 0.84 ), wsWet.x );
+          a *= ( 1.0 - 0.45 * wsWet.x * rut + 0.05 * wsWet.x * loose ) * mix( vec3( 1.0 ), vec3( 0.86, 0.79, 0.7 ), wsWet.x );
           grRut = rut;
         }
         #endif

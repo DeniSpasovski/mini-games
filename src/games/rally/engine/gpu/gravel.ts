@@ -477,7 +477,10 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
         ).mul(inv(smoothstep(0.05, 0.45, rut))),
       );
       a.mulAssign(
-        inv(wetness.mul(rut).mul(0.45)).add(wetness.mul(loose).mul(0.05)),
+        inv(wetness.mul(rut).mul(0.45))
+          .add(wetness.mul(loose).mul(0.05))
+          // (soaked fines are brown)
+          .mul(mix(vec3(1), vec3(0.86, 0.79, 0.7), wetness)),
       );
       packedRut.assign(rut);
     });
@@ -536,8 +539,6 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
       slope.mulAssign(inv(leaves.mul(0.7)));
     }
     a.mulAssign(mix(0.78, 1.16, noise(p, 0.0031)));
-    // (soaked fines are brown)
-    a.mulAssign(mix(vec3(1), vec3(1.02, 0.94, 0.84), wetness));
     const lump = nAt(p, 1.3, 17)
       .sub(0.5)
       .mul(1.6)

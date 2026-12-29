@@ -326,7 +326,7 @@ export class SkyProbeNode extends LightingNode {
         e.mul(0.04),
       ) as unknown as V3;
     }
-    add(ctxOf(builder).irradiance, e);
+    add(ctxOf(builder).irradiance, e.mul(ws.probeGain));
     return undefined;
   }
 }

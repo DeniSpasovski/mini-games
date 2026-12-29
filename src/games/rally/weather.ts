@@ -131,7 +131,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: 1,
     deck: 0.9,
     sun: 0,
-    camera: 2.6,
+    camera: 2.3,
     visibility: 250,
     wet: 1,
     rain: 8,
@@ -171,7 +171,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
   },
 };
 
-/** The share of the rain a closed canopy keeps off the ground under it. */
+/** The share of the rain a closed canopy keeps off the ground under it (the streaks thin out in WebGPU only). */
 export const CROWN_DRY = 0.7;
 
 /**

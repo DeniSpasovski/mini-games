@@ -685,7 +685,7 @@ function overcastFog(def: NightSkyDef): Color {
 const DECK_ENV = 0.4;
 
 /** The share of the sun a fog layer swallows that still reaches the ground, scattered. */
-const FOG_SCATTER = 0.3;
+const FOG_SCATTER = 0.2;
 
 export class Environment {
   readonly sky = new Sky();
@@ -1182,8 +1182,6 @@ export class Environment {
 
   /** Daylight: the exposure lift under trees (`adapt`) and when it was last eased (-1 = snap on the next call). */
   private v2Lift = 1;
-  /** The probe's intensity in clear air (`scatterFog` raises it). */
-  private probeBase = 0;
   private liftAt = -1;
 
   /**
@@ -1487,7 +1485,7 @@ export class Environment {
             return c.lerp(new Vector3(grey, grey, grey), V2.fillGrey);
           };
           this.probe.sh.coefficients.forEach(fill);
-          this.probe.intensity = this.probeBase = intensity * diffuse;
+          this.probe.intensity = intensity * diffuse;
           this.skyRays = this.lightOnRays(open, fill);
           setSkyProbe(this.probe.sh.coefficients, this.probe.intensity);
           this.hemi.intensity = 0;
@@ -1620,8 +1618,8 @@ export class Environment {
       const tau = layer.y * Math.max(0, layer.x - focus.y);
       const through = Math.max(0.01, Math.exp(-tau));
       this.sun.intensity = this.sunBase * through;
-      this.scatterFog(1 - through);
-    }
+      worldUniforms.wsProbeGain.value = this.scatterFog(1 - through);
+    } else worldUniforms.wsProbeGain.value = 1;
     const c = this.center.copy(focus);
     if (forward) {
       const l = Math.hypot(forward.x, forward.z);
@@ -1643,13 +1641,11 @@ export class Environment {
     this.target.updateMatrixWorld();
   }
 
-  /** Fog: a share of the sun it swallows (`lost`, 0..1) lights the world from all round (the sky's probe). */
-  private scatterFog(lost: number): void {
-    if (!this.daylight || this.probeBase <= 0) return;
+  /** Fog: a share of the sun it swallows (`lost`, 0..1) lights the world from all round: the sky's probe times this. */
+  private scatterFog(lost: number): number {
+    if (!this.daylight) return 1;
     const share = this.v2SunShare;
-    const more = 1 + (FOG_SCATTER * lost * share) / Math.max(0.05, 1 - share);
-    this.probe.intensity = this.probeBase * more;
-    setSkyProbe(this.probe.sh.coefficients, this.probe.intensity);
+    return 1 + (FOG_SCATTER * lost * share) / Math.max(0.05, 1 - share);
   }
 
   /** Move the sky dome with the camera so it never clips; drift the clouds. */

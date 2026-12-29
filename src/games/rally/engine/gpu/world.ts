@@ -162,6 +162,7 @@ export const ws = {
     .onRenderUpdate(() => worldUniforms.wsDryN.value) as unknown as Node<'int'>,
   dryA: uniformArray(worldUniforms.wsDryA.value, 'vec4').setGroup(renderGroup),
   dryB: uniformArray(worldUniforms.wsDryB.value, 'vec4').setGroup(renderGroup),
+  probeGain: f('wsProbeGain'),
   probe: uniformArray(worldUniforms.wsProbe.value, 'vec3').setGroup(
     renderGroup,
   ),

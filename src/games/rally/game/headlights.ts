@@ -82,12 +82,17 @@ const WEATHER_LAMPS = 0.8;
  */
 export function carLights(
   need: number,
-  look: Pick<WeatherLook, 'rain' | 'fog' | 'visibility'>,
+  look: Pick<WeatherLook, 'rain' | 'fog' | 'visibility' | 'camera'>,
 ): { lamps: number; day: boolean; perLamp: boolean; haze: number } {
   const weather = look.rain > 0 || !!look.fog;
+  const day = weather && need < BEAM_MIN_NEED;
+  // (a camera that opens up for a dark day must not blow the lamps up with it)
+  const lit = day
+    ? WEATHER_LAMPS * Math.min(1, 1.3 / look.camera)
+    : WEATHER_LAMPS;
   return {
-    lamps: weather ? Math.max(need, WEATHER_LAMPS) : need,
-    day: weather && need < BEAM_MIN_NEED,
+    lamps: weather ? Math.max(need, lit) : need,
+    day,
     perLamp: weather,
     haze: Math.max(
       look.fog ? 1 : 0,

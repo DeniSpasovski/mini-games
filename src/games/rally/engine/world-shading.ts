@@ -246,6 +246,8 @@ export const worldUniforms = {
   wsDryN: { value: 0 },
   // The sky's light probe (`setSkyProbe`).
   wsProbe: { value: Array.from({ length: 9 }, () => new Vector3()) },
+  /** Times the probe's light, the sky grid's changes included: the sun a fog layer scatters (`Environment.scatterFog`). */
+  wsProbeGain: { value: 1 },
   /** What hills, woods and buildings change in it, by place (world/sky-grid.ts): centre x, z, base height, reach (m). */
   wsSkyGrid: { value: null as Texture | null },
   wsSkyGridAt: { value: new Vector4(0, 0, 0, 0) },
@@ -349,6 +351,7 @@ const SKY_PROBE_PARS = /* glsl */ `
 #if NUM_LIGHT_PROBE_GRIDS > 0
 #define USE_LIGHT_PROBES
 uniform vec3 wsProbe[ 9 ];
+uniform float wsProbeGain;
 #ifdef WS_SKY_GRID_ON
 varying vec4 vWsSkyA;
 varying vec3 vWsSkyB;
@@ -361,7 +364,7 @@ vec3 wsProbeIrradiance( const in vec3 normal ) {
 		// (the grid's two bands of it; never black)
 		e = max( e + 0.886227 * vWsSkyA.rgb + 1.023328 * dot( vWsSkyB, n.yzx ), 0.04 * e );
 	#endif
-	return e;
+	return e * wsProbeGain;
 }
 #endif
 #ifndef WS_SKY_GRID
@@ -2139,6 +2142,7 @@ const WET_PHYSICAL = /* glsl */ `
 	float wsWetAmt = wsWet.x;
 	float wsPd = 0.0;
 	float wsPdDeep = 0.0;
+	float wsSheet = 0.0;
 	vec3 wsPw = wsWorldPos( - vViewPosition );
 	if ( wsWet.w > 0.5 ) wsWetAmt *= 1.0 - smoothstep( wsWet.z - 15.0, wsWet.z + 5.0, wsPw.y );
 	if ( wsWetAmt > 0.0 && wsDryN > 0 ) wsWetAmt *= 1.0 - wsDryAt( wsPw );
@@ -2169,10 +2173,11 @@ const WET_PHYSICAL = /* glsl */ `
 			diffuseColor.rgb *= 1.0 - 0.55 * wsPorous * wsW;
 		#endif
 		roughnessFactor = mix( roughnessFactor, min( roughnessFactor, mix( 0.6, wsGloss, wsUp ) ), wsW * ( 1.0 - 0.6 * wsPlants ) );
-		normal = normalize( mix( normal, wsFaceN, ( 1.0 - wsGloss ) * 0.8 * wsW * wsUp * ( 1.0 - 0.8 * wsPlants ) ) );
+		wsSheet = ( 1.0 - wsGloss ) * 0.8 * wsW * wsUp * ( 1.0 - 0.8 * wsPlants );
+		normal = normalize( mix( normal, wsFaceN, wsSheet ) );
 		#ifdef RALLY_CAR_WET
 			// Water beading on the paint (\`wetCar\`): domed drops 3-9 mm on a ~2.3 cm grid in the car's own space (they ride
-			// with it), thick on the roof, bonnet and boot, sparse on the flanks; each a tiny lens with a sharp highlight.
+			// with it), fewer on the flanks; each a tiny lens with a sharp highlight. (The runs down the sides: WebGPU only.)
 			vec2 wsBp = ( wsUp > 0.5 ? wsObjPos.xz : vec2( wsObjPos.z + wsObjPos.x, wsObjPos.y ) ) * 44.0;
 			vec2 wsBi = floor( wsBp );
 			vec2 wsBf = wsBp - wsBi;
@@ -2202,7 +2207,7 @@ const WET_PHYSICAL = /* glsl */ `
 				// The sky caught in the top of each drop: a small bright point (drops read as water, not dirt).
 				float wsGlint = smoothstep( 0.55, 0.85, wsBead.z ) * smoothstep( -0.2, 0.4, wsBead.y ) * ( 1.0 - smoothstep( 2.0, 6.0, length( vViewPosition ) ) );
 				#ifdef USE_FOG
-					totalEmissiveRadiance += ( wsHaze.w > 0.5 ? wsHaze.rgb * 1.6 : fogColor ) * 0.35 * wsGlint;
+					totalEmissiveRadiance += ( wsHaze.w > 0.5 ? wsHaze.rgb * 1.6 : fogColor * 0.35 ) * 0.35 * wsGlint;
 				#endif
 				#ifdef RALLY_CAR_GLASS
 					// On a see-through window a drop shows by its rim and its glint (the pane's own thin tint would hide both),
@@ -2210,7 +2215,7 @@ const WET_PHYSICAL = /* glsl */ `
 					float wsRing = wsDome * ( 1.0 - wsBead.z );
 					diffuseColor.a = max( diffuseColor.a, max( 0.75 * wsGlint, 0.45 * wsRing ) );
 					#ifdef USE_FOG
-						totalEmissiveRadiance += ( wsHaze.w > 0.5 ? wsHaze.rgb : fogColor ) * 0.6 * wsRing;
+						totalEmissiveRadiance += ( wsHaze.w > 0.5 ? wsHaze.rgb : fogColor * 0.35 ) * 0.6 * wsRing;
 					#endif
 				#endif
 			}
@@ -2272,7 +2277,7 @@ const WET_PHYSICAL = /* glsl */ `
 const PUDDLE_SKY = /* glsl */ `
 	#if defined( RALLY_WET ) && NUM_SPOT_LIGHTS > 0
 		// At night: a wet road throws the lamps' light on, away from the driver (\`lampBack\` in engine/gpu/lights.ts).
-		if ( wsHaze.w < 0.5 ) reflectedLight.directDiffuse *= ( 1.0 - 0.55 * wsWetAmt ) * ( 1.0 - 0.7 * wsPd );
+		if ( wsHaze.w < 0.5 ) reflectedLight.directDiffuse *= ( 1.0 - 0.55 * wsSheet ) * ( 1.0 - 0.7 * wsPd );
 	#endif
 	#if ( defined( RALLY_PUDDLES ) || defined( WS_LOW_WATER ) ) && defined( USE_FOG )
 		if ( wsPd > 0.0 ) {

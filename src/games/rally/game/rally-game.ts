@@ -997,11 +997,12 @@ export class RallyGame {
           need,
           headlightMount(this.car.physics).x,
         );
-      this.tailTintAt = tailLightMount(this.car.physics);
+      // (by day the red light on the spray is nothing beside the sky's)
+      if (!lights.day) this.tailTintAt = tailLightMount(this.car.physics);
       // The beam, the red spill and the dust's tint start at the model's own lamps once they are known.
       this.model.onHeadlamps((m) => this.headlights?.moveTo(m));
       this.model.onTaillamps((m) => {
-        this.tailTintAt = { x: 0, y: m.y, z: m.z };
+        if (this.tailTintAt) this.tailTintAt = { x: 0, y: m.y, z: m.z };
         this.tailLight?.moveTo(m);
         this.lampReflections?.moveTail(m);
       });
@@ -3563,7 +3564,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         -0.3 - Math.random() * 0.5,
       );
       p.y += 0.1 + Math.random() * 0.2;
-      const out = (w.isLeft ? -1 : 1) * Math.random() * 1.6;
+      const out = (w.isLeft ? -1 : 1) * (Math.random() * 2.2 - 0.9);
       const carry = 0.6 + Math.random() * 0.25;
       this.dust.emit(
         p,
