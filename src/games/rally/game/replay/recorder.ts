@@ -109,6 +109,8 @@ export class ReplayRecorder {
   private traceSteps: number;
   private traceHead = 0;
   private traceCount = 0;
+  /** The hardest hit since the last recorded frame (one lasts a single step). */
+  private impact = 0;
 
   /** `enabled` false (`REPLAYS_ENABLED` false): no buffers, `step` does nothing. */
   constructor(
@@ -133,6 +135,7 @@ export class ReplayRecorder {
     this.teleport = true;
     this.stopped = false;
     this.full = false;
+    this.impact = 0;
   }
 
   /** The car was moved by the game (reset to road, cut): the next frame starts a new segment. */
@@ -144,6 +147,7 @@ export class ReplayRecorder {
   step(v: Vehicle, clock: StageClock): void {
     if (!this.enabled) return;
     this.writeTrace(v);
+    this.impact = Math.max(this.impact, v.impact);
     const s = this.steps++;
     if (this.stopped || s % this.stride !== 0) return;
     if (this.frames * this.stride >= MAX_SECONDS * this.hz) {
@@ -182,7 +186,8 @@ export class ReplayRecorder {
     r[c + 4] = v.controls.brake;
     r[c + 5] = v.controls.steer;
     r[c + 6] = v.controls.handbrake;
-    r[c + 7] = v.impact;
+    r[c + 7] = this.impact;
+    this.impact = 0;
     r[o + C_FLAGS] =
       (v.tractionControl ? F_TC_ON : 0) |
       (v.tcFactor < 0.95 ? F_TC_ACTIVE : 0) |

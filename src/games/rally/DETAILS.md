@@ -1077,22 +1077,22 @@ between carriageways, colliders off other pavements), the generic world / stage 
 The car is synthesised (Web Audio), tuned per car by `CarDef.sound` (`CarSoundDef` in `cars/shared/types.ts`).
 
 - **Engine** (`EngineDsp`, an AudioWorklet): one exhaust pulse per firing, with jitter, at the crank angles of the firing
-  order (`firing()`), through header and turbine per bank, merge (`pipes.layout`), tail pipe and silencer. Rasp = steep pulse fronts, not noise; the deep note needs unequal bank runs on a V8 (`tipLag`), long pulses on a four. Off the throttle the pulses turn two-way (`overrun()`). Second output: intake and
-  valve train. `engineDspConfig()` maps the car to it.
+  order (`firing()`), through header and turbine per bank, merge (`pipes.layout`), tail pipe and silencer. Rasp = steep pulse fronts,
+  not noise; the deep note = unequal bank runs on a V8 (`tipLag`), long pulses on a four. Second output: intake and valve train.
 - **Levels**: `engineNorm()` measures each car once: a common level at full load, idle under it.
-- **Worklet module**: a Blob URL of `EngineDsp.toString()`, so no imports, helpers or class fields. Without AudioWorklet a PeriodicWave plays (`engineWave`). A replay export waits for `CarAudio.ready`.
+- **Worklet module**: a Blob URL of `EngineDsp.toString()`, so no imports, helpers or class fields. Without AudioWorklet a
+  PeriodicWave plays (`engineWave`).
 - **Positional sources**: exhaust tips, engine bay and each side's tyres, placed by `frame.view` (pan, distance, Doppler). `LISTENER` shades the mix per camera mode.
-- **Events**: turbo whistle (pitch = shaft speed), spool hiss and blow-off (`turbo.bov`), anti-lag bangs, overrun `pops`, shift clack + ignition
-  cut (`gearbox: 'sequential'`), `gearWhine`, rev limiter stutter. Tyres per side (`frame.wheels`): `ROLL_SOUND`, `SLIDE_SOUND`.
+- **Events**: turbo (`turbo.bov`), anti-lag, overrun `pops`, shift clack (`gearbox: 'sequential'`), `gearWhine`, rev limiter.
+  Tyres per side (`frame.wheels`): `ROLL_SOUND`, `SLIDE_SOUND`.
 - **Start**: the first key press or click unblocks the sound (not a held key); pause / a hidden tab suspend it (`sync`).
 - **Surroundings**: open-air reverb (`openAirImpulse`), more near trees; an echo per side off a bank or
   wall within 18 m (`RallyGame.probeSoundWalls`, only on height chunks already built).
-- **Recorded** (`game/scene-audio.ts`, CC0, `scripts/rally/sounds.py`): background (`MapDef.ambience`, by day), spectators
-  (`world/crowd-sound.ts`), a gravel roll (sound debugger only).
+- **Recorded** (`game/samples.ts`, cut by `scripts/rally/sounds.py`): `scene-audio.ts` = background (`MapDef.ambience`), spectators
+  (`world/crowd-sound.ts`), gravel; `event-audio.ts` = crash, scrape (`Vehicle.touching`), splash, wipers, and synth beeps and signs.
 - **Tunnels**: `World.tunnelAt` -> `setEnclosure`. On a v2
   map: the bore over the car (`NetField.boreAt`) or another road's deck (`overpassAt`). Never 0 under a slab, or the whump repeats.
-- **Sound debugger**: car viewer "Sound" section (`debug/sound-debug.ts`, console `__carViewer.sound`): tick "Sound on", then set
-  the driving state, surroundings and listener (in the URL, `s...`); `mute=1` starts muted.
+- **Sound debugger**: car viewer "Sound" section (`debug/sound-debug.ts`, console `__carViewer.sound`; URL `s...`, `mute=1`).
 
 ## Physics and set-up
 

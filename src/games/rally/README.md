@@ -93,7 +93,8 @@ Microsoft building footprints. Car models and their licences: see each car's REA
 [`THIRD-PARTY.md`](../../../THIRD-PARTY.md). Car makes and models are trademarks of their owners; this is a
 non-commercial, educational fan project.
 
-Background, spectator and gravel recordings: CC0, from Freesound (PrincessGrace, Magnesus, Bansemer, SoundBiterSFX,
-seth-m); listed in [`THIRD-PARTY.md`](../../../THIRD-PARTY.md).
+Recorded sounds (background, spectators, gravel, crashes, water, wipers): CC0, from Freesound (fraska2, vonfleisch, Magnesus,
+Defelozedd94, monotraum, Awesoman, Breviceps, SoundBiterSFX, felix.blume, squareal, moxobna, magnuswaker, cookies+policy,
+guyburns); listed in [`THIRD-PARTY.md`](../../../THIRD-PARTY.md).
 
 Tyre, suspension and brake research (links only): see [`PHYSICS.md`](PHYSICS.md) "Tyre temperature" / "Dampers and bump stop" / "Brakes" and About > Physics in the game.

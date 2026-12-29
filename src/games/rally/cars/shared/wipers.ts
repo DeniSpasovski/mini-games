@@ -565,6 +565,8 @@ export class WiperMotor {
   private t = -1;
   /** Time left before the next wipe on dust (s). */
   private wait = 0;
+  /** A stroke started in the last update and takes this long (s), else undefined (its sound). */
+  stroke?: number;
 
   reset(): void {
     this.t = -1;
@@ -573,12 +575,19 @@ export class WiperMotor {
 
   update(dt: number, mode: 0 | 1 | 2 | 3): number {
     this.wait = Math.max(0, this.wait - dt);
-    if (this.t < 0 && mode > 0 && (mode >= 2 || this.wait <= 0)) this.t = 0;
+    const length = mode === 3 ? WIPE_FAST : WIPE;
+    this.stroke = undefined;
+    if (this.t < 0 && mode > 0 && (mode >= 2 || this.wait <= 0)) {
+      this.t = 0;
+      this.stroke = length;
+    }
     if (this.t < 0) return 0;
-    this.t += dt / (mode === 3 ? WIPE_FAST : WIPE);
+    this.t += dt / length;
     if (this.t >= 1) {
-      if (mode >= 2) this.t -= 1;
-      else {
+      if (mode >= 2) {
+        this.t -= 1;
+        this.stroke = length;
+      } else {
         this.t = -1;
         this.wait = PAUSE_DUST;
         return 0;

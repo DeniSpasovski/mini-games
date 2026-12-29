@@ -1,3 +1,5 @@
+import { EventAudio, type SoundEvents } from './event-audio';
+import { Samples } from './samples';
 import { SceneAudio, type SceneSound } from './scene-audio';
 import { Quaternion, Vector3 } from 'three';
 import { isMutedByUrl } from '../../../shared/mute-param';
@@ -342,6 +344,8 @@ export interface CarSoundFrame {
   forest?: number;
   /** Recorded background, spectators and gravel (scene-audio.ts). */
   scene?: SceneSound;
+  /** What happened since the last frame (event-audio.ts). */
+  events?: SoundEvents;
 }
 
 type Vec = { x: number; y: number; z: number };
@@ -508,8 +512,9 @@ export class CarAudio {
   private wallDelay: DelayNode[] = [];
   private wallGain: GainNode[] = [];
   private forest = 0;
-  /** The recorded sounds round the car. */
+  /** The recorded surroundings, and the crashes, scrapes, water, wipers and beeps. */
   private scene?: SceneAudio;
+  private events?: EventAudio;
   private enclosure = 0;
   /** Doppler factor (eased) from how fast the exhaust moves away from the camera. */
   private doppler = 1;
@@ -742,7 +747,6 @@ export class CarAudio {
     bus.connect(comp);
     this.mix = ctx.createGain();
     const mix = this.mix;
-    this.scene = new SceneAudio(ctx, mix);
 
     // Tunnel: concrete walls build up the low mids, each wall sends a slap back (its own delay per ear, a
     // flutter between the walls), and a long tunnel adds a diffuse tail; all faded in by setEnclosure().
@@ -897,6 +901,9 @@ export class CarAudio {
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const samples = new Samples(ctx);
+    this.scene = new SceneAudio(samples, mix);
+    this.events = new EventAudio(samples, mix, this.noise);
     this.pink = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
     const pk = this.pink.getChannelData(0);
     {
@@ -1138,8 +1145,8 @@ export class CarAudio {
   }
 
   /** A replay export loads the recordings before it renders. */
-  prepareScene(scenes: SceneSound[]): Promise<void> {
-    return this.scene?.prepare(scenes) ?? Promise.resolve();
+  async prepareScene(scenes: SceneSound[]): Promise<void> {
+    await Promise.all([this.scene?.prepare(scenes), this.events?.prepare()]);
   }
 
   private sceneUpdate(s: CarSoundFrame, t: number): void {
@@ -1588,7 +1595,10 @@ export class CarAudio {
     const stoneRate =
       Math.min(1, speed / 25) * s.loose * (6 + 14 * Math.min(1, over / 6));
     if (Math.random() < stoneRate * dt) this.stone(0.4 + 0.6 * Math.random());
-    if (s.impact > 3000) this.thump(Math.min(1, s.impact / 20000));
+    const hit = s.impact > 3000 ? Math.min(1, s.impact / 20000) : 0;
+    if (hit > 0) this.thump(hit);
+    if (s.events && !this.muted)
+      this.events!.update(s.events, hit, this.listener.cabin > 0, t);
     this.mechanics(s, t, dt);
     this.place(s.view, t, dt);
     // Early reflections: a bank / rock cut / wall within ~20 m sends an echo back from its side.

@@ -1131,85 +1131,44 @@ export class Vehicle {
       // Static obstacles.
       for (let i = 0; i < count; i++) {
         const o = this.colliders[i];
-        if (o.kind === 'cylinder') {
-          if (c.y < o.y - hr || c.y > o.y + o.h + hr) continue;
-          const dx = c.x - o.x;
-          const dz = c.z - o.z;
-          const dist = Math.hypot(dx, dz);
-          const pen = o.r + hr - dist;
-          if (pen <= 0 || dist < 1e-6) continue;
-          n.set(dx / dist, 0, dz / dist);
-          this.contact(c.clone().addScaledVector(n, -hr), n, pen, 0.25, 0.3);
-        } else if (o.kind === 'box') {
-          if (c.y < o.y - hr || c.y > o.y + o.h + hr) continue;
-          // Into the box frame (inverse of the yaw), closest point, push out.
-          const cs = Math.cos(o.rot ?? 0);
-          const sn = Math.sin(o.rot ?? 0);
-          const dx = c.x - o.x;
-          const dz = c.z - o.z;
-          const lx = dx * cs - dz * sn;
-          const lz = dx * sn + dz * cs;
-          const bx = o.hx ?? 0;
-          const bz = o.hz ?? 0;
-          const ex = lx - Math.max(-bx, Math.min(bx, lx));
-          const ez = lz - Math.max(-bz, Math.min(bz, lz));
-          const dist = Math.hypot(ex, ez);
-          let nx: number;
-          let nz: number;
-          let pen: number;
-          if (dist > 1e-6) {
-            pen = hr - dist;
-            if (pen <= 0) continue;
-            nx = ex / dist;
-            nz = ez / dist;
-          } else {
-            // Centre inside: leave through the nearest face.
-            const fx = bx - Math.abs(lx);
-            const fz = bz - Math.abs(lz);
-            if (fx < fz) [nx, nz, pen] = [Math.sign(lx) || 1, 0, fx + hr];
-            else [nx, nz, pen] = [0, Math.sign(lz) || 1, fz + hr];
-          }
-          n.set(nx * cs + nz * sn, 0, -nx * sn + nz * cs);
-          this.contact(c.clone().addScaledVector(n, -hr), n, pen, 0.2, 0.35);
-        } else if (o.kind === 'capsule') {
-          if (c.y < o.y - hr || c.y > o.y + o.h + hr) continue;
-          // Closest point on the axis a-b, push out along it.
-          const [ax, ay, az] = o.a!;
-          const [bx, by, bz] = o.b!;
-          const ex = bx - ax;
-          const ey = by - ay;
-          const ez = bz - az;
-          const ll = ex * ex + ey * ey + ez * ez;
-          const t =
-            ll > 1e-9
-              ? Math.max(
-                  0,
-                  Math.min(
-                    1,
-                    ((c.x - ax) * ex + (c.y - ay) * ey + (c.z - az) * ez) / ll,
-                  ),
-                )
-              : 0;
-          const dx = c.x - (ax + ex * t);
-          const dy = c.y - (ay + ey * t);
-          const dz = c.z - (az + ez * t);
-          const dist = Math.hypot(dx, dy, dz);
-          const pen = (o.rc ?? 0) + hr - dist;
-          if (pen <= 0 || dist < 1e-6) continue;
-          n.set(dx / dist, dy / dist, dz / dist);
-          this.contact(c.clone().addScaledVector(n, -hr), n, pen, 0.25, 0.3);
-        } else {
-          const dx = c.x - o.x;
-          const dy = c.y - o.y;
-          const dz = c.z - o.z;
-          const dist = Math.hypot(dx, dy, dz);
-          const pen = o.r + hr - dist;
-          if (pen <= 0 || dist < 1e-6) continue;
-          n.set(dx / dist, dy / dist, dz / dist);
-          this.contact(c.clone().addScaledVector(n, -hr), n, pen, 0.2, 0.4);
-        }
+        const pen = overlap(o, c, hr, n);
+        if (pen <= 0) continue;
+        const [restitution, friction] = BOUNCE[o.kind];
+        this.contact(
+          c.clone().addScaledVector(n, -hr),
+          n,
+          pen,
+          restitution,
+          friction,
+        );
       }
     }
+  }
+
+  /**
+   * How fast the body slides along an obstacle within `reach` (m) of it, undefined when there is none (sound only: the
+   * crash and scrape, also in a replay, which has no contacts).
+   */
+  touching(reach: number): number | undefined {
+    const count =
+      this.ground.queryColliders?.(
+        this.position.x,
+        this.position.z,
+        4,
+        this.colliders,
+      ) ?? 0;
+    let slide: number | undefined;
+    const c = new Vector3();
+    const n = new Vector3();
+    for (let i = 0; i < count; i++)
+      for (const [hx, hy, hz, hr] of this.hull) {
+        c.set(hx, hy, hz).applyQuaternion(this.quaternion).add(this.position);
+        if (overlap(this.colliders[i], c, hr + reach, n) <= 0) continue;
+        c.copy(this.velocity);
+        c.addScaledVector(n, -c.dot(n));
+        slide = Math.max(slide ?? 0, c.length());
+      }
+    return slide;
   }
 
   /** Single impulse contact against a static body + positional correction. */
@@ -1258,6 +1217,95 @@ export class Vehicle {
   wheelLocalPosition(w: WheelState, out: Vector3): Vector3 {
     return out.set(w.mount.x, w.mount.y - w.ext, w.mount.z);
   }
+}
+
+/** Restitution and friction of the body against each kind of obstacle. */
+const BOUNCE: Record<StaticCollider['kind'], [number, number]> = {
+  cylinder: [0.25, 0.3],
+  box: [0.2, 0.35],
+  capsule: [0.25, 0.3],
+  sphere: [0.2, 0.4],
+};
+
+/** How deep a hull sphere (centre `c`, radius `hr`) is in an obstacle (<= 0 = clear) and the way out (`n`). */
+function overlap(
+  o: StaticCollider,
+  c: Vector3,
+  hr: number,
+  n: Vector3,
+): number {
+  if (o.kind === 'sphere') {
+    const dx = c.x - o.x;
+    const dy = c.y - o.y;
+    const dz = c.z - o.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 1e-6) return 0;
+    n.set(dx / dist, dy / dist, dz / dist);
+    return o.r + hr - dist;
+  }
+  if (c.y < o.y - hr || c.y > o.y + o.h + hr) return 0;
+  if (o.kind === 'cylinder') {
+    const dx = c.x - o.x;
+    const dz = c.z - o.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 1e-6) return 0;
+    n.set(dx / dist, 0, dz / dist);
+    return o.r + hr - dist;
+  }
+  if (o.kind === 'box') {
+    // Into the box frame (inverse of the yaw), closest point, push out.
+    const cs = Math.cos(o.rot ?? 0);
+    const sn = Math.sin(o.rot ?? 0);
+    const dx = c.x - o.x;
+    const dz = c.z - o.z;
+    const lx = dx * cs - dz * sn;
+    const lz = dx * sn + dz * cs;
+    const bx = o.hx ?? 0;
+    const bz = o.hz ?? 0;
+    const ex = lx - Math.max(-bx, Math.min(bx, lx));
+    const ez = lz - Math.max(-bz, Math.min(bz, lz));
+    const dist = Math.hypot(ex, ez);
+    let nx: number;
+    let nz: number;
+    let pen: number;
+    if (dist > 1e-6) {
+      pen = hr - dist;
+      nx = ex / dist;
+      nz = ez / dist;
+    } else {
+      // Centre inside: leave through the nearest face.
+      const fx = bx - Math.abs(lx);
+      const fz = bz - Math.abs(lz);
+      if (fx < fz) [nx, nz, pen] = [Math.sign(lx) || 1, 0, fx + hr];
+      else [nx, nz, pen] = [0, Math.sign(lz) || 1, fz + hr];
+    }
+    n.set(nx * cs + nz * sn, 0, -nx * sn + nz * cs);
+    return pen;
+  }
+  // Capsule: closest point on the axis a-b, push out along it.
+  const [ax, ay, az] = o.a!;
+  const [bx, by, bz] = o.b!;
+  const ex = bx - ax;
+  const ey = by - ay;
+  const ez = bz - az;
+  const ll = ex * ex + ey * ey + ez * ez;
+  const t =
+    ll > 1e-9
+      ? Math.max(
+          0,
+          Math.min(
+            1,
+            ((c.x - ax) * ex + (c.y - ay) * ey + (c.z - az) * ez) / ll,
+          ),
+        )
+      : 0;
+  const dx = c.x - (ax + ex * t);
+  const dy = c.y - (ay + ey * t);
+  const dz = c.z - (az + ez * t);
+  const dist = Math.hypot(dx, dy, dz);
+  if (dist < 1e-6) return 0;
+  n.set(dx / dist, dy / dist, dz / dist);
+  return (o.rc ?? 0) + hr - dist;
 }
 
 /** The wheel state a fitted brake gives. */
