@@ -25,7 +25,7 @@ SHIFT_Z = AXLE_F - SRC_AXLE_F
 LIFT = 0.045  # gravel ride height: how much higher than the road car the body sits
 
 # Source materials the game builds itself (wheels, brakes) or that are makers' badges.
-GONE_MATERIALS = {'Tyre', 'Rims_Main', 'Rims_Secondary', 'LockNut', 'Cerchi_Main_CapNut', 'Brakedisc', 'Abarth_Logo', 'Logo500_Back'}
+GONE_MATERIALS = {'Tyre', 'Rims_Main', 'Rims_Secondary', 'LockNut', 'Cerchi_Main_CapNut', 'Brakedisc', 'Abarth_Logo'}
 
 
 def primitives():
@@ -92,10 +92,14 @@ def parts():
             add('body', t)
         elif mat == 'Glass_Windscreen':
             add('glass', t)
-        elif mat == 'Glass':
-            add('lensclear', t)
-        elif mat in ('Glass_Red', 'Red_Chrome'):
+        elif mat == 'Glass':  # the covers: at the rear only their reflections, or the red behind reads washed out
+            add('tailgloss' if t[..., 2].mean() < 0 else 'lensclear', t)
+        elif mat == 'Glass_Red':  # the round lenses: the lamp itself
             add('tailled', t)
+        elif mat == 'Red_Chrome':  # the deep red round them, lit with the brake
+            add('redhousing', t)
+        elif mat == 'Logo500_Back':  # a plate in the middle of the hatch handle: kept as plain chrome, no lettering
+            add('chrome', t)
         elif mat == 'Satin_Metal':
             add('satin', t)
         elif mat == 'Chrome':

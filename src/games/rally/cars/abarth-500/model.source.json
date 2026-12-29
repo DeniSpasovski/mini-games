@@ -72,6 +72,8 @@
       "chrome",
       "mirror",
       "tailled",
+      "redhousing",
+      "tailgloss",
       "reverselamp",
       "steel",
       "satin",
@@ -88,6 +90,8 @@
       "headchrome",
       "headbulb",
       "tailled",
+      "redhousing",
+      "tailgloss",
       "satin",
       "mirror"
     ],
