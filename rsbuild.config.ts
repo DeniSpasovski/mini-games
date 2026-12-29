@@ -9,7 +9,12 @@ import { fileURLToPath } from 'node:url';
 import { meshoptGlb } from './scripts/car-model/glb-meshopt.mjs';
 import { resolveGamePage, type GameManifest } from './src/portal/manifest';
 import { GAME_LIST } from './src/portal/release';
-import { robotsTxt, sitemapUrls, sitemapXml } from './src/portal/sitemap';
+import {
+  llmsTxt,
+  robotsTxt,
+  sitemapUrls,
+  sitemapXml,
+} from './src/portal/sitemap';
 import {
   gameJsonLd,
   gameUrl,
@@ -150,7 +155,7 @@ const portalMeta = {
   'twitter:card': 'summary_large_image',
 };
 
-/** sitemap.xml + robots.txt next to the portal's index.html (src/portal/sitemap.ts). */
+/** sitemap.xml, robots.txt + llms.txt next to the portal's index.html (src/portal/sitemap.ts). */
 const sitemapPlugin: RsbuildPlugin = {
   name: 'mini-games:sitemap',
   setup(api) {
@@ -163,6 +168,12 @@ const sitemapPlugin: RsbuildPlugin = {
       compilation.emitAsset(
         'robots.txt',
         new sources.RawSource(robotsTxt(PORTAL_URL)),
+      );
+      compilation.emitAsset(
+        'llms.txt',
+        new sources.RawSource(
+          llmsTxt(manifests, GAME_LIST, PORTAL_URL, PORTAL_DESCRIPTION),
+        ),
       );
     });
   },
