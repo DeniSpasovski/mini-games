@@ -40,10 +40,6 @@ export type LiveryDesign =
   | 'grid'
   /** White over a yellow that climbs to the tail, green and red lines (190E). */
   | 'split'
-  /** Dark green with a yellow sweep rising over the doors (190E). */
-  | 'ribbons'
-  /** Black with double gold pinstripes (190E). */
-  | 'pinline'
   /** White with a red arrow head on the bonnet and a red wedge to the tail (190E). */
   | 'arrow'
   /** Silver nose running into a black tail, teal lines (190E). */

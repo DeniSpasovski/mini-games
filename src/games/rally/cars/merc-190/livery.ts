@@ -5,7 +5,7 @@ import source from './model.source.json';
 
 /**
  * Runtime paint for the Mercedes 190E BODY (imported GLB, atlas layout in model.source.json): one plain colour, or one of its
- * six touring-car / grand-prix inspired liveries. No lettering or logos. Glass, lamps, trim and the cockpit are separate parts
+ * four touring-car / grand-prix inspired liveries. No lettering or logos. Glass, lamps, trim and the cockpit are separate parts
  * (`gltf.parts` in model.source.json), so nothing painted here can reach them.
  *
  * Shapes are in model space (m). Colours that have to meet across charts are level in y (sides to nose / tail) or straight in x
@@ -148,82 +148,6 @@ function split(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
   p.side(WING, info.base);
 }
 
-const RIBBON = { lime: '#d9d62c', pale: '#f1efd6' };
-
-/** Dark green with a yellow sweep rising over the doors, a pale ribbon inside it, and a yellow chin. */
-function ribbons(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
-  baseCoat(ctx, info.base);
-  const p = new Painter(ctx);
-  const sweep: Pt[] = [
-    [B.z[1], 0.4],
-    [0.9, 0.4],
-    [0.2, 0.43],
-    [-0.5, 0.52],
-    [-1.2, 0.68],
-    [-1.8, 0.87],
-    [B.z[0], 0.98],
-  ];
-  p.side([...sweep, [B.z[0], B.y[0]], [B.z[1], B.y[0]]], RIBBON.lime);
-  p.side(
-    strip(
-      sweep.map(([z, y]): Pt => [z, y + 0.07]),
-      0.05,
-    ),
-    RIBBON.pale,
-  );
-  p.side(
-    strip(
-      sweep.map(([z, y]): Pt => [z, y + 0.135]),
-      0.022,
-    ),
-    RIBBON.lime,
-  );
-  p.end('front', rect(0, B.y[0], B.x[1], 0.4), RIBBON.lime);
-  p.end('rear', rect(0, B.y[0], B.x[1], 0.98), RIBBON.lime);
-  p.end('rear', rect(0, 1.025, B.x[1], 1.075), RIBBON.pale);
-  p.side(WING, info.base);
-  // Bonnet: two tapering blades from the screen corners to the nose.
-  p.top(
-    [
-      [0.8, 0.5],
-      [0.8, 0.66],
-      [1.95, 0.4],
-      [1.95, 0.34],
-    ],
-    RIBBON.lime,
-  );
-  p.top(
-    [
-      [0.8, 0.4],
-      [0.8, 0.45],
-      [1.95, 0.3],
-      [1.95, 0.28],
-    ],
-    RIBBON.pale,
-  );
-  p.top(rect(B.z[0], 0, -2.22, B.x[1]), RIBBON.lime);
-}
-
-const GOLD = '#c7a24a';
-
-/** Black with double gold pinstripes: round the flanks under the windows, along the sills and over the car. */
-function pinline(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
-  baseCoat(ctx, info.base);
-  const p = new Painter(ctx);
-  for (const [y, h] of [
-    [0.69, 0.026],
-    [0.735, 0.01],
-    [0.4, 0.014],
-  ]) {
-    p.side(rect(B.z[0], y, B.z[1], y + h), GOLD);
-    for (const end of ['front', 'rear'] as const)
-      p.end(end, rect(0, y, B.x[1], y + h), GOLD);
-  }
-  lengthwise(p, 0.55, 0.576, GOLD);
-  lengthwise(p, 0.6, 0.61, GOLD);
-  p.side(WING, info.base);
-}
-
 const ARROW = { red: '#e32a1c', black: '#141417' };
 
 /** White with a red arrow head on the bonnet and a red wedge running back from the front wheel to the whole tail. */
@@ -334,24 +258,6 @@ const DESIGNS: Partial<
       second: SPLIT.yellow,
       third: SPLIT.green,
       motif: 'split',
-    }),
-  },
-  ribbons: {
-    paint: ribbons,
-    crew: (info) => ({
-      main: info.base,
-      second: RIBBON.lime,
-      third: RIBBON.pale,
-      motif: 'slant',
-    }),
-  },
-  pinline: {
-    paint: pinline,
-    crew: (info) => ({
-      main: info.base,
-      second: GOLD,
-      third: '#efdc9a',
-      motif: 'stripes',
     }),
   },
   arrow: {

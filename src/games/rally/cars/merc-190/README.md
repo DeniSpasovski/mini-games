@@ -6,7 +6,7 @@ A 2.5-16 Evolution saloon from a **CC BY Sketchfab model**, used as it comes: ma
   tail lamps and the 6-spoke rim (de-cambered, centred on the hub).
 - **Removed:** the hood star, the grille badge, the three boot-lid badges, the steering-wheel badge and the hub-cap star (flattened).
   Also dropped: tyres, discs, calipers and the model's own springs and arms (the game draws its own wheels and coil-overs).
-- **Paint (ours):** factory colours and six liveries (three touring-car, three grand-prix inspired) in `model.paints`, painted by
+- **Paint (ours):** factory colours and four liveries (two touring-car, two grand-prix inspired) in `model.paints`, painted by
   `livery.ts`; no logos or lettering. The wing, bumper ledges and arch flares are routed off the top chart (`atlas.chartBoxes`).
 
 ![Front three-quarter](screenshots/front-34.jpg)
@@ -37,7 +37,7 @@ Power, mass and tyres are our estimates.
 | ------------------- | ----------------------------------------------------------------------- |
 | `merc-190.ts`       | `CarDef`: physics, hull fitted to the model, rim, glass tint, glTF      |
 | `profile.ts`        | boxy side profile baked from the GLB: fallback body and city street car |
-| `livery.ts`         | body atlas painter: the plain colours and the six liveries              |
+| `livery.ts`         | body atlas painter: the plain colours and the four liveries             |
 | `model.source.json` | converter settings (offset, atlas) and `gltf` rules (material -> part)  |
 
 ## Credits and licence
