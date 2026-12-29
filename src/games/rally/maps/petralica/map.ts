@@ -271,6 +271,8 @@ export const petralicaMap: MapDef = {
   bridgeStyle: 'concrete',
   lakes: data.lakes as LakeDef[],
   road: {
+    // (scanned tiles and wear, engine/paving.ts)
+    paving: 'petralica',
     width: 5,
     shoulder: 0.9,
     ditch: 0.3,

@@ -312,7 +312,8 @@ describe('ajvatovci keeps its v1 drive on the road network', () => {
       stage.push([s.x, s.z]);
     }
     const old: number[][] = [];
-    for (const p of ajvatovciBase.paths ?? []) {
+    // (the map's own paths: the v1 ones, the street along the A2 moved clear of it)
+    for (const p of ajvatovciMap.paths ?? []) {
       if (p.surface !== 'tarmac') continue;
       let run = 0;
       for (let i = 0; i + 3 < p.pts.length; i += 2) {

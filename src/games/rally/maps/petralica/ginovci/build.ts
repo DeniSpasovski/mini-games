@@ -11,6 +11,7 @@ import { fitOf, inside } from '../../ajvatovci/farms';
 import { Local, type V3 } from '../../ajvatovci/hilltop/build/shapes';
 import { Bucket, Frame } from '../../ajvatovci/start-row/build/kit';
 import { lotAsphalt } from '../../vodno/landmarks/gap-asphalt';
+import { lotWear } from './lot-wear';
 import {
   meshFence,
   powerPole,
@@ -734,6 +735,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   yield;
   const group = bucket.build('ginovci', { own: true });
   // (the street's own scanned asphalt: one surface with the roads they open onto)
+  const flat = rolled(lift);
   group.add(
     lotAsphalt(
       'ginovci asphalt',
@@ -741,8 +743,13 @@ export function* buildGinovci(world: World): Generator<void, Group> {
       world,
       ASPHALT_LIFT,
       'road_tarmac_junction',
-      rolled(lift),
+      flat,
     ),
   );
+  const wear = lotWear(
+    [LAYBY, LOT, APRON],
+    (x, z) => flat(x, z) + ASPHALT_LIFT,
+  );
+  if (wear) group.add(wear);
   return group;
 }

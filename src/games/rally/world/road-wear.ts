@@ -288,7 +288,6 @@ float rwCover = 0.0;
 float rwMud = 0.0;
 float rwMudThick = 0.0;
 float rwRub = 0.0;
-float rwSeal = 0.0;
 float rwBroken = 0.0;
 float rwEdgeCrack = 0.0;
 // A line of half width hw at distance d, anti-aliased: thinner than a pixel it fades instead of crawling.
@@ -330,50 +329,6 @@ export const ROAD_WEAR_FRAGMENT = /* glsl */ `
     if ( rwBroken > 0.0 )
       diffuseColor.rgb = mix( diffuseColor.rgb, rwBrokenColour( wp, dpx, dpy, diffuseColor.rgb ), rwBroken );
     diffuseColor.rgb *= 1.0 - 0.45 * rwEdgeCrack * ( 1.0 - rwBroken );
-  }
-  // Old asphalt (roads with repair patches, rsPatch): potholes filled with darker new asphalt, cut square, mostly in the
-  // wheel paths, and sealed cracks (black bitumen bands over the cracks, a little glossy; near only, thinner than a
-  // pixel further): one across the road in some 9 m cells, runs along the centre joint and near each edge.
-  if ( rsPatch > 0.0 && rsPatchDark < 0.5 ) {
-    float near = 1.0 - smoothstep( 0.06, 0.15, pix );
-    float dens = rsPatch * mix( 0.45, 1.0, smoothstep( 250.0, 3000.0, along ) );
-    float seal = 0.0;
-    // filled potholes: one in some 6 m cells, 0.4 - 1.1 m
-    float pc = floor( along / 6.0 );
-    if ( rsHash( vec2( pc, 61.7 ) ) < 0.4 * dens ) {
-      float py = pc * 6.0 + 1.2 + 3.6 * rsHash( vec2( pc, 67.3 ) );
-      float r = rsHash( vec2( pc, 71.9 ) );
-      float px = r < 0.8 ? ( r < 0.4 ? -1.0 : 1.0 ) * ( 0.5 * hw + ( rsHash( vec2( pc, 73.1 ) ) < 0.5 ? -0.8 : 0.8 ) ) : ( r < 0.9 ? hw - 0.5 : 0.5 - hw );
-      vec2 hs = vec2( 0.2 + 0.35 * rsHash( vec2( pc, 79.3 ) ), 0.2 + 0.35 * rsHash( vec2( pc, 83.7 ) ) );
-      vec2 q = abs( vec2( lat - px, along - py ) ) - hs;
-      float d = length( max( q, 0.0 ) ) + min( max( q.x, q.y ), 0.0 );
-      float fill = 1.0 - smoothstep( -0.5 * pix, 0.5 * pix, d );
-      diffuseColor.rgb *= 1.0 - ( 0.28 + 0.08 * rsNoise( wp * 7.0 ) ) * fill;
-      seal = rwLine( abs( d ), 0.018, pix );
-    }
-    if ( near > 0.0 ) {
-      float ci = floor( along / 9.0 );
-      float fy = along - ci * 9.0;
-      // across the road: wavy, from one edge or the joint to part way over
-      if ( rsHash( vec2( ci, 41.3 ) ) < 0.55 * dens ) {
-        float cy = 1.0 + 7.0 * rsHash( vec2( ci, 43.1 ) );
-        float a0 = mix( -hw, 0.0, step( 0.5, rsHash( vec2( ci, 47.9 ) ) ) ) - 0.2;
-        float a1 = a0 + hw * ( 0.7 + 0.6 * rsHash( vec2( ci, 53.3 ) ) );
-        float y = cy + 0.25 * ( rsNoise( vec2( lat * 1.1, ci ) ) - 0.5 ) + 0.06 * ( rsNoise( vec2( lat * 7.0, ci + 3.0 ) ) - 0.5 ) + 0.12 * lat * ( rsHash( vec2( ci, 59.1 ) ) - 0.5 );
-        float on = step( a0, lat ) * step( lat, a1 );
-        seal = max( seal, on * rwLine( abs( fy - y ) * 0.9, 0.014 + 0.01 * rsNoise( vec2( lat * 3.0, ci ) ), pxA ) );
-      }
-      // along the centre joint and ~0.5 m in from each edge: segments that come and go
-      for ( int k = 0; k < 3; k++ ) {
-        float fk = float( k );
-        float base = k == 0 ? 0.08 : ( k == 1 ? hw - 0.45 : -hw + 0.55 );
-        float x = base + 0.18 * ( rsNoise( vec2( along / 4.3, fk * 7.1 ) ) - 0.5 ) + 0.05 * ( rsNoise( vec2( along / 0.7, fk * 3.3 ) ) - 0.5 );
-        float on = smoothstep( 0.62, 0.68, rsNoise( vec2( along / 11.0, fk * 5.7 + 2.0 ) ) + 0.25 * ( dens - 1.0 ) + ( k == 0 ? 0.04 : 0.0 ) );
-        seal = max( seal, on * rwLine( abs( lat - x ), 0.013 + 0.009 * rsNoise( vec2( along * 2.0, fk ) ), pxL ) );
-      }
-    }
-    rwSeal = seal * near;
-    diffuseColor.rgb *= 1.0 - 0.5 * rwSeal;
   }
   if ( max( max( vRwB.x, vRwB.y ), max( vRwB.z, vRwB.w ) ) > 0.004 ) {
     // The verge's earth and gravel (the terrain's own scans, world XZ). Dry it is dust lighter than the earth it came from.
@@ -472,11 +427,11 @@ export const ROAD_WEAR_FRAGMENT = /* glsl */ `
   }
 }`;
 
-/** After the roughness line: dust and mud are matte (wet: glossier), sealant and rubber a little smoother. */
+/** After the roughness line: dust and mud are matte (wet: glossier), rubber a little smoother. */
 export const ROAD_WEAR_ROUGHNESS = /* glsl */ `
-roughnessFactor = mix( roughnessFactor, mix( 1.0 - 0.22 * rwMudThick, 0.55, wsWet.x ), max( rwCover, rwBroken ) ) * ( 1.0 - 0.3 * rwSeal - 0.12 * rwRub );
+roughnessFactor = mix( roughnessFactor, mix( 1.0 - 0.22 * rwMudThick, 0.55, wsWet.x ), max( rwCover, rwBroken ) ) * ( 1.0 - 0.12 * rwRub );
 roughnessFactor = mix( roughnessFactor, mix( 0.96, 0.6, wsWet.x ), rwLit );`;
 
 /** After the normal map: under dust and mud the asphalt grain is filled (flatter). */
 export const ROAD_WEAR_NORMAL = /* glsl */ `
-normal = normalize( mix( normal, nonPerturbedNormal, min( 1.0, 0.75 * rwCover + 0.5 * rwSeal + 0.8 * rwLit ) ) );`;
+normal = normalize( mix( normal, nonPerturbedNormal, min( 1.0, 0.75 * rwCover + 0.8 * rwLit ) ) );`;

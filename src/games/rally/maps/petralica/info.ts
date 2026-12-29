@@ -123,6 +123,8 @@ export const petralicaInfo: MapInfo = {
     // (summer and autumn: the driest of the Macedonian maps, more bare soil than turf between the tufts)
     groundTint: {
       grass: '#9d9562',
+      // (grain fields: dull straw, winter wheat in spring, stubble by autumn)
+      crop: '#a08f63',
       amount: 0.6,
       depth: 1,
       bare: { soil: 0.8, stone: 0.15, colour: '#958d80' },
@@ -130,6 +132,7 @@ export const petralicaInfo: MapInfo = {
     groundTints: {
       spring: {
         grass: '#76a048',
+        crop: '#6c9550',
         amount: 0.7,
         variety: 1,
         depth: 0.7,
@@ -137,6 +140,7 @@ export const petralicaInfo: MapInfo = {
       },
       autumn: {
         grass: '#82683c',
+        crop: '#7e5f2e',
         amount: 0.7,
         depth: 1,
         bare: { soil: 0.8, stone: 0.15, colour: '#958d80' },

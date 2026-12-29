@@ -639,6 +639,8 @@ export interface NetworkDef {
    * weathered concrete when it stands proud of the land.
    */
   medianPads?: (number[] | { at: number[]; rise: number })[];
+  /** Solid chain-link fences on the ground beside a street: `off` m out from its side (0 left), its first `to` m. */
+  fenceBeside?: { edge: string; side: 0 | 1; off: number; to?: number }[];
   /**
    * Fences on the ground beside the stage road's outer (right) side, by stage station (drive videos): `chainlink` =
    * galvanised mesh behind the rail, `green` = a tall dark green mesh, `slatted` = dark teal privacy slats in a mesh on a

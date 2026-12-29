@@ -32,7 +32,7 @@ import { type SurfaceId } from '../../physics/surfaces';
 import { imageTexture } from '../../engine/image-texture';
 import { addWorldUniforms } from '../../engine/world-shading';
 import { getTexture, wearTexture, type TextureId } from '../../engine/textures';
-import { mapPaving, type PavingId } from '../../engine/paving';
+import { mapPaving, type PavingId, countryWear } from '../../engine/paving';
 import { mapRoadCanopy, type RoadSurfaceId } from '../../engine/road-surface';
 import { getRoadMaterial } from '../road-mesh';
 import { type RoadTexture } from '../../maps/shared/types';
@@ -455,9 +455,9 @@ type NetMatId = Exclude<
 >;
 /** The pavings on a baked road surface (engine/road-surface.ts): its id, layer and tone. */
 const BAKED = {
-  motorway: ['road_motorway', 2, 1],
+  motorway: ['road_motorway', 2, 2.6],
   // (a fork: the same asphalt with no direction, brought to the motorway's own tone)
-  junctionMw: ['road_tarmac_new_junction', 1, 1.12],
+  junctionMw: ['road_tarmac_new_junction', 1, 2.9],
 } as const;
 
 export type MatId =
@@ -816,6 +816,8 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
     }),
   };
   mats.wear.defines = mats.asphalt.defines;
+  // (not a city's: its atlas has iron covers, which have no stones)
+  if (countryWear()) gpuMaterial(mats.wear, 'wear');
   mats.sidewalk.color.setRGB(0.92, 0.91, 0.88);
   gpuMaterial(mats.lawn, 'lawn', LAWN);
   mats.island.color.copy(mats.sidewalk.color);

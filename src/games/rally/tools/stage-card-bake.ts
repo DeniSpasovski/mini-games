@@ -24,7 +24,11 @@ import { AerialTerrain } from '../world/aerial-terrain';
 import { AerialTrees, resetCanopies } from '../world/aerial-trees';
 import { InstanceStreamer } from '../world/instance-streamer';
 import { roadMeshJob } from '../world/road-mesh';
-import { setGroundMoisture, setGroundTint } from '../world/terrain-material';
+import {
+  setFarPatches,
+  setGroundMoisture,
+  setGroundTint,
+} from '../world/terrain-material';
 import { TerrainGrid } from '../world/terrain-renderer';
 import { RENDER_MARGIN, World } from '../world/world';
 import {
@@ -163,7 +167,8 @@ export async function bakeStageCard(
   worldUniforms.wsWind.value.z = 0;
   scene.fog = null;
   env.sky.visible = false;
-  // No meadow colour patches: their noise repeats every ~50 m, a grid from this high up.
+  // No meadow or far ground colour patches: their noise repeats every ~50 m, a grid from this high up.
+  setFarPatches(false);
   const tint = map.environment.groundTint;
   setGroundTint(tint && { ...tint, variety: 0 }, mapSeason(map.environment));
   setGroundMoisture(world.moisture);
@@ -321,6 +326,7 @@ export async function bakeStageCard(
   };
 
   // Restore the shared state, free everything.
+  setFarPatches(true);
   worldUniforms.wsCloud.value.x = saved.cloud;
   worldUniforms.wsFog.value.w = saved.fog;
   worldUniforms.wsWind.value.z = saved.wind;

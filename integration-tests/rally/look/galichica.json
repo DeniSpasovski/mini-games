@@ -4,13 +4,14 @@
   "road": {
     "Mesh": "437 meshes 447264 tris 24d69b0aea22924e",
     "barriers": "14 meshes 23972 tris 8fb91ea7489f5cc5",
-    "net": "24 meshes 23507 tris 448dd3ba727a69d1",
+    "net": "26 meshes 23693 tris c64cc9ae83a17ab6",
     "paths": "25 meshes 57680 tris 871f0e740f7af0b0",
     "stage-signs": "10 meshes 25272 tris 04a89a01813cfb06",
+    "stage:wear": "28 meshes 19062 tris c9729b2e77a1cae5",
     "turnTracks": "2 meshes 2570 tris 787997b4e4eaaafc",
     "water": "4 meshes 8089 tris 05edd4bd5da6e4a1"
   },
-  "ground": "81acd36d20bf3f10",
+  "ground": "27613f6e95140179",
   "tiles": "0db43c500a9063dd",
-  "scatter": "6bdc966fe4e73b30"
+  "scatter": "eeccdee44a3b80bf"
 }

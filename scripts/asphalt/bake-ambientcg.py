@@ -1,7 +1,9 @@
 """
 Bake The Jackie's paving (engine/paving/nyc/*.webp) from ambientCG (CC0) scans: street and parkway asphalt, sidewalk
 flags, worn road paint, zebra crossing, and the atlas of street wear (repair patches, manhole, utility hatch, potholes,
-spalls, squiggly crack sealing) that world/v2/mesh-wear.ts lays on the roads.
+spalls, squiggly crack sealing) that world/v2/mesh-wear.ts lays on the roads. And the Macedonian country roads' wear
+atlas (engine/paving/mk/wear.webp: patches, filled potholes, broken spots, open cracks; world/stage-wear.ts), written
+beside the out dir (their asphalt tiles are bake.mjs's).
 
 usage: python3 -I scripts/asphalt/bake-ambientcg.py [dir with <id>/<id>_1K-JPG_<map>.jpg] [out dir]
 
@@ -120,10 +122,10 @@ def tile(base_id, size, mean, tint, grain, wear, wear_k):
     return (lum[..., None] * np.array(tint, np.float32)).clip(0, 255)
 
 
-def save(a, name, mode='RGB', q=86):
-    os.makedirs(OUT, exist_ok=True)
+def save(a, name, mode='RGB', q=86, out=OUT):
+    os.makedirs(out, exist_ok=True)
     im = Image.fromarray(np.asarray(a).clip(0, 255).astype(np.uint8), mode)
-    path = os.path.join(OUT, f'{name}.webp')
+    path = os.path.join(out, f'{name}.webp')
     if mode == 'RGBA':
         im.save(path, 'WEBP', quality=q, alpha_quality=90, method=6)
     else:
@@ -386,6 +388,136 @@ def wander(seed):
     return sealant(w, h, [(main, 11)], [(tail, 8)], 24, 90, seed)
 
 
+def rag(w, h, cells, depth, inset=9):
+    """A rectangle's alpha 0..255 with a ragged edge."""
+    m = Image.new('L', (w, h), 0)
+    ImageDraw.Draw(m).rectangle([inset, inset, w - inset - 1, h - inset - 1], fill=255)
+    a = np.asarray(m.filter(ImageFilter.GaussianBlur(5)), np.float32)
+    a = np.where(a + (grain(w, h, cells) - 0.5) * depth > 128, 255.0, 0.0)
+    return np.asarray(Image.fromarray(a.astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.1)), np.float32)
+
+
+def mk_patch(mean, seed):
+    """A country road's repair: rolled-in mix of its own grain, paler or darker, a thin dark seam round it."""
+    n = 504
+    lum = mean * (1 + (aggregate('Asphalt023L', n, 320) - 1) * 1.25)
+    lum *= 0.94 + 0.12 * noise(n, n, 6)
+    a = rag(n, n, 26, 190, 12)
+    inner = np.asarray(Image.fromarray(a.astype(np.uint8)).filter(ImageFilter.MinFilter(9)), np.float32)
+    seam = np.clip((a - inner) / 255, 0, 1) * np.clip((grain(n, n, 40) - 0.2) * 2, 0, 1)
+    lum = lum * (1 - 0.45 * seam)
+    return cell_rgba(np.dstack([lum * 1.02, lum, lum * 0.96]), a * 0.97)
+
+
+def cracks_rgba(mask, seed, strength=0.88):
+    """A cell of open cracks from a 0..1 mask: the dark gap, broken into stretches, a faint worn arris beside it."""
+    h, w = mask.shape
+    soft = np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2.2)), np.float32) / 255
+    come = np.clip(grain(w, h, 70) * 1.5 - 0.05, 0.35, 1)
+    a = np.maximum(mask * strength * come, soft * 0.3)
+    core = np.clip(mask * 1.4, 0, 1)[..., None]
+    rgb = np.array((112, 108, 101), np.float32) * (1 - core) + np.array((38, 37, 35), np.float32) * core
+    return cell_rgba(rgb, a * 255)
+
+
+def edges(a, fade_x, fade_y):
+    h, w = a.shape
+    a = a * np.clip(np.minimum(np.arange(h), h - 1 - np.arange(h)) / fade_y, 0, 1)[:, None]
+    return a * np.clip(np.minimum(np.arange(w), w - 1 - np.arange(w)) / fade_x, 0, 1)[None, :]
+
+
+def long_crack(seed):
+    """A crack running along the lane (about 0.8 x 8 m), with short side cracks and a companion."""
+    w, h = 320, 2048
+    r = np.random.default_rng(seed)
+    main = squiggle(r, (w * 0.45, -20), (w * 0.55, h + 20), 30, 11)
+    lines = [(main, 5)]
+    for _ in range(7):
+        x, y = main[int(r.integers(3, len(main) - 3))]
+        end = (float(np.clip(x + r.choice((-1, 1)) * r.uniform(40, 130), 14, w - 14)), y + r.uniform(30, 260))
+        lines.append((squiggle(r, (x, y), end, 9, 8), 3))
+    second = squiggle(r, (w * 0.68, h * 0.25), (w * 0.6, h * 0.7), 22, 9)
+    lines.append((second, 3))
+    return cracks_rgba(edges(line_mask(w, h, lines, 1.0, r), 12, 140), seed)
+
+
+def cross_crack(seed):
+    """A crack across the road (about 3.5 x 0.8 m), forking."""
+    w, h = 1024, 256
+    r = np.random.default_rng(seed)
+    main = squiggle(r, (0, h * r.uniform(0.35, 0.65)), (w, h * r.uniform(0.35, 0.65)), 22, 13)
+    lines = [(main, 6)]
+    for _ in range(3):
+        x, y = main[int(len(main) * r.uniform(0.15, 0.8))]
+        end = (x + r.uniform(60, 220), float(np.clip(y + r.choice((-1, 1)) * r.uniform(50, 110), 20, h - 20)))
+        lines.append((squiggle(r, (x, y), end, 10, 9), 3))
+    return cracks_rgba(edges(line_mask(w, h, lines, 1.0, r), 80, 14), seed)
+
+
+def alligator(seed):
+    """Alligator cracking in a wheel path (about 1 x 3 m): a net of small blocks, its outline ragged, thinning out."""
+    w, h = 320, 960
+    r = np.random.default_rng(seed)
+    cell = 52.0
+    pts = np.array([
+        (x + r.uniform(-0.42, 0.42) * cell, y + r.uniform(-0.42, 0.42) * cell * 1.3)
+        for y in np.arange(-cell, h + cell * 2, cell * 1.3)
+        for x in np.arange(-cell, w + cell * 2, cell)
+    ], np.float32)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    xx = xx + (grain(w, h, 26) - 0.5) * 22 + (grain(w, h, 8) - 0.5) * 6
+    yy = yy + (noise(h, h, h // 26)[:, :w] - 0.5) * 22
+    near = np.full((h, w), 1e9, np.float32)
+    nxt = near.copy()
+    for px, py in pts:
+        d = np.hypot(xx - px, yy - py)
+        lower = d < near
+        nxt = np.where(lower, near, np.minimum(nxt, d))
+        near = np.where(lower, d, near)
+    net = np.clip((5.0 - (nxt - near)) / 3.0, 0, 1)
+    u = (np.arange(w) / w - 0.5) * 2
+    v = (np.arange(h) / h - 0.5) * 2
+    blob = 1 - np.maximum(np.abs(u)[None, :], np.abs(v)[:, None])
+    blob = np.clip((blob + (grain(w, h, 90) - 0.55) * 0.9) * 3, 0, 1)
+    return cracks_rgba(net * blob, seed, 0.8)
+
+
+def wander_crack(seed):
+    """A crack snaking over a lane (about 1.7 x 6 m), branching."""
+    w, h = 512, 1706
+    r = np.random.default_rng(seed)
+    main = squiggle(r, (w * 0.18, -10), (w * 0.8, h + 10), 60, 14)
+    lines = [(main, 7)]
+    for k in (0.25, 0.5, 0.75):
+        x, y = main[int(len(main) * k)]
+        end = (float(np.clip(x + r.choice((-1, 1)) * r.uniform(110, 230), 20, w - 20)), y + r.uniform(80, 420))
+        lines.append((squiggle(r, (x, y), end, 18, 11), 4))
+    return cracks_rgba(edges(line_mask(w, h, lines, 1.0, r), 20, 90), seed)
+
+
+def mk_wear_atlas():
+    """The country roads' atlas, in the same cell order as the city's (world/stage-wear.ts `WEAR_CELL`)."""
+    cells = [
+        mk_patch(128, 1),
+        mk_patch(78, 2),
+        alligator(61),
+        alligator(62),
+        cutout('AsphaltDamageSet002', (80, 60, 470, 440), 0.55, 0.15),
+        cutout('AsphaltDamageSet002', (60, 660, 420, 1020), 0.5, 0.1),
+        cutout('AsphaltDamageSet001', (0, 0, 1024, 250), 0.72, 0.25),
+        long_crack(63),
+        long_crack(64),
+        cross_crack(65),
+        wander_crack(66),
+        cross_crack(67),
+    ]
+    atlas = np.zeros((1536, 2048, 4), np.float32)
+    for i, c in enumerate(cells):
+        x, y = (i % 4) * 512, (i // 4) * 512
+        atlas[y:y + 512, x:x + 512] = c
+    save(atlas, 'wear', 'RGBA', 84, os.path.join(os.path.dirname(OUT.rstrip(os.sep)), 'mk'))
+
+
 def wear_atlas():
     cells = [
         patch(1148 - 1024, 85, 1262 - 1024, 330),
@@ -414,3 +546,4 @@ streets()
 sidewalk()
 paint()
 wear_atlas()
+mk_wear_atlas()

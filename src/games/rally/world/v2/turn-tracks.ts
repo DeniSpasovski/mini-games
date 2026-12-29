@@ -447,7 +447,9 @@ export function filmOver<L extends Pick<Turn, 'line' | 'box'>>(
     { pos: number[]; nor: number[]; uv: number[]; idx: number[] }
   >();
   const q = newRoadQuery();
-  const ribbons = road.children.filter((o) => o instanceof Mesh);
+  const ribbons = road.children.filter(
+    (o) => o instanceof Mesh && o.name !== 'stage:wear',
+  );
   const paving = [
     ...(road.getObjectByName('net')?.children ?? []).filter((o) =>
       PAVING.test(o.name),
