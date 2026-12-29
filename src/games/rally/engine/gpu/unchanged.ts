@@ -115,8 +115,9 @@ export class Unchanged {
       this.epoch++;
       free(...a);
     };
-    // three binds a draw's textures again only when the object's own material, geometry or lights changed: a shared one
-    // it does not see, and the draw keeps reading the stand-in (a hill map of "no sky": dark ground).
+    // Unless a material has nodes of its own, three binds a draw's textures again only when the object, its material,
+    // geometry or lights changed. A swapped shared texture it does not see, and the draw keeps reading the stand-in (a hill
+    // map of "no sky": dark ground).
     const needs = r._nodes.needsRefresh.bind(r._nodes);
     r._nodes.needsRefresh = (o) => {
       const own = needs(o);
