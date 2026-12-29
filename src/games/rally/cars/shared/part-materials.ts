@@ -28,6 +28,7 @@ export type PartName =
   | 'trim'
   | 'gloss'
   | 'mesh'
+  | 'meshdark'
   | 'carbon'
   | 'carbonmatte'
   | 'blackpanel'
@@ -2083,6 +2084,27 @@ const BUILDERS: Record<PartName, () => Material> = {
       ),
       roughness: 0.65,
       metalness: 0.5,
+    }),
+  /** `mesh` in black, for a radiator behind a black grille. */
+  meshdark: () =>
+    new MeshStandardMaterial({
+      map: tiling(
+        canvas(32, 32, (g) => {
+          g.fillStyle = '#1c1e21';
+          g.fillRect(0, 0, 32, 32);
+          g.fillStyle = '#030304';
+          g.beginPath();
+          g.moveTo(16, 3);
+          g.lineTo(29, 16);
+          g.lineTo(16, 29);
+          g.lineTo(3, 16);
+          g.closePath();
+          g.fill();
+        }),
+        0.012,
+      ),
+      roughness: 0.65,
+      metalness: 0.2,
     }),
   /** Clear-coated carbon: 2 x 2 twill weave, ~5 mm tows. */
   carbon: () =>
