@@ -344,7 +344,8 @@ export const porsche911930: CarDef = {
       // The model's own reflector bowl and the bulb in it, behind the clear lens (glb-headlamps.py).
       headBowls: true,
       headBulbs: [[0.619, 0.666, 1.918]],
-      scatterLevel: 0.3,
+      headScatter: ['headchrome'],
+      scatterLevel: 0.5,
     },
   },
 };

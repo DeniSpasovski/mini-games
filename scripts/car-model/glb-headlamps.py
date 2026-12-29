@@ -5,9 +5,8 @@
 For a model whose lens is a photo of a lamp on solid glass (it reads flat and milky) with a reflector modelled behind it
 whose faces look backwards, so it is never drawn. Two parts, both in the `headlamps` block (model space, metres):
 
-- `bowls`: the triangles of material `from` in the `box` ({x, y, z}, |x|) are turned to face along `axis` (the lamp's own,
-  +z half) and become `into` (the reflector); those within `bulb` of the lamp's middle become `headbulb`. Paint in the box that
-  faces down (the lip over the glass) takes the front's colour instead of the dark underside's.
+- `bowls`: the triangles of material `from` in the `box` ({x, y, z}, |x|) are turned round and become `into` (the reflector). Paint
+  in the box that faces down (the lip over the glass) takes the front's colour instead of the dark underside's.
 - `lens`: the lamp sheet `file` gets an alpha channel: `clear` = the glass between the ribs, the ribs and the outer `rim`
   (share of the radius) stay denser. `centre` [x, y, radius] (sheet pixels) = the photo's bulb, clearer still, as the real one is
   behind it. `erase` boxes [x0, y0, x1, y1] (a maker's name) are filled with the ribs `from` rows further down.
@@ -40,20 +39,10 @@ def bowls(c):
     P = D[..., :3]
     mid = np.abs(P.mean(1) * [1, 0, 0]) + P.mean(1) * [0, 1, 1]
     mine = np.all([(mid[:, i] >= c['box'][k][0]) & (mid[:, i] <= c['box'][k][1]) for i, k in enumerate('xyz')], 0)
-    axis = np.array(c['axis'], float) / np.linalg.norm(c['axis'])
-    made = {c['into']: [], 'headbulb': []}
-    for side in (1, -1):
-        T = D[mine & (P.mean(1)[:, 0] * side > 0)]
-        q = T[..., :3].reshape(-1, 3)
-        centre = (q.min(0) + q.max(0)) / 2
-        off = T[..., :3] - centre
-        r = np.linalg.norm(off - (off @ axis)[..., None] * axis, axis=-1)
-        bulb = (r < c['bulb']).all(1)
-        for key, part in ((c['into'], T[~bulb]), ('headbulb', T[bulb])):
-            part = part[:, ::-1].copy()
-            part[..., 3:6] *= -1
-            made[key].append(part)
-    data = {c['from']: D[~mine], 'body': lip(g, binary, prims, name, c['box']), **{k: np.concatenate(v) for k, v in made.items()}}
+    turned = D[mine][:, ::-1].copy()
+    turned[..., 3:6] *= -1
+    made = {c['into']: turned}
+    data = {c['from']: D[~mine], 'body': lip(g, binary, prims, name, c['box']), **made}
 
     out, views = bytearray(), []
 

@@ -134,15 +134,17 @@
         "material": "interior:2s",
         "triangles": 3500
       },
-      { "node": "Cylinder008_Default_0", "material": "gloss" },
-      { "node": "Cylinder009_Default_0", "material": "gloss" },
-      { "node": "Cylinder010_Default_0", "material": "gloss" },
-      { "node": "Cylinder011_Default_0", "material": "gloss" }
+      { "node": "Cylinder008_Default_0", "material": "interior:2s" },
+      { "node": "Cylinder009_Default_0", "material": "interior:2s" },
+      { "node": "Cylinder010_Default_0", "material": "interior:2s" },
+      { "node": "Cylinder011_Default_0", "material": "interior:2s" }
     ],
     "lining": {
       "from": ["body", "gap"],
       "boxes": [
-        { "x": [0, 0.95], "y": [0.3, 1.32], "z": [-1.45, 0.72] },
+        { "x": [0, 0.95], "y": [0.3, 1.32], "z": [-1.45, 0.45] },
+        { "x": [0, 0.95], "y": [0.3, 0.83], "z": [0.45, 0.72] },
+        { "x": [0, 0.71], "y": [0.83, 1.32], "z": [0.45, 0.72] },
         {
           "from": ["trim"],
           "x": [0.5, 0.95],
@@ -156,16 +158,14 @@
         [-0.55, 0.018]
       ],
       "middle": 0.65,
-      "material": "interior"
+      "material": "interior:2s"
     }
   },
   "headlamps": {
     "bowls": {
       "from": "mirror",
-      "into": "chrome",
-      "box": { "x": [0.5, 0.73], "y": [0.56, 0.79], "z": [1.88, 2.01] },
-      "axis": [0, 0.421, 0.907],
-      "bulb": 0.0095
+      "into": "headchrome",
+      "box": { "x": [0.5, 0.73], "y": [0.56, 0.79], "z": [1.88, 2.01] }
     },
     "lens": {
       "file": "public/models/cars/porsche_911_930_lamp.png",
