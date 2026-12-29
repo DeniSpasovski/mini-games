@@ -20,6 +20,14 @@ test('ci-affected: worker files (`new URL(..., import.meta.url)`) join the closu
   expect(files.some((f) => /trees[\\/]worker\.ts$/.test(f))).toBe(true);
 });
 
+test('ci-affected: a type-only import does not join the closure', () => {
+  const files = [
+    ...ci.closure(resolve('src/games/rally/maps/vodno/map.ts')),
+  ] as string[];
+  // (the map reaches the world only through `import type`)
+  expect(files.some((f) => /world[\\/]world\.ts$/.test(f))).toBe(false);
+});
+
 const rally = (changed: string[]) =>
   (ci.affectedTests(changed).rally as string[]).map((f) =>
     f.replace('integration-tests/rally/', ''),

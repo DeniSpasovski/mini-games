@@ -5,7 +5,7 @@
 //   every map, those maps with the representative cars), each `all` or a comma list, and smoke=<games> for the browser
 //   smoke job (empty = skip; see `smokeGames`).
 // A test is affected when a changed file is in its import closure (relative imports and `new URL('./x', import.meta.url)`
-// workers, incl. json / data / asset files). Files that can change every test (package files, test / ts config,
+// workers, incl. json / data / asset files; type-only imports do not count). Files that can change every test (package files, test / ts config,
 // workflows, this script) run everything; src/shared counts only through the closure.
 // Rally drive tests (a rally playtest that reaches world/world.ts: stage-<map>, car-matrix, tyres, gearing, replay) import
 // the whole World, so scenery (scatter, trees, culverts, road wear, buildings, colliders beside the road) would run them:
@@ -92,7 +92,11 @@ export const closure = (entry) => {
     if (seen.has(f)) continue;
     seen.add(f);
     if (!/\.(ts|tsx|js|mjs)$/.test(f)) continue;
-    const src = readFileSync(f, 'utf8');
+    // (a type-only import is gone at run time)
+    const src = readFileSync(f, 'utf8').replace(
+      /^\s*(?:import|export)\s+type\s[^;]*?\sfrom\s+['"][^'"]+['"]/gm,
+      '',
+    );
     for (const m of src.matchAll(
       /(?:from\s+|import\s*\(\s*|import\s+|require\s*\(\s*|new\s+URL\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g,
     )) {

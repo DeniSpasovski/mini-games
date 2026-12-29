@@ -654,7 +654,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - Plaza queries look only at the plazas listed on a 16 m candidate grid (`Plazas.candidates`); same answers as a loop over all.
 
 City-map rules (streets keep their own height line, no terrain through decks, bug-fix workflow): rally-maps skill "Bridges and
-underpasses". Tests: `tests/rally/` `bridges`, `city-maps`, `junctions`, `side-roads`, `water`, `railways`, `stage-signs`.
+underpasses". Tests: `tests/rally/` `bridges`, `junctions`, `side-roads`, `water`, `railways`, `stage-signs`.
 
 ## Road engine v2 (`world/v2/`, maps with `MapDef.network`)
 

@@ -1,0 +1,161 @@
+# Car import: notes by kind of model
+
+Part of the `rally-car-import` skill ([SKILL.md](SKILL.md)). Read the section that matches the model. Rules go in
+`model.source.json`. The syntax of every rule is in the script that reads it (`scripts/car-model/`: the header, or the comment
+where `stl-to-glb.mjs` reads the option) and in the cars named here.
+
+- [Single-shell print STL](#single-shell-print-stl)
+- [Lamps on a print model](#lamps-on-a-print-model)
+- [GLB and part rules](#glb-and-part-rules): which rule picks what, tilted models, materials, triangle budget
+- [GLB lamps](#glb-lamps): textured, untextured, painted into the body
+- [GLB with a cockpit](#glb-with-a-cockpit): scale, wheels, interior, gaps, holes, too many triangles
+- [Big textured GLB](#big-textured-glb): texture size, borrowed cockpit, rippled panels, slow cars
+
+After every rebuild, reopen each camera link the user sent: a fix in one place often breaks an earlier view.
+
+## Single-shell print STL
+
+**Orient and segment**
+
+- Axes must be a proper rotation (`["x", "z", "-y"]` for a bed-pose print). A swap mirrors the mesh and turns every normal inside out.
+- Scale from the wheelbase between the tyre contact patches.
+- Crease angle 12 deg, not 25, when the panel gaps are engraved grooves (scan verdict "marginal").
+
+**Pick parts**
+
+- Render `segment-stl.py ... --preview seg --by segment` (about 400 px/m) and read seeds off the grid: `["front", x, y]`, `["left", z, y]`,
+  `["top", z, x]`. The first pick wins, and the script says when a seed lands on another pick. Thin strips need `--grid 0.02 --scale 2600 --crop a0,a1,b0,b1`.
+- Clusters (grille, fins) use `inside` boxes. `maxArea` stops a missed seed from swallowing a door. Where the two sides are creased
+  differently, use `mirror: false` with seeds per side.
+- Arch lips: the `hub` rule, with `maxY` just above the arch, or body-line steps above it turn black.
+- Borders on smooth panels are `region` outlines, which clip triangles exactly. `box` / `inside` / seeds take whole triangles and
+  leave ragged edges. Segment picks run before region cuts; `region.any: true` also cuts already labelled triangles.
+- Pipes and bars fused into the body: one `tube` pick each (`path` from exact z cross-sections, `radius` just over the pipe's, `over: ["trim"]`).
+- Underside boxes only where nobody looks; a face visible from behind keeps the livery. A `"|x|"` facing also takes the outer
+  skin, so inward faces need one `mirror: false` pick per side.
+- Modelled wheels: a `region` circle in a material listed in `parts.drop`, no underbody boxes near them, then `wheels.liner`
+  (+ `floorY`) and a black atlas with `matteRect` at the liner's matte texel, or the wells are see-through.
+
+**Repair and rebuild**
+
+| Problem                                       | Fix                                                                                                                                                                                                                                           |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gap in the source mesh                        | `parts.fills` patch                                                                                                                                                                                                                           |
+| Weak part (thin grille bars)                  | drop it with a `region` to `logo`, rebuild with `parts.solids` (`cars/citroen-c4/`)                                                                                                                                                           |
+| Dark wedges on sills, winglets, handles       | `atlas.undersides: "skin"`                                                                                                                                                                                                                    |
+| Recess walls in a bumper wear the flank paint | `atlas.chartBoxes` `{ chart: 'rear', any: true }`                                                                                                                                                                                             |
+| Open slot or tunnel in the body               | `parts.solids` wall (`chart` + `at`, or it has no atlas UVs), `atlas.flatBoxes` for the inner faces (`maxNx` spares the outer skin), `atlas.backBoxes` where its back shows; all three in `recess`, the livery in shadow (`cars/bimmer-gt2/`) |
+| Holes seen from below                         | hide the viewer's ground and look up, or `view-glb.py --views bottom`                                                                                                                                                                         |
+
+- Livery edges can follow the body: a top-down curvature map shows crests and seams, read their x along z (hood in `cars/bimmer-m3/livery.ts`).
+- The stages and `hull-fit.test.ts` (hull at most 3 cm above the real underside) set the lowest ride height. Close a big
+  wheel-to-arch gap with the wheel size, not by lowering the body.
+- New tyre sizes change the car's character: rerun `car-setup.test.ts` and adjust grip there.
+
+## Lamps on a print model
+
+Worked example: `TAIL` in `part-materials.ts`.
+
+- **Trace lamp edges on the source STL, not the GLB** (simplified, patchy groove walls). Rasterise the outermost surface at 1 mm by
+  filling triangles, high-pass it, follow the groove's centre, and draw the curve over the depth image before writing picks. The
+  lamp ends at the groove's lamp-side wall.
+- A dark seal in the groove is its own part (`seal`), picked after the lamps. Its ends must meet the next dark line.
+- Start a region's `depth` at the piece's boundary, or it also takes the face behind.
+- Resample outlines to about 1 cm: every outline vertex becomes a kept border and eats the triangle budget. Compare the per-part
+  counts in the converter's `output:` line before and after.
+- `corner` wrap (u = |x| - |z|, v = y, fitted 0..1 to the part): moving an outline end rescales the texture, so measure the `end`
+  constants again from the GLB. Lines at constant |x| are slanted in u. Size round things in metres (`PXU` / `PXV`), or they come out oval.
+- One emissive map is scaled from idle to brake: tail parts full, brake-only areas about 20 % (`#78` in sRGB; brighter turns
+  salmon), `reverseGlow` = the reversing section only, indicators never lit.
+- A domed glass over each bowl: `parts.flatten` makes one smooth cover through the lamp's outline.
+- Keep LED rings and other graphics on the faces that look at the viewer: wrapped round a corner they look flat.
+
+## GLB and part rules
+
+Rules in `gltf.parts` (`glb-to-parts-stl.py`), first match wins. Find the islands first (weld, group, print bbox and size,
+render in random colours), then write the boxes.
+
+| Rule                        | Takes                                                                  | Use for                                                                                                                     |
+| --------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `region`                    | triangles clipped along a convex outline in a view, within `depth`     | clean borders: bumper intakes, grille openings (`depth` behind the bumper face)                                             |
+| `near`                      | body triangles within `d` of another material                          | black screen borders, A-pillars; leaves small spikes                                                                        |
+| `uv`                        | triangles whose texture position is in a rectangle (v down)            | lamps painted into the body texture; put it before any `region` of that primitive                                           |
+| `arch`                      | triangles round a hub that face it (source units)                      | wheel-arch liners and inner flares, so they are not painted (`cars/subie-22b/`)                                             |
+| `tube`                      | whole tube-shaped islands by radius, `score`, `length`                 | roll cage to `cage`; first send the steering column and gear rod to `interior` with `whole` boxes (`cars/skoda-rally/`)     |
+| `texture`                   | body triangles whose texture is dark and grey, split along that border | rubbers, vents and carbon painted into the body texture (`cars/bimmer-gt2/`)                                                |
+| `facing`                    | a range of normal components, on a rule or inside `near`               | only the windscreen and rear screen, when the side windows share their glass                                                |
+| `whole: true`               | islands that lie fully inside the box                                  | wing, scoop, mirror glass, badges, without nibbling the panel next to it                                                    |
+| `islandTris: [min, max]`    | islands of that size                                                   | one piece among many, such as grille bars                                                                                   |
+| `adjacent` (segment-stl.py) | small segments that touch an earlier pick                              | window frames; on a smooth skin use a `region` with the glass outline + `grow` instead                                      |
+| `move: [dx, 0, 0]`          | shifts a node, per side (source units)                                 | the model's own springs and dampers on the game's narrower track; keep them, an empty well looks broken (`cars/subie-22b/`) |
+
+- **Tilted or centimetre model**: `glb-orient.py <in> <out> --heading <deg> [--shift x,y,z] [--scale 100]` first, so the boxes use the
+  car's own axes (`cars/subie-22b/`).
+- **No suspension in the model**: `model.cornerSuspension`.
+- **Every name in `parts.materials` must exist in `part-materials.ts`.** An unknown one silently gets the livery. When a part has the wrong
+  colour, raycast the pixel in the viewer and read the mesh's material name before blaming a rule.
+- **Badges** go to `logo` (dropped).
+- **Triangle budget** (`stl-to-glb.mjs`): `parts.maxTriangles` (`{"interior": 24000}`) thins one part on its own; raise `targetTriangles`
+  by the same amount, or the body pays. `parts.exact` keeps small modelled parts untouched, since thinning dents lamp lenses.
+- **Dented panels or torn edges**: compare with a build at a huge `targetTriangles`; if it is clean, put the painted and glazed parts in
+  `parts.exact` and let trim and cockpit take the cut (`cars/audi-rs6/`).
+
+## GLB lamps
+
+Get a photo of the lamp, and of its inside, first.
+
+| The model's lamp                                     | Do                                                                                                                                                                                     |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Own nodes with a photo texture                       | `corner`-wrap part, both sides' nodes in `lampSheet`, then `bake-lamp-sheet.py` (colour, emissive and normal rows: use all three, or it reads flat)                                    |
+| Look is all in the texture (reflectors, bulbs, ribs) | `gltf.drop` + `srcParts`, then `glb-src-parts.py` after every `stl-to-glb.mjs`: keeps the source UVs and sheet, names below (`cars/lancer-evo-6/`)                                     |
+| Painted into the body texture                        | `uv` rule per lamp, its art cut into a lamp sheet (check the orientation: `corner` u runs from the car's centre outwards, v down)                                                      |
+| Plain shells, no texture                             | stock parts `lenscover`, `headled`, `amber`, `brakecover`, `tailled`; with no housing behind, a `parts.solids` prism (`lamphousing`), or the ground shows through (`cars/bimmer-gt2/`) |
+| Modelled bowls                                       | keep them: `chrome` bowls, `amber` indicator, `lenscover` in front; a flat lamp gets real cups and bulbs from `gltf.lampCups`                                                          |
+| Tail lamp with its red painted on the dish           | `tailLamp` (`glb-tail-lamp.py`): frame, bowls and bulbs between dish and cover, the cover becomes the red filter (`cars/citroen-c4/`)                                                  |
+| Amber top and red bottom in one primitive            | split with a `y` box rule                                                                                                                                                              |
+
+`srcParts` names (`srcPart` in `part-materials.ts`):
+
+- `src:lamp:<png>`: head lamp, bright pixels glow. Add `:mirror` for modelled bowls with a plain sheet, then run `bake-lamp-ao.py` (`lampAo`), or they wash out.
+- `src:tail:<png>`: brake lamp, red pixels brake, neutral white reverses. `:<x>,<y>` limits the reversing glow to that lens (`cars/subie-wrx-sti/`).
+- `src:reverse:<png>`: reversing lamp behind red glass (`cars/audi-rs6/`).
+- `src:int:<png>`: matt, double-sided: seat fabric, a weathered bumper.
+- `src:tile:<colour>.png:<normal>.png`: a repeating grille texture; list the material in `srcParts.textures` with `out` + `normalOut` (`cars/audi-rs6/`).
+
+Check every sheet for logos before it ships, and credit it like the GLB.
+
+## GLB with a cockpit
+
+Worked example: `cars/fiesta/`.
+
+- **Read `asset.extras` first** (author, licence, source), and still quote the page's text in DETAILS.
+- **Everything lists as 4 cm long**: a 0.01 root node scale. Fix it with `glb-set-root-scale.py <in> <out> <node> 100` before writing boxes.
+- **Wheels low in the body**: raise the body with `offset` y until the hubs sit at the physics tyre radius.
+- **Own rim**: `glb-rim-extract.py` removes camber and centres it on the tyre (`--wheel <node-prefix>` when rim and tyre are one
+  primitive), then `wheel-stl-to-glb.mjs --keep --barrel <tyre bore>`. Check with `wheels=1&wcam=FL&body=0`.
+- **Interior**: `interior` + `parts.maxTriangles`, and `model.glass` (tint + opacity), or the windows stay opaque. A model without a
+  cockpit is an empty shell, right for opaque glass: look inside before promising one. Reads as one black mass: `interiorgrey`.
+- **Seats that are one open sheet**: closed backs from `srcParts.shells` (`cars/lancer-evo-6/`).
+- **Holes where the source is double-sided**: name the part `<part>:2s` (`trim:2s`, `interior:2s`).
+- **Bent badge outline in the grille**: `gltf.points` moves the corners back into line.
+- **Panel gaps only where the user asks.** On a smooth road car leave modelled hairlines in the paint; dark lines look drawn on.
+  `glb-cut-gaps.mjs` (`shutLines`, seams traced from photos) is the last step on the GLB; run `park-lods.mjs` just before it, since a
+  cut body cannot be simplified. A gap reads as real when its edges are rounded, it darkens with depth, and it is grey on light paint
+  (`CarModel.recessMaterial`). Check every line's ends up close, both sides, on white and on race paint (`cars/citroen-c4/`).
+- **Too many triangles**: `glb-drop-hidden.py <model.source.json>` as the last step removes what no outside view reaches. Do that before
+  thinning a cockpit, which tears its thin parts.
+
+## Big textured GLB
+
+Worked example: `cars/pezetka/`.
+
+- The STL route drops every texture, so only what `srcParts` keeps ships. `srcParts.textures[].size` (512) shrinks a kept sheet; the game
+  draws sheets at 512 anyway.
+- Stock parts for flat-coloured lenses: `amber`, `lampcup` (the reflector behind a tail lens), `amberweave` / `tailweave` (faceted lens texture).
+- **Rippled panels**: `normalSmooth: { "iterations": 8, "creaseDeg": 25 }`, with a triangle budget near the source's count.
+- **No real cockpit**: borrow one from a second model of the same car with `srcParts.from` (`source`, `yawDeg`, `scale`, `offset`, textures, parts).
+  Line the two up on the wheel centres, fit the dash under the windscreen and the floor on the floor, drop the old cockpit, and
+  close one-sided doors from inside (`parts.fills`, `trim:2s`). Cast rays from the seats to find holes; pictures miss them.
+- **Cheap-looking suspension in an open underbody**: `cornerSuspension.inboard: false`.
+- **Too slow for the 100 km/h tests**: `target` / `limit` in the `BANDS` of `vehicle.test.ts`, and the exceptions in `car-setup.test.ts` /
+  `water-physics.test.ts`. A vintage car gets `physics.noAbs` + `noTractionControl`.
