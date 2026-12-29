@@ -660,6 +660,13 @@ def heater_grille(k):
         k.add('trim', strip([on(0.0042)(h), on(0.0008)(h)], lambda c, m=m: m - c, True))
 
 
+def bonnet_seam(k):
+    """The source's bonnet is two mirrored halves with a badge pad between them: skin under the joint, so no dark line shows."""
+    z = np.linspace(-0.4, 0.6, 110)
+    rows = [np.column_stack([np.full(110, x), k.skin.y(np.full(110, x), z) - 0.0014, z]) for x in np.linspace(-0.05, 0.05, 11)]
+    k.add('body', strip(rows, (0, 1, 0.3)))
+
+
 def bonnet_pins(k):
     for x, z in ((0.44, 0.475),):
         y = float(k.skin.y(x, z))
@@ -819,7 +826,7 @@ def rear_wiper(k):
 
 SEAT_X = 0.335
 CUSHION = 0.4
-WHEEL_AT = (SEAT_X, 0.775, -0.74)
+WHEEL_AT = (SEAT_X, 0.775, -0.81)
 WHEEL_R = 0.17
 WHEEL_TILT = 24.0
 FLOOR = 0.235
@@ -905,7 +912,7 @@ def dash(k):
     up = np.cross(ax, side)
     for d in (side, -side, up if up[1] < 0 else -up):
         k.add('satin', tube([at - ax * 0.02 + d * 0.03, at + d * (WHEEL_R - 0.006)], 0.013, 0.003, ref=ax, sides=6))
-    k.add('trim', tube([at - ax * 0.03, at - ax * 0.24], 0.018, ref=(1, 0, 0), sides=10))
+    k.add('trim', tube([at - ax * 0.03, at - ax * 0.31], 0.018, ref=(1, 0, 0), sides=10))
     # gear lever, handbrake
     k.add('satin', tube([(0.03, FLOOR + 0.05, -1.0), (0.05, 0.6, -0.98)], 0.008, ref=(1, 0, 0), sides=8))
     k.add('trim', ellipsoid((0.05, 0.62, -0.98), (0.02, 0.026, 0.02)))
@@ -969,6 +976,6 @@ def build(skin):
     k = Kit(skin)
     for rear in (False, True):
         flare(k, rear)
-    for f in (front_outlet, rear_duct, tail_vents, skirts, apron, radiator, splitter, canards, headlamps, bonnet_vents, heater_grille, bonnet_pins, fender_louvres, aerial, sun_strip, rear_valance, diffuser, wing, rear_wiper, cage, seats, dash, floor, window_parts):
+    for f in (front_outlet, rear_duct, tail_vents, skirts, apron, radiator, splitter, canards, headlamps, bonnet_vents, heater_grille, bonnet_seam, bonnet_pins, fender_louvres, aerial, sun_strip, rear_valance, diffuser, wing, rear_wiper, cage, seats, dash, floor, window_parts):
         f(k)
     return k.out

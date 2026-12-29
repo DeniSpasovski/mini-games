@@ -477,6 +477,7 @@ const NO_SHADOW_PARTS = new Set([
   'interiorgrey',
   'cage',
   'glass',
+  'gap',
   'lamphousing',
   'headled',
   'tailled',
@@ -497,6 +498,9 @@ const NO_SHADOW_PARTS = new Set([
   'amber',
   'reflector',
   'tailweave',
+  'lensweave',
+  'amberweave',
+  'clearweave',
   'smokedred',
 ]);
 

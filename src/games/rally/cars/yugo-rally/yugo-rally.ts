@@ -213,7 +213,7 @@ export const yugoRally: CarDef = {
     // Our own cabin (kit.py: seats, dash, steering wheel, cage).
     cockpit: {
       seat: { x: 0.335, cushion: 0.4, back: [-0.505, 0.45, -0.625, 0.95] },
-      wheel: { at: [0.335, 0.775, 0.16], r: 0.17, tilt: 24 },
+      wheel: { at: [0.335, 0.775, 0.09], r: 0.17, tilt: 24 },
       roof: 1.27,
       floor: 0.235,
     },
