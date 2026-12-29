@@ -14,6 +14,8 @@ normals and TEXCOORD_0) and writes the source images they use next to the GLB. C
         {"node": "<primitive name>", "material": "src:lamp:<car>_lamps.png"},
         {"node": "<primitive name>", "z": [-3, 0], "material": "src:tail:<car>_lamps.png"}   # optional x / y / z box on triangle centres;
                                                                                               # "facing": {"x": [-0.5, 1]} = only triangles whose normal lies in the range (as in glb-to-parts-stl.py);
+                                                                                              # "whole": true = only islands (joined by position + UV) that lie in the box with
+                                                                                              # all their triangles; later rules of the node leave them out;
                                                                                               # "...png:<x>,<y>" = reverse light only in the lens around that sheet pixel
       ],
       "shells": [{"nodes": [...], "x": [..], "y": [..], "z": [..], "mirror": true, "material": "src:shell"}]  # optional
@@ -34,7 +36,7 @@ coordinates (the top-level `scale` / `offset` do not apply).
 convex hull of those nodes' vertices in the box (`mirror` = also the box mirrored in x), drawn as dark plastic (`src:shell`).
 
 Each `material` becomes one primitive; the game builds it from the name (cars/shared/part-materials.ts `srcPart`: `lamp` = the
-sheet with a glow from its bright pixels, `tail` = brake lamp, red pixels glow, `int` = plain matt sheet: seats, cockpit). List the same primitives in `gltf.drop` so the
+sheet with a glow from its bright pixels, `tail` = brake lamp, red pixels glow, `reverse` = reversing lamp, all of it lights white, `int` = plain matt sheet: seats, cockpit). List the same primitives in `gltf.drop` so the
 STL route does not take them too. The GLB keeps one buffer and no images (meshopt compression and side-profile.mjs read it).
 """
 import importlib.util
@@ -59,6 +61,18 @@ scale = float(cfg.get('scale', 1))
 offset = np.array(cfg.get('offset', [0, 0, 0]), float)
 
 groups = {}
+
+
+def islands(P, UV, T):
+    """Island number of each triangle: joined through corners with the same position (0.5 mm) and UV."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    _, weld = np.unique(np.round(np.c_[P * 2000, UV * 2048]), axis=0, return_inverse=True)
+    t = weld.reshape(-1)[T]
+    n = t.max() + 1
+    e = np.r_[t[:, :2], t[:, 1:]]
+    return connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)), directed=False)[1][t[:, 0]]
 
 
 def collect(src_path, block, place):
@@ -97,8 +111,10 @@ def collect(src_path, block, place):
         return hits[0]
 
     # --- group by material ----------------------------------------------------------------------------------------
+    taken = {}
     for r in block['parts']:
-        P, N, UV, T, _ = prims[named(r['node'])]
+        name = named(r['node'])
+        P, N, UV, T, _ = prims[name]
         c = P[T].mean(1)
         keep = np.ones(len(T), bool)
         for ax, k in (('x', 0), ('y', 1), ('z', 2)):
@@ -106,6 +122,12 @@ def collect(src_path, block, place):
                 keep &= (c[:, k] >= r[ax][0]) & (c[:, k] <= r[ax][1])
         if 'facing' in r:
             keep &= g2s.facing_mask(P[T], r['facing'])
+        claimed = taken.setdefault(name, np.zeros(len(T), bool))
+        keep &= ~claimed
+        if r.get('whole'):
+            isl = islands(P, UV, T)
+            keep &= ~np.isin(isl, isl[~keep])
+            claimed |= keep
         T = T[keep]
         used = np.unique(T)
         remap = np.full(len(P), -1)
