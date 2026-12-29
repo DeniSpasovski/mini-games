@@ -1,5 +1,6 @@
 import { MAX_LIVERY } from '../cars/shared/livery';
 import { clampCarNumber } from '../cars/shared/rally-badge';
+import { onPhone } from '../engine/quality';
 import type { CameraMode } from './camera-rig';
 import { PAD_STEER_MODES, type PadSteerMode } from './pad-steering';
 
@@ -31,6 +32,8 @@ export interface RallySettings {
   objectDistance: ObjectDistance;
   /** Share of the screen's pixels the game renders (sharp high-DPI screens: fewer pixels, more frames per second). */
   renderScale: RenderScale;
+  /** Most frames drawn a second (engine/frame-limit.ts). */
+  frameLimit: FrameRateLimit;
   /** Daytime bloom (High graphics only): soft light spread from the sun, sky and bright paint. */
   bloom: BloomLevel;
   /** Screen-space ambient occlusion (High graphics only): contact darkening in corners, under cars and plants. */
@@ -60,6 +63,8 @@ export const DEFAULT_SETTINGS: RallySettings = {
   touchSteering: 'stick',
   objectDistance: 'normal',
   renderScale: '100',
+  // (a phone at its screen's 90-120 Hz gets hot, then slow)
+  frameLimit: onPhone() ? '60' : 'off',
   bloom: 'off',
   ambientOcclusion: false,
   motionBlur: 'off',
@@ -95,6 +100,16 @@ export const RENDER_SCALE: Record<RenderScale, number> = {
   '50': 0.5,
 };
 
+export type FrameRateLimit = 'off' | '30' | '60' | '120';
+
+/** Frame rate limit option -> frames a second, 0 = none. */
+export const FRAME_LIMIT: Record<FrameRateLimit, number> = {
+  off: 0,
+  '30': 30,
+  '60': 60,
+  '120': 120,
+};
+
 export type BloomLevel = 'off' | 'soft' | 'strong';
 
 /** Bloom option -> how much of the blurred picture is mixed back in (engine/post-fx.ts). */
@@ -120,6 +135,7 @@ const DISTANCES = Object.keys(OBJECT_DISTANCE) as ObjectDistance[];
 const BLOOMS = Object.keys(BLOOM_MIX) as BloomLevel[];
 const MOTION_BLURS = Object.keys(MOTION_SHUTTER) as MotionBlurLevel[];
 const SCALES = Object.keys(RENDER_SCALE) as RenderScale[];
+const LIMITS = Object.keys(FRAME_LIMIT) as FrameRateLimit[];
 
 function oneOf<T extends string>(v: unknown, allowed: readonly T[], def: T): T {
   return allowed.includes(v as T) ? (v as T) : def;
@@ -168,6 +184,7 @@ export function sanitizeSettings(raw: unknown): RallySettings {
     touchSteering: oneOf(o.touchSteering, TOUCH_STEERING, d.touchSteering),
     objectDistance: oneOf(o.objectDistance, DISTANCES, d.objectDistance),
     renderScale: oneOf(o.renderScale, SCALES, d.renderScale),
+    frameLimit: oneOf(o.frameLimit, LIMITS, d.frameLimit),
     bloom: oneOf(o.bloom, BLOOMS, d.bloom),
     ambientOcclusion: bool(o.ambientOcclusion, d.ambientOcclusion),
     motionBlur: oneOf(o.motionBlur, MOTION_BLURS, d.motionBlur),

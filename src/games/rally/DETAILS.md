@@ -1242,7 +1242,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   level by size on screen; `rows` makes the trees behind a tree line's first rows impostors too (not thinned). Stage
   only: free drive keeps every tree (`World` `thinDeep`; its scatter skips the stage cache). Rattler keeps 30 % past
   40 m, the stage's reset distance, and 15 m of rows.
-- Render scale option (Auto / 100 / 85 / 70 / 50 %, `RENDER_SCALE`; Auto goes down to 50). Auto (`game/auto-scale.ts`) takes the most
+- **Frame rate limit** option (`engine/frame-limit.ts`; the menu too): 60 on phones and tablets unless picked, else off.
+- Render scale option (`RENDER_SCALE`). Auto (`game/auto-scale.ts`, down to 50 %) takes the most
   that holds 60 fps, in one step, and starts from the last one that did. A lower scale draws a smaller part of the post
   target (`setRenderScale`), which `engine/gpu/upscale.ts` brings to the screen with sharp edges. WebGL without an effect
   on resizes the canvas (its post target compiles every shader again), before the frame renders: a resize clears it.
@@ -1253,6 +1254,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   (`ScatterField.detailSteps`), instance re-bucketing. Whole-map work uses `world.analytic` and spatial grids, never
   all-against-all.
 - Scatter chunks past 1.25 x the view distance are dropped (`ScatterField.pruneChunks`), so memory stays flat.
+- **Page memory:** WebGL on Low or a touch device keeps no copy of what the graphics card has: road, tree leaves and streamed shapes
+  but plants (`engine/free-arrays.ts`). `uploadShapes` sends the road once built: nothing after may read its arrays.
 - Nothing is drawn past the streamed terrain (`quality.viewDistance`; the road group via `world/distance-cull.ts`).
   Knobs: `engine/quality.ts`, LOD distances in `assets/catalog.ts`, `TERRAIN_LODS`, the **Object distance** option.
 
@@ -1295,8 +1298,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   tile is in, road network (v2) maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
   roads opened as on the coarse tiles, sampled by the worker from the start outwards), less the chunks a streamed tile covers.
   Its index switches between two buffers (`SWAP_MS`): writing into a buffer the GPU still draws from stalls ANGLE.
-- A long load-time task holds every worker pool up: slice once-per-page bakes (`bakeCropCards`). Long synchronous steps
-  set their label and `paint()` first.
+- A long load-time task holds every worker pool up: slice once-per-page bakes (`bakeCropCards`); label and `paint()` first.
 
 ## Temperatures (`StageDef.temps`)
 

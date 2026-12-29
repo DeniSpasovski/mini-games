@@ -101,6 +101,8 @@ import {
   type BloomLevel,
   type MotionBlurLevel,
   type ObjectDistance,
+  FRAME_LIMIT,
+  type FrameRateLimit,
   type RenderScale,
   type RallySettings,
 } from './settings';
@@ -537,6 +539,7 @@ class MainMenu {
         this.panel.getBoundingClientRect().right -
         bg.getBoundingClientRect().left,
     );
+    this.showroom.frameLimit.fps = FRAME_LIMIT[loadSettings().frameLimit];
     // The start screen car already wears the tyres + suspension it gets by default on the last picked stage.
     this.showSetupCar();
     window.addEventListener('keydown', this.onKey);
@@ -693,6 +696,7 @@ class MainMenu {
           // Car number -> door plates on the showroom car; the music volume applies live.
           onChange: (s) => {
             this.music.setVolume(s.musicVolume);
+            this.showroom.frameLimit.fps = FRAME_LIMIT[s.frameLimit];
             this.showroom.setCar(this.car.id, this.livery, this.badge);
           },
         }),
@@ -1941,6 +1945,20 @@ export function buildOptions(opts: {
       (v) => set({ renderScale: v }),
     ),
     'fewer pixels, more frames per second · Auto keeps as many as 60 frames a second allow',
+  );
+  row(
+    'Frame rate limit',
+    choice(
+      [
+        ['off', 'Off'],
+        ['30', '30'],
+        ['60', '60'],
+        ['120', '120'],
+      ] as [FrameRateLimit, string][],
+      s.frameLimit,
+      (v) => set({ frameLimit: v }),
+    ),
+    'frames per second · a limit keeps a phone or laptop cooler and its battery longer',
   );
   row(
     'Display',

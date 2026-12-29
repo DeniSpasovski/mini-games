@@ -71,6 +71,7 @@ import { PeopleAnimator } from '../world/people-anim';
 import { FarRoads } from '../world/far-roads';
 import { DistanceCull } from '../world/distance-cull';
 import { uploadShapes } from '../engine/free-arrays';
+import { FrameLimit } from '../engine/frame-limit';
 import { batchRoad, releaseStaticRoad } from '../world/static-batch';
 import { prefetchTextures, rememberTextures } from '../engine/texture-prefetch';
 import { isTouchDevice } from './touch-controls';
@@ -163,6 +164,7 @@ import {
   BLOOM_MIX,
   MOTION_SHUTTER,
   OBJECT_DISTANCE,
+  FRAME_LIMIT,
   RENDER_SCALE,
   type RallySettings,
   saveSettings,
@@ -1254,6 +1256,7 @@ export class RallyGame {
       this.opts.quality.treeLodScale * OBJECT_DISTANCE[s.objectDistance];
     if (this.trees.lodScale !== treeLodScale)
       this.trees.setOptions({ lodScale: treeLodScale });
+    this.frameLimit.fps = FRAME_LIMIT[s.frameLimit];
     // Render scale: fewer pixels on a sharp screen. Auto keeps its current step (`adaptScale`).
     this.autoScale = s.renderScale === 'auto';
     if (!this.autoScale) {
@@ -1275,6 +1278,7 @@ export class RallyGame {
     });
   }
 
+  private frameLimit = new FrameLimit();
   /** Render scale applied to the pixel ratio (`applySettings`, `adaptScale`). */
   private renderScale = 1;
   /** `renderScale` is a viewport of the post target, not the canvas's size. */
@@ -1509,6 +1513,7 @@ export class RallyGame {
     const loop = (now: number) => {
       if (!this.running) return;
       requestAnimationFrame(loop);
+      if (!this.frameLimit.due(now)) return;
       // rAF's timestamp can precede the performance.now() taken in start(): never step backwards.
       const dt = Math.min(MAX_FRAME, Math.max(0, (now - this.last) / 1000));
       this.last = now;
