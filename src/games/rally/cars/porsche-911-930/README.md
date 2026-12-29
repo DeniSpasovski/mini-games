@@ -3,7 +3,7 @@
 A 1975 911 Turbo from a **CC BY Sketchfab model**: it has no livery, so it is mapped to game parts by material only, and its
 shut lines are rebuilt as panel gaps. In game it is **Porsche 911 (930)**: RWD, 1195 kg, 3.0 turbo flat-six, four gears, period road tyres. Released.
 
-- **Kept from the model:** the body with its whale tail and bumpers, the headlamps (with their own texture), the tail and indicator
+- **Kept from the model:** the body with its whale tail and bumpers, the headlamps, the tail and indicator
   lenses (red / amber / white, with a faceted diamond weave drawn in `part-materials.ts`), the five-spoke rim (de-cambered, centred on
   the hub), ash-black centre with a silver lip.
 - **Ours:** the bumper reflectors are dark red and never light on braking; the wheel arches are black (`arch` rule); the two
@@ -12,6 +12,8 @@ shut lines are rebuilt as panel gaps. In game it is **Porsche 911 (930)**: RWD, 
 - **Panel gaps (ours):** the model's 2 mm shut lines are rebuilt as cut gaps with rolled edges and dark walls (`gaps` block in
   `model.source.json`; run `scripts/car-model/panel-gaps.py` after `stl-to-glb.mjs` and
   `glb-src-parts.py`).
+- **Headlamps:** the model's own reflector bowl and bulb, turned to face forwards, behind its lens, which is see-through now; a maker's
+  name in the lens photo is removed (`headlamps` block; run `scripts/car-model/glb-headlamps.py` after `panel-gaps.py`).
 - **Interior (from another model):** seats, dash, steering wheel, tunnel and floor come from a second 930, simplified and painted
   flat; the door cards and headliner are our own body moved inwards. See-through glass, driver and co-driver in the seats.
   The model's own flat cover, dummy seats and half wheel are dropped (`interior` block in `model.source.json`; run

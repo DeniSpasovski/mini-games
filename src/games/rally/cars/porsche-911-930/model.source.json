@@ -1,5 +1,5 @@
 {
-  "$comment": "Input for scripts/car-model/glb-to-parts-stl.py + stl-to-glb.mjs (see .claude/skills/rally-car-import). Source: sources/cars/porsche-911-930/model-01-porsche-930-turbo.glb = 'Porsche 911 (930) Turbo 1975' by Lexyc16 (CC BY 4.0), +x left, +y up, +z nose, units ~0.79 of a metre (scale = real wheelbase 2.272 m / the model's hub distance 1.8019), flat colours + one headlamp photo. Mapped by material (the materials are Material.NNN); extra rules: `arch` (black wheel arches), Object_24 (the exhaust pipes, a bent single-faced shell) is dropped and `parts.tubes` builds two hollow steel tail pipes, Material.006 islands under the bumper = dark reflectors, lenses = `*weave` parts (the source lens colours are flat, its weave is a texture the game draws itself); atlas `chartBoxes` keeps the rear fender's lower corner one paint colour; tyres, rim lips and the wheel nodes are dropped (the rim is rebuilt without its nuts: wheel-stl-to-glb.mjs --two-tone) (the rim is the model's own: porsche_911_930_wheel.glb), the headlamp keeps its texture (srcParts). The offset centres the body, puts the hubs at the tyre radius 0.32 and the front hub (source z 1.084) on physics front.z 1.386 (61 % of the weight on the rear axle). The atlas block is also read by livery.ts at runtime - edit it only here. After stl-to-glb.mjs and glb-src-parts.py run scripts/car-model/panel-gaps.py on this file: it rebuilds the model's shallow shut lines as cut panel gaps (`gaps` block).",
+  "$comment": "Input for scripts/car-model/glb-to-parts-stl.py + stl-to-glb.mjs (see .claude/skills/rally-car-import). Source: sources/cars/porsche-911-930/model-01-porsche-930-turbo.glb = 'Porsche 911 (930) Turbo 1975' by Lexyc16 (CC BY 4.0), +x left, +y up, +z nose, units ~0.79 of a metre (scale = real wheelbase 2.272 m / the model's hub distance 1.8019), flat colours + one headlamp photo. Mapped by material (the materials are Material.NNN); extra rules: `arch` (black wheel arches), Object_24 (the exhaust pipes, a bent single-faced shell) is dropped and `parts.tubes` builds two hollow steel tail pipes, Material.006 islands under the bumper = dark reflectors, lenses = `*weave` parts (the source lens colours are flat, its weave is a texture the game draws itself); atlas `chartBoxes` keeps the rear fender's lower corner one paint colour; tyres, rim lips and the wheel nodes are dropped (the rim is rebuilt without its nuts: wheel-stl-to-glb.mjs --two-tone) (the rim is the model's own: porsche_911_930_wheel.glb), the headlamp keeps its texture (srcParts). The offset centres the body, puts the hubs at the tyre radius 0.32 and the front hub (source z 1.084) on physics front.z 1.386 (61 % of the weight on the rear axle). The atlas block is also read by livery.ts at runtime - edit it only here. After stl-to-glb.mjs and glb-src-parts.py run scripts/car-model/panel-gaps.py on this file: it rebuilds the model's shallow shut lines as cut panel gaps (`gaps` block); then scripts/car-model/glb-headlamps.py (`headlamps` block).",
   "source": "sources/cars/porsche-911-930/model-01-porsche-930-turbo.glb -> glb-to-parts-stl.py -> sources/cars/porsche-911-930/porsche-930-parts.stl",
   "output": "public/models/cars/porsche_911_930.glb",
   "axes": ["x", "y", "z"],
@@ -157,6 +157,24 @@
       ],
       "middle": 0.65,
       "material": "interior"
+    }
+  },
+  "headlamps": {
+    "bowls": {
+      "from": "mirror",
+      "into": "chrome",
+      "box": { "x": [0.5, 0.73], "y": [0.56, 0.79], "z": [1.88, 2.01] },
+      "axis": [0, 0.421, 0.907],
+      "bulb": 0.0095
+    },
+    "lens": {
+      "file": "public/models/cars/porsche_911_930_lamp.png",
+      "clear": 0.22,
+      "ribs": 2.4,
+      "radius": 0.92,
+      "rim": 0.95,
+      "centre": [256, 250, 80],
+      "erase": [{ "box": [180, 48, 340, 102], "from": 104, "rows": 12 }]
     }
   },
   "gaps": {

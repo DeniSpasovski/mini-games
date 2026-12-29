@@ -341,6 +341,10 @@ export const porsche911930: CarDef = {
         '"Porsche 911 (930) Turbo 1975" by Lexyc16, sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136, CC BY 4.0 (converted + repainted); interior from "Porsche 911 Turbo 1980" by Maarten Leys, sketchfab.com/3d-models/porsche-911-turbo-1980-d792213008744efa9253a9147523ca2d, CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/)',
       autoFit: false,
       atlas: porscheLivery,
+      // The model's own reflector bowl and the bulb in it, behind the clear lens (glb-headlamps.py).
+      headBowls: true,
+      headBulbs: [[0.619, 0.666, 1.918]],
+      scatterLevel: 0.3,
     },
   },
 };
