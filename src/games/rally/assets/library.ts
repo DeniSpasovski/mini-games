@@ -37,6 +37,7 @@ import {
   houseWindows,
   houseStone,
 } from './builders/buildings';
+import { clippedHedge } from './builders/hedges';
 import {
   packBirch,
   packBush,
@@ -329,6 +330,7 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   pack_pine: packPine,
   pack_lilac: packLilac,
   pack_bush: packBush,
+  clipped_hedge: clippedHedge,
   pack_oak: packOak,
   pack_fir: packFir,
   pack_birch: packBirch,

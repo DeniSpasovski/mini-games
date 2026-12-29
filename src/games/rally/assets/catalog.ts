@@ -366,6 +366,21 @@ export const ASSET_CATALOG: AssetMeta[] = [
     ],
     tint: 0.1,
   },
+  {
+    id: 'clipped_hedge',
+    name: 'Clipped hedge',
+    category: 'vegetation',
+    fade: true,
+    description:
+      'A 2.1 m stretch of a garden hedge clipped square, 1.5 m high, laid end to end. Evergreen. Drive-through.',
+    variants: 3,
+    lods: [
+      { maxDistance: 30, castShadow: true },
+      { maxDistance: 90, castShadow: true },
+      { maxDistance: 300, castShadow: false },
+    ],
+    tint: 0.06,
+  },
   // Pack oaks, firs, birches, maples, elms and willows: their models are a chunk of their own (`loadTreePacks`, tree-packs.ts).
   {
     id: 'pack_oak',

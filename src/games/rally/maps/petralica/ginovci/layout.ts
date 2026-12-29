@@ -625,23 +625,54 @@ export const VERGE: P[] = [...VERGE_WALL, south(-1279.2, 3.9)];
 export const vergeLevel = (x: number): number =>
   0.69 + 0.15 * Math.max(0, Math.min(1, (x + 1294) / 14));
 
-/** The plain asphalt before the yard, down from the main road and across to the street. */
-export const DRIVE: P[] = [
+/** The way into the yard: the street's asphalt as far as it was laid, off the street. */
+export const YARD_MOUTH: P[] = [
   beside(MARKET_FROM, 0.1 - STREET_HALF),
   beside(14, 0.1 - STREET_HALF),
   beside(14, -5.3),
-  [-1303.2, 3870.6],
-  [-1300.4, 3871.6],
-  south(-1299.3, MAIN_HALF - OVER_EDGE),
-  south(-1294.4, MAIN_HALF - OVER_EDGE),
-  [-1294.2, 3871.2],
-  [-1297, 3870.5],
-  [-1298.6, 3869.7],
-  [-1299.9, 3868.6],
-  [-1300.9, 3867.3],
-  [-1301.5, 3866],
   beside(MARKET_FROM, -5.9),
 ];
+/** An asphalt's edge broken off into the grass: `line` with bites and tongues of up to 15 cm, its ends where they were. */
+function crumbled(line: P[]): P[] {
+  const out: P[] = [line[0]];
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1], line[i]];
+    const [ex, ez] = [b[0] - a[0], b[1] - a[1]];
+    const l = Math.hypot(ex, ez);
+    const n = Math.ceil(l / 0.3);
+    for (let k = 1; k <= n; k++) {
+      const [x, z] = [a[0] + (ex * k) / n, a[1] + (ez * k) / n];
+      const end = i === line.length - 1 && k === n;
+      const d = end
+        ? 0
+        : 0.08 * Math.sin(x * 5.1 + z * 3.7) +
+          0.07 * Math.sin(z * 11 - x * 8.3);
+      out.push([x + (ez / l) * d, z - (ex / l) * d]);
+    }
+  }
+  return out;
+}
+/** The yard's own asphalt, older and darker, down from the main road. */
+export const YARD_DRIVE: P[] = [
+  ...crumbled([
+    beside(14, -5.3),
+    [-1303.2, 3870.6],
+    [-1300.4, 3871.6],
+    south(-1299.3, MAIN_HALF - OVER_EDGE),
+  ]),
+  ...crumbled([
+    south(-1294.4, MAIN_HALF - OVER_EDGE),
+    [-1294.2, 3871.2],
+    [-1297, 3870.5],
+    [-1298.6, 3869.7],
+    [-1299.9, 3868.6],
+    [-1300.9, 3867.3],
+    [-1301.5, 3866],
+    beside(MARKET_FROM, -5.9),
+  ]),
+];
+/** Both, as one outline. */
+export const DRIVE: P[] = [...YARD_MOUTH.slice(0, 2), ...YARD_DRIVE];
 
 /** The timekeepers' tent (`controlTent`, stages.ts) stands on it. */
 export const TENT: P = [-1300.6, 3869.4];

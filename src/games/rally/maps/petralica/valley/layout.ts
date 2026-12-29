@@ -234,17 +234,23 @@ export const FENCES: FenceRun[] = [
 export const GATE = { s: 542, w: 5 };
 
 /** Hedges right behind their fence: side, from, to, plant. */
-export const HEDGES: [1 | -1, number, number, 'bush' | 'cypress'][] = [
+export const HEDGES: [
+  1 | -1,
+  number,
+  number,
+  'bush' | 'cypress' | 'clipped',
+][] = [
   [1, 232, 262, 'bush'],
-  [1, 282, 340, 'bush'],
-  [1, 453, 478, 'bush'],
+  [1, 282, 309, 'clipped'],
+  [1, 312, 340, 'bush'],
+  [1, 453, 478, 'clipped'],
   [1, 550, 583, 'cypress'],
-  [1, 669, 703, 'bush'],
+  [1, 669, 703, 'clipped'],
   [1, 801, 823, 'bush'],
   [-1, 303, 318, 'bush'],
   [-1, 353, 375, 'cypress'],
   [-1, 497, 515, 'bush'],
-  [-1, 521, 546, 'bush'],
+  [-1, 521, 546, 'clipped'],
   [-1, 575, 612, 'bush'],
 ];
 

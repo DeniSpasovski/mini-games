@@ -13,7 +13,7 @@ import {
   wearUv,
 } from '../../../world/stage-wear';
 import { netMaterial } from '../../../world/v2/net-material';
-import { LOT, nearPolygon, type P } from './layout';
+import { LOT, nearPolygon, type P, YARD_DRIVE } from './layout';
 
 /** Square metres of lot for each metre between two of a kind on a road (`COUNTRY_WEAR` `every`), at the lot's own wear. */
 const AREA = 9;
@@ -23,7 +23,7 @@ const LIFT = 0.012;
 /** Steps of the check that a piece lies wholly on its lot (m). */
 const STEP = 1;
 
-/** The lot before the post office, never mended: fields of broken asphalt, crumbled spots and holes. */
+/** The lot before the post office and the market's yard, never mended: fields of broken asphalt, crumbled spots and holes. */
 const BROKEN: Partial<Record<Wear['kind'], number>> = {
   alligator: 1.2,
   spall: 9,
@@ -58,7 +58,11 @@ function clip(poly: V[], axis: 0 | 1): V[] {
  * The roads' scanned patches and cracks (world/stage-wear.ts) on paved lots, turned any way. Cut out of the `asphalt`
  * mesh's own triangles, so it lies on them exactly.
  */
-export function lotWear(lots: P[][], asphalt: Mesh): Mesh | undefined {
+export function lotWear(
+  name: string,
+  lots: P[][],
+  asphalt: Mesh,
+): Mesh | undefined {
   const material = netMaterial('wear');
   if (!material) return undefined;
   const land = asphalt.geometry.attributes;
@@ -86,8 +90,13 @@ export function lotWear(lots: P[][], asphalt: Mesh): Mesh | undefined {
     for (const wear of COUNTRY_WEAR) {
       // (nobody mends a lot: no neat patches cut into it)
       if (wear.kind === 'patch') continue;
-      const every = (lot === LOT && BROKEN[wear.kind]) || wear.every;
-      const mean = area / (every * AREA);
+      // (the scan of crumbled asphalt is pale: a light blot on the dark yard)
+      if (wear.kind === 'spall' && lot === YARD_DRIVE) continue;
+      const every =
+        ((lot === LOT || lot === YARD_DRIVE) && BROKEN[wear.kind]) ||
+        wear.every;
+      // (the yard's is the oldest here)
+      const mean = (area / (every * AREA)) * (lot === YARD_DRIVE ? 2.5 : 1);
       const count = Math.floor(mean) + (rng.chance(mean % 1) ? 1 : 0);
       for (let n = 0; n < count; n++) {
         const [w, l] = wear.size(rng);
@@ -155,7 +164,7 @@ export function lotWear(lots: P[][], asphalt: Mesh): Mesh | undefined {
   g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
   g.computeBoundingSphere();
   const mesh = new Mesh(g, material);
-  mesh.name = 'ginovci wear';
+  mesh.name = name;
   mesh.receiveShadow = true;
   mesh.matrixAutoUpdate = false;
   mesh.renderOrder = -0.2;

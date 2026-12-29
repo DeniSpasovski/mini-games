@@ -1,4 +1,5 @@
 import { hash3 } from '../../../../../shared/rng';
+import { HEDGE_LENGTH } from '../../../assets/builders/hedges';
 import type { StaticCollider } from '../../../physics/types';
 import type { TerrainSampler } from '../../../world/heightfield';
 import type { Landmark } from '../../../world/landmarks';
@@ -212,6 +213,34 @@ export const valleyLandmark: Landmark = {
       });
     fencePanels(FENCES, ground, put);
     for (const [side, from, to, plant] of HEDGES) {
+      if (plant === 'clipped') {
+        // Stretches laid end to end, up and down with the ground.
+        const n = Math.round((to - from) / HEDGE_LENGTH);
+        const at = (i: number) => {
+          const s = from + ((to - from) * i) / n;
+          const [x, z] = beside(s, side * (FENCE_T + 0.85));
+          return [x, ground.height(x, z), z];
+        };
+        for (let i = 0; i < n; i++) {
+          const [a, b] = [at(i), at(i + 1)];
+          const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
+          const long = Math.hypot(dx, dz);
+          put(
+            'clipped_hedge',
+            (a[0] + b[0]) / 2,
+            (a[2] + b[2]) / 2,
+            Math.atan2(-dz, dx),
+            {
+              variant: i % 3,
+              y: (a[1] + b[1]) / 2 - 0.03,
+              tiltZ: Math.atan2(b[1] - a[1], long),
+              // (a hair over, for the bends)
+              sx: long / HEDGE_LENGTH + 0.01,
+            },
+          );
+        }
+        continue;
+      }
       const step = plant === 'bush' ? 1.35 : 1.05;
       for (let i = 0, s = from; s < to; i++, s += step) {
         const [x, z] = beside(s, side * (FENCE_T + 0.85));

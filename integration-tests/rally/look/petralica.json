@@ -6,7 +6,7 @@
     "barriers": "5 meshes 13298 tris 47a6c052993f47e6",
     "bridges": "35 meshes 28314 tris 2cf6fcf61957a1db",
     "buildings": "22 meshes 1140 tris 5443f9f91e524171",
-    "ginovci": "34 meshes 123756 tris e90706f3adc02a11",
+    "ginovci": "36 meshes 124664 tris 3dd61f3e3c887269",
     "mudTracks": "45 meshes 23764 tris eeac381708bedaae",
     "net": "1218 meshes 882787 tris 0e4b71001e662648",
     "paths": "45 meshes 2326 tris 7b389dddc1116fb7",
@@ -20,5 +20,5 @@
   },
   "ground": "562faa48db08f6c9",
   "tiles": "5299702a5fe6450e",
-  "scatter": "b259246b5a9ed58e"
+  "scatter": "aa994864c3702d0a"
 }

@@ -537,8 +537,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   the sky, so a far tree has a darker heart and underside; their third atlas layer holds the sprites' thickness and AO
   (the AO darkens the sky light only, as on the sprites).
 - **Hero trees** (`pack_pine` / `pack_oak` / `pack_fir` / `pack_birch` / `pack_maple` / `pack_elm` / `pack_willow` / `pack_lilac` /
-  `pack_bush`, `assets/builders/tree-packs.ts`): CC BY pack models, kept in the catalog but used by no map (every map grows
-  generated trees only; they cost too much). The hooks stay: `MapDef.heroTrees` (a share of a species' scattered trees near
+  `pack_bush`, `assets/builders/tree-packs.ts`): CC BY pack models; no map uses the trees (they cost
+  too much), gardens the bushes and `clipped_hedge` (`hedges.ts`). The hooks stay: `MapDef.heroTrees` (a share of a species' scattered trees near
   the road as a pack kind; the map's `packs` in `maps/index.ts` load them), `realTrees.near`, a scatter rule naming a
   `pack_*` asset. Size ladder: `.claude/reference/trees/Placement.md`.
 - **Stands** (generated trees; worked example Vodno `map.ts`): woods are layers, not lone trees - an overstorey (Vodno: tall

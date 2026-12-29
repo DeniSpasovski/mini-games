@@ -1,4 +1,12 @@
-import { Color, CylinderGeometry, Matrix4, Vector2, type Group } from 'three';
+import {
+  BufferAttribute,
+  Color,
+  CylinderGeometry,
+  Matrix4,
+  type MeshStandardMaterial,
+  Vector2,
+  type Group,
+} from 'three';
 import { mapSeason } from '../../shared/climate';
 import type { World } from '../../../world/world';
 import type { TerrainSampler } from '../../../world/heightfield';
@@ -33,6 +41,8 @@ import {
   HOUSES,
   LAYBY,
   LOT,
+  YARD_DRIVE,
+  YARD_MOUTH,
   MAIN_YAW,
   MARKET_END,
   CORNER_POLE,
@@ -708,19 +718,37 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   cornCrib(put(-1283.4, 3758.4, 0.2));
   yield;
   const group = bucket.build('ginovci', { own: true });
-  // (the street's own scanned asphalt: one surface with the roads they open onto)
-  const lots = [LAYBY, LOT, APRON, DRIVE];
-  const asphalt = lotAsphalt(
-    'ginovci asphalt',
-    lots,
-    world,
-    ASPHALT_LIFT,
-    'road_tarmac_junction',
-    rolled(lotLand),
-  );
-  group.add(asphalt);
-  const wear = lotWear(lots, asphalt);
-  if (wear) group.add(wear);
+  // The street's own scanned asphalt, one surface with the roads they open onto,
+  // but the market's yard, which has kept its older, darker asphalt.
+  for (const [name, lots, texture, tone] of [
+    ['ginovci', [LAYBY, LOT, APRON, YARD_MOUTH], 'road_tarmac_junction', null],
+    [
+      'ginovci yard',
+      [YARD_DRIVE],
+      'road_tarmac_plain_junction',
+      [0.8, 0.77, 0.73],
+    ],
+  ] as const) {
+    const asphalt = lotAsphalt(
+      `${name} asphalt`,
+      [...lots],
+      world,
+      ASPHALT_LIFT,
+      texture,
+      rolled(lotLand),
+    );
+    if (tone) {
+      // (on the vertices: the material's colour is set again as its tiles arrive)
+      const { position } = asphalt.geometry.attributes;
+      const colors = new Float32Array(position.count * 3);
+      for (let i = 0; i < colors.length; i++) colors[i] = tone[i % 3];
+      asphalt.geometry.setAttribute('color', new BufferAttribute(colors, 3));
+      (asphalt.material as MeshStandardMaterial).vertexColors = true;
+    }
+    group.add(asphalt);
+    const wear = lotWear(`${name} wear`, [...lots], asphalt);
+    if (wear) group.add(wear);
+  }
   group.add(lotDirt(world, ASPHALT_LIFT, rolled(lotLand)));
   return group;
 }

@@ -298,7 +298,7 @@ far billboards (the birches', elms' and willows' cards rendered from the model);
 simplified (bark simplified, leaf cards thinned, the willows' rig dropped for its rest pose); the textures shrunk and
 recompressed, the oak's spring / autumn leaves its own season textures, the other kinds' autumn leaves, the lilac's seed
 heads and the maple's summer green recoloured; packed by `scripts/trees/bake-tree-packs.py` (the source files are not in
-the repository).
+the repository). The clipped hedge's face (`builders/hedge/`) is baked from the bush pack's leaves (`scripts/plants/bake-hedge.py`).
 
 | Pack                                                                                                                                                               | Author                                    | Licence   |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- | --------- |

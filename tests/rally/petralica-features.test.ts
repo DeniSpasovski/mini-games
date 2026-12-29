@@ -151,7 +151,7 @@ describe('petralica features', () => {
   });
 
   test('nothing grows on the yard or in the fountain; the tent has its place', () => {
-    for (const at of [DRIVE[4], FOUNTAIN])
+    for (const at of [[-1300.4, 3871.6], FOUNTAIN])
       expect(ginovciLandmark.occupies!(at[0], at[1], 1.5)).toBe(true);
     const tent = world.servicePark?.instances.find((i) => i.asset === 'gazebo');
     expect(tent && nearPolygon(DRIVE, tent.x, tent.z, 0)).toBe(true);
