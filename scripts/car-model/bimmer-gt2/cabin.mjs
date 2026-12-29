@@ -6,7 +6,7 @@
  *
  * Adds its parts to the GLB as materials the game already has. Sizes are model space, metres (+x left, +y up, +z nose);
  * the driver's seat and wheel here are `model.cockpit` in cars/bimmer-gt2/bimmer-gt2.ts. It does not run twice on one
- * file: rebuild with stl-to-glb.mjs first. Run park-lods.mjs before it: parked cars have no cabin.
+ * file: rebuild with stl-to-glb.mjs first.
  */
 import fs from 'node:fs';
 import {
@@ -646,7 +646,7 @@ function lining() {
     Math.abs(x) < 0.93 &&
     y < 1.36 &&
     y > (z < -0.95 ? 0.72 : 0.22) &&
-    z > -1.62 &&
+    z > -2.05 &&
     z < (y > 0.86 ? 0.95 : 0.9);
   for (let i = 0; i < body.indices.length; i += 3) {
     const corners = [0, 1, 2].map((k) => body.indices[i + k]);
@@ -667,6 +667,60 @@ function lining() {
   }
   return out;
 }
+/**
+ * Top of the door card up to the window sill, 12 mm inside the skin and across its panel split: the lining is open there
+ * and let a line of daylight through.
+ */
+function sill() {
+  const body = prims.find((p) => p.name === 'body');
+  const near = [];
+  for (let i = 0; i < body.indices.length; i += 3) {
+    const t = [0, 1, 2].map((k) => {
+      const v = body.indices[i + k] * 3;
+      return [...body.position.slice(v, v + 3)];
+    });
+    if (t.every(([x, y]) => x > 0.65 && y > 0.7 && y < 1)) near.push(t);
+  }
+  /** The skin's half width at a height and length, or null beside it. */
+  const skin = (y, z) => {
+    let inner = null;
+    for (const [a, b, c] of near) {
+      const d = (b[1] - c[1]) * (a[2] - c[2]) + (c[2] - b[2]) * (a[1] - c[1]);
+      if (Math.abs(d) < 1e-10) continue;
+      const u = ((b[1] - c[1]) * (z - c[2]) + (c[2] - b[2]) * (y - c[1])) / d;
+      const v = ((c[1] - a[1]) * (z - c[2]) + (a[2] - c[2]) * (y - c[1])) / d;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      const x = u * a[0] + v * b[0] + (1 - u - v) * c[0];
+      inner = Math.min(inner ?? x, x);
+    }
+    return inner;
+  };
+  const columns = [];
+  for (let z = -0.82; z < 0.5; z += 0.04) {
+    let top = 0.8;
+    while (skin(top + 0.004, z) !== null) top += 0.004;
+    if (top < 0.82) continue; // on the split itself: its neighbours span it
+    columns.push(
+      [0, 0.5, 1].map((t) => {
+        const y = 0.795 + (top - 0.795) * t;
+        return [Math.min(0.795, skin(y, z) - 0.012), y, z];
+      }),
+    );
+  }
+  const position = [];
+  for (let c = 1; c < columns.length; c++)
+    for (let r = 0; r < 2; r++) {
+      const [a, b] = [columns[c - 1][r], columns[c][r]];
+      const [d, e] = [columns[c - 1][r + 1], columns[c][r + 1]];
+      for (const [x, y, z] of [a, b, e, a, e, d]) position.push(x, y, z);
+      for (const [x, y, z] of [a, e, b, a, d, e]) position.push(-x, y, z);
+    }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(position, 3));
+  g.computeVertexNormals();
+  add('interior', g);
+}
+sill();
 const lined = lining();
 const inner = parts.get('interior');
 for (const name of ['position', 'normal'])
@@ -714,6 +768,10 @@ function weld({ position, normal }) {
   return out;
 }
 
+/** Indices per part before the cabin: park-lods.mjs draws only those (a parked car has no cabin). */
+const shellOnly = Object.fromEntries(
+  prims.map((p) => [p.name, p.indices.length]),
+);
 let triangles = 0;
 for (const [name, soup] of parts) {
   triangles += soup.position.length / 9;
@@ -735,7 +793,7 @@ for (const p of prims)
   if (!materials.some((m) => m.name === p.name))
     materials.push({ name: p.name });
 const out = {
-  asset: { ...json.asset, extras: { ...json.asset.extras, cabin: true } },
+  asset: { ...json.asset, extras: { ...json.asset.extras, cabin: shellOnly } },
   scene: json.scene,
   scenes: json.scenes,
   nodes: json.nodes,
