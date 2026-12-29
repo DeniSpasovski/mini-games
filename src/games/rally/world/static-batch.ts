@@ -1,14 +1,14 @@
 import {
   BatchedMesh,
   Box3,
-  BufferAttribute,
-  InstancedBufferAttribute,
   Mesh,
   Sphere,
-  StaticDrawUsage,
   type Material,
+  type DataTexture,
   type Object3D,
+  type WebGLRenderer,
 } from 'three';
+import { freeOnUpload } from '../engine/free-arrays';
 
 /** Road sub-groups whose meshes never change after the build: batched (world/static-batch.ts). */
 const STATIC_ROAD_GROUPS = [
@@ -56,13 +56,11 @@ export function batchRoad(road: Object3D): void {
 }
 
 /**
- * Lets the page's copy of the road's vertices go once the graphics card has them: hundreds of MB on a town stage, too much
- * for a phone. Call after `batchRoad`, before the first frame draws them; only for a page that reloads when its context is
- * lost, and only with `WebGLRenderer`. Nothing may read or write these arrays afterwards: not a mesh whose
- * `userData.beforeRender` hook may write to it, nor instanced or changing arrays.
+ * Lets the page's copy of the road's vertices go once the graphics card has them (`freeOnUpload`): hundreds of MB on a
+ * town stage, too much for a phone. Call after `batchRoad`, before the first frame draws them. A `userData.beforeRender` hook
+ * may show and hide, not write vertices.
  */
 export function releaseStaticRoad(road: Object3D): void {
-  if (road.userData.beforeRender) return;
   const m = road as Mesh;
   if (m.isMesh && !('isInstancedMesh' in m)) {
     // Bounds are worked out from the vertices when first asked for: ask now.
@@ -76,25 +74,42 @@ export function releaseStaticRoad(road: Object3D): void {
       }
       b.computeBoundingBox();
       b.computeBoundingSphere();
-    } else {
-      m.geometry.computeBoundingBox();
-      m.geometry.computeBoundingSphere();
     }
-    const { attributes, index } = m.geometry;
-    for (const a of [...Object.values(attributes), index])
-      if (
-        a instanceof BufferAttribute &&
-        !(a instanceof InstancedBufferAttribute) &&
-        a.usage === StaticDrawUsage
-      )
-        a.onUpload(release);
+    freeOnUpload(m.geometry);
   }
   for (const c of road.children) releaseStaticRoad(c);
 }
 
-/** An empty array of the same kind (three still asks a released one for its element size). */
-function release(this: BufferAttribute): void {
-  this.array = new (this.array.constructor as Float32ArrayConstructor)(0);
+/**
+ * three sets a `BatchedMesh` up and sends its list of visible tiles for every pass, also with no tile in view or the same
+ * ones as before: dozens of texture writes a frame, slow on a phone. From here on it does neither (WebGL; call once the
+ * shaders are warm: a batch out of view at the start compiles its own in that set-up).
+ */
+export function skipIdleBatches(renderer: WebGLRenderer): void {
+  const sent = new WeakMap<
+    DataTexture,
+    { version: number; list: Uint32Array }
+  >();
+  const draw = renderer.renderBufferDirect;
+  renderer.renderBufferDirect = function (...args) {
+    const b = args[4] as unknown as {
+      isBatchedMesh?: boolean;
+      _multiDrawCount: number;
+      _indirectTexture: DataTexture;
+    };
+    if (b.isBatchedMesh) {
+      const n = b._multiDrawCount;
+      if (!n) return;
+      const t = b._indirectTexture;
+      const list = t.image.data as Uint32Array;
+      const last = sent.get(t);
+      let same = last?.list.length === n;
+      for (let i = 0; same && i < n; i++) same = last!.list[i] === list[i];
+      if (same) (t as { version: number }).version = last!.version;
+      else sent.set(t, { version: t.version, list: list.slice(0, n) });
+    }
+    draw.apply(this, args);
+  };
 }
 
 /**

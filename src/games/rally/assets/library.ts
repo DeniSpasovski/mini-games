@@ -491,6 +491,9 @@ export function getVariantSet(id: string, lod: number): BuiltAsset | null {
     for (const list of groups.values()) for (const g of list) g.dispose();
   }
   variantSets.set(key, set);
+  // The variants' own shapes are drawn no more (a plant's are still read for its shade: world/aerial-trees.ts).
+  if (set && meta.category !== 'vegetation')
+    for (let v = 0; v < meta.variants; v++) cache.delete(`${id}:${v}:${lod}`);
   return set;
 }
 
