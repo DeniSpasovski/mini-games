@@ -1,7 +1,7 @@
 # Bimmer M3 (`bimmer_m3`)
 
 An E46 coupe converted from a **CC BY model by MMC Works**, with its own cabin, lamps, wipers and mesh wheels. It stands
-at the road car's ride height and track, 0.9° nose-down, and its arches are raised to the real M3's flares. In game it is
+at the road car's ride height and track, 0.9° nose-down, and its arches and bonnet centre are raised to the real M3's shape. In game it is
 **Bimmer M3**; the id stays `bimmer_m3`. RWD V8, staggered street wheels (245/40 R18 front, 265/40 R18 rear like the V8 M3;
 gravel 205/65 R16). Wears the **M3 ALMS livery** by default; shares its liveries with the GT2 (`shared/designs/`) and has
 plain factory colours. Released (no `hideInProd` in `CARS_LIST`).
@@ -39,18 +39,18 @@ home tyre + set-up, 2026-10-04): `straight()` in `integration-tests/rally/handli
 
 ## Files
 
-| File                | What                                                                                                     |
-| ------------------- | -------------------------------------------------------------------------------------------------------- |
-| `bimmer-m3.ts`      | `CarDef`: RWD V8 drivetrain with this body's wheelbase / size / hull / street tyres, fallback body, glTF |
-| `livery.ts`         | body atlas painter: this car's measurements for the shared Bimmer liveries, matte black arch patch       |
-| `model.source.json` | converter settings: axes, scale, offset, arch flare, atlas, and which source part gets which material    |
+| File                | What                                                                                                       |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `bimmer-m3.ts`      | `CarDef`: RWD V8 drivetrain with this body's wheelbase / size / hull / street tyres, fallback body, glTF   |
+| `livery.ts`         | body atlas painter: this car's measurements for the shared Bimmer liveries, matte black arch patch         |
+| `model.source.json` | converter settings: axes, scale, offset, body.py's fixes, atlas, and which source part gets which material |
 
 ## Rebuild
 
 ```bash
 S=sources/cars/bimmer-m3; C=src/games/rally/cars/bimmer-m3; M=$S/model-01-bmw-m3-e46-mmc-works.glb
 python3 scripts/car-model/glb-to-parts-stl.py $C/model.source.json $M $S/bimmer-m3-parts.stl
-python3 scripts/car-model/bimmer-m3/body.py $C/model.source.json $S/bimmer-m3-parts.stl      # arch flares, dark tail pipes
+python3 scripts/car-model/bimmer-m3/body.py $C/model.source.json $S/bimmer-m3-parts.stl      # flares, bonnet, wing vents, dark tail pipes
 node scripts/car-model/stl-to-glb.mjs $C/model.source.json $S/bimmer-m3-parts.stl
 python3 scripts/car-model/bimmer-m3/rim.py $M $S/bimmer-m3-rim.stl $S/bimmer-m3-tyre.stl
 node scripts/car-model/wheel-stl-to-glb.mjs $S/bimmer-m3-rim.stl $S/bimmer-m3-tyre.stl public/models/cars/bimmer_m3_wheel.glb --keep --rim 14000 --barrel 0.282

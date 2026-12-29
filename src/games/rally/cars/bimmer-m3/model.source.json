@@ -31,6 +31,34 @@
     "edge": 0.012,
     "x": [0.5, 0.75]
   },
+  "dome": {
+    "$comment": "the real M3's raised bonnet centre, from the air slot forward; flat in the source",
+    "by": 0.026,
+    "rear": [0.985, 1.08],
+    "front": [1.36, 1.62],
+    "half": [
+      [1, 1.5],
+      [0.29, 0.36]
+    ],
+    "side": 0.035,
+    "y": 0.8,
+    "edge": 0.018
+  },
+  "vents": {
+    "bars": "satin",
+    "opening": "trim",
+    "box": [
+      [0.78, 0.9],
+      [0.67, 0.76],
+      [0.75, 1.06]
+    ],
+    "inset": 0.001
+  },
+  "markers": {
+    "of": "amber",
+    "x": 0.84,
+    "by": 0.002
+  },
   "pitch": {
     "$comment": "nose-down stance: evens the arch gaps (3.7 cm front, none rear on the level body); bimmer-m3/pitch.py, last step",
     "deg": 0.9,
@@ -108,6 +136,23 @@
         "y": [0.1, 0.36],
         "z": [1.5, 2.3],
         "minNy": -0.95,
+        "maxNy": 1.01
+      },
+      {
+        "$comment": "number plate recess and the rear bumper's top ledge -> rear chart (they took the bootlid's paint)",
+        "chart": "rear",
+        "x": [0, 0.34],
+        "y": [0.66, 0.92],
+        "z": [-2.36, -2.18],
+        "minNy": -1.01,
+        "maxNy": 1.01
+      },
+      {
+        "chart": "rear",
+        "x": [0, 0.6],
+        "y": [0.5, 0.67],
+        "z": [-2.45, -2.2],
+        "minNy": -1.01,
         "maxNy": 1.01
       },
       {
@@ -231,7 +276,14 @@
         "material": "gloss"
       },
       {
-        "node": ["Object_242", "Object_246", "Object_248", "Object_250"],
+        "node": [
+          "Object_254",
+          "Object_265",
+          "Object_242",
+          "Object_246",
+          "Object_248",
+          "Object_250"
+        ],
         "material": "satin"
       },
       {
@@ -292,7 +344,7 @@
         "material": "brakered"
       },
       {
-        "node": ["Object_254", "Object_257", "Object_260", "Object_265"],
+        "node": ["Object_257", "Object_260"],
         "material": "lensclear"
       },
       {
@@ -325,8 +377,54 @@
       "interiorgrey"
     ],
     "drop": [],
-    "$solids": "dark backing behind the radiator and the lower intake: the engine bay is empty, so the slots showed daylight",
+    "$solids": "dark backing behind the radiator and the lower intake: the engine bay is empty, so the slots showed daylight; the same behind the wing vents and inside the boot, under the lamps",
     "solids": [
+      {
+        "material": "trim",
+        "frame": {
+          "origin": [0, 0, 0],
+          "tilt": 90
+        },
+        "poly": [
+          [0.78, -1.06],
+          [0.785, -1.06],
+          [0.785, -0.75],
+          [0.78, -0.75]
+        ],
+        "w": [0.665, 0.77]
+      },
+      {
+        "material": "trim",
+        "frame": {
+          "origin": [0, 0, 0],
+          "tilt": 90
+        },
+        "poly": [
+          [-0.785, -1.06],
+          [-0.78, -1.06],
+          [-0.78, -0.75],
+          [-0.785, -0.75]
+        ],
+        "w": [0.665, 0.77]
+      },
+      {
+        "material": "trim",
+        "frame": {
+          "origin": [0, 0, 0],
+          "tilt": 90
+        },
+        "poly": [
+          [-0.76, 1.74],
+          [0.76, 1.74],
+          [0.74, 1.95],
+          [0.67, 2.12],
+          [0.54, 2.22],
+          [-0.54, 2.22],
+          [-0.67, 2.12],
+          [-0.74, 1.95]
+        ],
+        "w": [0.5, 0.698]
+      },
       {
         "material": "trim",
         "frame": {

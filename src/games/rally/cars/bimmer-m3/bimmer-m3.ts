@@ -339,7 +339,7 @@ export const bimmerM3: CarDef = {
     gltf: {
       file: 'bimmer_m3.glb',
       credit:
-        'Body + wheels: "BMW M3 E46" by MMC Works (Sketchfab, CC BY 4.0), converted, repainted, arches flared',
+        'Body + wheels: "BMW M3 E46" by MMC Works (Sketchfab, CC BY 4.0), converted, repainted, arches flared, bonnet raised',
       autoFit: false,
       // The shared Bimmer liveries, fitted to this mesh (livery.ts).
       atlas: bimmerM3Atlas,

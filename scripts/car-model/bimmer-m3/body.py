@@ -1,13 +1,22 @@
-"""The M3's own fixes to the labelled STL: arch flares and dark exhaust tips.
+"""The M3's own fixes to the labelled STL: arch flares, the bonnet's power dome, wing vent bars and dark exhaust tips.
 
     python scripts/car-model/bimmer-m3/body.py <car>/model.source.json <parts.stl>
 
-Run between glb-to-parts-stl.py and stl-to-glb.mjs: rewrites the STL in place. Nothing is added or rebuilt.
+Run between glb-to-parts-stl.py and stl-to-glb.mjs: rewrites the STL in place. Nothing is added or rebuilt: the source's own
+surfaces move.
 
 Flare: the source's arches are flatter than the real M3's. A band round each wheel opening is pushed outward: full height
 near the lip, then a short drop back to the panel, so the flare has an edge. Towards the bumpers it runs out over a longer
 way instead. The model's own surfaces bend (faces there are split first, finely enough to carry the edge). The cabin stays:
 its large floor faces would come out through the sills.
+
+Dome: the real M3's bonnet rises in the middle, from the air slot forward; the source's is flat. Same method: its own
+surface is raised, with a short slope at the sides and a long one at the front.
+
+Vents: the bright bars in the wing vents stick out past their opening; their ends are drawn in to its edge.
+
+Markers: the wing's side marker lamps lie less than a millimetre proud and flickered from a distance; they stand out a bit
+more.
 
 Tips: the exhaust tips are single-walled tubes of one material, so their insides shine like the outside. Faces of each
 tube that look towards its own axis get the dark material.
@@ -16,6 +25,10 @@ Config, car space in metres:
 `flare`: `axles` [{z, by, bumper}] (the hub's z, the push there, and the angles between which the band turns into the long
 run-out: 0 = nose, 90 = up, 180 = tail), `y` (hub height), `band` [distances from the lip, share of the push], `runout`
 (its length), `edge` (longest edge left in the flare) and `x` [no push inside |x|, full push outside].
+`dome`: `by` (height), `rear` and `front` [z where it is 0 / full, full / 0], `half` [[z, ...], [half width, ...]], `side`
+(half the width of the side slope), `y` (nothing below it moves), `edge`.
+`vents`: `bars` and `opening` (materials), `box` [|x|, y, z ranges], `inset` (gap left at the ends).
+`markers`: `of` (material), `x` (only further out than this), `by`.
 `tips`: `of` the pipes' material, `into` the dark one, `behind` (only pipes further back than this z).
 """
 import json
@@ -94,6 +107,39 @@ def flare_arches(car, tag, cfg, skin, cabin):
     return car, tag
 
 
+def raise_dome(car, tag, cfg, cabin):
+    def lift_at(p):
+        x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]
+        half = np.interp(z, *cfg['half'])
+        side = 1 - smooth(-cfg['side'], cfg['side'], x - half)
+        return cfg['by'] * side * smooth(*cfg['rear'], z) * (1 - smooth(*cfg['front'], z)) * (y > cfg['y'])
+
+    car, tag = split_long(car, tag, lambda p: lift_at(p) > 0.0003, cfg['edge'])
+    lift = lift_at(car)
+    lift[np.isin(tag, cabin)] = 0
+    car[..., 1] += lift
+    print(f'dome: {int((lift > 0.001).any(axis=1).sum())} triangles moved, at most {lift.max() * 1000:.0f} mm')
+    return car, tag
+
+
+def trim_bars(car, tag, cfg, materials):
+    def inside(p):
+        q = np.stack([np.abs(p[..., 0]), p[..., 1], p[..., 2]], -1)
+        return np.all([(q[..., k] > lo) & (q[..., k] < hi) for k, (lo, hi) in enumerate(cfg['box'])], axis=0)
+
+    bars = (tag == materials.index(cfg['bars'])) & inside(car.mean(1))
+    hole = car[(tag == materials.index(cfg['opening'])) & inside(car.mean(1))].reshape(-1, 3)
+    at = np.arange(hole[:, 1].min() + 0.01, hole[:, 1].max() - 0.01, 0.004)
+    ends = np.array([[f(hole[np.abs(hole[:, 1] - y) < 0.006, 2]) for f in (np.min, np.max)] for y in at])
+    p = car[bars]
+    lo, hi = (np.interp(p[..., 1], at, ends[:, k]) for k in (0, 1))
+    z = np.clip(p[..., 2], lo + cfg['inset'], hi - cfg['inset'])
+    print(f'vents: {int((z != p[..., 2]).sum())} bar corners drawn in, at most {np.abs(z - p[..., 2]).max() * 1000:.0f} mm')
+    p[..., 2] = z
+    car[bars] = p
+    return car
+
+
 def pieces(tris):
     """Connected-piece label of each triangle (shared corners, 0.5 mm)."""
     _, ids = np.unique(np.round(tris.reshape(-1, 3) / 5e-4).astype(np.int64), axis=0, return_inverse=True)
@@ -146,6 +192,10 @@ def main(config, stl):
     print(f'tips: {len(inside)} of {len(pipes)} pipe triangles dark')
     cabin = [i for i, name in enumerate(materials) if name.startswith('interior')]
     car, tag = flare_arches(car, tris['attr'], cfg['flare'], materials.index('body'), cabin)
+    car, tag = raise_dome(car, tag, cfg['dome'], cabin)
+    car = trim_bars(car, tag, cfg['vents'], materials)
+    lens = (tag == materials.index(cfg['markers']['of'])) & (np.abs(car[..., 0]).mean(1) > cfg['markers']['x'])
+    car[lens, :, 0] += np.sign(car[lens, :, 0]) * cfg['markers']['by']
     tris = np.zeros(len(car), record)
     tris['v'], tris['attr'] = (car - offset) / scale, tag
     with open(stl, 'wb') as f:
