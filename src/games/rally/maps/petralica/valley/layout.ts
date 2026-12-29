@@ -671,6 +671,10 @@ export const BEDS: [1 | -1, number, number, number, number][] = [
   [1, 238, 259, 6, 13],
   [-1, 284.5, 296, 6.2, 14],
 ];
+/** Between their rows (m). */
+export const BED_ROW = 0.65;
+/** Bean poles stacked for the winter at its near end (s, t). */
+export const BEAN_POLES: P = [282.6, -7];
 /** Maize up to the street on the left. */
 export const MAIZE: P[] = [
   beside(524.3, 5),
@@ -678,10 +682,6 @@ export const MAIZE: P[] = [
   beside(533, 13),
   beside(526.5, 15.5),
 ];
-/** Between their rows (m). */
-export const BED_ROW = 0.65;
-/** Bean poles stacked for the winter at its near end (s, t). */
-export const BEAN_POLES: P = [282.6, -7];
 
 /** Is it in a bed, or within `m` of one? */
 export const inBed = (s: number, t: number, m: number): boolean =>
@@ -871,7 +871,7 @@ export function built(x: number, z: number, m: number): boolean {
   const [side, d] = [Math.sign(t), Math.abs(t)];
   if (Math.hypot(s - SHED.s, t - SHED.t) < 3.6 + m) return true;
   if (Math.hypot(s - HEAP.s, t - HEAP.t) < HEAP.r + m) return true;
-  if (TUNNELS.some(([a, b]) => Math.hypot(s - a, t - b) < 6 + m)) return true;
+  if (TUNNELS.some(([a, b]) => Math.hypot(s - a, t - b) < 8.5 + m)) return true;
   if (s > APRON.from && s < APRON.to && t > 0 && t < APRON.deep + m)
     return m > 0.3 || t < APRON.deep - 3;
   if (nearPolygon(YARD, x, z, m) || nearPolygon(NEW_APRON, x, z, m))
