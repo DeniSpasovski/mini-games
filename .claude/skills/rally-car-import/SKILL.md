@@ -364,9 +364,9 @@ re-route the faces with a `chartBoxes` entry (rebuild the GLB, verify the geomet
   `src:int:<png>` keeps a cockpit part's own texture (seat fabric; matt, double-sided, back faces dark). Check each sheet for logos
   before shipping it (a dash sheet with wordmarks stays out), and credit it like the GLB. Seats that are one open sheet (no back
   panel: look at them from the rear seats) get a closed back from `srcParts.shells` (dark hull, `cars/lancer-evo-6/`).
-- **Panel gaps** only where the user asks for them: `glb-cut-gaps.mjs` (`shutLines` block, right after `stl-to-glb.mjs`) cuts them into the
+- **Panel gaps** only where the user asks for them: `glb-cut-gaps.mjs` (`shutLines` block, the last step on the GLB) cuts them into the
   body along seams traced from photos of the real car, walls in `recess` (the paint in shadow; black reads as drawn on). Keep them thin and
-  check every line end up close, both sides, white and race paint (`cars/citroen-c4/`). Run `park-lods.mjs` on the body before the cut.
+  check every line end up close, both sides, white and race paint (`cars/citroen-c4/`). Run `park-lods.mjs` just before the cut: it cannot simplify a cut body.
 - **Holes where the source is double-sided**: Sketchfab exports mark materials `doubleSided`; our part materials are single-sided,
   so a cockpit / cowl shell seen from behind shows the ground through it. Name the part `<part>:2s` (`trim:2s`, `interior:2s`)
   in `parts.materials` / the rules: `partMaterial` draws it double-sided.
@@ -455,7 +455,7 @@ whenever the GLB is regenerated.
 
 ## 6d. Service-park copy (released cars only)
 
-The service park draws its team cars from a cheap copy of the final GLB. When the car is released (no `hideInProd`):
+The service park draws its team cars from a cheap copy of the final GLB (before any panel gap cut). When the car is released (no `hideInProd`):
 `node scripts/car-model/park-lods.mjs <id>` writes `public/models/cars/<id>_park.glb` (needs the livery atlas in
 `model.source.json`; every material name needs a colour in the script's `PART_COLORS`), then add the id to `PARK_CARS` in the
 script and to `PARK_CAR_IDS` in `world/park-cars.ts`. Re-run it whenever the GLB or its atlas changes. Check it in

@@ -2,7 +2,7 @@
  * Turns a built car GLB's shut lines into real panel gaps: a slot about 4 mm wide with a rolled edge that catches the
  * light, dark walls and a dark floor.
  *
- *   node scripts/car-model/glb-cut-gaps.mjs <car>/model.source.json [in.glb]      (after stl-to-glb.mjs)
+ *   node scripts/car-model/glb-cut-gaps.mjs <car>/model.source.json [in.glb]      (last, after park-lods.mjs)
  *
  * The `shutLines` block (model space, metres):
  *
@@ -11,9 +11,9 @@
  *              view     the plane it is drawn in: "side" (z, y), "top" (z, x), "rear" / "front" (x, y)
  *              path     [[a, b], ...] in that plane. End a line beyond the edge it runs into, or it fades out short of it
  *              mirror   true: the same line on the other side of the car too
- *              box      { x, y, z }: only triangles with their centre in it (x is |x|)
+ *              box      { x, y, z }: only triangles with their centre in it (x counts from the middle towards the seam's side)
  *              facing   only skin turned at least this much towards the view (normal component, 0..1)
- *              wide     half the extra width (m), for a wider gap
+ *              wide     half the extra width (m): over 0 = wider, under 0 = narrower
  *              round    radius (m) for the path's sharp corners
  *              split    true: the model already splits its panels along this line (a hairline, the edges folded down).
  *                       A 12 mm band along the path is taken out and a clean gap built in its place. The path must
