@@ -127,6 +127,8 @@ Get a photo of the lamp, and of its inside, first.
 
 `srcParts` names (`srcPart` in `part-materials.ts`):
 
+- Judge a lamp beside a photo of the real one, on a red and a white livery: the same lens looks grey on red paint. Chrome behind a red
+  cover turns it pink: `lamphousing` behind red, chrome only behind the clear reversing lens.
 - `src:lamp:<png>`: head lamp, bright pixels glow. Add `:mirror` for modelled bowls with a plain sheet, then run `bake-lamp-ao.py` (`lampAo`), or they wash out.
 - `src:tail:<png>`: brake lamp, red pixels brake, neutral white reverses. `:<x>,<y>` limits the reversing glow to that lens (`cars/subie-wrx-sti/`).
 - `src:reverse:<png>`: reversing lamp behind red glass (`cars/audi-rs6/`).
@@ -151,7 +153,8 @@ Worked example: `cars/fiesta/`.
 - **Interior**: `interior` + `parts.maxTriangles`, and `model.glass` (tint + opacity), or the windows stay opaque. A model without a
   cockpit is an empty shell, right for opaque glass: look inside before promising one. Reads as one black mass: `interiorgrey`.
 - **Seats that are one open sheet**: closed backs from `srcParts.shells` (`cars/lancer-evo-6/`).
-- **Holes where the source is double-sided**: name the part `<part>:2s` (`trim:2s`, `interior:2s`).
+- **Holes where the source is double-sided**: name the part `<part>:2s` (`trim:2s`, `interior:2s`); exhaust pipes too. Bonnet vents need a plate
+  under them, or the springs show.
 - **Bent badge outline in the grille**: `gltf.points` moves the corners back into line (source coordinates + `offset`). Cut away only what hangs
   in the opening; a new bar from `parts.solids` looks stuck on.
 - **Panel gaps only where the user asks.** On a smooth road car leave modelled hairlines in the paint; dark lines look drawn on.
