@@ -23,17 +23,20 @@ export interface SceneSound {
   gravel?: boolean;
 }
 
-/** Levels at full strength (the files are all at -20 dB RMS). */
+/**
+ * Levels at full strength (the files are all at -20 dB RMS). The surroundings are far off and stay well under the car: the
+ * backgrounds ~18 dB under its idle, a crowd at the road ~12 dB under it.
+ */
 const AMBIENCE_GAIN: Record<AmbienceKind, number> = {
-  birds: 0.45,
-  summer: 0.35,
-  pasture: 0.4,
-  crickets: 0.3,
-  city: 0.6,
+  birds: 0.09,
+  summer: 0.14,
+  pasture: 0.18,
+  crickets: 0.13,
+  city: 0.11,
 };
-const MURMUR_GAIN = 0.7;
-const CLAP_GAIN = 1.3;
-const CHEER_GAIN = 1.2;
+const MURMUR_GAIN = 0.4;
+const CLAP_GAIN = 0.75;
+const CHEER_GAIN = 0.75;
 const GRAVEL_GAIN = 0.7;
 /** The crowd claps above CLAP_AT with the car moving (again every CLAP_EVERY s), cheers above CHEER_AT. */
 const CLAP_AT = 0.15;
