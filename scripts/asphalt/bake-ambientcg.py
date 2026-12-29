@@ -3,7 +3,8 @@ Bake The Jackie's paving (engine/paving/nyc/*.webp) from ambientCG (CC0) scans: 
 flags, worn road paint, zebra crossing, and the atlas of street wear (repair patches, manhole, utility hatch, potholes,
 spalls, squiggly crack sealing) that world/v2/mesh-wear.ts lays on the roads. And the Macedonian country roads' wear
 atlas (engine/paving/mk/wear.webp: patches, filled potholes, broken spots, open cracks; world/stage-wear.ts), written
-beside the out dir (their asphalt tiles are bake.mjs's).
+beside the out dir (their asphalt tiles are bake.mjs's). And Glasbach's clean road tiles (engine/paving/glasbach/),
+beside it too.
 
 usage: python3 -I scripts/asphalt/bake-ambientcg.py [dir with <id>/<id>_1K-JPG_<map>.jpg] [out dir]
 
@@ -146,6 +147,17 @@ def streets():
         park[rows] *= 0.8
         park[(y + 4) % 1024] *= 1.05
     save(park, 'parkway')
+
+
+def german_road():
+    """Glasbach's state road and the roads off it (engine/paving/glasbach/, 8 x 8 m): kept in good repair, so the
+    scan's grain alone - no sealed cracks, joints or patches (onboard video, state aerial)."""
+    global rng
+    rng = np.random.default_rng(77)
+    out = os.path.join(os.path.dirname(OUT.rstrip(os.sep)), 'glasbach')
+    for name, mean, grain_k in (('parkway', 80, 1.55), ('street', 76, 1.65)):
+        save(tile('Asphalt023L', 1024, mean, (1.035, 1.0, 0.935), grain_k, np.ones((1024, 1024), np.float32), 0),
+             name, out=out)
 
 
 def sidewalk():
@@ -547,3 +559,4 @@ sidewalk()
 paint()
 wear_atlas()
 mk_wear_atlas()
+german_road()
