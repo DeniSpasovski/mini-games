@@ -895,7 +895,7 @@ const LINE_GAIN = 32;
  * towards the inside of a bend (curvature smoothed over ~30 m so the line starts turning in before the bend), kept so
  * the outer wheel stays ~0.3 m off the edge.
  */
-function drivenLine(samples: readonly RoadSample[]): Float32Array {
+export function drivenLine(samples: readonly RoadSample[]): Float32Array {
   const n = samples.length;
   const out = new Float32Array(n);
   let lo = 0;

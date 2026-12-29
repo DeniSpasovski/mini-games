@@ -3664,6 +3664,27 @@ export class NetField {
     return undefined;
   }
 
+  /** Where (x, z) is on a surveyed stage's gravel: metres along and left, to the edge, its driven line, its direction. */
+  surveyedAt(x: number, z: number) {
+    for (const [wi, p] of this.nearestFoot(x, z)) {
+      const w = this.net.ways[wi];
+      const rel = w.relief;
+      if (!rel || this.beyondEnds(w, p, x, z)) continue;
+      const pv = p.t >= 0 ? w.sec.paveL : w.sec.paveR;
+      if (Math.abs(p.t) >= pv) continue;
+      const k = scaleAt(w, p.i, p.f);
+      return {
+        v: p.s,
+        t: p.t * k,
+        edge: (pv - Math.abs(p.t)) * k,
+        line: rel.r.lineAt(p.s * rel.k),
+        tx: w.al.tx[p.i],
+        tz: w.al.tz[p.i],
+      };
+    }
+    return undefined;
+  }
+
   top(x: number, z: number, maxY = Infinity): TopHit | undefined {
     const net = this.net;
     let best: TopHit | undefined;

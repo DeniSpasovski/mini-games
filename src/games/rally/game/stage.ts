@@ -122,6 +122,8 @@ export class StageTimer {
   constructor(
     private world: World,
     private storeKey: string,
+    /** Off: this run's time is never kept as the best. */
+    private ranked = true,
   ) {
     this.best = loadBest(storeKey);
     this.reference = this.best;
@@ -279,7 +281,7 @@ export class StageTimer {
       const delta = this.reference
         ? this.time - this.reference.total
         : undefined;
-      if (!this.best || this.time < this.best.total) {
+      if (this.ranked && (!this.best || this.time < this.best.total)) {
         this.best = { total: this.time, splits: [...this.splitTimes] };
         saveBest(this.storeKey, this.best);
       }

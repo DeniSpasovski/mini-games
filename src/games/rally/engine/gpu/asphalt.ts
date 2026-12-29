@@ -1,5 +1,5 @@
 import type { DataArrayTexture, Texture } from 'three';
-import type { NodeMaterial } from 'three/webgpu';
+import type { NodeBuilder, NodeMaterial } from 'three/webgpu';
 import {
   abs,
   attribute,
@@ -33,7 +33,10 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import { earthMarch } from '../earth';
+import { along as alongRay, castStones, drop, ray } from './earth';
 import {
+  camDistance,
   footing,
   groundMaterial,
   luma,
@@ -167,7 +170,7 @@ export function brokenEdge(
   seed: number,
   pix: F,
   p: V2,
-): { cover: F; band: F } {
+): { cover: F; band: F; gap: F } {
   const bites = smoothstep(0.68, 0.9, bump(along.div(1.1) as F, seed * 3 + 7));
   const band = loose
     .mul(
@@ -184,6 +187,7 @@ export function brokenEdge(
   return {
     cover: inv(smoothstep(pix.mul(-0.5), pix.mul(0.5), d.sub(band).add(jag))),
     band: band as unknown as F,
+    gap: band.sub(jag).sub(d) as unknown as F,
   };
 }
 
@@ -310,7 +314,7 @@ export function asphalt(node: NodeMaterial, d: AsphaltData): void {
       diffuseColor.rgb.assign(c);
       return { colour: vec3(1) as unknown as V3, rough: rough as F, normal };
     }
-    const w = wear(d.wear, c as unknown as V3 & Settable, p, at.y as F);
+    const w = wear(d.wear, c as unknown as V3 & Settable, p, at.y as F, b);
     diffuseColor.rgb.assign(c);
     const wet = ws.wet.x;
     diffuseColor.rgb.mulAssign(inv(wet.mul(w.litter).mul(0.45)));
@@ -384,6 +388,7 @@ function wear(
   c: V3 & Settable,
   p: V2,
   along: F,
+  node: NodeBuilder,
 ): Record<'cover' | 'thick' | 'rubber' | 'broken' | 'litter', F & Settable> {
   /** Metres left of the centre, half width, driven line. */
   const a = attribute('rwA', 'vec3').toVarying('vRwA').toVar();
@@ -406,6 +411,15 @@ function wear(
     broken: zero(),
     litter: zero(),
   };
+  // Close by the ground in the broken band lies lower than the road (engine/gpu/earth.ts).
+  const march = earthMarch();
+  const eye = march ? ray() : null;
+  const across = vec2(lat, along) as unknown as V2;
+  const into = eye && alongRay(across, g, eye.dir).x;
+  const sunInto =
+    eye && alongRay(across, g, normalize(ws.sunDir.xz) as unknown as V2).x;
+  const sun = march ? float(1).toVar() : null;
+  const ground = march ? vec3(0).toVar() : null;
   const inFrom = (side: number) =>
     half.sub(side ? lat.negate() : lat) as unknown as F;
 
@@ -417,6 +431,27 @@ function wear(
       If(v.greaterThanEqual(0.02).and(from.lessThanEqual(0.9)), () => {
         const e = brokenEdge(from, v, along, side, pix, p);
         out.broken.assign(max(out.broken, e.cover));
+        if (eye && ground)
+          If(e.cover.greaterThan(0), () => {
+            const turn = side ? 1 : -1;
+            const low = drop(
+              eye,
+              camDistance(),
+              e.gap,
+              into!.mul(turn) as unknown as F,
+              sunInto!.mul(turn) as unknown as F,
+              smoothstep(0, 0.5, v) as unknown as F,
+            );
+            const there = p.add(eye.dir.mul(low.s)).toVar() as unknown as V2;
+            sun!.assign(mix(1, low.sun, e.cover));
+            ground.assign(
+              mix(
+                brokenGround({ ...g, p: there }, c),
+                c.mul(0.5),
+                low.face,
+              ).mul(low.sky),
+            );
+          });
         const y = e.band
           .add(0.12)
           .add(bump(along.div(3.7) as F, side * 9 + 2).mul(0.12));
@@ -433,7 +468,7 @@ function wear(
       });
     }
     If(out.broken.greaterThan(0), () => {
-      c.assign(mix(c, brokenGround(g, c), out.broken));
+      c.assign(mix(c, ground ?? brokenGround(g, c), out.broken));
     });
     c.mulAssign(inv(crack.mul(0.45).mul(inv(out.broken))));
   });
@@ -602,6 +637,8 @@ function wear(
       c.mulAssign(inv(out.rubber.mul(RUBBER)));
     });
   });
+
+  if (sun) castStones(node.material!, sun as unknown as F);
 
   // Leaves under the crowns: blown to the edges and a little along the centre, the wheel paths swept clear.
   const side = abs(lat).toVar();

@@ -105,7 +105,13 @@ import {
   type SpikeFrame,
   type TreeBenchReport,
 } from './tree-bench';
-import { buildRoadMeshSliced, type NetFromWorker } from '../world/road-mesh';
+import { earthMarch } from '../engine/earth';
+import {
+  buildRoadMeshSliced,
+  drivenLine,
+  type NetFromWorker,
+} from '../world/road-mesh';
+import { stageRuts } from '../world/ruts';
 import { landmarksOf } from '../world/landmarks';
 import { SkyGrid } from '../world/sky-grid';
 import { TerrainJobs, type TerrainScope } from '../world/terrain-jobs';
@@ -207,7 +213,11 @@ import { mapInSeason } from '../maps/shared/season-map';
 import { stageClimate } from '../maps/shared/day-temperature';
 import { seasonParam, type Season } from '../season';
 import { slotFor } from './time-of-day';
-import type { MapDef, StageDef } from '../maps/shared/types';
+import {
+  roadSurfaceAt,
+  type MapDef,
+  type StageDef,
+} from '../maps/shared/types';
 import { trackTemp } from '../physics/tyre-temp';
 import type { TyreGaugeState } from './tyre-gauge';
 import { ForceLines, Telemetry } from './telemetry';
@@ -962,6 +972,13 @@ export class RallyGame {
 
     progress(0.9, 'Car');
     await paint();
+    // (the trial's deep wheel tracks: the tyres get the ground the picture shows)
+    if (earthMarch())
+      this.world.rut = stageRuts(
+        this.world,
+        drivenLine(this.world.road.samples),
+        (along) => roadSurfaceAt(map.road, along).texture === 'road',
+      );
     this.vehicle = new Vehicle(
       applyGearing(
         applySetup(this.car.physics, this.opts.setup),
@@ -1158,6 +1175,7 @@ export class RallyGame {
     this.stage = new StageTimer(
       this.world,
       bestKey(this.world.stageDef.id, this.car.id, this.env.weather),
+      this.ranked,
     );
     this.stage.on((e) => this.onStageEvent(e));
     this.input.onAction((a) => this.onAction(a));
@@ -1915,7 +1933,7 @@ export class RallyGame {
    * portal, other spawn). Free drive is never tracked.
    */
   trackQuit(reason: string): void {
-    if (this.freeDrive || this.stage.phase !== 'running') return;
+    if (!this.ranked || this.stage.phase !== 'running') return;
     track('rally', 'level_end', {
       ...this.runParams(),
       game_success: false,
@@ -1927,9 +1945,14 @@ export class RallyGame {
     });
   }
 
+  /** Whether this run counts: not in free drive, nor on the trial's deep tracks (world/ruts.ts). */
+  private get ranked(): boolean {
+    return !this.freeDrive && !this.world.rut;
+  }
+
   private onStageEvent(e: StageEvent): void {
     if (e.type === 'go') {
-      if (!this.freeDrive) track('rally', 'level_start', this.runParams());
+      if (this.ranked) track('rally', 'level_start', this.runParams());
       const wrong = this.wrongTyreSurface();
       if (wrong)
         this.hud.message(
@@ -1988,8 +2011,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         carVer: carTimesVersion(this.car.id),
         date: Date.now(),
       };
-      // Free drive runs don't count.
-      const ranked = !this.freeDrive;
+      const ranked = this.ranked;
       const board = ranked
         ? recordTime(
             this.world.stageDef.id,
@@ -2071,7 +2093,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     if (this.recorder.full) return;
     const header = this.replayHeader ?? this.makeReplayHeader();
     const rows = this.recorder.snapshot();
-    const ranked = !this.freeDrive && !!this.replayHeader;
+    const ranked = this.ranked && !!this.replayHeader;
     const p = encodeReplay(header, rows).then(async (file) => {
       const saved = ranked ? await saveReplay(file) : false;
       this.onReplayReady?.(file, saved);

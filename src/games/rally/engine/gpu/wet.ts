@@ -92,7 +92,7 @@ const vnoise = Fn(([p]: [V2]) => {
 });
 
 /** The standing water at x / z: x cover, y how deep, z the damp rim (each 0..1). */
-const puddle = Fn(([xz, wet]: [V2, F]) => {
+export const puddle = Fn(([xz, wet]: [V2, F]) => {
   const out = vec3(0).toVar();
   const k = PUDDLES;
   If(wet.greaterThan(0.3), () => {

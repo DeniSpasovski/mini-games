@@ -2001,6 +2001,9 @@ export class World implements GroundProvider {
 
   // --- GroundProvider ----------------------------------------------------------------
 
+  /** Deep wheel tracks in the gravel (world/ruts.ts), set by the game for `?earth=march` only. */
+  rut?: GroundProvider['rut'];
+
   sampleGround(
     x: number,
     z: number,

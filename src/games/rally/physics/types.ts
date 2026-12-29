@@ -18,6 +18,15 @@ export interface GroundSample {
   surface: SurfaceDef;
 }
 
+/** Loose ground beside a wheel track at a point (`GroundProvider.rut`). */
+export interface Rut {
+  /** Height over the track's floor (m), its slope to world +x / +z, how much harder than that it pushes. */
+  h: number;
+  gx: number;
+  gz: number;
+  hold: number;
+}
+
 /** Static obstacle the car body can hit (trees, posts, rocks). */
 export interface StaticCollider {
   kind: 'cylinder' | 'sphere' | 'box' | 'capsule';
@@ -68,6 +77,11 @@ export interface GroundProvider {
   waterLevel?(x: number, z: number): number;
   /** Water standing on the road at (x, z) on ground `wet` 0..1 (m deep); default the seeded puddles (puddles.ts). */
   puddle?(x: number, z: number, wet: number): number;
+  /**
+   * Loose gravel over `sampleGround` beside deep wheel tracks (world/ruts.ts; none: no such ground): its height and slope
+   * at (x, z) on ground `wet` 0..1. The slope also pushes a wheel back down into its track, `hold` times the load's share.
+   */
+  rut?(x: number, z: number, wet: number, out: Rut): Rut;
 }
 
 export interface VehicleControls {

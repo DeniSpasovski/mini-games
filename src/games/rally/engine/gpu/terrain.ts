@@ -17,6 +17,7 @@ import {
   normalGeometry,
   positionWorld,
   smoothstep,
+  step,
   uniformArray,
   vec2,
   vec3,
@@ -25,7 +26,17 @@ import {
   sin,
   abs,
 } from 'three/tsl';
-import { GROUND_MEAN, GROUND_PBR } from '../ground-textures';
+import { EARTH_LAYER, earthMarch } from '../earth';
+import { GROUND_MEAN, GROUND_PBR, GROUND_SCAN } from '../ground-textures';
+import {
+  castStones,
+  earthLook,
+  gapShade,
+  grainLeft,
+  ray,
+  walk,
+  type Walk,
+} from './earth';
 import { after } from '../../../../shared/gpu/hooks';
 import { lowWater } from './low-water';
 import { farCrop } from './crop';
@@ -45,6 +56,7 @@ import {
   scanOf,
   tap,
   turnedFooting,
+  type Footing,
   type ScanLayer,
 } from './ground';
 import {
@@ -98,7 +110,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
     });
   }
 
-  groundMaterial(node, () => {
+  groundMaterial(node, (builder) => {
     const p = positionWorld.xz.toVar() as unknown as V2;
     const splat = attribute('splat', 'vec4').toVarying('vSplat');
     const up = normalGeometry.y.toVarying('vUpY');
@@ -112,7 +124,13 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
             float(1).sub(smoothstep(detail.mul(0.8), detail, away)),
             0,
           ) as unknown as F);
-    const g = footing(p, near);
+    let g = footing(p, near);
+    const deep = !far && earthMarch() ? walkVerge(g, away, splat) : null;
+    if (deep) {
+      p.assign(p.add(deep.dir.mul(deep.s)));
+      g = { ...g, p };
+      castStones(builder.material!, deep.sun);
+    }
 
     const broad = noise(p, 0.0031);
     const patch = noise(p, 0.027, 0.37).toVar();
@@ -525,7 +543,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
               mix(
                 1,
                 clamp(luma(t.rgb as unknown as V3).div(s.mean), 0.4, 2.2),
-                k.mul(0.6),
+                deep ? k.mul(0.6).mul(grainLeft(deep)) : k.mul(0.6),
               ),
             );
           });
@@ -609,6 +627,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
           ) as unknown as V3,
       });
     const laid = layGround(layers, g);
+    if (deep) laid.colour.mulAssign(gapShade(deep));
     const soft = depth.mul(w.x.add(litter.mul(0.8)).add(w.y.mul(0.5))).toVar();
     const lit = laid.colour
       .mul(mix(0.78, 1.16, broad))
@@ -683,6 +702,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
         : undefined,
       relief: {
         slope: laid.slope.mul(num('uScanRelief')) as unknown as V2,
+        deep: deep?.near,
         height: laid.height
           .add(soft.mul(bumps).mul(2.4))
           .add(clods) as unknown as F,
@@ -693,6 +713,37 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       sky: float(1).sub(bank) as unknown as F,
     };
   });
+}
+
+/** The ray's walk through the bare ground beside a road (engine/gpu/earth.ts): gravel or soil, whichever there is more of. */
+function walkVerge(g: Footing, away: F, splat: V4): Walk {
+  const r = ray();
+  const gravel = splat.w.greaterThan(splat.y).toVar();
+  const layer = gravel.select(
+    float(EARTH_LAYER.gravel),
+    float(EARTH_LAYER.soil),
+  );
+  const size = gravel.select(
+    float(GROUND_SCAN.gravel),
+    float(GROUND_SCAN.soil),
+  );
+  // (none where the two are as much, so the change from one to the other has no step)
+  const tall = smoothstep(0.45, 0.8, max(splat.w, splat.y))
+    .mul(gravel.select(earthLook.loose, earthLook.soil))
+    .toVar() as unknown as F;
+  const shape = () => ({ base: float(0) as unknown as F, stones: tall });
+  return walk(
+    g,
+    away,
+    { ...r, steep: r.steep.mul(step(0.001, tall)) as unknown as F },
+    tall.mul(0.6).toVar() as unknown as F,
+    shape,
+    () => shape,
+    {
+      layer: layer.toVar() as unknown as F,
+      size: size.toVar() as unknown as F,
+    },
+  );
 }
 
 /** No ground between a culvert end's wing walls (`setCulvertHoles`). */

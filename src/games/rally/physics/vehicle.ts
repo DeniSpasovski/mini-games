@@ -30,6 +30,7 @@ import type {
   AxleDef,
   CarPhysicsDef,
   GroundProvider,
+  Rut,
   GroundSample,
   StaticCollider,
   VehicleControls,
@@ -90,6 +91,8 @@ const ABS_SLIDE = 1;
 const ABS_MIN_SPEED = 3;
 /** Share of the pad friction lost while the brakes are wet (water at the wheels). */
 const WET_PADS = 0.3;
+/** The most a wheel track's wall holds a tyre back, of the side grip the tyre has there. */
+const RUT_MOST = 0.8;
 /** Progressive bump stop length (fraction of the suspension travel). */
 const STOP_ZONE = 0.35;
 
@@ -129,6 +132,9 @@ export interface WheelState {
   /** ABS share of the foot brake on this wheel (1 = full pressure). */
   absFactor: number;
   surface: SurfaceDef;
+  /** A wheel track's wall under the tyre (`GroundProvider.rut`): its slope to world x / z. */
+  rutX: number;
+  rutZ: number;
   /** Puddle water under the tyre (m, puddles.ts; 0 = none): drag, and hydroplaning at speed. */
   puddle: number;
   /**
@@ -252,6 +258,7 @@ export class Vehicle {
   };
 
   private ground: GroundProvider;
+  private readonly rutHere: Rut = { h: 0, gx: 0, gz: 0, hold: 1 };
   /**
    * Loose sand on the pavement (a burst sand drum's spill, world/breakables.ts): true where the point (x, z) lies in a
    * heap. A wheel on one grips as on loose gravel, on any harder surface. Unset: none (tests, viewers, replays).
@@ -459,6 +466,8 @@ export class Vehicle {
         compression: staticComp,
         prevCompression: staticComp,
         bumpStop: 0,
+        rutX: 0,
+        rutZ: 0,
         omega: 0,
         spin: 0,
         contact: false,
@@ -858,6 +867,20 @@ export class Vehicle {
         .applyQuaternion(this.quaternion)
         .add(this.position);
       this.applyForce(_v2.copy(this.up).multiplyScalar(f), mountW);
+      // The wall of a wheel track leans on the tyre: the load's share down its slope, at the height the tyre's own acts.
+      if (w.rutX || w.rutZ) {
+        const app = _v3.copy(w.contactPoint);
+        const h = _v4.subVectors(this.position, app).dot(this.up);
+        app.addScaledVector(this.up, h * a.forceHeight);
+        // (never all the side grip this tyre has on this ground: hard steering always gets it out)
+        const slope = Math.hypot(w.rutX, w.rutZ);
+        const push = Math.min(
+          slope * this.rutHere.hold,
+          RUT_MOST * w.surface.mu * w.axle.grip,
+        );
+        const k = (Math.min(f, w.nominalLoad * 2) * push) / slope;
+        this.applyForce(_v2.set(-w.rutX * k, 0, -w.rutZ * k), app);
+      }
     }
   }
 
@@ -868,6 +891,7 @@ export class Vehicle {
    */
   probeGround(): void {
     const s = this.sample;
+    const rut = this.rutHere;
     for (const w of this.wheels) {
       const mountW = _v1
         .copy(w.mount)
@@ -891,7 +915,8 @@ export class Vehicle {
         const x = mountW.x + t * dx;
         const z = mountW.z + t * dz;
         this.ground.sampleGround(x, z, s, mountW.y + t * dy);
-        const gh = s.height + surfaceBump(x, z, s.surface.bump);
+        let gh = s.height + surfaceBump(x, z, s.surface.bump);
+        if (this.ground.rut) gh += this.ground.rut(x, z, this.wet, rut).h;
         t += (mountW.y + t * dy - gh) / -dy;
       }
       const reach = w.axle.travel + w.radius;
@@ -904,6 +929,12 @@ export class Vehicle {
       w.ext = Math.max(0, t - w.radius);
       w.compression = w.axle.travel - w.ext;
       w.contactNormal.copy(s.normal);
+      w.rutX = rut.gx;
+      w.rutZ = rut.gz;
+      if (rut.gx || rut.gz) {
+        const n = w.contactNormal;
+        n.set(n.x - rut.gx * n.y, n.y, n.z - rut.gz * n.y).normalize();
+      }
       w.contactPoint.set(
         mountW.x + t * dx,
         mountW.y + t * dy,

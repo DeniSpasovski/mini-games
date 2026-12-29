@@ -646,8 +646,9 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     results.querySelector('[data-ref="time"]')!.innerHTML =
       formatTime(time) +
       (run.penalty ? ` <span class="pen">(+${run.penalty}s)</span>` : '');
-    results.querySelector('[data-ref="sub"]')!.textContent =
-      delta === undefined
+    results.querySelector('[data-ref="sub"]')!.textContent = game.world.rut
+      ? 'Trial ground: this time is not kept.'
+      : delta === undefined
         ? 'First time on this stage with this car.'
         : delta <= 0
           ? `New best! ${formatDelta(delta)}`

@@ -149,6 +149,13 @@ const lookup = (
   ).toVar() as unknown as V4;
 };
 
+/** A layer of the normals' array at one mip level (engine/gpu/earth.ts keeps heights in it). */
+export const sampleNormals = (uv: V2, layer: number | F, level: F): V4 =>
+  arrays()
+    .normals.sample(uv)
+    .depth(layer as never)
+    .level(level as never) as unknown as V4;
+
 /** One lookup: rgb colour, a roughness. `scale` times finer than the scan's own size. */
 export const tap = (
   s: Scan,
@@ -344,6 +351,8 @@ export interface GroundLook {
     height: F;
     amount: F;
     g: Footing;
+    /** How much of the ground has real depth here (engine/gpu/earth.ts). */
+    deep?: F;
     /** Leans the normal on top (world space: a hole's wall). */
     lean?: V3;
   };
@@ -394,7 +403,9 @@ export function groundMaterial(
           normalize(normal.add(cameraViewMatrix.mul(vec4(relief.lean, 0)).xyz)),
         );
       // (a tilted facet gets less of the light from above: the colour makes it up, or relief reads as a dark band)
-      colour.divAssign(max(dot(normal, flat), 0.6));
+      colour.divAssign(
+        max(dot(normal, flat), relief.deep ? mix(0.6, 0.9, relief.deep) : 0.6),
+      );
       m.normalNode = normal;
       // (`wsLampRelief`)
       lampHooks.set(b.material!, {

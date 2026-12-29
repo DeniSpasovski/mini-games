@@ -21,6 +21,7 @@ import {
   max,
   min,
   mix,
+  normalize,
   positionWorld,
   pow,
   sign,
@@ -45,6 +46,18 @@ import {
   type Footing,
   type GroundLook,
 } from './ground';
+import { earthMarch } from '../earth';
+import {
+  along,
+  castStones,
+  earthLook,
+  gapShade,
+  grainLeft,
+  gravelKind,
+  GRAVEL_HEIGHT,
+  ray,
+  walk,
+} from './earth';
 import { gradientNoise, plainColour } from '../../../../shared/gpu/hooks';
 import { litterOn, type LitterData } from './litter';
 import {
@@ -57,7 +70,8 @@ import {
   type V3,
   type V4,
 } from './world';
-import { waterOf } from './wet';
+import { RUT } from '../../world/ruts';
+import { puddle, waterOf } from './wet';
 import { WET_GRAVEL_SPEC } from '../world-shading';
 
 /** A gravel road (world/gravel-road.ts: what it is made of and where its numbers come from). */
@@ -103,6 +117,55 @@ const along1 = (x: F, seed: F | number): F => {
     r.mul(r).mul(float(3).sub(r.mul(2))),
   ) as unknown as F;
 };
+/** The same with the deep tracks (`?earth=march`): where the tyres have them (world/ruts.ts `rutAcross`). */
+const deepLine = (lane: V3, v: F) => {
+  const bend = clamp(abs(lane.z).div(1.2), 0, 1).toVar();
+  const x = float(lane.x).toVar();
+  for (const [wave, across, row] of RUT.wander)
+    x.addAssign(
+      along1(v.div(wave) as F, row)
+        .sub(0.5)
+        .mul(across),
+    );
+  const spread = ([mid, by, wave, row]: readonly [
+    number,
+    number,
+    number,
+    number,
+  ]) =>
+    along1(v.div(wave) as F, row)
+      .sub(0.5)
+      .mul(by)
+      .add(mid)
+      .toVar();
+  return { bend, x, half: spread(RUT.half), w: spread(RUT.width) };
+};
+/** The driven line at a point of the road: how much of a bend it is, metres off the line, half the track, a rut's width. */
+const line = (lane: V3, v: F) => {
+  const bend = clamp(abs(lane.z).div(1.2), 0, 1).toVar();
+  const x = lane.x
+    .add(
+      along1(v.div(27) as F, 3.1)
+        .sub(0.5)
+        .mul(bend.mul(0.3).add(0.36)),
+    )
+    .add(
+      along1(v.div(5.3) as F, 8.3)
+        .sub(0.5)
+        .mul(0.12),
+    )
+    .toVar();
+  const half = along1(v.div(37) as F, 1.7)
+    .sub(0.5)
+    .mul(0.08)
+    .add(0.775)
+    .toVar();
+  const w = along1(v.div(11) as F, 5.5)
+    .mul(0.08)
+    .add(0.24)
+    .toVar();
+  return { bend, x, half, w };
+};
 const n2 = (x: unknown, y: unknown): F =>
   floorNoise(vec2(x as F, y as F) as unknown as V2) as unknown as F;
 const nAt = (p: V2, size: number, move: number): F =>
@@ -120,6 +183,20 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
       at: (_p, wet) => standing(holeDepth.at!, wet),
     });
   const wetness = ws.wet.x as unknown as F;
+  const march = d.fade && earthMarch();
+  // (with deep tracks water stands in them too, in stretches: a clear film like the puddles, the holes' brown water does
+  // not suit a long track)
+  const pool = { at: null as F | null };
+  if (march)
+    waterOf.set(node, {
+      at: (p, wet) =>
+        max(
+          d.holes
+            ? standing(holeDepth.at!, wet)
+            : (puddle(p.xz as unknown as V2, wet) as unknown as V3),
+          standing(pool.at!, wet),
+        ) as unknown as V3,
+    });
   const scan = {
     ...scanOf('gravel', d.sharp),
     size: scanOf('gravel').size as number,
@@ -133,9 +210,32 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
     const u = t.x.sub(foot.mul(2)).toVar();
     const v = t.y.mul(d.length).toVar() as unknown as F;
     // (a plain gravel surface has no lanes)
-    const lane = (
+    let lane = (
       builder.geometry?.hasAttribute('grX') ? attribute('grX', 'vec3') : vec3(0)
     ).toVarying('vGrX');
+    // (everything below is looked up where the ray meets the stones, with the steps the pixel has on the mesh)
+    const flat = march ? footing(p, null) : null;
+    const deep =
+      flat && walkGravel(flat, vec2(u, v), lane as V3, foot, scan.size);
+    if (deep) {
+      p.assign(p.add(deep.dir.mul(deep.s)));
+      u.assign(deep.uv.x);
+      v.assign(deep.uv.y);
+      lane = deep.lane as never;
+      castStones(builder.material!, deep.sun);
+      // (long uneven stretches, their edge broken by the stones that stand out of them)
+      pool.at = smoothstep(
+        0.36,
+        0.62,
+        noise(p, 0.043, 0.37)
+          .mul(0.7)
+          .add(noise(p, 0.17, 0.71).mul(0.3)),
+      )
+        .mul(earthLook.pool)
+        .mul(deep.depth)
+        .sub(deep.rise)
+        .toVar() as unknown as F;
+    }
     let alpha: F | undefined;
     if (d.fade) {
       // The edge: stones thin out into the verge, ragged at 1.5 m and 0.3 m. Dithered, so the ribbon stays opaque.
@@ -167,7 +267,10 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
 
     const away = camDistance().toVar() as unknown as F;
     const detail = terrain('uDetail');
-    const g = footing(p, detail.greaterThan(away).select(1, 0) as F);
+    const close = detail.greaterThan(away).select(1, 0) as F;
+    const g = flat
+      ? { ...flat, p, near: close.toVar() as unknown as F }
+      : footing(p, close);
     const fine = tap(scan, g);
     const fineHigh = luma(fine.rgb as unknown as V3)
       .div(scan.mean)
@@ -175,6 +278,8 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
     const a = vec3(fine.rgb).toVar();
     const rough = float(fine.a).toVar();
     const slope = scanSlope(scan, g).mul(terrain('uScanRelief')).toVar();
+    // (stones with a real height are lit by the slopes they have)
+    const real = deep && slope.mul(deep.tilt).toVar();
     const b = tap(scan, turnedFooting(g, 0.8, 0.6, 31.7, 6), 0.31);
     const wide = clamp(
       luma(b.rgb as unknown as V3).div(scan.mean),
@@ -189,7 +294,7 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
         mix(
           1,
           clamp(luma(c.rgb as unknown as V3).div(scan.mean), 0.4, 2.2),
-          near.mul(0.6),
+          deep ? near.mul(0.6).mul(grainLeft(deep)) : near.mul(0.6),
         ),
       );
     });
@@ -275,28 +380,7 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
         ),
       );
     }).Else(() => {
-      const bend = clamp(abs(lane.z).div(1.2), 0, 1).toVar();
-      const x = lane.x
-        .add(
-          along1(v.div(27) as F, 3.1)
-            .sub(0.5)
-            .mul(bend.mul(0.3).add(0.36)),
-        )
-        .add(
-          along1(v.div(5.3) as F, 8.3)
-            .sub(0.5)
-            .mul(0.12),
-        )
-        .toVar();
-      const half = along1(v.div(37) as F, 1.7)
-        .sub(0.5)
-        .mul(0.08)
-        .add(0.775)
-        .toVar();
-      const w = along1(v.div(11) as F, 5.5)
-        .mul(0.08)
-        .add(0.24)
-        .toVar();
+      const { bend, x, half, w } = deep?.at ?? line(lane as V3, v);
       const pair = (at: unknown, gap: unknown) =>
         min(abs((at as F).sub(gap as F)), abs((at as F).add(gap as F)));
       // The line most cars hold, and a fainter one of wider cars.
@@ -311,7 +395,7 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
           ).mul(0.4),
         ),
       );
-      worn.mulAssign(inv(bend.mul(0.8)));
+      worn.mulAssign(inv(bend.mul(deep ? RUT.bend : 0.8)));
       const outside = float(0).toVar();
       If(bend.greaterThan(0), () => {
         // In a bend: three broad arcs from tighter than the average line to out wide.
@@ -524,6 +608,7 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
     }
     // (after the stage's own stone colour: silt stays brown in it)
     if (holed) a.mulAssign(holed);
+    if (deep) a.mulAssign(gapShade(deep, deep.gaps).mul(deep.open));
     let leaves = float(0) as unknown as F;
     if (d.litter) {
       const l = litterOn(
@@ -563,10 +648,14 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
           .add(silt.mul(1.6)),
       );
 
+    if (deep) slope.assign(mix(slope, real!, deep.near.mul(inv(silt))));
     const shown = detail
       .greaterThan(0)
       .select(inv(smoothstep(detail.mul(d.reliefFade), detail, away)), 0)
       .toVar();
+    const holeWall =
+      hole &&
+      wall(hole.shape as unknown as V3, v, lane as unknown as V3, g, d, away);
     return {
       colour: a as unknown as V3,
       alpha,
@@ -578,22 +667,124 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
         height: height as unknown as F,
         amount: shown
           .mul(terrain('uRelief'))
-          .mul(d.stone?.relief ?? 1) as unknown as F,
+          .mul(
+            deep
+              ? mix(d.stone?.relief ?? 1, 1, deep.near)
+              : (d.stone?.relief ?? 1),
+          ) as unknown as F,
+        deep: deep?.near,
         g,
-        lean: hole
-          ? wall(
-              hole.shape as unknown as V3,
-              v,
-              lane as unknown as V3,
-              g,
-              d,
-              away,
-            )
-          : undefined,
+        lean: (holeWall && deep
+          ? holeWall.add(deep.lean)
+          : (holeWall ?? deep?.lean)) as V3 | undefined,
       },
       sheen: mix(d.spec, WET_GRAVEL_SPEC, clamp(wetness, 0, 1)) as unknown as F,
     };
   });
+}
+
+/** The ray's walk through this road (engine/gpu/earth.ts): packed wheel tracks at the mesh, loose stones over it. */
+function walkGravel(g: Footing, uv: V2, lane: V3, foot: F, size: number) {
+  const r = ray();
+  const lanes = along(lane, g, r.dir);
+  const uvs = along(uv, g, r.dir);
+  const away = camDistance() as unknown as F;
+  const at = deepLine(lane, uv.y as F);
+  const { bend, x, half, w } = at;
+  const kind = gravelKind(size);
+  const loose = earthLook.loose.mul(kind.scale!);
+  const packed = earthLook.packed.mul(kind.scale!);
+  const own = inv(bend.mul(RUT.bend)).toVar();
+  const high = mix(earthLook.rut, earthLook.rutWet, clamp(ws.wet.x, 0, 1))
+    .mul(own)
+    .mul(smoothstep(0, RUT.edge, lane.y))
+    .toVar() as unknown as F;
+  const from = w.mul(RUT.floor).toVar();
+  const wide = w.mul(RUT.wall).toVar();
+  /** 0 in a wheel track, 1 on the loose gravel, `m` metres across the road from here. */
+  const off = (m: F) =>
+    clamp(
+      abs(abs(x.add(m)).sub(half))
+        .sub(from)
+        .div(wide),
+      0,
+      1,
+    );
+  const shape = (start: F, slope: F) => (s: F) => {
+    const q = off(start.add(s.mul(slope)) as unknown as F).toVar();
+    const k = q
+      .mul(q)
+      .mul(float(3).sub(q.mul(2)))
+      .toVar();
+    return {
+      base: high.mul(k) as unknown as F,
+      stones: mix(packed, loose, k) as unknown as F,
+    };
+  };
+  const zero = float(0) as unknown as F;
+  const across = along(
+    vec2(lane.x, 0) as unknown as V2,
+    g,
+    vec2(1, 0) as unknown as V2,
+  ).x;
+  const down = along(
+    vec2(lane.x, 0) as unknown as V2,
+    g,
+    vec2(0, 1) as unknown as V2,
+  ).x;
+  const slope = vec2(across, down).toVar() as unknown as V2;
+  const out = walk(
+    g,
+    away,
+    { ...r, steep: r.steep.mul(inv(foot)) as unknown as F },
+    high.add(loose.mul(0.6)).toVar() as unknown as F,
+    shape(zero, lanes.x as F),
+    (s) =>
+      shape(
+        s.mul(lanes.x) as unknown as F,
+        dot(slope, normalize(ws.sunDir.xz)) as unknown as F,
+      ),
+    kind,
+    high.mul(1.5).div(wide).mul(abs(lanes.x)).add(0.02) as unknown as F,
+  );
+  const s = out.s;
+  x.addAssign(s.mul(lanes.x));
+  const q = off(zero).toVar();
+  const side = sign(abs(x).sub(half)).mul(sign(x));
+  // (the walls' light reaches further than the ray's walk: from behind the car they are all there is of the tracks)
+  const fall = high
+    .mul(6)
+    .mul(q)
+    .mul(inv(q))
+    .div(wide)
+    .mul(side)
+    .mul(inv(smoothstep(30, 60, away)))
+    .mul(r.steep);
+  return {
+    ...out,
+    at,
+    uv: uv.add(uvs.mul(s)).toVar() as unknown as V2,
+    lane: lane.add(lanes.mul(s)).toVar() as unknown as V3,
+    /** How deep the tracks are here (m): nothing at the road's edge. */
+    depth: high,
+    /** Height over the track's floor (m): the stones' where the ray walks, the bare ground's far off. */
+    rise: high
+      .mul(q.mul(q).mul(float(3).sub(q.mul(2))))
+      .mul(inv(out.near))
+      .sub(s.mul(r.fall)) as unknown as F,
+    /** What is left of the sky down in a track. */
+    open: inv(
+      inv(q)
+        .mul(high)
+        .mul(2.5)
+        .mul(inv(smoothstep(30, 60, away))),
+    ),
+    gaps: out.near.mul(mix(0.35, 1, q)) as unknown as F,
+    tilt: mix(packed, loose, q).div(
+      GRAVEL_HEIGHT * kind.scale!,
+    ) as unknown as F,
+    lean: vec3(slope.x, 0, slope.y).mul(fall).negate().toVar() as unknown as V3,
+  };
 }
 
 /** The scan's own slope from its normal map, close by only. */

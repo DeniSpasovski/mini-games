@@ -11,6 +11,7 @@ import {
   type Texture,
 } from 'three';
 import { freePicture } from './free-arrays';
+import { earthMarch } from './earth';
 import { gpuBackend } from './gpu/switch';
 import { imageTexture } from './image-texture';
 import { loadQuality } from './quality';
@@ -53,6 +54,8 @@ import stubbleN from './ground/stubble_n.webp';
 import needlesN from './ground/needles_n.webp';
 import rubbleN from './ground/rubble_n.webp';
 import asphaltN from './ground/asphalt_n.webp';
+import gravelHigh from './ground/gravel_h.webp';
+import soilHigh from './ground/soil_h.webp';
 
 /**
  * Terrain scans (Poly Haven, the asphalt ambientCG, CC0): one texture array, a layer per ground material, read by the terrain material
@@ -234,7 +237,8 @@ export function groundArray(): DataArrayTexture {
  */
 export function groundNormalArray(): DataArrayTexture {
   return (normals ??= loadArray(
-    drawn(NORMAL_URLS),
+    // (`EARTH_LAYER`: heights where the others have normals)
+    earthMarch() ? [...NORMAL_URLS, gravelHigh, soilHigh] : drawn(NORMAL_URLS),
     SIZE,
     128,
     NoColorSpace,

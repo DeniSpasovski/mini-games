@@ -229,6 +229,10 @@ top turns to mud. So the loss grows with the cube of the wetness (`soaked`: ligh
 surface also needs 1.3x the slip for its peak grip and has 2.2x the rolling drag (`SOFT`): the car slides earlier and wider and
 is slower on the straights.
 
+**Wheel tracks** (trial, only with `?earth=march`; `world/ruts.ts`, `World.rut`): the loose gravel beside a gravel stage road's tracks stands 7 cm
+over them, 11 cm on soaked ground. Its wall lifts a wheel and pushes it back (`RUT.hold`), never harder than `RUT_MOST` of the side grip the tyre
+has there, so hard steering always gets a car out. The gravel shader draws the same shape (on side roads too, where the tyres do not feel it).
+
 **Weather temperatures** (`weatherTemps`): a weather moves the stage's dry air (`WeatherLook.air`, rain -4 to -5 °C) and
 keeps a share of the road's sun heating (`sunHeat`; under rain the road sits at the air).
 
