@@ -272,6 +272,15 @@ export const bimmerGt2: CarDef = {
     },
     // Fallback body if the GLB can't load (and the street car of the city maps): profile.ts.
     profile,
+    // Our own race cabin (scripts/car-model/bimmer-gt2/cabin.mjs): see-through glass shows it, and the driver.
+    glass: { color: 0x141c24, opacity: 0.55 },
+    cockpit: {
+      seat: { x: 0.37, cushion: 0.35, back: [-0.45, 0.5, -0.55, 0.92] },
+      wheel: { at: [0.37, 0.79, 0.2], r: 0.16, tilt: 14 },
+      solo: true,
+      roof: 1.2,
+      floor: 0.245,
+    },
     // Door plate by the rule (scripts/car-model/door-plate.py), 5 cm lower by eye (the tall side skirt lifts the rule's sill).
     doorBadge: { z: 0.28, y: 0.58, tilt: 2.5 },
     // The model has no wipers: ours (cars/shared/wipers.ts `build`), one long race wiper, its spindle under the bonnet's

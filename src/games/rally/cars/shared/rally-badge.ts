@@ -401,6 +401,8 @@ export interface BonnetNumber {
   color: string;
   /** Colour of a round disc behind the digits (default: none). */
   disc?: string;
+  /** Colour of a ring round the disc's edge (default: none). */
+  ring?: string;
 }
 
 /** Digit height as a share of the disc's diameter. */
@@ -433,6 +435,13 @@ export function bonnetNumberMaterial(
     ctx.beginPath();
     ctx.arc(...mid, NUMBER_PX / 2 - 2, 0, Math.PI * 2);
     ctx.fill();
+    if (n.ring) {
+      ctx.strokeStyle = n.ring;
+      ctx.lineWidth = NUMBER_PX * 0.03;
+      ctx.beginPath();
+      ctx.arc(...mid, NUMBER_PX * 0.48, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
   // The digits' own box, whatever font the device has: exactly `height` tall and centred.
   const text = String(number);
