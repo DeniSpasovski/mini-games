@@ -187,18 +187,43 @@
         "material": "lensclear"
       },
       {
+        "$comment": "the rear window runs on over the tail lamps: their clear cover",
+        "mat": "Vitre",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [-0.8, 1.25],
+            [-0.8, 0.86],
+            [-0.549, 0.86],
+            [-0.482, 1.25]
+          ],
+          "depth": [-2.2, -1.7]
+        },
+        "material": "lensclear"
+      },
+      {
+        "$comment": "the rear window runs on over the tail lamps: their clear cover",
+        "mat": "Vitre",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [0.482, 1.25],
+            [0.549, 0.86],
+            [0.8, 0.86],
+            [0.8, 1.25]
+          ],
+          "depth": [-2.2, -1.7]
+        },
+        "material": "lensclear"
+      },
+      {
         "mat": "Vitre",
         "material": "glass"
       },
       {
-        "$comment": "the front lamps keep the model's own UVs and texture (srcParts)",
+        "$comment": "the lamps keep the model's own UVs and texture (srcParts)",
         "mat": "Phares",
-        "z": [0, 3],
         "material": "logo"
-      },
-      {
-        "mat": "Phares",
-        "material": "tailc4"
       },
       {
         "$comment": "the flat plates filling the lower opening: the real car's wire mesh (y, z in the source's coordinates, before the offset)",
@@ -285,6 +310,11 @@
         "node": "Phares_Phares_0",
         "z": [0, 3],
         "material": "src:lamp:citroen_c4_lamps.png:mirror"
+      },
+      {
+        "node": "Phares_Phares_0",
+        "z": [-3, 0],
+        "material": "src:tail:citroen_c4_lamps.png"
       }
     ]
   },
@@ -314,16 +344,10 @@
       "cage",
       "tailled",
       "headled",
-      "redcover",
-      "lamphousing",
       "flagblue",
       "flagwhite",
-      "flagred",
-      "tailc4"
+      "flagred"
     ],
-    "wrap": {
-      "tailc4": "corner"
-    },
     "drop": ["logo"],
     "maxTriangles": {
       "interior": 18000
@@ -352,15 +376,6 @@
         ],
         "w": [1.9, 1.99],
         "bevel": 0.01
-      }
-    ],
-    "shells": [
-      {
-        "$comment": "the tail lamp is one thin sheet in the source: a see-through lens 6 mm above it plus a dark rim strip along its free edges",
-        "from": "tailc4",
-        "cover": "redcover",
-        "wall": "lamphousing",
-        "offset": 0.006
       }
     ]
   }
