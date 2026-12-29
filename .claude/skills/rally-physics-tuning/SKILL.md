@@ -58,8 +58,8 @@ Conventions: body +Z forward, +Y up, **+X left**; steer input +1 = right; 240 Hz
    (`atan2(v·right, v·forward)`), `up.y`, wheel loads every 0.05 s around the event. Delete it afterwards.
 3. Change one knob at a time (table in the rally DETAILS.md). Keep surface `bump` wavelengths long - short bumps
    become damper spikes because wheels are single rays with no unsprung mass.
-4. Validate: `npm run test` (`vehicle.test.ts` bands) and `npm run test:integration:rally` (`stage-*.test.ts`: every car finishes every map,
-   `up.y` stays > 0.5). If you intentionally change a band, update the test and say why.
+4. Validate: `npm run test:changed` (`vehicle.test.ts` bands) and the stage playtests, `integration-tests/rally/stage-*.test.ts` (every car
+   finishes every map, `up.y` stays > 0.5): one stage in a cloud container, CI runs them all. If you intentionally change a band, update the test and say why.
 5. Feel-check on keyboard AND (if available) gamepad.
 
 ## Lessons already learned

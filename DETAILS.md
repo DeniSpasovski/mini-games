@@ -16,7 +16,7 @@ Games are built with **three.js** unless stated otherwise, bundled with **Rsbuil
 npm install
 npm run dev        # http://localhost:3000
 npm run dev:noreload  # same, no HMR / live reload (debugging, benchmarks, stage-card bakes)
-npm run test       # unit + data tests (fast); `npm run test:integration` = playtests (slow), see `integration-tests/README.md`
+npm run test       # unit + data tests (`test:changed` = the quick ones that reach your change); `npm run test:integration` = playtests (slow), see `integration-tests/README.md`
 npm run lint
 npm run build      # dist/
 ```
@@ -73,6 +73,7 @@ picks one, `?renderer=webgl2` (not rally) the first one's WebGL 2 fallback. The 
 - **Still scenery in rally** skips three's work per object: `engine/gpu/unchanged.ts` issues a draw as it was while nothing about it
   changed, `recorded.ts` plays runs of such draws from render bundles (the shadow pass too), `batches.ts` lists what a
   `BatchedMesh` shows. `__rally.renderer.unchanged.on` / `.unchanged.recorded.on` switch them for a comparison.
+  A swapped shared texture (`syncWorldTextures`) needs its `forget()`: three alone keeps the old one in draws it has already made, unless their material has nodes of its own.
 
 `npm run test:smoke -- --renderer webgpu` (or `webgl`) loads every game's pages on it and fails on a console error. CI has no graphics
 card: rally runs on WebGL there, so run the smoke test on a real one after a change to a recipe.
