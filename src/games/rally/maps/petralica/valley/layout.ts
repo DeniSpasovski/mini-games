@@ -4,6 +4,7 @@ import {
   FENCE_T,
   nearPolygon,
   STREET_END,
+  turnTest,
   type FenceRun,
   type P,
 } from '../ginovci/layout';
@@ -106,41 +107,127 @@ export const beside = (s: number, t: number): P => {
 
 // ----- The village street, on to the crossing -----
 
-/** Fence runs, clear of the lanes that open onto the street. */
+/**
+ * Fence runs, clear of the lanes that open onto the street: where one ends with no other to meet it turns back, along the
+ * lane to the fences there, to a house or along the side of the plot.
+ */
 export const FENCES: FenceRun[] = [
-  { side: 1, from: 231, to: 264, kind: 'mesh' },
-  { side: 1, from: 281, to: 341, kind: 'mesh' },
+  { side: 1, from: 231, to: 264, kind: 'mesh', turn: [null, [6.6, 8.6]] },
+  { side: 1, from: 281, to: 341, kind: 'mesh', turn: [[0, 12], null] },
   { side: 1, from: 341, to: 377, kind: 'iron', gates: [359] },
   { side: 1, from: 377, to: 404, kind: 'stone', gates: [394] },
-  { side: 1, from: 404, to: 434, kind: 'greenIron', gates: [420] },
-  { side: 1, from: 452, to: 479, kind: 'mesh' },
+  {
+    side: 1,
+    from: 404,
+    to: 434,
+    kind: 'greenIron',
+    gates: [420],
+    turn: [null, [1.8, 7.5]],
+  },
+  { side: 1, from: 452, to: 479, kind: 'mesh', turn: [[0, 12], null] },
   { side: 1, from: 479, to: 509, kind: 'block', gates: [502] },
-  { side: 1, from: 509, to: 536, kind: 'iron', gates: [520] },
-  { side: 1, from: 548, to: 566, kind: 'block' },
+  { side: 1, from: 509, to: 539.1, kind: 'iron', gates: [520] },
+  { side: 1, from: 545, to: 566, kind: 'block' },
   { side: 1, from: 566, to: 584, kind: 'mesh' },
-  { side: 1, from: 584, to: 620, kind: 'iron', gates: [597] },
-  { side: 1, from: 638, to: 668, kind: 'white', gates: [652] },
-  { side: 1, from: 668, to: 704, kind: 'mesh' },
-  { side: 1, from: 800, to: 824, kind: 'mesh' },
+  {
+    side: 1,
+    from: 584,
+    to: 620,
+    kind: 'iron',
+    gates: [597],
+    turn: [null, [5.4, 12]],
+  },
+  {
+    side: 1,
+    from: 638,
+    to: 668,
+    kind: 'white',
+    gates: [652],
+    turn: [[-5.7, 11.1], null],
+  },
+  { side: 1, from: 668, to: 704, kind: 'mesh', turn: [null, [0, 12]] },
+  { side: 1, from: 800, to: 824, kind: 'mesh', turn: [[0, 8.6], null] },
   { side: 1, from: 824, to: 848, kind: 'stone', gates: [838] },
-  { side: 1, from: 848, to: 878, kind: 'iron', gates: [866] },
-  { side: -1, from: 237, to: 261, kind: 'mesh' },
-  { side: -1, from: 279, to: 297, kind: 'mesh', base: true },
-  { side: -1, from: 301, to: 319, kind: 'mesh', base: true },
+  {
+    side: 1,
+    from: 848,
+    to: 878,
+    kind: 'iron',
+    gates: [866],
+    turn: [null, [0, 12]],
+  },
+  {
+    side: -1,
+    from: 237,
+    to: 261,
+    kind: 'mesh',
+    turn: [
+      [0, 12],
+      [0, 12],
+    ],
+  },
+  {
+    side: -1,
+    from: 279,
+    to: 319,
+    kind: 'mesh',
+    base: true,
+    turn: [[0, 4.5], null],
+  },
   { side: -1, from: 319, to: 352, kind: 'stone', gates: [327, 346] },
   { side: -1, from: 352, to: 376, kind: 'mesh' },
   { side: -1, from: 376, to: 403, kind: 'white', gates: [388] },
   { side: -1, from: 403, to: 430, kind: 'iron', gates: [413] },
   { side: -1, from: 430, to: 463, kind: 'greenIron', gates: [447] },
   { side: -1, from: 463, to: 496, kind: 'stone', gates: [474] },
-  { side: -1, from: 496, to: 516, kind: 'mesh' },
+  { side: -1, from: 496, to: 520, kind: 'mesh' },
   { side: -1, from: 520, to: 547, kind: 'mesh', base: true },
   { side: -1, from: 547, to: 574, kind: 'white', gates: [557] },
-  { side: -1, from: 574, to: 613, kind: 'mesh' },
-  { side: -1, from: 633, to: 669, kind: 'iron', gates: [647] },
-  { side: -1, from: 687, to: 699, kind: 'block', gates: [690] },
-  { side: -1, from: 717, to: 735, kind: 'block', gates: [727] },
-  { side: -1, from: 812, to: 842, kind: 'iron', gates: [823] },
+  { side: -1, from: 574, to: 613, kind: 'mesh', turn: [null, [4.3, 11]] },
+  {
+    side: -1,
+    from: 633,
+    to: 669,
+    kind: 'iron',
+    gates: [647],
+    turn: [
+      [-8, 11.9],
+      [0, 7.8],
+    ],
+  },
+  {
+    side: -1,
+    from: 687,
+    to: 699,
+    kind: 'block',
+    gates: [690],
+    turn: [
+      [0, 9],
+      [-0.1, 5.9],
+    ],
+  },
+  {
+    side: -1,
+    from: 717,
+    to: 735,
+    kind: 'block',
+    gates: [727],
+    turn: [
+      [0, 4.8],
+      [0, 12],
+    ],
+  },
+  {
+    side: -1,
+    from: 812,
+    to: 842,
+    kind: 'iron',
+    gates: [823],
+    turn: [
+      [0, 12],
+      [0, 12],
+    ],
+  },
 ];
 
 /** The wide iron gate under a tiled canopy, on the left (its middle along, how wide). */
@@ -268,6 +355,11 @@ export const YARD_FRONT = {
   ],
   gate: [895, 903.5],
 } as const;
+/** It turns back along both sides of the yard; the front of each is on the right going a -> b. */
+export const YARD_SIDES: [P, P][] = [
+  [beside(887.2, 20), beside(884, YARD_FRONT.t)],
+  [beside(915, YARD_FRONT.t), beside(918.4, 20)],
+];
 /** The yard's gravel, down to the blue-roofed shed. */
 export const YARD: P[] = [
   beside(882, HALF),
@@ -353,6 +445,9 @@ export const RAILS: BarrierRule[] = [
 
 // -----
 
+/** Within `m` of a fence's turned side? */
+export const onTurn = turnTest(FENCES);
+
 /** Is there a fence, a hedge or something parked here (within `m`)? */
 export function built(x: number, z: number, m: number): boolean {
   const o = stageOf(x, z);
@@ -370,6 +465,7 @@ export function built(x: number, z: number, m: number): boolean {
     return true;
   // (grass grows up to the fence, nothing taller stands in the verge)
   const near = m < 0.35 ? FENCE_T - 0.35 : 0;
+  if (onTurn(x, z, m)) return true;
   return FENCES.some(
     (f) =>
       f.side === side &&

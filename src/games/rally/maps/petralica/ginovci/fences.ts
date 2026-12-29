@@ -9,7 +9,14 @@ import {
 } from '../../../assets/builders/yard-fences';
 import type { Frame } from '../../ajvatovci/start-row/build/kit';
 import { meshFence } from '../../ajvatovci/start-row/build/props';
-import { FENCE_T, streetAt, type FenceKind, type FenceRun } from './layout';
+import {
+  FENCE_T,
+  streetAt,
+  turnsOf,
+  type FenceKind,
+  type FenceRun,
+  type P,
+} from './layout';
 import type { Lift } from './runs';
 
 /** The fences along the stage's street: rally asset panels, or chain link drawn with the village (layout.ts `FenceRun`). */
@@ -37,7 +44,8 @@ export function fencePanels(
     o: { variant: number; y: number },
   ) => void,
 ): void {
-  for (const { side, from, to, kind, gates = [] } of runs) {
+  for (const run of runs) {
+    const { side, from, to, kind, gates = [] } = run;
     if (kind === 'mesh') continue;
     const [panel, gate] = PANEL[kind];
     const n = Math.floor((to - from) / FENCE_LEN);
@@ -60,6 +68,36 @@ export function fencePanels(
           y: Math.min(ground.height(a.x, a.z), ground.height(b.x, b.z)) + 0.05,
         },
       );
+    }
+    for (const { a, b, back } of turnsOf(run)) {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [ux, uz] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+      const rotY = -Math.atan2(side * uz, side * ux);
+      // (whole panels from the corner; what is left at the far end one more, a hand behind the last)
+      const whole = Math.floor(l / FENCE_LEN + 0.05);
+      const rest = l - whole * FENCE_LEN > 0.4;
+      for (let i = 0; i < whole + (rest ? 1 : 0); i++) {
+        const last = i === whole;
+        const d = last ? l - FENCE_LEN / 2 : (i + 0.5) * FENCE_LEN;
+        const k = back === a ? l - d : d;
+        const [x, z] = [a[0] + ux * k, a[1] + uz * k];
+        const h = FENCE_LEN / 2;
+        const set = last ? 0.03 : 0;
+        put(
+          'yard_fence',
+          x - Math.sin(rotY) * set,
+          z - Math.cos(rotY) * set,
+          rotY,
+          {
+            variant: panel,
+            y:
+              Math.min(
+                ground.height(x - ux * h, z - uz * h),
+                ground.height(x + ux * h, z + uz * h),
+              ) + 0.05,
+          },
+        );
+      }
     }
   }
 }
@@ -87,8 +125,35 @@ export function meshColliders(
         r: Math.hypot(l / 2, 0.08),
       });
     }
+    for (const { a, b } of turnsOf(run)) {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const n = Math.ceil(l / 4);
+      for (let i = 0; i < n; i++) {
+        const k = (i + 0.5) / n;
+        const [x, z] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+        out.push({
+          kind: 'box',
+          x,
+          z,
+          y: ground.height(x, z) - 0.3,
+          h: 1.8,
+          hx: l / n / 2,
+          hz: 0.08,
+          rot: -Math.atan2(b[1] - a[1], b[0] - a[0]),
+          r: Math.hypot(l / n / 2, 0.08),
+        });
+      }
+    }
   }
   return out;
+}
+
+/** a -> b in steps of 2.5 m, so a fence follows the ground. */
+function steps(a: P, b: P): Vector2[] {
+  const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2.5));
+  return Array.from({ length: n + 1 }, (_, i) =>
+    new Vector2(...a).lerp(new Vector2(...b), i / n),
+  );
 }
 
 export function meshFences(
@@ -98,22 +163,24 @@ export function meshFences(
 ): void {
   for (const run of runs) {
     if (run.kind !== 'mesh') continue;
-    const line: Vector2[] = [];
+    const street: Vector2[] = [];
     const n = Math.max(1, Math.round((run.to - run.from) / 2.5));
     for (let i = 0; i <= n; i++) {
       const s = run.from + ((run.to - run.from) * i) / n;
       const p = streetAt(s, run.side * FENCE_T);
-      line.push(new Vector2(p.x, p.z));
+      street.push(new Vector2(p.x, p.z));
     }
-    meshFence(frame(line[0].x, line[0].y), line, {
-      bottom: run.base ? 0.35 : 0.05,
-      top: 1.4,
-      base: run.base,
-      post: run.base ? '#2f5f45' : '#c6c1b6',
-      postTop: 1.55,
-      square: true,
-      even: true,
-      lift,
-    });
+    const lines = [street, ...turnsOf(run).map(({ a, b }) => steps(a, b))];
+    for (const line of lines)
+      meshFence(frame(line[0].x, line[0].y), line, {
+        bottom: run.base ? 0.35 : 0.05,
+        top: 1.4,
+        base: run.base,
+        post: run.base ? '#2f5f45' : '#c6c1b6',
+        postTop: 1.55,
+        square: true,
+        even: true,
+        lift,
+      });
   }
 }

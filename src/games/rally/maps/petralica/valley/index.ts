@@ -28,6 +28,7 @@ import {
   HEDGES,
   NEW_APRON,
   NEW_ROAD,
+  onTurn,
   PALLETS,
   SHED,
   STACKS,
@@ -36,6 +37,7 @@ import {
   TUNNEL,
   YARD,
   YARD_FRONT,
+  YARD_SIDES,
 } from './layout';
 
 /**
@@ -88,7 +90,8 @@ const TREES = ((): [number, number, string, number][] => {
       s += 4 + 6.5 * r(1);
       const [x, z] = beside(s, side * (FENCE_T + 1.9 + 4.6 * r(2) ** 1.4));
       const [asset, scale] = kinds[hash3(g, i, 3, 2107) % kinds.length];
-      if (s > to || NEAR.some((b) => inside(b, x, z, 1.5))) continue;
+      if (s > to || onTurn(x, z, 0.8) || NEAR.some((b) => inside(b, x, z, 1.5)))
+        continue;
       // (a drive runs in behind each gate)
       const drive = FENCES.some(
         (f) =>
@@ -111,6 +114,8 @@ export const valleyLandmark: Landmark = {
   replaces: () => false,
 
   surfaceAt: (x, z) => (nearPolygon(NEW_APRON, x, z, 0) ? 'tarmac' : undefined),
+
+  pavedBesideRoad: (x, z) => nearPolygon(NEW_APRON, x, z, 0),
 
   // (the roads' own worn verge would stand through the apron)
   meshSink: () => (x, z) =>
@@ -149,6 +154,23 @@ export const valleyLandmark: Landmark = {
       for (let s = from; s < to - 0.1; s += (to - from) / 3) {
         const half = (to - from) / 6;
         box(s + half, YARD_FRONT.t, half, 0.1, 2);
+      }
+    for (const [a, b] of YARD_SIDES)
+      for (const k of [1 / 6, 1 / 2, 5 / 6]) {
+        const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+        const [x, z] = [a[0] + dx * k, a[1] + dz * k];
+        const hx = Math.hypot(dx, dz) / 6;
+        out.push({
+          kind: 'box',
+          x,
+          z,
+          y: ground.height(x, z) - 0.5,
+          h: 2.5,
+          hx,
+          hz: 0.1,
+          rot: -Math.atan2(dz, dx),
+          r: Math.hypot(hx, 0.1),
+        });
       }
     box(GATE.s, FENCE_T, GATE.w / 2 + 0.5, 0.25, 2.6);
     box(SHED.s, SHED.t, SHED.w / 2, SHED.d / 2, 3.2);

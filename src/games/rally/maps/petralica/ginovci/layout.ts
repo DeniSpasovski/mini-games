@@ -302,6 +302,45 @@ export interface FenceRun {
   gates?: number[];
   /** Mesh only: green, on a low concrete base. */
   base?: boolean;
+  /**
+   * Where it turns the corner at its start / its end and runs on back from the street, to here: metres along from the
+   * corner, metres back.
+   */
+  turn?: [start: P | null, end: P | null];
+}
+
+/** A run's two turned sides, each drawn a -> b with its front as the run's own from start to end. */
+export function turnsOf({ side, from, to, turn }: FenceRun): {
+  a: P;
+  b: P;
+  back: P;
+}[] {
+  return (turn ?? []).flatMap((far, i) => {
+    if (!far) return [];
+    const c = streetAt(i ? to : from, side * FENCE_T);
+    const [along, off] = far;
+    const corner: P = [c.x, c.z];
+    const back: P = [
+      c.x + c.tx * along + c.tz * side * off,
+      c.z + c.tz * along - c.tx * side * off,
+    ];
+    return [i ? { a: corner, b: back, back } : { a: back, b: corner, back }];
+  });
+}
+
+/** A test for points within `m` of a turned side (grass and the next fence, `m` small, come right up to its far end). */
+export function turnTest(
+  runs: FenceRun[],
+): (x: number, z: number, m: number) => boolean {
+  const sides = runs.flatMap(turnsOf);
+  return (x, z, m) =>
+    sides.some(({ a, b, back }) => {
+      const reach = 15 + m;
+      if (Math.abs(x - back[0]) > reach || Math.abs(z - back[1]) > reach)
+        return false;
+      if (m < 0.35 && Math.hypot(x - back[0], z - back[1]) < 0.7) return false;
+      return offLine([a, b], x, z) < 0.12 + m;
+    });
 }
 
 /**
@@ -311,22 +350,71 @@ export interface FenceRun {
 export const START_YARD = 45;
 
 export const FENCES: FenceRun[] = [
-  { side: 1, from: 22, to: 37, kind: 'iron', gates: [32] },
-  { side: 1, from: 43, to: 52, kind: 'block' },
-  { side: 1, from: 52, to: 67, kind: 'stone', gates: [59.5] },
-  { side: 1, from: 80, to: 101, kind: 'mesh' },
+  // (the corners run back into the walls of the houses behind - a panel's length at least - or along the side of the plot)
+  {
+    side: 1,
+    from: 22,
+    to: 37,
+    kind: 'iron',
+    gates: [32],
+    turn: [
+      [0, 5.2],
+      [0, 10.1],
+    ],
+  },
+  { side: 1, from: 43, to: 52, kind: 'block', turn: [[0, 4.5], null] },
+  {
+    side: 1,
+    from: 52,
+    to: 67,
+    kind: 'stone',
+    gates: [59.5],
+    turn: [null, [0, 3]],
+  },
+  { side: 1, from: 80, to: 101, kind: 'mesh', turn: [[0, 12], null] },
   { side: 1, from: 101, to: 110, kind: 'iron' },
   { side: 1, from: 110, to: 125, kind: 'stone', gates: [115, 118] },
-  { side: 1, from: 126, to: 150, kind: 'greenIron', gates: [140] },
-  { side: 1, from: 150, to: 168, kind: 'block', gates: [159] },
-  { side: 1, from: 168, to: 195, kind: 'iron', gates: [184] },
-  { side: 1, from: 195, to: 231, kind: 'mesh' },
-  { side: -1, from: START_YARD, to: 57, kind: 'block', gates: [50] },
-  { side: -1, from: 57, to: 69, kind: 'greenIron', gates: [66] },
-  { side: -1, from: 94, to: 106, kind: 'block' },
+  { side: 1, from: 125, to: 149, kind: 'greenIron', gates: [139] },
+  { side: 1, from: 149, to: 167, kind: 'block', gates: [158] },
+  { side: 1, from: 167, to: 194, kind: 'iron', gates: [183] },
+  { side: 1, from: 194, to: 231, kind: 'mesh' },
+  {
+    side: -1,
+    from: START_YARD,
+    to: 57,
+    kind: 'block',
+    gates: [50],
+    turn: [[0, 4.2], null],
+  },
+  {
+    side: -1,
+    from: 57,
+    to: 69,
+    kind: 'greenIron',
+    gates: [66],
+    turn: [null, [0, 3]],
+  },
+  { side: -1, from: 94, to: 106, kind: 'block', turn: [[0, 3], null] },
   { side: -1, from: 106, to: 115, kind: 'stone', gates: [110] },
-  { side: -1, from: 116, to: 128, kind: 'white', gates: [125] },
-  { side: -1, from: 203, to: 227, kind: 'iron', gates: [216] },
+  {
+    side: -1,
+    from: 115,
+    to: 127,
+    kind: 'white',
+    gates: [124],
+    turn: [null, [0, 3]],
+  },
+  {
+    side: -1,
+    from: 203,
+    to: 227,
+    kind: 'iron',
+    gates: [216],
+    turn: [
+      [0, 12],
+      [0, 3],
+    ],
+  },
 ];
 
 /** The village street ends here, where the map's own fences take over (m along). */
@@ -396,10 +484,12 @@ export const CORNER_POLE = STREET_POLES[0];
 
 /** The south-east corner of the park, where the lay-by and the lot meet. */
 const PARK_CORNER: P = [-1317.4, mainRoadZ(-1317.4) - 7.2];
-const MOUTH: P = [-1318.6, mainRoadZ(-1318.6) - MAIN_HALF + 0.2];
+/** Own asphalt reaches in over the main road's gritty edge, up to its line (m). */
+const OVER_EDGE = 0.33;
+const MOUTH: P = [-1318.6, mainRoadZ(-1318.6) - MAIN_HALF + OVER_EDGE];
 /** The lay-by along the main road, worn asphalt too. */
 export const LAYBY: P[] = [
-  [-1376, mainRoadZ(-1376) - MAIN_HALF + 0.2],
+  [-1376, mainRoadZ(-1376) - MAIN_HALF + OVER_EDGE],
   [-1370, mainRoadZ(-1370) - 7.6],
   PARK_CORNER,
   MOUTH,
@@ -542,8 +632,8 @@ export const DRIVE: P[] = [
   beside(14, -5.3),
   [-1303.2, 3870.6],
   [-1300.4, 3871.6],
-  south(-1299.3, MAIN_HALF - 0.1),
-  south(-1294.4, MAIN_HALF - 0.1),
+  south(-1299.3, MAIN_HALF - OVER_EDGE),
+  south(-1294.4, MAIN_HALF - OVER_EDGE),
   [-1294.2, 3871.2],
   [-1297, 3870.5],
   [-1298.6, 3869.7],

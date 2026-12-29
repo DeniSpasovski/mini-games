@@ -56,6 +56,7 @@ import {
   streetAt,
   TENT,
   TRACTOR,
+  turnTest,
   TUNNELS,
   YARD,
   type P,
@@ -105,8 +106,10 @@ const byRoad = (x: number, z: number): boolean => {
   const o = streetAt(0);
   return Math.abs((x - o.x) * o.tz - (z - o.z) * o.tx) < 4.2;
 };
+const onTurn = turnTest(FENCES);
 /** Nearest approach to the street's fences: inside its verge? */
 function onVerge(x: number, z: number, m: number): boolean {
+  if (onTurn(x, z, m)) return true;
   for (let s = 4; s < STREET_END; s += 4) {
     const p = streetAt(s);
     const dx = x - p.x;
@@ -156,6 +159,10 @@ export const ginovciLandmark: Landmark = {
     nearJunction(x, z) && ASPHALT.some((p) => nearPolygon(p, x, z, 0))
       ? 'tarmac'
       : undefined,
+
+  // (the drive's own asphalt joins on: no grit along the seam)
+  pavedBesideRoad: (x, z) =>
+    nearJunction(x, z) && ASPHALT.some((p) => nearPolygon(p, x, z, 0)),
 
   // (right up to the roads, whose own paving covers the cut; short of the asphalt's edge on open ground)
   meshSink: () => (x, z) =>

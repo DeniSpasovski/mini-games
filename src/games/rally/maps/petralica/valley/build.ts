@@ -22,6 +22,7 @@ import {
   STACKS,
   TRUCKS,
   YARD_FRONT,
+  YARD_SIDES,
 } from './layout';
 import { heap, pallets, sheetFence, skip, slabs, tiledGate } from './works';
 
@@ -58,7 +59,9 @@ export function* buildValley(world: World): Generator<void, Group> {
       : new Color().setRGB(1.5, 1.2, 1.45);
   for (const { side, from, to } of FENCES) {
     const line = [];
-    for (let s = from; s <= to; s += 4) line.push(beside(s, 0));
+    // (not before the wide gate: bare earth there)
+    const end = side > 0 && to < GATE.s ? Math.min(to, GATE.s - 6) : to;
+    for (let s = from; s <= end; s += 4) line.push(beside(s, 0));
     softEdge(frame(...line[0]), 'lawnSoft', line, {
       from: side * (FENCE_T + 0.4),
       to: side * 3.5,
@@ -111,6 +114,19 @@ export function* buildValley(world: World): Generator<void, Group> {
     );
   };
   for (const [from, to] of YARD_FRONT.panels) front(from, to, YARD_FRONT.t);
+  for (const [a, b] of YARD_SIDES) {
+    const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+    const l = Math.hypot(dx, dz);
+    const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const y = lift(x, z);
+    sheetFence(
+      new Local(bucket, tile(x, z), { x, z, yaw: Math.atan2(dz, dx) }, y),
+      l,
+      2,
+      WHITE,
+      (k) => lift(x + (dx * k) / l, z + (dz * k) / l) - y,
+    );
+  }
   // (the gate, slid open behind the panels)
   const [g0, g1] = YARD_FRONT.gate;
   front(g0 - 6.5, g1 - 6.5 - 1.5, YARD_FRONT.t + 0.3);

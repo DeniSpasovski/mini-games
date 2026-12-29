@@ -49,6 +49,8 @@ import {
   type House,
   type P,
   type Pole,
+  MAIN_HALF,
+  mainRoadZ,
 } from './layout';
 import { concreteShaft, cornerPole, poleFoot } from './poles';
 import { market, porchHouse, postOffice } from './shops';
@@ -505,7 +507,9 @@ const rolled =
         x + 1.8 * Math.cos((i * Math.PI) / 4),
         z + 1.8 * Math.sin((i * Math.PI) / 4),
       );
-    return y + Math.max(-0.02, Math.min(0.05, mean / 8 - y));
+    // (over the main road's edge it stays on top)
+    const road = Math.abs(z - mainRoadZ(x)) < MAIN_HALF + 1.2;
+    return y + Math.max(road ? 0.015 : -0.02, Math.min(0.05, mean / 8 - y));
   };
 
 /** The outline's nearest point to x, z, moved `off` m off it (out of the park, into the yard: they run opposite ways). */

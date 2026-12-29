@@ -1,8 +1,12 @@
 import { describe, expect, test } from '@rstest/core';
 import { inside } from '../../src/games/rally/maps/ajvatovci/farms';
 import {
+  FENCES as STREET_FENCES,
   FENCE_T,
+  HOUSES,
+  offLine,
   streetAt,
+  turnsOf,
 } from '../../src/games/rally/maps/petralica/ginovci/layout';
 import { petralicaMap } from '../../src/games/rally/maps/petralica/map';
 import { valleyLandmark } from '../../src/games/rally/maps/petralica/valley';
@@ -10,6 +14,7 @@ import {
   beside,
   BRIDGE,
   FENCES,
+  GATE,
   KERB,
   RAILING,
   RAILS,
@@ -61,6 +66,68 @@ describe('petralica: from the village to the motorway bridge', () => {
         const p = streetAt(s, f.side * FENCE_T);
         expect(villageHouses.some((b) => inside(b, p.x, p.z, 0.3))).toBe(false);
       }
+  });
+
+  test('every fence ends at another, at the gate, or turns back from the street', () => {
+    const all = [...STREET_FENCES, ...FENCES];
+    for (const f of all)
+      for (const [i, s] of [f.from, f.to].entries()) {
+        const met = all.some(
+          (o) =>
+            o !== f &&
+            o.side === f.side &&
+            Math.abs((i ? o.from : o.to) - s) < 0.2,
+        );
+        const gate =
+          f.side === 1 && Math.abs(Math.abs(s - GATE.s) - GATE.w / 2) < 0.6;
+        expect({
+          s,
+          side: f.side,
+          ends: !met && !gate && !f.turn?.[i],
+        }).toEqual({
+          s,
+          side: f.side,
+          ends: false,
+        });
+      }
+  });
+
+  test('the turned sides keep off the roads and out of the houses', () => {
+    const { netField } = world.gen;
+    const panels = [...world.scatter.fixedInstances()].filter(
+      (i) => i.asset === 'yard_fence',
+    );
+    const houses = [...villageHouses, ...HOUSES.map((h) => h.b)];
+    let joined = 0;
+    for (const { a, b, back } of [...STREET_FENCES, ...FENCES].flatMap(
+      turnsOf,
+    )) {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      // (it may end in a house's wall, never run on through it)
+      const inHouse = (x: number, z: number) =>
+        houses.some((h) => inside(h, x, z, 0));
+      let inWall = 0;
+      for (let d = 0.5; d < l - 0.5; d += 0.5) {
+        const [x, z] = [
+          a[0] + ((b[0] - a[0]) * d) / l,
+          a[1] + ((b[1] - a[1]) * d) / l,
+        ];
+        expect(netField!.occupied(x, z, 0.2, false, true)).toBe(false);
+        if (inHouse(x, z)) inWall += 0.5;
+      }
+      if (inWall) expect(inHouse(...back)).toBe(true);
+      expect(inWall).toBeLessThan(2.3);
+      // (a panel of the lanes' own fences begins where it ends)
+      if (
+        panels.some(
+          (p) =>
+            Math.hypot(p.x - back[0], p.z - back[1]) < 1.8 &&
+            offLine([a, b], p.x, p.z) > 0.3,
+        )
+      )
+        joined++;
+    }
+    expect(joined).toBeGreaterThanOrEqual(7);
   });
 
   test('the bridge’s railings stand on its kerbs, past the guard rail', () => {
