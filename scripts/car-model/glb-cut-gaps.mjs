@@ -56,6 +56,14 @@ const prims = json.meshes[0].primitives.map((p) => ({
   position: read(p.attributes.POSITION),
   normal: read(p.attributes.NORMAL),
   uv: read(p.attributes.TEXCOORD_0),
+  // A lamp's shade and light (glb-tail-lamp.py), kept as they are.
+  more: ['TEXCOORD_1', 'COLOR_0']
+    .filter((k) => p.attributes[k] !== undefined)
+    .map((k) => [
+      k,
+      read(p.attributes[k]),
+      json.accessors[p.attributes[k]].type,
+    ]),
   indices: read(p.indices),
 }));
 
@@ -721,6 +729,12 @@ for (const p of prims) {
           34962,
         ),
       }),
+      ...Object.fromEntries(
+        (p.more ?? []).map(([k, values, type]) => [
+          k,
+          add(values, type, 5126, 34962),
+        ]),
+      ),
     },
     indices: add(indices, 'SCALAR', wide ? 5125 : 5123, 34963),
     material: p.material,

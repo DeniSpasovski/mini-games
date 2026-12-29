@@ -160,7 +160,9 @@ function pieces(
   reverse: boolean,
   cover: number[],
 ): Piece[] {
-  const uv = mesh.geometry.getAttribute('uv');
+  // The glow map's own UV set.
+  const { emissiveMap } = mesh.material as MeshStandardMaterial;
+  const uv = mesh.geometry.getAttribute(emissiveMap?.channel ? 'uv1' : 'uv');
   const { xyz, find, corner, count } = weld(mesh, toBody);
   const v = new Vector3();
   const glow = glowOf(mesh.material as MeshStandardMaterial, reverse);

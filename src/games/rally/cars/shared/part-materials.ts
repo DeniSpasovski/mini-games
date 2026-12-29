@@ -1,12 +1,17 @@
 import {
+  AdditiveBlending,
   CanvasTexture,
+  Color,
   DoubleSide,
+  MeshBasicMaterial,
   MeshLambertMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  MultiplyBlending,
   RepeatWrapping,
   NoColorSpace,
   SRGBColorSpace,
+  Vector2,
   type Material,
   type Matrix4,
   type Vector3,
@@ -66,6 +71,9 @@ export type PartName =
   | 'lamphousing'
   | 'headled'
   | 'tailled'
+  | 'tailbowl'
+  | 'tailred'
+  | 'tailgloss'
   | 'brakestrip'
   | 'reverselamp'
   | 'lampclear'
@@ -421,19 +429,6 @@ const SRC_SIZE = 512;
 const RUNNING_BODY = new Set(['subie_22b_lamps.png']);
 const RUNNING_BODY_NIGHT: LampNight = { idle: 0.2, on: 0.6 };
 /**
- * Tail sheets with a baked map of how their bulb lights the red lens (`lampLight` in bake-lamp-ao.py): bright behind the ribs,
- * deep red towards the rim. Without one the whole lens glows evenly.
- */
-const LENS_LIGHT: Record<string, string> = {
-  'citroen_c4_lamps.png': 'citroen_c4_glow.png',
-};
-/** Night levels of a `LENS_LIGHT` lamp: the running light well under the brake (its map is at `IDLE_LENS` too). */
-const BULB_NIGHT: LampNight = { idle: 0.4, on: 0.7 };
-/** The red (0..255) of a `LENS_LIGHT` sheet's plain lens: darker ribs dim the light by their share of it. */
-const LENS_RED = 136;
-/** Tail sheets with paler patches in the red lens: they light up with it, or they show as dark blots in the lit lamp. */
-const PALE_LENS = new Set(['citroen_c4_lamps.png']);
-/**
  * Tail sheets photographed with dark specks / a dark blot inside the lit lens: an unlit pixel with lit ones within
  * `HOLE_REACH` px in all four directions glows like them (`fillHoles`), else it shows as a black hole in the lit lamp.
  */
@@ -671,17 +666,12 @@ function srcPart(name: string): Material {
   const reverseGlow = kind === 'tail' ? blank('#000') : undefined;
   const running = kind === 'tail' && RUNNING_BODY.has(file);
   const clear = kind === 'tail' && CLEAR_INTERIOR.has(file);
-  const redLens = (r: number, gr: number, b: number): boolean =>
-    strongRed(r, gr) || (PALE_LENS.has(file) && paleRed(r, gr, b));
   // Any other tail sheet: the deep red lens glows, its bulb / LED hot spots (the pale pink parts of the photo
   // the sheet was made from) at full, and the running light is the hot spots alone.
   const split = kind === 'tail' && !running && !clear;
   const idleGlow = running || split ? blank('#000') : undefined;
-  const loaded = Promise.all([
-    sheetFor(file),
-    kind === 'tail' && LENS_LIGHT[file] ? sheetFor(LENS_LIGHT[file]) : null,
-  ])
-    .then(([img, bulb]) => {
+  const loaded = sheetFor(file)
+    .then((img) => {
       const g = (map.image as HTMLCanvasElement).getContext('2d')!;
       g.clearRect(0, 0, SRC_SIZE, SRC_SIZE);
       g.drawImage(img, 0, 0, SRC_SIZE, SRC_SIZE);
@@ -697,14 +687,6 @@ function srcPart(name: string): Material {
         }
         gm.putImageData(out, 0, 0);
         metal.needsUpdate = true;
-      }
-      let light: Uint8ClampedArray | undefined;
-      if (bulb) {
-        const sheet = lampSheet(SRC_SIZE, SRC_SIZE, (c) =>
-          c.drawImage(bulb, 0, 0, SRC_SIZE, SRC_SIZE),
-        );
-        const gl = (sheet.image as HTMLCanvasElement).getContext('2d')!;
-        light = gl.getImageData(0, 0, SRC_SIZE, SRC_SIZE).data;
       }
       const skip = HOT_SKIP[file] ?? [];
       // A bulb / LED hot spot: a pale pink pixel of the photo the sheet was made from.
@@ -739,9 +721,6 @@ function srcPart(name: string): Material {
             f(px[i], px[i + 1], px[i + 2], i >> 2) * (px[i + 3] / 255);
           reds[i >> 2] = px[i];
         }
-        if (red && light)
-          for (let n = 0; n < reds.length; n++)
-            reds[n] = Math.min(1, reds[n] / LENS_RED) * light[n * 4];
         if (red && HOLE_FILL.has(file)) fillHoles(vs, reds);
         for (let i = 0; i < px.length; i += 4) {
           const v = vs[i >> 2];
@@ -760,7 +739,7 @@ function srcPart(name: string): Material {
         paint(
           glow,
           (r, gr, b, n) =>
-            redLens(r, gr, b)
+            strongRed(r, gr)
               ? 1
               : (running && paleRed(r, gr, b)) || hotSpot(n)
                 ? 1
@@ -777,7 +756,7 @@ function srcPart(name: string): Material {
             idleGlow,
             (r, gr, b, n) =>
               split
-                ? redLens(r, gr, b)
+                ? strongRed(r, gr)
                   ? IDLE_LENS_SRGB
                   : hotSpot(n)
                     ? 1
@@ -836,20 +815,12 @@ function srcPart(name: string): Material {
   // A polished reflector's shading would burn out at a painted lamp's level.
   if (kind !== 'tail') return headLamp(m, mirror ? 3 : 6);
   m.userData.reverseHalo = REVERSE_HALO.has(file);
-  m.userData.srcUv = REVERSE_HALO.has(file) || file in LENS_LIGHT;
-  // The halo sits round the part the bulb lights, not round the whole red cover.
-  if (file in LENS_LIGHT) m.userData.haloFrom = 0.18;
+  m.userData.srcUv = REVERSE_HALO.has(file);
   lamp(
     m,
     1.2,
     reverseGlow,
-    file in LENS_LIGHT
-      ? BULB_NIGHT
-      : running
-        ? RUNNING_BODY_NIGHT
-        : split
-          ? SPLIT_NIGHT
-          : LENS_NIGHT,
+    running ? RUNNING_BODY_NIGHT : split ? SPLIT_NIGHT : LENS_NIGHT,
     idleGlow,
   );
   if (SOLID_CENTRE.has(file)) m.userData.brakeLamp.solidCentre = true;
@@ -939,6 +910,22 @@ function lensWeave(): { map: CanvasTexture; normal: CanvasTexture } {
     };
   }
   return weaveTiles;
+}
+
+/** `tailbowl`'s glow: the share of a bulb (UV x = the stop / tail bulb, `axis` 0; UV y = the reversing bulb, 1) as a grey ramp. */
+function bulbLevels(axis: 0 | 1): CanvasTexture {
+  const S = 64;
+  const t = lampSheet(S, S, (g) => {
+    const d = g.createImageData(S, S);
+    for (let i = 0; i < S * S; i++) {
+      const level = (axis ? (i / S) | 0 : i % S) / (S - 1);
+      d.data.fill(Math.round(255 * level ** (1 / 2.2)), i * 4, i * 4 + 3);
+      d.data[i * 4 + 3] = 255;
+    }
+    g.putImageData(d, 0, 0);
+  });
+  t.channel = 1;
+  return t;
 }
 
 /**
@@ -2555,6 +2542,51 @@ const BUILDERS: Record<PartName, () => Material> = {
   /** Modelled tail-lamp LED strip: red, idle glow, bright with the brake pedal (setBrake). */
   // LED strips are bright: by day the brake reads over a sunlit lens (night keeps RED_NIGHT).
   tailled: () => tailLed(0xff0000, 0.3, 2.2, RED_NIGHT),
+  /**
+   * Inside of a tail lamp (glb-tail-lamp.py): the model's own dish as faceted silver, lit by its bulb. COLOR_0 = shade, the second
+   * UV set = how much of the stop / tail bulb (x) and of the reversing bulb (y) each point shows. The red is the cover's (`tailred`).
+   */
+  tailbowl: () => {
+    const m = new MeshPhysicalMaterial({
+      color: 0xd8dce2,
+      vertexColors: true,
+      normalMap: lensWeave().normal,
+      normalScale: new Vector2(0.38, 0.38),
+      roughness: 0.2,
+      metalness: 1,
+      emissive: 0xff5a3c,
+      emissiveMap: bulbLevels(0),
+      emissiveIntensity: 0,
+    });
+    // The halo sits round the part the bulb lights, not round the whole lamp.
+    m.userData.haloFrom = 0.3;
+    lamp(m, 1.6, bulbLevels(1), { idle: 0.1, on: 0.48 });
+    m.userData.brakeLamp.reverseColor = 0xfff6ea;
+    m.userData.brakeLamp.reverseOn = 0.9;
+    return m;
+  },
+  /** Red cover over `tailbowl`: a filter, only red light comes through it either way. */
+  tailred: () =>
+    new MeshBasicMaterial({
+      color: new Color(0.85, 0.006, 0.008),
+      blending: MultiplyBlending,
+      premultipliedAlpha: true,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      fog: false,
+    }),
+  /** The polished outside of a tail lamp's cover: its reflections alone, added to what shows through. */
+  tailgloss: () =>
+    new MeshPhysicalMaterial({
+      color: 0x000000,
+      roughness: 0.03,
+      metalness: 0,
+      blending: AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    }),
   /** Red bumper reflector strip (Audi RS6 bumper corners): passive, never lit (a real one only throws light back). */
   brakestrip: () =>
     new MeshPhysicalMaterial({

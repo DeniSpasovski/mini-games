@@ -9,13 +9,6 @@ triangles (x > 0 side: both lamps share the UVs) casts rays over its hemisphere 
 (cover glass left out); the sheet's colour is multiplied by `floor + (1 - floor) * open ** power`. Config:
 
     "lampAo": {"parts": ["src:lamp:<car>_lamps.png:mirror"], "skip": ["Vitre"], "floor": 0.25, "power": 1.0}
-
-`lampLight` bakes how a tail lamp's bulb lights its lens, for `LENS_LIGHT` in part-materials.ts (else the whole lens glows
-evenly, like a sticker): bright next to the `bulb` (full within `near` metres of it), `fill` = the reflector's even light over
-the lens below `top` (y), `leak` = what reaches the rest of the red cover:
-
-    "lampLight": {"part": "src:tail:<car>_lamps.png", "out": "<car>_glow.png", "bulb": [x, y, z], "near": 0.04,
-                  "top": 0.98, "fill": 0.2, "leak": 0.04}
 """
 import importlib.util
 import json
@@ -86,7 +79,7 @@ def open_share(points, normals, tris):
     return out
 
 
-def texels(part, placed, uvs, ahead):
+def texels(part, placed, uvs):
     """The sheet's texels on one lamp part (x > 0 side): (covered, position, face normal), RES x RES each."""
     covered = np.zeros((RES, RES), bool)
     pos = np.zeros((RES, RES, 3))
@@ -113,7 +106,7 @@ def texels(part, placed, uvs, ahead):
             point = c[0] + w1[inside, None] * (c[1] - c[0]) + w2[inside, None] * (c[2] - c[0])
             face = np.cross(c[1] - c[0], c[2] - c[0])
             face /= np.linalg.norm(face) + 1e-12
-            if ahead and face[2] < -0.2:  # a head lamp is seen from ahead
+            if face[2] < -0.2:  # a head lamp is seen from ahead
                 face = -face
             covered[py, px] = True
             pos[py, px] = point
@@ -131,23 +124,6 @@ def grow(values, covered):
             filled |= take
 
 
-def bake_light(part, light, placed, uvs):
-    """`lampLight`: how much of its bulb each texel of a tail lamp shows, as a grey sheet (see the header)."""
-    covered, pos, nor = texels(part, placed, uvs, ahead=False)
-    to = np.array(light['bulb'], float) - pos
-    d = np.linalg.norm(to, axis=2)
-    # The lens spreads the light, so a face turned away from the bulb still shows most of it.
-    facing = 0.6 + 0.4 * np.abs((to * nor).sum(2)) / np.maximum(d, 1e-6)
-    spot = np.minimum(1, (light['near'] / np.maximum(d, 1e-6)) ** 2) * facing
-    fade = np.clip((light['top'] - pos[:, :, 1]) / 0.02, 0, 1)
-    level = np.where(covered, light['leak'] + light['fill'] * fade + spot, 0)
-    level /= level.max()
-    grow(level, covered)
-    out = 'public/models/cars/' + light['out']
-    Image.fromarray((level ** (1 / 2.2) * 255).round().astype(np.uint8)).save(out, 'PNG', optimize=True)
-    print(f'{out}: {covered.sum()} texels lit, mean {level[covered].mean():.2f}')
-
-
 def main():
     cfg_path, src_path = sys.argv[1], sys.argv[2]
     cfg = json.load(open(cfg_path, encoding='utf-8'))
@@ -158,26 +134,16 @@ def main():
     skip = set(ao_cfg.get('skip', []))
     placed = [(node, mat, tris * scale + offset) for node, mat, _, tris in g2s.primitives(g, bins)]
     uvs = g2s.primitive_uvs(g, bins)
-    light = cfg.get('lampLight')
-    for part in cfg['srcParts']['parts']:
-        if light and part['material'] == light['part']:
-            bake_light(part, light, placed, uvs)
     occluders = np.concatenate([tris for node, mat, tris in placed if mat not in skip and node not in skip])
     for part in cfg['srcParts']['parts']:
         if part['material'] not in ao_cfg['parts']:
             continue
         sheet = 'public/models/cars/' + part['material'].split(':')[2]  # src:<kind>:<file>[:<option>]
         img = Image.open(sheet)
-        covered, pos, nor = texels(part, placed, uvs, ahead=True)
-        tail = np.zeros((RES, RES), bool)
-        # A tail lamp on the same sheet keeps its texels as they are.
-        for other in cfg['srcParts']['parts']:
-            if other['material'].startswith('src:tail:') and other['material'].split(':')[2] == part['material'].split(':')[2]:
-                tail |= texels(other, placed, uvs, ahead=False)[0]
+        covered, pos, nor = texels(part, placed, uvs)
         share = np.ones((RES, RES))
         share[covered] = open_share(pos[covered], nor[covered], occluders)
         grow(share, covered)
-        share[tail] = 1
         k = ao_cfg.get('floor', 0.25) + (1 - ao_cfg.get('floor', 0.25)) * share ** ao_cfg.get('power', 1.0)
         mask = Image.fromarray((np.clip(k, 0, 1) * 255).astype(np.uint8)).resize(img.size, Image.BILINEAR)
         mask = np.asarray(mask.filter(ImageFilter.GaussianBlur(1.2)), float) / 255

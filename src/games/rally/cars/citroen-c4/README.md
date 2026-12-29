@@ -2,7 +2,8 @@
 
 A 2007 World Rally Car from a **CC BY Sketchfab model**: the model's body, its **cockpit (seats, dash, roll cage) kept and visible
 through the see-through glass**, its own 15-spoke rim **de-cambered and centred on the hub**, its own headlamps (the model's reflector
-bowls and texture, shaded and polished) and tail lamps, both behind a clear cover, a wire mesh in the lower opening,
+bowls and texture, shaded and polished) behind a clear cover, its own tail lamps
+(the model's dish as a ribbed silver reflector with a bulb, behind the model's cover in red), a wire mesh in the lower opening,
 and our own livery in the real car's shades (dark crimson, navy, gold): navy nose, fenders and front half of the doors (a straight split leaning back, from the sill to just in
 front of the B pillar) with a yellow disc on the rear of the fender / front of the door (flat-cut under the window), a red piece at the
 front end of the hood under a thin white line, running straight down the nose 3 cm inside the headlamps, red body behind the split, navy rear bumper with white-lined diagonals (seen from
@@ -47,5 +48,5 @@ npm run dev     # /games/rally/car-viewer.html?car=citroen_c4
 | Specification                    | [WRC.com](https://www.wrc.com/en/misc/citroen-c4-wrc), [Racecar Engineering](https://www.racecar-engineering.com/articles/citroen-c4-wrc-4/)      | reference only |
 
 Converted and repainted by us (attribution in `CarDef.credit`, `THIRD-PARTY.md`, `public/models/CREDITS.md`). The downloaded GLB
-itself is not in the repository (`sources/` is git-ignored); only the converted `citroen_c4.glb`, `citroen_c4_wheel.glb`, `citroen_c4_lamps.png` and `citroen_c4_glow.png` ship.
+itself is not in the repository (`sources/` is git-ignored); only the converted `citroen_c4.glb`, `citroen_c4_wheel.glb` and `citroen_c4_lamps.png` ship.
 Citroen and C4 are trademarks of their owner and only identify the car. Our code, livery and parts: PolyForm Noncommercial (root `LICENSE`).

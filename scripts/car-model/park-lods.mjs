@@ -89,6 +89,8 @@ const PART_COLORS = {
   tailc: '#c81a22',
   tailc4: '#c81a22',
   tailled: '#d01418',
+  tailbowl: '#c4c8cc',
+  tailred: '#a01018',
   seal: '#1a0a0c',
   flagblue: '#1d3a9e',
   flagwhite: '#f1f1f1',
@@ -111,8 +113,8 @@ const PART_COLORS = {
   'src:lamp': '#d9dde0',
   'src:tail': '#b81820',
 };
-/** Not drawn: the cockpit (the glass is opaque dark). */
-const DROPPED = /^(interior|cage|lining|src:int:)/;
+/** Not drawn: the cockpit (the glass is opaque dark), a tail lamp cover's reflections. */
+const DROPPED = /^(tailgloss|interior|cage|lining|src:int:)/;
 const GLASS = /^(glass|ventglass)/;
 const CREASE = Math.cos((40 * Math.PI) / 180);
 
