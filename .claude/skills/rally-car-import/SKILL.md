@@ -299,7 +299,8 @@ viewer with `hull=1`. `tests/rally/car-setup.test.ts`, `car-matrix.test.ts` and 
 registered car; see `src/games/rally/PHYSICS.md`.
 
 **Electric car**: `engine.electric` (`regen`, `regenPower`), one gear ratio, idle, launch and engine brake 0, a torque curve that falls to 0 at
-the redline, `sound: electricSound(...)` (PHYSICS.md "Electric drive", `cars/rimac-nevera/`). Its axles may have different tyre sizes.
+the redline, `sound: electricSound(...)` (PHYSICS.md "Electric drive", `cars/rimac-nevera/`). Its axles may have different tyre sizes. Run the integration playtest of a gravel stage
+after changing `regen`: braking through the motors on lift-off can lock the rear wheels.
 
 ## Per-compound wheels and a GLB's own wheel (Bimmer GT2)
 
