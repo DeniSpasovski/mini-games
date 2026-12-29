@@ -2,6 +2,8 @@
 
     python scripts/car-model/panel-gaps.py <car>/model.source.json        (after stl-to-glb.mjs and glb-src-parts.py)
 
+Reads the config's `output` GLB, or the one given as a second argument, and always writes to `output`.
+
 The model draws every shut line (doors, lids, bumper joins) as a groove a few mm deep with a dark floor, which in game reads
 as a hairline: the walls are painted and lit like the skin. The groove's walls and floor are taken out and built again from
 the two skin edges: a rounded edge in the paint (it catches the light), a dark wall and a floor well below the skin. The rest
@@ -13,8 +15,10 @@ skin is opened along the strip's convex outline and gets the same edges.
 
 `gaps` block (model space, metres): `floor` the material of the model's floor strips, `into` the material of the new walls
 (part-materials.ts), `floorMax` the widest floor strip triangle, `width` the dark opening, `roll` the edge radius, `depth`
-the floor's depth below the skin, `skip` boxes ({x, y, z}, |x|) of lines that are not shut lines, `shallow` boxes ({x, y, z, depth}, |x|) where another surface
-lies just under the skin (the 930's cowl lip), `beside` boxes where two grooves run side by side (its engine lid and spoiler foot), `cut` boxes ({x, y, z},
+the floor's depth below the skin, `skip` boxes ({x, y, z}, |x|) where a line stays as the model has it (not a shut line, or its
+last cm into a lamp), `shallow` boxes ({x, y, z, depth}, |x|) where another surface
+lies just under the skin (the 930's cowl lip), `beside` boxes ({x, y, z}, |x|) where
+two grooves run side by side (its engine lid and spoiler foot, the bonnet's rear corners), `cut` boxes ({x, y, z},
 model space, `width`) round one drawn outline each. Prints what it did.
 """
 import json
