@@ -10,10 +10,14 @@ import {
 type Switch = typeof import('../../src/games/rally/engine/gpu/switch');
 
 /** A page of the game: its address, its tab's storage and what the browser says of the graphics card. */
-async function page(search: string, gpu?: unknown): Promise<Switch> {
+async function page(
+  search: string,
+  gpu?: unknown,
+  userAgent = '',
+): Promise<Switch> {
   rs.resetModules();
   rs.stubGlobal('location', { search });
-  rs.stubGlobal('navigator', { gpu });
+  rs.stubGlobal('navigator', { gpu, userAgent });
   return import('../../src/games/rally/engine/gpu/switch');
 }
 
@@ -104,5 +108,17 @@ describe('the renderer a rally page draws with', () => {
     const asked = await page('?renderer=webgpu', adapter());
     await asked.prepareRenderer({ antialias: true });
     expect(told.pop()).not.toContain('lost');
+  });
+
+  test('is WebGL on Android, unless WebGPU is asked for', async () => {
+    const phone = 'Mozilla/5.0 (Linux; Android 10; K) Mobile Safari/537.36';
+    const own = await page('', adapter(), phone);
+    await own.prepareRenderer({ antialias: true });
+    expect(told.pop()).toContain(
+      'drawing with WebGL (WebGPU is off on Android',
+    );
+    const asked = await page('?renderer=webgpu', adapter(), phone);
+    await asked.prepareRenderer({ antialias: true });
+    expect(told.pop()).not.toContain('Android');
   });
 });

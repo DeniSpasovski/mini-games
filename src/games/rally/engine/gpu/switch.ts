@@ -45,8 +45,13 @@ function lostDevice(): boolean {
   }
 }
 
+/** Phones and tablets on Android: the WebGPU stages are too heavy for them yet (very slow, or the tab dies). */
+const onAndroid = (): boolean => /android/i.test(navigator.userAgent);
+
 /** Why this page cannot draw the stages with WebGPU, null = it can. */
 async function unable(): Promise<string | null> {
+  // (`?renderer=webgpu` still tries it)
+  if (!ASKED && onAndroid()) return 'WebGPU is off on Android for now';
   const { gpu } = navigator as { gpu?: GPU };
   const adapter = await gpu?.requestAdapter();
   if (!adapter) return 'no WebGPU in this browser';
