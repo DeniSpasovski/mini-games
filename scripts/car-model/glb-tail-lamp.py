@@ -1,29 +1,37 @@
-"""Tail lamp with its real depth: the model's own lamp dish as a polished reflector behind the model's own cover in red.
+"""Tail lamp built in its real layers, between the model's own cover and the model's own lamp dish.
 
     python scripts/car-model/glb-tail-lamp.py <car>/model.source.json <source.glb>
 
-Run after glb-src-parts.py (and bake-lamp-ao.py), before park-lods.mjs. For source models whose lamp is a dish with its colours
-painted on, under a clear cover: painted red it reads as a sticker, however it glows. Both shapes stay the model's, the
-colour moves to where the real lamp has it. Writes three parts (cars/shared/part-materials.ts), both lamps in each:
+Run after glb-src-parts.py (and bake-lamp-ao.py), before park-lods.mjs. For source models whose lamp is an empty dish with its
+colours painted on, under a clear cover: painted red it reads as a sticker, however it glows. The cover and the dish keep the
+model's shape; the parts of the real lamp go in the 10 to 50 mm between them. Writes three parts (cars/shared/part-materials.ts),
+both lamps in each:
 
-- `tailbowl`: the dish, silver, with stepped ribs, a bulb and a dark seal along the cover's edge.
-  COLOR_0 = how open each point is to the sky (the game has no ambient occlusion on cars), TEXCOORD_0 = metres (the
-  reflector's facets), TEXCOORD_1 = (how much of the stop / tail bulb it shows, of the reversing bulb).
+- `tailbowl`: everything inside: the dish as the dark tray, a silver frame with a rounded rim round every opening, chambers
+  with faceted reflector bowls and their bulbs, black pockets.
+  COLOR_0 = colour and shade (the game has no ambient occlusion on cars), TEXCOORD_1 = (how much of the stop / tail bulbs it
+  shows, of the reversing bulb).
 - `tailred`: the cover over the red part, a filter that lets only red through.
 - `tailgloss`: the whole cover, its reflections only.
 
-Config (x > 0 lamp, mirrored; model space):
+Config (x > 0 lamp, mirrored; outlines are convex, in metres (right, up) from `origin`, looking at the lamp; depths are metres
+behind the cover):
 
     "tailLamp": {
       "bowl": {"node": "<primitive>", "z": [-3, 0]},
-      "cover": {"node": "<primitive>", "poly": [[x, y], ...]},   # triangles centred in this outline seen from behind
-      "view": [0.55, 0.45, -0.75],         # looking at the lamp: the outlines below are (right, up) metres in this view from `origin`
+      "cover": {"node": "<primitive>", "poly": [[x, y], ...]},   # model space, triangles centred in this outline from behind
+      "view": [0.55, 0.45, -0.75],         # from the lamp to the viewer
       "origin": [x, y, z],
-      "clear": [[[u, v], ...], ...],       # convex outlines of the clear windows in the cover
-      "ribs": {"y": [y0, y1], "count": 5, "depth": 0.006},   # stepped ribs across the red block of the dish
-      "bulb": {"at": [x, y, z], "radius": 0.011, "near": 0.036, "fill": 0.22, "top": 0.985},   # `at` = its tip; full light
-                                           # within `near`, `fill` = what the whole block gets, none above `top` (y)
-      "reverse": {"at": [x, y, z], "y": [y0, y1], "near": 0.035, "fill": 0.2}   # no `radius` = no glass to see
+      "frame": [[u, v], ...],              # the silver frame; the tray shows round it
+      "bars": {"chamber": 2, "v": [v0, v1], "count": 6, "width": 0.003},   # level ribs in the cover, over that chamber
+      "pockets": [[[u, v], ...], ...],     # black openings in the frame
+      "chambers": [{
+        "outline": [[u, v], ...],
+        "clear": true,                     # a clear window in the red cover
+        "tint": [r, g, b],                 # shade of its reflector (a smoked one is darker)
+        "depth": 0.034, "facet": 0.008,    # of its bowls at the bulb; size of the reflector's facets
+        "bulbs": [{"at": [u, v], "color": [r, g, b], "stop": 1, "reverse": 0}]   # how bright with each light
+      }]
     }
 """
 import importlib.util
@@ -45,11 +53,9 @@ def load(name, file):
 
 
 g2s = load('g2s', 'glb-to-parts-stl.py')
-ao = load('ao', 'bake-lamp-ao.py')
-EDGE = 0.014  # metres: longest edge of the triangles of the dish's ribs (the light and shade are per vertex)
-RED_SHADE = 0.5
-SEAL = 0.003  # metres
-FACETS = 1.6  # the shared facet texture (6 mm) this much finer
+FRAME = 0.006  # metres behind the cover
+RIM = 0.005  # width of the rounded rim round an opening
+BULB = 0.0075  # radius
 
 
 def unit(v):
@@ -105,7 +111,21 @@ def split(tris, dist):
     return (np.array(below) if below else np.zeros(shape)), (np.array(above) if above else np.zeros(shape))
 
 
-def refine(tris, edge=EDGE):
+def cut(tris, poly, origin, right, up):
+    """Cut by a convex outline seen from behind: (what lies outside it, what lies in it)."""
+    poly = np.array(poly, float)
+    if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, np.roll(poly, -1, 0))) < 0:
+        poly = poly[::-1]
+    kept = []
+    for a, b in zip(poly, np.roll(poly, -1, 0)):  # off the outline one side at a time, what is left lies in it
+        rel = tris[:, :, :3] - np.array(origin, float)
+        u, v = rel @ right, rel @ up
+        outside, tris = split(tris, ((b[0] - a[0]) * (v - a[1]) - (b[1] - a[1]) * (u - a[0])) / np.hypot(*(b - a)))
+        kept.append(outside)
+    return np.concatenate(kept), tris
+
+
+def refine(tris, edge):
     """Split the longest edge of every triangle until none is over `edge` (an edge is halved from both sides alike: no cracks)."""
     while True:
         e = np.linalg.norm(tris[:, [1, 2, 0], :3] - tris[:, :, :3], axis=2)
@@ -141,50 +161,216 @@ def distance(points, segs):
     return best
 
 
-def ribbed(tris, ribs, cover):
-    """The dish with stepped ribs across `ribs.y`: each rib leans out towards its lower edge, a short step under it."""
-    y0, y1 = ribs['y']
-    pitch = (y1 - y0) / ribs['count']
-    rims = edges_of(tris[:, :, :3])
-    glass = np.unique(np.round(refine(cover, 0.004)[:, :, :3].reshape(-1, 3), 5), axis=0)
-    # Where bands meet, the surface is cut so each keeps its own edge.
-    bands, rest = [], tris
-    for k in range(ribs['count'] + 1):
-        below, rest = split(rest, rest[:, :, 1] - (y0 + k * pitch))
-        bands.append(below)
-    parts = [bands[0], rest]
+class Lamp:
+    """The lamp seen from outside: how deep the cover and the dish lie at (u, v), and points a depth behind the cover."""
 
-    def out(p, k):
-        """How far rib `k` stands out at `p` (xyz + normal): nothing at the dish's rims and folds."""
-        fade = np.clip((distance(p[:, :3], rims) - 0.002) / 0.012, 0, 1)
-        room = np.concatenate(
-            [np.linalg.norm(c[:, None] - glass, axis=2).min(1) for c in np.array_split(p[:, :3], 1 + len(p) // 500)]
-        )
-        most = np.minimum(ribs['depth'], 0.4 * room)  # stays behind the cover
-        return most * fade * fade * (3 - 2 * fade) * np.clip((y0 + (k + 1) * pitch - p[:, 1]) / pitch, 0, 1)
+    def __init__(self, cfg, cover, dish):
+        out = unit(np.array(cfg['view'], float))
+        self.right = unit(np.cross([0, 1.0, 0], out))
+        self.up = np.cross(out, self.right)
+        self.view = -out
+        self.origin = np.array(cfg['origin'], float)
+        self.axes = np.stack([self.right, self.up, self.view], 1)
+        self.cover, self.dish = self.local(cover[:, :, :3]), self.local(dish[:, :, :3])
 
-    for k in range(ribs['count']):
-        t = refine(bands[k + 1]).reshape(-1, 6)
-        n = unit(t[:, 3:])
-        h = out(t, k)
-        moved = t[:, :3] + n * h[:, None]
-        up = unit(np.array([0, 1.0, 0]) - n * n[:, 1:2])
-        slope = -h / np.maximum(y0 + (k + 1) * pitch - t[:, 1], 1e-4)
-        parts.append(np.hstack([moved, unit(n - up * slope[:, None])]).reshape(-1, 3, 6))
-        # The step under the rib, from its lower edge back to the dish (rib k - 1 ends there flush).
-        edge = np.abs(t[:, 1] - (y0 + k * pitch)).reshape(-1, 3) < 1e-6
-        for c, on in zip(np.arange(len(t)).reshape(-1, 3), edge):
-            if on.sum() != 2:
-                continue
-            i = next(i for i in range(3) if on[i] and on[(i + 1) % 3])
-            a, b = c[i], c[(i + 1) % 3]
-            down = -up[[a, b]]
-            low = np.hstack([t[[a, b], :3], down])
-            high = np.hstack([moved[[a, b]], down])
-            if max(h[a], h[b]) > 1e-4:
-                parts.append(np.array([[high[1], high[0], low[0]], [high[1], low[0], low[1]]]))
-    # The light falls off over the ribs; the rest of the dish is lit evenly enough for larger triangles.
-    return np.concatenate([refine(np.concatenate(parts[:2]), 0.022)] + parts[2:])
+    def local(self, p):
+        return (p - self.origin) @ self.axes
+
+    @staticmethod
+    def depth(tris, uv):
+        """Depth of the nearest triangle under each point; off the edge that of the nearest corner."""
+        a, b, c = tris[:, 0], tris[:, 1], tris[:, 2]
+        d = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
+        ok = np.abs(d) > 1e-10
+        a, b, c, d = a[ok], b[ok], c[ok], d[ok]
+        u, v = uv[:, :1], uv[:, 1:2]
+        w0 = ((b[:, 1] - c[:, 1]) * (u - c[:, 0]) + (c[:, 0] - b[:, 0]) * (v - c[:, 1])) / d
+        w1 = ((c[:, 1] - a[:, 1]) * (u - c[:, 0]) + (a[:, 0] - c[:, 0]) * (v - c[:, 1])) / d
+        z = w0 * a[:, 2] + w1 * b[:, 2] + (1 - w0 - w1) * c[:, 2]
+        z = np.where((w0 > -1e-5) & (w1 > -1e-5) & (w0 + w1 < 1 + 1e-5), z, np.inf).min(1)
+        flat = tris.reshape(-1, 3)
+        near = np.linalg.norm(uv[:, None] - flat[None, :, :2], axis=2).argmin(1)
+        return np.where(np.isinf(z), flat[near, 2], z)
+
+    def room(self, uv):
+        return np.maximum(self.depth(self.dish, uv) - self.depth(self.cover, uv), 0.002)
+
+    def at(self, uv, deep):
+        """Model space points `deep` behind the cover."""
+        w = self.depth(self.cover, uv) + deep
+        return self.origin + np.column_stack([uv, w]) @ self.axes.T
+
+    def frame(self, uv, deep=FRAME):
+        """The frame's depth: it closes up to the cover where the dish does."""
+        return np.minimum(deep, 0.45 * self.room(uv))
+
+
+def anticlockwise(poly):
+    poly = np.array(poly, float)
+    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, np.roll(poly, -1, 0)))
+    return poly if area > 0 else poly[::-1]
+
+
+def rounded(poly, r):
+    """A convex outline with its corners rounded over `r`, anticlockwise."""
+    poly = anticlockwise(poly)
+    out = []
+    for a, b, c in zip(np.roll(poly, 1, 0), poly, np.roll(poly, -1, 0)):
+        if unit(b - a) @ unit(c - b) > 0.94:
+            out.append(b)
+            continue
+        p = b + unit(a - b) * min(r, np.linalg.norm(a - b) * 0.4)
+        q = b + unit(c - b) * min(r, np.linalg.norm(c - b) * 0.4)
+        for t in (0, 0.5, 1):
+            out.append((1 - t) ** 2 * p + 2 * t * (1 - t) * b + t * t * q)
+    return np.array(out)
+
+
+def grown(poly, by):
+    """An anticlockwise convex outline moved outwards, corner for corner."""
+    e0 = unit(poly - np.roll(poly, 1, 0))
+    e1 = unit(np.roll(poly, -1, 0) - poly)
+    n0, n1 = np.stack([e0[:, 1], -e0[:, 0]], 1), np.stack([e1[:, 1], -e1[:, 0]], 1)
+    m = unit(n0 + n1)
+    return poly + m * (by / np.maximum((m * n1).sum(1), 0.5))[:, None]
+
+
+def rows(p, n, color, stop=0.0, white=0.0):
+    """Corner rows: xyz, normal, uv (unused), colour, share of the stop and of the reversing bulbs."""
+    k = len(p)
+    wide = lambda x: np.broadcast_to(np.asarray(x, float).reshape(-1, 1), (k, 1))
+    color = np.broadcast_to(np.asarray(color, float), (k, 3))
+    return np.hstack([p, n, np.zeros((k, 2)), color, wide(stop), wide(white)])
+
+
+def moulding(lamp, poly, profile):
+    """Sweep `profile` = [(metres outside the outline, depth(uv), colour), ...] round `poly`; smooth along and across."""
+    # Points along the outline, the same share of every side on each row of the profile.
+    nxt = np.roll(poly, -1, 0)
+    steps = [max(1, int(np.ceil(np.linalg.norm(b - a) / 0.012))) for a, b in zip(poly, nxt)]
+    lines, colors = [], []
+    for by, deep, color in profile:
+        ring = grown(poly, by)
+        far = np.roll(ring, -1, 0)
+        uv = np.concatenate([a + (b - a) * (np.arange(k) / k)[:, None] for a, b, k in zip(ring, far, steps)])
+        lines.append(lamp.at(uv, deep(uv)))
+        colors.append(np.asarray(color, float))
+    grid = np.array(lines)
+    along = np.roll(grid, -1, 1) - np.roll(grid, 1, 1)
+    across = np.gradient(grid, axis=0)
+    n = unit(np.cross(along, across))
+    if (n @ -lamp.view).mean() < 0:
+        n = -n
+    # Deep walls are dim: turned to the viewer they mirror no bright sky at a flat angle.
+    for i, (by, _, _) in enumerate(profile):
+        if by < 0:
+            n[i] = unit(n[i] - 1.5 * lamp.view)
+    out = []
+    for i in range(len(grid) - 1):
+        a = rows(grid[i], n[i], colors[i])
+        b = rows(grid[i + 1], n[i + 1], colors[i + 1])
+        a1, b1 = np.roll(a, -1, 0), np.roll(b, -1, 0)
+        out += [np.stack([a, a1, b1], 1), np.stack([a, b1, b], 1)]
+    return np.concatenate(out)
+
+
+def gasket(lamp, cover, width=0.005):
+    """A black strip along the edge of the cover, from the edge inwards and back."""
+    segs = edges_of(cover[:, :, :3], folds=False)
+    q = lamp.local(segs)[:, :, :2]
+    mid = lamp.local(cover[:, :, :3])[:, :, :2].mean(1)
+    side = q[:, 1] - q[:, 0]
+    n = unit(np.stack([-side[:, 1], side[:, 0]], 1))
+    owner = np.linalg.norm(q.mean(1)[:, None] - mid, axis=2).argmin(1)
+    n *= np.sign(((mid[owner] - q.mean(1)) * n).sum(1))[:, None]
+    lean = {}
+    key = lambda x: tuple(np.round(x / 2e-4).astype(int))
+    for (a, b), m in zip(q, n):
+        for x in (a, b):
+            lean[key(x)] = lean.get(key(x), 0) + m
+    out = []
+    for a, b in q:
+        inner = [x + unit(lean[key(x)]) * width for x in (a, b)]
+        uv = np.array([a, b, inner[1], inner[0]])
+        p = lamp.at(uv, np.array([0.0006, 0.0006, 0.0025, 0.0025]))
+        c = rows(p, np.broadcast_to(-lamp.view, (4, 3)), [0.03] * 3)
+        out += [c[[0, 1, 2]], c[[0, 2, 3]]]
+    return np.array(out)
+
+
+def falloff(off):
+    """Share of a bulb's light a reflector shows `off` (uv) from it."""
+    return np.minimum(1, 1.15 / (1 + (np.linalg.norm(off, axis=1) / 0.024) ** 2))
+
+
+def bars(lamp, spec, chambers):
+    """The level ribs moulded in the back of the cover: half-round bars, light on top and dark underneath."""
+    v0, v1 = spec['v']
+    out = []
+    for v in np.linspace(v0, v1, spec['count']):
+        poly = grown(chambers[spec['chamber']]['poly'], 0.002)
+        ends = [a + (b - a) * (v - a[1]) / (b[1] - a[1]) for a, b in zip(poly, np.roll(poly, -1, 0)) if (a[1] < v) != (b[1] < v)]
+        u = np.linspace(min(ends, key=lambda e: e[0])[0], max(ends, key=lambda e: e[0])[0], 24)
+        line = np.stack([u, np.full(len(u), v)], 1)
+        grid, colors = [], (0.8, 0.85, 0.75, 0.5, 0.3)
+        for t in np.linspace(-1, 1, 5):
+            grid.append(lamp.at(line - [0, t * spec['width'] / 2], np.full(len(line), 0.0035 - 0.0012 * (1 - t * t))))
+        glow = np.max([b.get('stop', 0) * falloff(line - b['at']) for c in chambers for b in c['bulbs']], axis=0)
+        grid = np.array(grid)
+        n = unit(np.cross(np.gradient(grid, axis=1), np.gradient(grid, axis=0)))
+        n = n if (n @ -lamp.view).mean() > 0 else -n
+        for i in range(4):
+            a, b = (rows(grid[k], n[k], [colors[k]] * 3, 0.45 * glow) for k in (i, i + 1))
+            out += [np.stack([a[:-1], a[1:], b[1:]], 1), np.stack([a[:-1], b[1:], b[:-1]], 1)]
+    return np.concatenate(out)
+
+
+def bowls(chamber, lamp, uv):
+    """Depth of the chamber's reflector: a bowl round every bulb, the deepest counts."""
+    deep, r = chamber['depth'], chamber.get('reach', 0.045)
+    d = [deep * (1 - 0.62 * (np.linalg.norm(uv - b['at'], axis=1) / r) ** 2) for b in chamber['bulbs']]
+    low = np.minimum(0.35 * deep, 0.9 * lamp.room(uv))
+    return np.maximum(np.max(d, axis=0), np.maximum(low, FRAME))
+
+
+def reflector(chamber, lamp, poly):
+    """The faceted floor of a chamber: flat squares on its bowls, each with its own glint."""
+    size = chamber['facet']
+    lo, hi = poly.min(0) - size, poly.max(0) + size
+    us, vs = np.arange(lo[0], hi[0], size), np.arange(lo[1], hi[1], size)
+    rng = np.random.default_rng(4)
+    u, v = [x.ravel() for x in np.meshgrid(us, vs)]
+    corner = np.stack([np.stack([u + a * size, v + b * size], 1) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))], 1)
+    flat = corner.reshape(-1, 2)
+    p = lamp.at(flat, bowls(chamber, lamp, flat)).reshape(-1, 4, 3)
+    n = unit(np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 1]))
+    n = np.where((n @ -lamp.view)[:, None] < 0, -n, n)
+    n = unit(n + rng.uniform(-0.05, 0.05, n.shape))
+    glint, spark = rng.uniform(0.72, 1, len(n)), rng.uniform(0.7, 1, len(n))
+    mid = corner.mean(1)
+    stop, white = np.zeros(len(n)), np.zeros(len(n))
+    for b in chamber['bulbs']:
+        share = falloff(mid - b['at'])
+        stop, white = np.maximum(stop, share * b.get('stop', 0)), np.maximum(white, share * b.get('reverse', 0))
+    # A facet bulges: its corners lean apart.
+    centre = p.mean(1)
+    color = np.array(chamber['tint'])[None] * glint[:, None]
+    c = [rows(p[:, i], unit(n + 0.3 * unit(p[:, i] - centre)), color, stop * spark * (1, 1, 0.4, 0.4)[i], white * spark) for i in range(4)]
+    out = [np.stack([c[0], c[1], c[2]], 1), np.stack([c[0], c[2], c[3]], 1)]
+    return cut(np.concatenate(out), poly, lamp)[1]
+
+
+def cut(tris, poly, lamp):
+    """Cut by an anticlockwise convex outline: (what lies outside it, what lies in it)."""
+    kept = []
+    for a, b in zip(poly, np.roll(poly, -1, 0)):  # off the outline one side at a time, what is left lies in it
+        if not len(tris):
+            break
+        q = lamp.local(tris[:, :, :3])
+        dist = ((b[0] - a[0]) * (q[:, :, 1] - a[1]) - (b[1] - a[1]) * (q[:, :, 0] - a[0])) / np.hypot(*(b - a))
+        outside, tris = split(tris, dist)
+        kept.append(outside)
+    return np.concatenate(kept), tris
 
 
 def dome(at, axis, r):
@@ -208,14 +394,6 @@ def dome(at, axis, r):
     turned = (face * out[:, :, 3:].mean(1)).sum(1) < 0
     out[turned] = out[turned][:, [0, 2, 1]]
     return out
-
-
-def lit(points, normals, bulb):
-    """Share of `bulb` a reflector shows at each point: full beside it, fading with the square of the distance."""
-    to = np.array(bulb['at'], float) - points
-    d = np.linalg.norm(to, axis=1)
-    facing = 0.35 + 0.65 * np.clip((to * normals).sum(1) / np.maximum(d, 1e-6), 0, 1)
-    return np.minimum(1, (bulb['near'] / np.maximum(d, 1e-6)) ** 2) * facing + bulb['fill'] * facing
 
 
 def inside(x, y, poly):
@@ -250,7 +428,7 @@ def append(path, parts):
         return len(j['accessors']) - 1
 
     for name, corners in parts.items():
-        # x, y, z, nx, ny, nz [, u, v, open, bulb, reverse]
+        # x, y, z, nx, ny, nz [, u, v, red, green, blue, bulb, reverse]
         flat = corners.reshape(-1, corners.shape[2])
         other = corners[:, ::-1].reshape(-1, corners.shape[2]).copy()
         other[:, [0, 3]] *= -1
@@ -266,8 +444,8 @@ def append(path, parts):
         uv = rows[:, 6:8] if rows.shape[1] > 6 else np.zeros((len(rows), 2), np.float32)
         attributes['TEXCOORD_0'] = accessor(np.ascontiguousarray(uv), 'VEC2', 5126, 34962)
         if rows.shape[1] > 6:
-            attributes['TEXCOORD_1'] = accessor(np.ascontiguousarray(rows[:, 9:11]), 'VEC2', 5126, 34962)
-            attributes['COLOR_0'] = accessor(np.ascontiguousarray(rows[:, [8, 8, 8]]), 'VEC3', 5126, 34962)
+            attributes['TEXCOORD_1'] = accessor(np.ascontiguousarray(rows[:, 11:13]), 'VEC2', 5126, 34962)
+            attributes['COLOR_0'] = accessor(np.ascontiguousarray(rows[:, 8:11]), 'VEC3', 5126, 34962)
         j['materials'].append({'name': name, 'pbrMetallicRoughness': {'baseColorFactor': [1, 1, 1, 1]}})
         mesh['primitives'].append({
             'attributes': attributes,
@@ -287,77 +465,90 @@ def append(path, parts):
 
 def main():
     cfg = json.load(open(sys.argv[1], encoding='utf-8'))
-    lamp = cfg['tailLamp']
+    spec = cfg['tailLamp']
     scale, offset = cfg.get('scale', 1.0), np.array(cfg.get('offset', [0, 0, 0]), float)
-
-    # --- the dish ---------------------------------------------------------------------------------------------------
-    pos, nrm = source(sys.argv[2], lamp['bowl']['node'], scale, offset)
+    pos, nrm = source(sys.argv[2], spec['bowl']['node'], scale, offset)
     mid = pos.mean(1)
-    keep = (mid[:, 0] > 0) & (mid[:, 2] >= lamp['bowl']['z'][0]) & (mid[:, 2] <= lamp['bowl']['z'][1])
-    dish = np.concatenate([pos, nrm], 2)[keep]
-    view = unit(np.array(lamp['view'], float))
-    right = unit(np.cross([0, 1.0, 0], view))
-    up = np.cross(view, right)
-
-    # --- the cover: the clear windows cut out of the red ---------------------------------------------------------------
-    pos, nrm = source(sys.argv[2], lamp['cover']['node'], scale, offset)
+    z0, z1 = spec['bowl']['z']
+    dish = np.concatenate([pos, nrm], 2)[(mid[:, 0] > 0) & (mid[:, 2] >= z0) & (mid[:, 2] <= z1)]
+    pos, nrm = source(sys.argv[2], spec['cover']['node'], scale, offset)
     mid = pos.mean(1)
-    keep = [bool(z < -1) and inside(x, y, lamp['cover']['poly']) for x, y, z in mid]
+    near = dish[:, :, 2].min() - 0.05, dish[:, :, 2].max() + 0.02
+    keep = [bool(near[0] < z < near[1]) and inside(x, y, spec['cover']['poly']) for x, y, z in mid]
     cover = np.concatenate([pos, nrm], 2)[keep]
-    bowl = ribbed(dish, lamp['ribs'], cover)
-    # A dark seal along the cover's edge: the silver must not show beside the red.
-    edge = edges_of(cover[:, :, :3], folds=False)
-    ring, bowl = split(bowl, distance(bowl.reshape(-1, 6)[:, :3], edge).reshape(-1, 3) - SEAL)
-    bowl = np.concatenate([ring, bowl])
+    cover[:, :, 3:] *= np.sign((cover[:, :, 3:] @ unit(np.array(spec['view'], float))).mean(1))[:, None, None]
+    lamp = Lamp(spec, cover, dish)
+
+    chambers = [dict(c, poly=rounded(c['outline'], 0.006)) for c in spec['chambers']]
+    pockets = [rounded(p, 0.003) for p in spec['pockets']]
+    frame = rounded(spec['frame'], 0.012)
+    parts = []
+
+    # The dish: the tray, dark along the cover's edge, open where a chamber goes through it.
+    tray = dish
+    for c in chambers:
+        tray = cut(tray, c['poly'], lamp)[0]
+    tray = refine(tray, 0.03)
+    p, n = tray.reshape(-1, 6)[:, :3], unit(tray.reshape(-1, 6)[:, 3:])
+    n = np.where((n @ -lamp.view)[:, None] < 0, -n, n)
+    edge = distance(p, edges_of(cover[:, :, :3], folds=False))
+    parts.append(rows(p, n, np.outer(np.clip(edge / 0.012, 0.05, 1), [0.75] * 3)).reshape(-1, 3, 13))
+    parts += [gasket(lamp, cover), bars(lamp, spec['bars'], chambers)]
+
+    # The frame: the cover's own shape a little deeper, open at the chambers and pockets.
+    sheet = refine(cut(cover, frame, lamp)[1], 0.04)
+    for poly in [grown(c['poly'], RIM) for c in chambers] + [grown(p, 0.0015) for p in pockets]:
+        sheet = cut(sheet, poly, lamp)[0]
+    flat = sheet.reshape(-1, 6)
+    uv = lamp.local(flat[:, :3])[:, :2]
+    parts.append(rows(lamp.at(uv, lamp.frame(uv)), unit(flat[:, 3:]), [0.8] * 3).reshape(-1, 3, 13))
+    # Its outer edge rolls down to the tray.
+    sill = [(0, 0, 0.8), (0.003, 0.06, 0.95), (0.006, 0.25, 0.9), (0.009, 0.6, 0.6), (0.01, 1, 0.25)]
+    parts.append(moulding(lamp, frame, [
+        (by, lambda uv, t=t: lamp.frame(uv) * (1 - t) + lamp.room(uv) * t, [c] * 3) for by, t, c in sill
+    ]))
+    for poly in pockets:
+        deep = lambda t: lambda uv: np.clip(lamp.frame(uv) + t, 0, np.maximum(lamp.room(uv) - 0.001, lamp.frame(uv)))
+        parts.append(moulding(lamp, poly, [
+            (0.0015, lamp.frame, [0.8] * 3), (0.0004, deep(0.0006), [0.7] * 3), (0, deep(0.002), [0.25] * 3),
+            (-0.001, deep(0.014), [0.02] * 3),
+        ]))
+        hole = refine(cut(cover, grown(poly, -0.001), lamp)[1], 0.03).reshape(-1, 6)
+        uv = lamp.local(hole[:, :3])[:, :2]
+        parts.append(rows(lamp.at(uv, deep(0.014)(uv)), unit(hole[:, 3:]), [0.02] * 3).reshape(-1, 3, 13))
+
     red = cover
-    for poly in lamp['clear']:
-        poly = np.array(poly, float)
-        area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, np.roll(poly, -1, 0)))
-        if area < 0:
-            poly = poly[::-1]
-        left, kept = red, []
-        for a, b in zip(poly, np.roll(poly, -1, 0)):  # off the outline one side at a time, what is left lies in it
-            rel = left[:, :, :3] - np.array(lamp['origin'], float)
-            u, v = rel @ right, rel @ up
-            dist = ((b[0] - a[0]) * (v - a[1]) - (b[1] - a[1]) * (u - a[0])) / np.hypot(*(b - a))
-            outside, left = split(left, dist)
-            kept.append(outside)
-        red = np.concatenate(kept)
-
-    # --- light and shade ----------------------------------------------------------------------------------------------
-    bulb, back = lamp['bulb'], lamp['reverse']
-    glass = []
-    for b in (bulb, back):
-        if 'radius' not in b:  # its bulb can't be seen
-            continue
-        at = np.array(b['at'], float)
-        base = bowl[:, :, :3].reshape(-1, 3)
-        near = np.argmin(np.linalg.norm(base - at, axis=1))
-        axis = unit(at - base[near])
-        glass.append(dome(at - axis * 2.4 * b['radius'], axis, b['radius']))
-    p, n = bowl.reshape(-1, 6)[:, :3], unit(bowl.reshape(-1, 6)[:, 3:])
-    spots, which = np.unique(np.round(np.hstack([p, n]), 4), axis=0, return_inverse=True)
-    share = ao.open_share(spots[:, :3], spots[:, 3:], dish[:, :, :3])[which.ravel()]
-    # Behind the red the reflector is dimmer: the cover's filter is a light one, so that the brake light comes through bright.
-    seen = np.stack([(p - lamp['origin']) @ right, (p - lamp['origin']) @ up], 1)
-    window = np.array([any(inside(u, v, poly) for poly in lamp['clear']) for u, v in seen])
-    share = np.where(window, share, share * RED_SHADE)
-    share = np.where(distance(p, edge) < SEAL / 2, 0.02, share)
-    stop = lit(p, n, bulb) * np.clip((bulb['top'] - p[:, 1]) / 0.02, 0, 1)
-    lo, hi = back['y']
-    white = lit(p, n, back) * np.clip((p[:, 1] - lo) / 0.01, 0, 1) * np.clip((hi - p[:, 1]) / 0.01, 0, 1)
-
-    def corners(xyz, normal, opened, a, b):
-        # Metres along the lamp, seen square on: the reflector's facets are the same size all over.
-        flat = np.stack([xyz @ right, xyz @ up], 1) * FACETS
-        return np.column_stack([xyz, normal, flat, opened, np.clip(a, 0, 1), np.clip(b, 0, 1)]).reshape(-1, 3, 11)
-
-    rows = [corners(p, n, share, stop, white)]
-    for i, g in enumerate(glass):
-        q = g.reshape(-1, 6)
-        one = np.ones(len(q))
-        rows.append(corners(q[:, :3], q[:, 3:], one, one * (i == 0), one * (i == 1)))
-    append(cfg['output'], {'tailbowl': np.concatenate(rows), 'tailred': red, 'tailgloss': cover})
+    for c in chambers:
+        floor = lambda uv, c=c: bowls(c, lamp, uv)
+        part = lambda t, c=c: lambda uv: lamp.frame(uv) * (1 - t) + bowls(c, lamp, uv) * t
+        lift = lambda t: lambda uv: lamp.frame(uv, FRAME - t)
+        lining = [0.6, 0.03, 0.03] if c.get('clear') else [0.6] * 3
+        # Outside the frame its rim stands on the tray.
+        skirt = [] if c.get('clear') else [(RIM + 0.003, lambda uv: lamp.room(uv) + 0.001, [0.35] * 3)]
+        parts.append(moulding(lamp, c['poly'], skirt + [
+            (RIM, lamp.frame, [0.8] * 3), (0.8 * RIM, lift(0.002), [0.95] * 3), (0.5 * RIM, lift(0.003), [1] * 3),
+            (0.2 * RIM, lift(0.0022), [1] * 3), (0, lift(0), lining), (-0.0003, part(0.3), np.array(lining) * 0.7),
+            (-0.0006, part(0.35), np.array(c['tint']) * 0.7), (-0.001, floor, np.array(c['tint']) * 0.3),
+        ]))
+        parts.append(reflector(c, lamp, grown(c['poly'], -0.0008)))
+        for b in c['bulbs']:
+            at = np.array([b['at']], float)
+            foot = lamp.at(at, bowls(c, lamp, at))[0]
+            axis = -lamp.view
+            for r, base, color, shares in (
+                (BULB, foot + axis * 0.004, b['color'], (b.get('stop', 0), b.get('reverse', 0))),
+                (1.6 * BULB, foot - axis * 2.4 * 1.6 * BULB + axis * 0.0055, [0.03] * 3, (0.3 * b.get('stop', 0), 0)),
+            ):
+                q = dome(base, axis, r).reshape(-1, 6)
+                parts.append(rows(q[:, :3], q[:, 3:], color, *shares).reshape(-1, 3, 13))
+        if c.get('clear'):
+            red = cut(red, c['poly'], lamp)[0]
+    bowl = np.concatenate(parts)
+    face = np.cross(bowl[:, 1, :3] - bowl[:, 0, :3], bowl[:, 2, :3] - bowl[:, 0, :3])
+    bowl, face = bowl[np.linalg.norm(face, axis=1) > 1e-10], face[np.linalg.norm(face, axis=1) > 1e-10]
+    turned = (face * bowl[:, :, 3:6].mean(1)).sum(1) < 0
+    bowl[turned] = bowl[turned][:, [0, 2, 1]]
+    append(cfg['output'], {'tailbowl': bowl, 'tailred': red, 'tailgloss': cover})
 
 
 if __name__ == '__main__':

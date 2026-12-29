@@ -11,7 +11,6 @@ import {
   RepeatWrapping,
   NoColorSpace,
   SRGBColorSpace,
-  Vector2,
   type Material,
   type Matrix4,
   type Vector3,
@@ -2628,23 +2627,21 @@ const BUILDERS: Record<PartName, () => Material> = {
   // LED strips are bright: by day the brake reads over a sunlit lens (night keeps RED_NIGHT).
   tailled: () => tailLed(0xff0000, 0.3, 2.2, RED_NIGHT),
   /**
-   * Inside of a tail lamp (glb-tail-lamp.py): the model's own dish as faceted silver, lit by its bulb. COLOR_0 = shade, the second
+   * Inside of a tail lamp (glb-tail-lamp.py): the model's own dish, silver frame, faceted bowls and bulbs, lit by its bulb. COLOR_0 = shade, the second
    * UV set = how much of the stop / tail bulb (x) and of the reversing bulb (y) each point shows. The red is the cover's (`tailred`).
    */
   tailbowl: () => {
     const m = new MeshPhysicalMaterial({
-      color: 0xd8dce2,
+      color: 0xe6e6e4,
       vertexColors: true,
-      normalMap: lensWeave().normal,
-      normalScale: new Vector2(0.38, 0.38),
       roughness: 0.2,
-      metalness: 1,
+      metalness: 0.55,
       emissive: 0xff5a3c,
       emissiveMap: bulbLevels(0),
       emissiveIntensity: 0,
     });
     // The halo sits round the part the bulb lights, not round the whole lamp.
-    m.userData.haloFrom = 0.3;
+    m.userData.haloFrom = 0.15;
     lamp(m, 1.6, bulbLevels(1), { idle: 0.1, on: 0.48 });
     m.userData.brakeLamp.reverseColor = 0xfff6ea;
     m.userData.brakeLamp.reverseOn = 0.9;

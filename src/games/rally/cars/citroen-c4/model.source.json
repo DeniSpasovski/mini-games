@@ -493,7 +493,7 @@
     "power": 1.2
   },
   "tailLamp": {
-    "$comment": "glb-tail-lamp.py: the model's own dish as a silver reflector behind its own cover, red but for the two windows. One bulb for stop and tail in the red block (three-door C4), the reversing bulb in the lower window",
+    "$comment": "glb-tail-lamp.py: the real lamp's inner parts between the model's own cover and its own dish, after photos of the car and of the open lamp: amber indicator bulb in the upper window, reversing bulb in the lower, four stop / tail bowls below, black pockets beside the windows",
     "bowl": { "node": "Phares_Phares_0", "z": [-3, 0] },
     "cover": {
       "node": "Vitre_Vitre_0",
@@ -506,39 +506,86 @@
     },
     "view": [0.55, 0.45, -0.75],
     "origin": [0.605, 1.055, -1.885],
-    "clear": [
+    "frame": [
+      [-0.106, -0.064],
+      [0.05, 0.1255],
+      [0.088, 0.158],
+      [0.103, 0.158],
+      [0.112, 0.128],
+      [0.1095, 0.098],
+      [0.0865, 0.026],
+      [0.049, -0.079],
+      [-0.03, -0.082],
+      [-0.093, -0.078]
+    ],
+    "pockets": [
       [
-        [0.005, 0.042],
-        [0.03, 0.031],
-        [0.083, 0.03],
-        [0.103, 0.1],
-        [0.105, 0.127],
-        [0.092, 0.145]
+        [-0.0657, -0.0454],
+        [-0.0387, -0.0081],
+        [-0.0497, -0.0002],
+        [-0.0767, -0.0374]
       ],
       [
-        [0.001, 0.034],
-        [0.027, 0.023],
-        [0.079, 0.023],
-        [0.049, -0.056],
-        [-0.013, -0.065],
-        [-0.056, -0.06],
-        [-0.062, -0.053]
+        [0.0044, 0.053],
+        [0.0315, 0.085],
+        [0.0239, 0.0915],
+        [-0.0032, 0.0594]
       ]
     ],
-    "ribs": { "y": [0.888, 0.982], "count": 5, "depth": 0.008 },
-    "bulb": {
-      "at": [0.61, 0.938, -1.936],
-      "radius": 0.011,
-      "near": 0.036,
-      "fill": 0.22,
-      "top": 0.985
-    },
-    "reverse": {
-      "at": [0.608, 1.033, -1.885],
-      "y": [0.985, 1.085],
-      "near": 0.035,
-      "fill": 0.2
-    }
+    "chambers": [
+      {
+        "outline": [
+          [0.005, 0.042],
+          [0.03, 0.031],
+          [0.083, 0.03],
+          [0.103, 0.1],
+          [0.105, 0.127],
+          [0.092, 0.145]
+        ],
+        "clear": true,
+        "tint": [0.36, 0.32, 0.25],
+        "depth": 0.034,
+        "facet": 0.0055,
+        "bulbs": [{ "at": [0.048, 0.062], "color": [1, 0.36, 0.03] }]
+      },
+      {
+        "outline": [
+          [-0.001, 0.03],
+          [0.0775, 0.0195],
+          [0.049, -0.056],
+          [-0.013, -0.065],
+          [-0.056, -0.06],
+          [-0.062, -0.053]
+        ],
+        "clear": true,
+        "tint": [0.36, 0.32, 0.25],
+        "depth": 0.034,
+        "facet": 0.0055,
+        "bulbs": [
+          { "at": [-0.003, -0.014], "color": [0.6, 0.6, 0.58], "reverse": 1 }
+        ]
+      },
+      {
+        "outline": [
+          [-0.106, -0.093],
+          [0.058, -0.09],
+          [0.086, -0.167],
+          [0.02, -0.176],
+          [-0.06, -0.171]
+        ],
+        "tint": [0.95, 0.95, 0.95],
+        "depth": 0.026,
+        "reach": 0.04,
+        "facet": 0.006,
+        "bulbs": [
+          { "at": [-0.05, -0.112], "color": [0.75, 0.75, 0.75], "stop": 0.6 },
+          { "at": [-0.034, -0.148], "color": [0.75, 0.75, 0.75], "stop": 0.5 },
+          { "at": [0.022, -0.112], "color": [0.75, 0.75, 0.75], "stop": 1 },
+          { "at": [0.034, -0.15], "color": [0.75, 0.75, 0.75], "stop": 0.85 }
+        ]
+      }
+    ],
+    "bars": { "chamber": 2, "v": [-0.103, -0.161], "count": 6, "width": 0.0045 }
   },
   "parts": {
     "materials": [
