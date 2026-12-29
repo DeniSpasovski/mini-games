@@ -95,6 +95,8 @@ const PART_COLORS = {
   lamphousing: '#3a3b3e',
   headled: '#fff4d6',
   reverselamp: '#e4e6e8',
+  clearribs: '#b8bcc0',
+  reverseribs: '#b8bcc0',
   redcover: '#b3151c',
   brakecover: '#b3151c',
   reflector: '#a30f17',

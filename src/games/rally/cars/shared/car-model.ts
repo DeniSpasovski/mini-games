@@ -511,6 +511,8 @@ const NO_SHADOW_PARTS = new Set([
   'brakestrip',
   'brakestripred',
   'reverselamp',
+  'clearribs',
+  'reverseribs',
   'lampclear',
   'lampred',
   'lenscover',
