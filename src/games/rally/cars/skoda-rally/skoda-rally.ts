@@ -310,6 +310,8 @@ export const skodaRally: CarDef = {
       ],
       // One glare on each light, not one between them.
       bulbGlares: true,
+      // Softer than the default: the red running light around the lens stays readable in reverse.
+      reverseHalo: 0.4,
     },
   },
 };
