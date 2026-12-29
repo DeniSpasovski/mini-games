@@ -125,6 +125,7 @@ export const RECIPES: Record<string, Recipe> = {
   bulbs: applied(cars.bulbs),
   'lamp depth': applied(cars.lampDepth),
   'dark back': applied(cars.darkBack),
+  'joined parts': applied(cars.joinedParts),
   tyre: { ...applied(cars.tyre), live: true },
   sky: { make: (src) => skyMaterial(src) },
   'lamp glare': { make: effects.lampGlare },
@@ -232,7 +233,7 @@ function worldShading(node: NodeMaterial, cast: boolean): void {
       if (!e) return null;
       const r = new RallyEnvironmentNode(e.envNode as never);
       Object.assign(r, skyOf.get(node));
-      if (node.userData.carEnv) r.reflect = cars.carReflection;
+      if (node.userData.carEnv) r.reflect = cars.reflectionOf(node);
       return r as unknown as EnvironmentNode;
     };
   }

@@ -47,6 +47,7 @@ import {
   loadImportedCar,
   splitRecolor,
 } from './car-gltf';
+import { joinPlainParts } from './join-parts';
 import { cutWipers, turnWipers, wiperSweep, type Wiper } from './wipers';
 import {
   crewLivery,
@@ -894,6 +895,7 @@ export class CarModel {
             this.body.add(obj);
             this.brakeLamps = undefined;
             this.setBrake(Math.max(0, this.brakeLevel), this.reversing); // keep the lamp state set before the import landed
+            this.owned.push(...joinPlainParts(obj)); // (after the lamps took their pieces)
             for (const m of procedural) m.visible = false;
             return true;
           })
@@ -1228,6 +1230,7 @@ export class CarModel {
     parent.updateMatrixWorld(true);
     const pivot = new Object3D();
     pivot.name = 'steering wheel';
+    pivot.userData.moves = true;
     pivot.matrixAutoUpdate = false;
     // The pivot's own frame is the car body's: undo whatever places `parent` in it.
     const base =
