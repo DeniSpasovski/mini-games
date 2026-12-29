@@ -1,6 +1,6 @@
 ---
 name: pre-report-check
-description: Checks a finished change against the repo rules before the orchestrator reports it done - scope vs the user's words, format / lint / types, the right tests (incl. the browser smoke test), times / scoring versions, licences and credits, screenshots, docs, git state, leftover servers. Read-only: reports findings, fixes nothing. Brief it with the user's exact request, the files the session changed and a dev server URL if one is running.
+description: Checks a finished change against the repo rules before the orchestrator reports it done - scope vs the user's words, format / lint / types, the right tests, times / scoring versions, licences and credits, screenshots, docs, git state, leftover servers. Read-only: reports findings, fixes nothing. Brief it with the user's exact request, the files the session changed and a dev server URL if one is running.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -20,9 +20,11 @@ server URL.
    should be a one-line diff.
 2. **Format, lint, types.** `npm run check` (type check of `src`, `tests/` and `integration-tests/`, lint, Prettier on the
    whole repo: the same gate CI runs).
-3. **Tests.** Run the script for each game touched (`npm run test:rally` / `test:hole` / `test:kaboom`, `test:shared` for
-   portal / shared code); `npm run test:integration:rally` after physics or map changes (long: say so if you skip it). When
-   rendering, shaders, loading, a map or a viewer changed and a dev server URL was given: `npm run test:smoke -- --base <url>`.
+3. **Tests.** In a cloud container (`CLAUDE_CODE_REMOTE=true`): `npm run test:fast` plus the test files for the code touched.
+   Do not run the full `test:rally`, the integration playtests or the smoke test there: CI runs them on the PR.
+   Elsewhere: the script for each game touched (`npm run test:rally` / `test:hole` / `test:kaboom`, `test:shared` for portal /
+   shared code), `npm run test:integration:rally` after physics or map changes (long), and, when rendering, shaders, loading, a
+   map or a viewer changed and a dev server URL was given, `npm run test:smoke -- --base <url>`.
    Report failures with the first error lines; say which tests you did not run and why.
 4. **Versions** (never bump, only report): name the released rally stages / cars whose times the change affects
    (`game/stage.ts`, comment above `STAGE_TIMES_VERSIONS`) so the orchestrator asks Deni; graphics / visual changes say

@@ -89,7 +89,7 @@ hole, crack and ground showing through, then start the next
 
 ## 4b. Real-data passes, then the detail pass
 
-Once the road is accepted, add what the satellite data knows, in this order (rally-maps "Real-world maps" step 2 lists the commands):
+Once the road is accepted, add what the satellite data knows, in this order (`rally-maps/real-world-maps.md` "Bake a new map" step 2 lists the commands):
 `leaf_type.py` (woods by leaf type), `canopy.py` (real trees and heights), `horizon.py` / `rivers.py`, `culverts.py` (an estimate from
 the elevation data; for now only Vodno keeps them). Check the route is unchanged after each run. Then the detail pass one topic at a
 time, each compared with the developer's pictures before the next: rock cuts and fill banks, rails, forest edge and floor, foot
