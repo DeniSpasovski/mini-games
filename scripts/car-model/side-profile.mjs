@@ -62,6 +62,8 @@ const LAMPS = new Set([
   'tail',
   'tailc',
   'tailled',
+  'runningled',
+  'brakeled',
   'reverselamp',
   'clearribs',
   'reverseribs',

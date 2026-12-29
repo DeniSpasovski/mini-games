@@ -88,6 +88,8 @@ const PART_COLORS = {
   tailc: '#c81a22',
   tailc4: '#c81a22',
   tailled: '#d01418',
+  runningled: '#d01418',
+  brakeled: '#d01418',
   seal: '#1a0a0c',
   flagblue: '#1d3a9e',
   flagwhite: '#f1f1f1',
