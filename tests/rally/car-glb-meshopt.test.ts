@@ -3,7 +3,12 @@ import { describe, expect, test } from '@rstest/core';
 import type { BufferAttribute, Group, Mesh, Material } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { MAX_ERROR, meshoptGlb } from '../../scripts/car-model/glb-meshopt.mjs';
+import {
+  MAX_ERROR,
+  meshoptGlb,
+  NO_UV,
+} from '../../scripts/car-model/glb-meshopt.mjs';
+import { partMaterial } from '../../src/games/rally/cars/shared/part-materials';
 
 /**
  * The build serves every car GLB meshopt-compressed (rsbuild.config.ts -> scripts/car-model/glb-meshopt.mjs).
@@ -37,6 +42,20 @@ const MAX: Record<string, number> = {
   color: 0, // COLOR_0 (two-tone rim, the service park cars) is stored losslessly
 };
 
+/** Parts that go without their UVs. */
+const bare = (m: Mesh): boolean =>
+  NO_UV.includes((m.material as Material).name.replace(/:2s$/, ''));
+
+test('parts without UVs have no picture', () => {
+  for (const name of NO_UV) {
+    const m = partMaterial(name)!;
+    const maps = Object.entries(m).filter(
+      ([, v]) => (v as { isTexture?: boolean } | null)?.isTexture,
+    );
+    expect([name, maps.map(([k]) => k)]).toEqual([name, []]);
+  }
+});
+
 describe.each(files)('%s', (file) => {
   test('compressed file loads as the same car', async () => {
     const plain = readFileSync(`${DIR}/${file}`);
@@ -52,6 +71,10 @@ describe.each(files)('%s', (file) => {
       const n = b[i].geometry;
       expect(n.index!.count).toBe(m.geometry.index!.count);
       for (const [key, attr] of Object.entries(m.geometry.attributes)) {
+        if (key === 'uv' && bare(m)) {
+          expect(n.hasAttribute('uv')).toBe(false);
+          continue;
+        }
         const x = (attr as BufferAttribute).array;
         const y = (n.getAttribute(key) as BufferAttribute).array;
         expect(y.length).toBe(x.length);
