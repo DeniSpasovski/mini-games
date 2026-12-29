@@ -381,6 +381,13 @@
     }
   },
   {
+    "id": "car-rimac_nevera",
+    "kind": "car",
+    "car": "rimac_nevera",
+    "file": "src/games/rally/cars/rimac-nevera/screenshots",
+    "views": ["front-34", "rear-34", "cockpit"]
+  },
+  {
     "id": "car-porsche_911_930",
     "kind": "car",
     "car": "porsche_911_930",

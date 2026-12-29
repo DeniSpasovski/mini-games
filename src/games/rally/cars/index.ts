@@ -13,6 +13,7 @@ import { normaM20Fc } from './norma-m20-fc/norma-m20-fc';
 import { pezetka } from './pezetka/pezetka';
 import { porsche911930 } from './porsche-911-930/porsche-911-930';
 import type { CarDef } from './shared/types';
+import { rimacNevera } from './rimac-nevera/rimac-nevera';
 import { skodaRally } from './skoda-rally/skoda-rally';
 import { subie22b } from './subie-22b/subie-22b';
 import { subieWrxSti } from './subie-wrx-sti/subie-wrx-sti';
@@ -27,6 +28,7 @@ export const ALL_CARS: CarDef[] = [
   lancerEvo6,
   audiQuatroGto,
   audiRs6,
+  rimacNevera,
   skodaRally,
   subie22b,
   subieWrxSti,

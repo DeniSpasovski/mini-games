@@ -975,6 +975,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
 | `merc_190`        | Mercedes 190E      | RWD   | 2.5-16 Evolution from a CC BY model (own cockpit, lamps, rim), no badges, dark grey   |
 | `peugeot_206`     | Peugeot 206        | FWD   | tuned widebody 206 from a CC BY model (own cockpit, lamps, rim), flat paint           |
 | `audi_rs6`        | Audi RS6           | AWD   | C8 RS6 Avant from a CC BY model (own cockpit, lamps, rim), flat grey paint            |
+| `rimac_nevera`    | Rimac Nevera       | AWD   | electric hypercar, 1,914 hp, from a CC BY model (own cockpit, lamps, rim), test car   |
 | `porsche_911_930` | Porsche 911 (930)  | RWD   | 1975 911 Turbo from a CC BY model (own lamps, rim), cabin from a second one, cut gaps |
 | `subie_wrx_sti`   | Subaru WRX STI     | AWD   | 2019 STI saloon from a CC BY model (own cockpit, lamps, rim), flat blue paint         |
 | `pezetka`         | Fiat 126p          | RWD   | 1970s rear-engined city car from a CC BY model (own cockpit, lamps, rim), blue-grey   |

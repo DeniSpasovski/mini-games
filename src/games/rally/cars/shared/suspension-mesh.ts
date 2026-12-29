@@ -34,6 +34,7 @@ import type { SetupPreset } from '../../physics/types';
  *   micro - rust-brown road strut (Fiat 126p)
  *   retro - white rally coil-over (Zastava 101 Rally Edition)
  *   koral - red rally coil-over (Zastava Yugo Rally)
+ *   ev    - turquoise coil-over (road geometry; Rimac Nevera)
  * The spring gets fewer, thicker coils the stiffer the rate; the whole unit is longer the more travel the preset
  * has (soft = long).
  */
@@ -56,6 +57,7 @@ export type SuspensionStyle =
   | 'micro'
   | 'retro'
   | 'koral'
+  | 'ev'
   | 'evo';
 
 export const SUSPENSION_STYLE_COLORS: Record<
@@ -81,6 +83,7 @@ export const SUSPENSION_STYLE_COLORS: Record<
   micro: { body: 0xa9652a, chrome: 0xc4c8cc },
   retro: { body: 0xe6e4de, chrome: 0xc4c8cc },
   koral: { body: 0xb3261e, chrome: 0xc4c8cc },
+  ev: { body: 0x27a59b, chrome: 0xc8ccd0 },
 };
 
 /** Installed length (m) of a unit for a preset's travel. */
