@@ -1313,6 +1313,30 @@ export class ScatterField {
     return d;
   }
 
+  /**
+   * Everything of a chunk (`chunk`, `detail`, `nearDetail`) that stands where `on` says, made without the rest: checks that
+   * ask what stands on a road (tests) look at every chunk of a map this way. Rules that move or string out what they
+   * place are made whole, so each is asked again.
+   */
+  standingOn(
+    cx: number,
+    cz: number,
+    on: (x: number, z: number) => boolean,
+  ): ScatterInstance[] {
+    const k = key(cx, cz);
+    const fixed = this.fixed.get(k) ?? [];
+    return [
+      ...clearTrunks(
+        drain(this.generateSteps(cx, cz, this.rules, 0, on)),
+        fixed,
+        this.fixedColliders.get(k) ?? [],
+      ),
+      ...fixed,
+      ...drain(this.generateSteps(cx, cz, this.detailRules, 1000, on)),
+      ...drain(this.generateSteps(cx, cz, this.nearRules, 2000, on)),
+    ].filter((i) => on(i.x, i.z));
+  }
+
   /** Drop generated chunks farther than `radius` from (x,z): a long stage keeps only what is near (regenerated on return). */
   pruneChunks(x: number, z: number, radius: number): void {
     const cs = this.chunkSize;
@@ -1339,12 +1363,13 @@ export class ScatterField {
       }
   }
 
-  /** A chunk's instances of `rules`, yielding every `SLICE` candidate points. */
+  /** A chunk's instances of `rules`, yielding every `SLICE` candidate points (`on`: only there, `standingOn`). */
   private *generateSteps(
     cx: number,
     cz: number,
     rules: ScatterRule[],
     salt: number,
+    on?: (x: number, z: number) => boolean,
   ): Generator<void, ScatterInstance[]> {
     // Detail (salt 1000, near detail 2000) is only generated near the camera -> use the cached heightfield.
     const ground = salt >= 1000 ? this.near : this.hf;
@@ -1405,6 +1430,11 @@ export class ScatterField {
       const minPath = rule.minPathDist ?? (solid ? 1.5 : 0.4);
       const nearRoad = tree ? undefined : getAssetMeta(rule.asset).nearRoad;
       const extra = this.extraRules.has(rule);
+      // (not for a rule that draws from `rng` further down, or places off the drawn point)
+      const only =
+        rule.outcrop || rule.ditchTop || (tree && this.ctx.treeCrownHigh)
+          ? undefined
+          : on;
       for (let i = 0; i < count; i++) {
         if (
           ++tested % SLICE_CHECK === 0 &&
@@ -1462,6 +1492,7 @@ export class ScatterField {
             : rng.next() * Math.PI * 2;
         const tiltA = rng.next() * Math.PI * 2;
         const tiltM = ((rule.tilt ?? 0) * Math.PI) / 180;
+        if (only && !only(x, z)) continue;
         if (rule.mask) {
           const g = rule.mask.group;
           const m = this.maskNoise.fbm(
