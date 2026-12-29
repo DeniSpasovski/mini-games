@@ -33,6 +33,7 @@ import type { MapDef } from '../maps/shared/types';
 import { mapPaving, pavingTile, type PavingId } from './paving';
 import { loadQuality } from './quality';
 import { getTexture } from './textures';
+import { freePicture } from './free-arrays';
 import { gpuMaterial } from './gpu/switch';
 import { type Surfacing, SURFACINGS } from '../world/v2/props';
 
@@ -300,6 +301,7 @@ function junctionLayers(
   t.generateMipmaps = true;
   t.anisotropy = s.map.anisotropy;
   t.needsUpdate = true;
+  freePicture(t);
   layered.set(key, t);
   return t;
 }

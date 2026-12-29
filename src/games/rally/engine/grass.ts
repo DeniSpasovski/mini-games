@@ -13,6 +13,8 @@ import {
   SRGBColorSpace,
   type Texture,
 } from 'three';
+import { freePicture } from './free-arrays';
+import { smallLevels } from './small-pictures';
 import { Rng } from '../../../shared/rng';
 import { coverageMips } from '../trees/materials';
 import { merge } from './geo';
@@ -204,6 +206,8 @@ export function plantSheet(id: PlantSheet): Texture {
   const fill = (data: Uint8Array) => {
     dt.image = { data, width: w, height: h };
     dt.mipmaps = coverageMips(data, w, h, false).main;
+    smallLevels(dt);
+    freePicture(dt);
     dt.needsUpdate = true;
   };
   if (typeof Image !== 'undefined' && typeof document !== 'undefined') {

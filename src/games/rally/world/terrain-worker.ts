@@ -29,6 +29,7 @@ const modules = Promise.all([
   import('./shader-grass'),
   import('./plant-samples'),
   import('./gen-cache'),
+  import('../maps/shared/near-roads'),
 ]);
 
 type World = InstanceType<Awaited<typeof modules>[2]['World']>;
@@ -53,16 +54,15 @@ function worldFor(s: TerrainScope): Promise<World> {
       key,
       world: modules.then(async (m) => {
         const [maps, season, { World }, , , scatter, , , , , grass] = m;
+        const { roadsNear } = m[13];
         const map = await maps.loadMapDef(s.map);
         scatter.setGpuGrass(!!s.gpuGrass);
         grass.tellShaderGrass(!!s.shaderGrass);
-        const world = new World(
-          season.mapInSeason(map, s.season),
+        return new World(
+          roadsNear(season.mapInSeason(map, s.season), s.roadsWithin),
           s.stage,
           !s.everyTree,
         );
-        if (world.gen.net) world.gen.net.loadWithin = s.roadsWithin;
-        return world;
       }),
     };
   }

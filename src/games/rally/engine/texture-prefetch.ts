@@ -219,14 +219,16 @@ const NETWORK: TextureId[] = [
   'sidewalk',
 ];
 
-const pool = new WorkerPool<TextureResult>(
-  () =>
-    new Worker(new URL('./texture-worker.ts', import.meta.url), {
-      type: 'module',
-    }),
-  undefined,
-  'textures',
-);
+const makePool = () =>
+  new WorkerPool<TextureResult>(
+    () =>
+      new Worker(new URL('./texture-worker.ts', import.meta.url), {
+        type: 'module',
+      }),
+    undefined,
+    'textures',
+  );
+let pool: WorkerPool<TextureResult> | undefined;
 
 const storeKey = (mapId: string) => `rally.textures.${mapId}`;
 
@@ -265,7 +267,11 @@ export function prefetchTextures(mapId: string, network: boolean): void {
       drawableInWorker(texture) &&
       !pavingImage(texture)
     )
-      pool.post({ texture }, [], (r) => {
+      (pool ??= makePool()).post({ texture }, [], (r) => {
         if (r?.bitmap) primeTexture(texture, r.bitmap);
+        // (all drawn: idle workers would stay for the whole stage)
+        if (pool?.busy) return;
+        pool?.close();
+        pool = undefined;
       });
 }

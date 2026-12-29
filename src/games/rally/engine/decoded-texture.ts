@@ -1,4 +1,5 @@
 import { Texture } from 'three';
+import { decodeSmall, pictureSize } from './small-pictures';
 
 /**
  * A texture from an image file's bytes, decoded off the main thread: the graphics card given an `<img>` has it decoded
@@ -23,6 +24,17 @@ export function decodedTexture(
         new Blob([bytes as Uint8Array<ArrayBuffer>], { type }),
         { premultiplyAlpha: 'none', colorSpaceConversion: 'none' },
       );
+      const { width: w, height: h } = bitmap;
+      if (pictureSize(w, h)[0] !== w) {
+        // (a browser that cannot keeps the whole one)
+        const less = await createImageBitmap(bitmap, decodeSmall(w, h)).catch(
+          () => null,
+        );
+        if (less) {
+          bitmap.close();
+          bitmap = less;
+        }
+      }
       tex.image = bitmap;
       tex.source.dataReady = true;
       tex.needsUpdate = true;

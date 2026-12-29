@@ -681,6 +681,8 @@ export interface NetworkDef {
   loadFirst?: number[];
   /** How near the car (m) a road outside `loadFirst` is built in a race, where it shows (default: never; not on Low). */
   raceReach?: number;
+  /** Of the plain roads in `loadFirst` only those this near the stage road (m): set by `roadsNear` (maps/shared/near-roads.ts). */
+  within?: number;
   /** The gores of the ramps leaving / joining the stage road hatched in white (paint between their edge lines). */
   goreHatch?: boolean;
   /** Groups of white bars across the stage road's lanes (m along: the first bar of each group; 5 bars, 4 m apart). */

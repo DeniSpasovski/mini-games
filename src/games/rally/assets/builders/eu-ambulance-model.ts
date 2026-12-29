@@ -3,9 +3,9 @@ import {
   Material,
   MeshStandardMaterial,
   SRGBColorSpace,
-  TextureLoader,
   type BufferGeometry,
 } from 'three';
+import { loadPicture } from '../../engine/small-pictures';
 import { EU_AMBULANCE_DATA } from './eu-ambulance.data';
 import atlasUrl from './eu-ambulance.jpg';
 import { vehicleModel, type StreetCarShape } from './street-car-models';
@@ -34,7 +34,7 @@ export function euAmbulanceMaterial(): Material {
   if (material) return material;
   let map = null;
   if (typeof document !== 'undefined') {
-    map = new TextureLoader().load(atlasUrl);
+    map = loadPicture(atlasUrl);
     // glTF uv: origin top left.
     map.flipY = false;
     map.anisotropy = 4;
