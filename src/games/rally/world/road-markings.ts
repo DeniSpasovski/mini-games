@@ -7,6 +7,7 @@ import {
   Mesh,
   MeshStandardMaterial,
 } from 'three';
+import { countryWear } from '../engine/paving';
 import { getTexture } from '../engine/textures';
 import type { RoadMarking } from '../maps/shared/types';
 import type { World } from './world';
@@ -262,7 +263,10 @@ function paintMesh(
 
 /** The road's paint (RoadDef.markings) as meshes: one for the lines, one per arrow kind. */
 export function roadMarkingsMesh(world: World): Group | undefined {
-  const markings = world.map.road.markings;
+  // (a country paving lays the map's repairs itself, from its scans: world/stage-wear.ts `markedSpots`)
+  const markings = world.map.road.markings?.filter(
+    (m) => m.kind !== 'patch' || !countryWear(),
+  );
   if (!markings?.length) return undefined;
   const paint = roadPaint(world.road, markings, (x, z) =>
     world.analytic.height(x, z),
