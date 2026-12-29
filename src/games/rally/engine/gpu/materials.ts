@@ -126,6 +126,7 @@ export const RECIPES: Record<string, Recipe> = {
   'lamp depth': applied(cars.lampDepth),
   'dark back': applied(cars.darkBack),
   'joined parts': applied(cars.joinedParts),
+  'panel gap': applied(cars.panelGap),
   tyre: { ...applied(cars.tyre), live: true },
   sky: { make: (src) => skyMaterial(src) },
   'lamp glare': { make: effects.lampGlare },

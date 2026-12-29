@@ -39,6 +39,7 @@ const MAX: Record<string, number> = {
   position: MAX_ERROR.POSITION,
   normal: MAX_ERROR.NORMAL,
   uv: MAX_ERROR.TEXCOORD_0,
+  uv1: 0, // TEXCOORD_1 (a tail lamp's bulb light): losslessly
   color: 0, // COLOR_0 (two-tone rim, the service park cars) is stored losslessly
 };
 
