@@ -225,6 +225,8 @@ const HEAD_OFF = 0.04;
 export interface LampNight {
   idle: number;
   on: number;
+  /** The same by day in rain / fog, instead of the levels worked out from `on`. */
+  day?: { idle: number; on: number };
 }
 
 /**
@@ -233,6 +235,7 @@ export interface LampNight {
  * `night` = the emissive intensities with the lights fully on (default: the idle glow rises by `TAIL_NIGHT_GLOW`, the
  * brake stays `on`). Night tone mapping (AgX) washes a bright red out to salmon pink, so red lamps keep both low there.
  * `idleGlow` = the emissive map while the brake is up (the running lamp's part of the glow map: the rest lights with the brake).
+ * A sheet lamp can add `reverseRunning` / `reverseBrake`: the maps in reverse gear with the lights on / the brake down (`ONE_BULB`).
  */
 function lamp(
   m: MeshPhysicalMaterial,
@@ -505,6 +508,7 @@ const CLEAR_FROM_ROW = 290;
 const REVERSE_HALO = new Set([
   'subie_wrx_sti_lamps.png',
   'subie_22b_lamps.png',
+  'skoda_rally_lamps.png',
 ]);
 /**
  * Head lamp sheet areas [u0, v0, u1, v1, glow colour] (v down, painted in order) drawn as flat swatches: a bulb / projector
@@ -534,6 +538,32 @@ const paleRed = (r: number, gr: number, b: number): boolean =>
  */
 const HOT_SKIP: Record<string, [number, number, number, number][]> = {
   'lancer_evo_6_lamps.png': [[320, 240, 372, 384]],
+};
+/**
+ * Sheet area (x0, y0, x1, y1, sheet pixels) of a clear reversing lens whose photo has dark and warm reflections (Skoda): the
+ * whole lens lights in reverse with its own shading, and none of it glows red.
+ */
+const REVERSE_LENS: Record<string, [number, number, number, number]> = {
+  'skoda_rally_lamps.png': [262, 216, 478, 306],
+};
+/**
+ * Tail lamps whose running and brake light come from the same bulb (5 / 21 W, Skoda): the whole red lens lights in both, clearly
+ * brighter with the brake.
+ */
+const ONE_BULB = new Set(['skoda_rally_lamps.png']);
+const ONE_BULB_NIGHT: LampNight = {
+  idle: 0.13,
+  on: 0.6,
+  day: { idle: 0.3, on: 1.15 },
+};
+/** Share of the brake map's red in the `ONE_BULB` running light under a lit reversing lens (drawn at the lamp's full level). */
+const REVERSE_RUNNING = (ONE_BULB_NIGHT.idle / 1.2) ** (1 / 2.2);
+/**
+ * Tint of a sheet that is a bright photo of the lamp: it carries its own daylight, so lit again by the sun it looks milky (Skoda).
+ * The glow is not tinted.
+ */
+const SHEET_TINT: Record<string, number> = {
+  'skoda_rally_lamps.png': 0xbcbcbc,
 };
 const srcSheets = new Map<string, Promise<HTMLImageElement>>();
 
@@ -673,8 +703,12 @@ function srcPart(name: string): Material {
   const clear = kind === 'tail' && CLEAR_INTERIOR.has(file);
   // Any other tail sheet: the deep red lens glows, its bulb / LED hot spots (the pale pink parts of the photo
   // the sheet was made from) at full, and the running light is the hot spots alone.
-  const split = kind === 'tail' && !running && !clear;
+  const oneBulb = kind === 'tail' && ONE_BULB.has(file);
+  const split = kind === 'tail' && !running && !clear && !oneBulb;
   const idleGlow = running || split ? blank('#000') : undefined;
+  // The white reversing lens together with the dim running light / the brake light.
+  const reverseRunning = oneBulb ? blank('#000') : undefined;
+  const reverseBrake = oneBulb ? blank('#000') : undefined;
   const loaded = sheetFor(file)
     .then((img) => {
       const g = (map.image as HTMLCanvasElement).getContext('2d')!;
@@ -711,6 +745,13 @@ function srcPart(name: string): Material {
           ([x0, y0, x1, y1]) => x >= x0 && x < x1 && y >= y0 && y < y1,
         );
       };
+      const inReverseLens = (n: number): boolean => {
+        if (!REVERSE_LENS[file]) return false;
+        const [x0, y0, x1, y1] = REVERSE_LENS[file];
+        const x = n % SRC_SIZE;
+        const y = (n / SRC_SIZE) | 0;
+        return x >= x0 && x < x1 && y >= y0 && y < y1;
+      };
       // `red` = glow in pure red at the sheet's red level (a tail lamp's sheet colour is often orange or pink once it glows).
       const paint = (
         t: CanvasTexture,
@@ -723,7 +764,9 @@ function srcPart(name: string): Material {
         const reds = new Float32Array(px.length / 4);
         for (let i = 0; i < px.length; i += 4) {
           vs[i >> 2] =
-            f(px[i], px[i + 1], px[i + 2], i >> 2) * (px[i + 3] / 255);
+            red && inReverseLens(i >> 2)
+              ? 0
+              : f(px[i], px[i + 1], px[i + 2], i >> 2) * (px[i + 3] / 255);
           reds[i >> 2] = px[i];
         }
         if (red && HOLE_FILL.has(file)) fillHoles(vs, reds);
@@ -771,13 +814,27 @@ function srcPart(name: string): Material {
                   : 0,
             true,
           );
-        paint(reverseGlow!, (r, gr, b, n) =>
-          (!lens || lens[n]) &&
-          Math.max(r, gr, b) - Math.min(r, gr, b) < 40 &&
-          lum(r, gr, b) > 0.6
+        paint(reverseGlow!, (r, gr, b, n) => {
+          if (REVERSE_LENS[file])
+            return inReverseLens(n) ? lum(r, gr, b) ** 0.4 : 0;
+          return (!lens || lens[n]) &&
+            Math.max(r, gr, b) - Math.min(r, gr, b) < 40 &&
+            lum(r, gr, b) > 0.6
             ? 1
-            : 0,
-        );
+            : 0;
+        });
+        for (const [t, red] of [
+          [reverseRunning, REVERSE_RUNNING],
+          [reverseBrake, 1],
+        ] as const) {
+          if (!t) continue;
+          const c = (t.image as HTMLCanvasElement).getContext('2d')!;
+          c.drawImage(reverseGlow!.image as HTMLCanvasElement, 0, 0);
+          c.globalCompositeOperation = 'lighter';
+          c.globalAlpha = red;
+          c.drawImage(glow.image as HTMLCanvasElement, 0, 0);
+          t.needsUpdate = true;
+        }
       }
       // Head lamp: the neutral pixels (bulb, reflector, clear lens) light up, the amber indicator stays dark. A lit lamp fills
       // its whole lens, so the darker reflector / projector greys glow too (`** 0.4`), the black housing hardly.
@@ -804,6 +861,7 @@ function srcPart(name: string): Material {
     .catch(() => {}); // no sheet: the dark placeholder stays
   const m = new MeshPhysicalMaterial({
     map,
+    color: SHEET_TINT[file] ?? 0xffffff,
     emissive: 0xffffff,
     emissiveMap: glow,
     emissiveIntensity: clear ? 0.02 : kind === 'tail' ? 0.35 : 0.5,
@@ -825,9 +883,16 @@ function srcPart(name: string): Material {
     m,
     1.2,
     reverseGlow,
-    running ? RUNNING_BODY_NIGHT : split ? SPLIT_NIGHT : LENS_NIGHT,
+    running
+      ? RUNNING_BODY_NIGHT
+      : split
+        ? SPLIT_NIGHT
+        : oneBulb
+          ? ONE_BULB_NIGHT
+          : LENS_NIGHT,
     idleGlow,
   );
+  Object.assign(m.userData.brakeLamp, { reverseRunning, reverseBrake });
   if (SOLID_CENTRE.has(file)) m.userData.brakeLamp.solidCentre = true;
   return m;
 }
