@@ -37,23 +37,23 @@ const REAR: AxleDef = {
 };
 
 /**
- * Competition brakes on the road car's layout: vented front discs, solid discs in place of the rear drums. Balance
- * towards the rear: with more front brake the short, light car locks its front wheels into downhill hairpins.
+ * Modern brakes, the size the small hot Fiats of today carry: vented front discs with four-piston calipers and solid
+ * rear discs, on rally pads. Strong enough to reach the tarmac tyres' limit, where the ABS takes over.
  */
 const BRAKES: BrakeSet = {
   front: {
     type: 'vented',
-    diameter: 0.257,
+    diameter: 0.284,
     thickness: 0.022,
-    pad: 'sport',
-    clamp: 10000,
+    pad: 'rally',
+    clamp: 8800,
   },
   rear: {
     type: 'solid',
-    diameter: 0.227,
+    diameter: 0.24,
     thickness: 0.011,
-    pad: 'sport',
-    clamp: 4200,
+    pad: 'rally',
+    clamp: 4000,
   },
 };
 
@@ -105,8 +105,6 @@ export const zastavaRally: CarDef = {
     cabin: 'stripped',
   },
   physics: {
-    noTractionControl: true,
-    noAbs: true,
     mass: 810,
     length: 3.88,
     width: 1.7,
