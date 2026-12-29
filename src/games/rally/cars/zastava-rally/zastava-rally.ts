@@ -37,23 +37,23 @@ const REAR: AxleDef = {
 };
 
 /**
- * Modern brakes, the size the small hot Fiats of today carry: vented front discs with four-piston calipers and solid
- * rear discs, on rally pads. Strong enough to reach the tarmac tyres' limit, where the ABS takes over.
+ * Brakes the size of a 1990s hot hatch's: vented front discs, solid rear discs, sport pads, and ABS. They stop
+ * the car a little later than the Lancer, on narrower tyres.
  */
 const BRAKES: BrakeSet = {
   front: {
     type: 'vented',
-    diameter: 0.284,
+    diameter: 0.257,
     thickness: 0.022,
-    pad: 'rally',
-    clamp: 8800,
+    pad: 'sport',
+    clamp: 10800,
   },
   rear: {
     type: 'solid',
     diameter: 0.24,
     thickness: 0.011,
-    pad: 'rally',
-    clamp: 4000,
+    pad: 'sport',
+    clamp: 4300,
   },
 };
 
