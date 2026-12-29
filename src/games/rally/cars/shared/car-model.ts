@@ -472,10 +472,12 @@ const RECESS_SHADE = 0.12;
 
 /** Imported-model parts that never cast a shadow (hidden by the body's own shadow or too small to show). */
 const NO_SHADOW_PARTS = new Set([
+  'cabin',
   'interior',
   'interiorgrey',
   'cage',
   'glass',
+  'gap',
   'lamphousing',
   'headled',
   'tailled',
@@ -496,6 +498,9 @@ const NO_SHADOW_PARTS = new Set([
   'amber',
   'reflector',
   'tailweave',
+  'lensweave',
+  'amberweave',
+  'clearweave',
   'smokedred',
 ]);
 
