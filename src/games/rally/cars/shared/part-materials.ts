@@ -517,6 +517,13 @@ const paleRed = (r: number, gr: number, b: number): boolean =>
 const HOT_SKIP: Record<string, [number, number, number, number][]> = {
   'lancer_evo_6_lamps.png': [[320, 240, 372, 384]],
 };
+/**
+ * Sheet area (x0, y0, x1, y1, sheet pixels) of a clear reversing lens whose photo has dark and warm reflections (Skoda): the
+ * whole lens lights in reverse with its own shading, and none of it glows red.
+ */
+const REVERSE_LENS: Record<string, [number, number, number, number]> = {
+  'skoda_rally_lamps.png': [262, 216, 478, 306],
+};
 const srcSheets = new Map<string, Promise<HTMLImageElement>>();
 
 function sheetFor(file: string): Promise<HTMLImageElement> {
@@ -693,6 +700,13 @@ function srcPart(name: string): Material {
           ([x0, y0, x1, y1]) => x >= x0 && x < x1 && y >= y0 && y < y1,
         );
       };
+      const inReverseLens = (n: number): boolean => {
+        if (!REVERSE_LENS[file]) return false;
+        const [x0, y0, x1, y1] = REVERSE_LENS[file];
+        const x = n % SRC_SIZE;
+        const y = (n / SRC_SIZE) | 0;
+        return x >= x0 && x < x1 && y >= y0 && y < y1;
+      };
       // `red` = glow in pure red at the sheet's red level (a tail lamp's sheet colour is often orange or pink once it glows).
       const paint = (
         t: CanvasTexture,
@@ -705,7 +719,9 @@ function srcPart(name: string): Material {
         const reds = new Float32Array(px.length / 4);
         for (let i = 0; i < px.length; i += 4) {
           vs[i >> 2] =
-            f(px[i], px[i + 1], px[i + 2], i >> 2) * (px[i + 3] / 255);
+            red && inReverseLens(i >> 2)
+              ? 0
+              : f(px[i], px[i + 1], px[i + 2], i >> 2) * (px[i + 3] / 255);
           reds[i >> 2] = px[i];
         }
         if (red && HOLE_FILL.has(file)) fillHoles(vs, reds);
@@ -753,13 +769,15 @@ function srcPart(name: string): Material {
                   : 0,
             true,
           );
-        paint(reverseGlow!, (r, gr, b, n) =>
-          (!lens || lens[n]) &&
-          Math.max(r, gr, b) - Math.min(r, gr, b) < 40 &&
-          lum(r, gr, b) > 0.6
+        paint(reverseGlow!, (r, gr, b, n) => {
+          if (REVERSE_LENS[file])
+            return inReverseLens(n) ? lum(r, gr, b) ** 0.4 : 0;
+          return (!lens || lens[n]) &&
+            Math.max(r, gr, b) - Math.min(r, gr, b) < 40 &&
+            lum(r, gr, b) > 0.6
             ? 1
-            : 0,
-        );
+            : 0;
+        });
       }
       // Head lamp: the neutral pixels (bulb, reflector, clear lens) light up, the amber indicator stays dark. A lit lamp fills
       // its whole lens, so the darker reflector / projector greys glow too (`** 0.4`), the black housing hardly.
