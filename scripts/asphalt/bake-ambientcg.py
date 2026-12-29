@@ -155,7 +155,7 @@ def german_road():
     global rng
     rng = np.random.default_rng(77)
     out = os.path.join(os.path.dirname(OUT.rstrip(os.sep)), 'glasbach')
-    for name, mean, grain_k in (('parkway', 90, 0.95), ('street', 84, 1.05)):
+    for name, mean, grain_k in (('parkway', 80, 1.55), ('street', 76, 1.65)):
         save(tile('Asphalt023L', 1024, mean, (1.035, 1.0, 0.935), grain_k, np.ones((1024, 1024), np.float32), 0),
              name, out=out)
 
