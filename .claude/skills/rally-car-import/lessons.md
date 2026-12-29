@@ -129,6 +129,8 @@ Get a photo of the lamp, and of its inside, first.
 
 - Judge a lamp beside a photo of the real one, on a red and a white livery: the same lens looks grey on red paint. Chrome behind a red
   cover turns it pink: `lamphousing` behind red, chrome only behind the clear reversing lens.
+- Clear cover over a red tail lamp: `tailgloss` (reflections only), not `lensclear`, which whitens the red; `redhousing` round the lenses,
+  `tailled` for the lenses.
 - `src:lamp:<png>`: head lamp, bright pixels glow. Add `:mirror` for modelled bowls with a plain sheet, then run `bake-lamp-ao.py` (`lampAo`), or they wash out.
 - `src:tail:<png>`: brake lamp, red pixels brake, neutral white reverses. `:<x>,<y>` limits the reversing glow to that lens (`cars/subie-wrx-sti/`).
 - `src:reverse:<png>`: reversing lamp behind red glass (`cars/audi-rs6/`).
