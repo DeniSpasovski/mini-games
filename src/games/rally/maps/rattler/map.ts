@@ -174,11 +174,10 @@ const DEEP_WOODS = ['trees', 'beech', 'pine', 'hemlock', 'plantation', 'birch'];
  * keeps its first 15 m (about three rows) as trees, the rest are impostors (the meadows' cost).
  */
 const DEEP = { from: 40, keep: 0.3, woods: DEEP_WOODS, rows: 15 };
-/** The tall woods' rules thinned deep in the stand (`ScatterRule.deep`). */
+/** The tall woods' and the plantation's rules thinned deep in the stand (`ScatterRule.deep`). */
 function thinWoods(rules: ScatterRule[]): ScatterRule[] {
   return rules.map((r) =>
-    /_tree$|^white_pine$/.test(r.asset) &&
-    !r.rows &&
+    /_tree$|^(white|plantation)_pine$/.test(r.asset) &&
     r.maxRoadDist === undefined &&
     r.cover?.every((c) => DEEP_WOODS.includes(c))
       ? { ...r, deep: DEEP }

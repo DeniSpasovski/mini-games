@@ -591,6 +591,29 @@ export function paving(
 }
 
 /**
+ * A country road's patches, potholes and cracks (`mats.wear`, world/v2/mesh-base.ts): close up, the same scanned stones
+ * as the asphalt under them (`grain`, ./asphalt.ts), or they lie smooth over it.
+ */
+export function wear(node: NodeMaterial): void {
+  groundMaterial(node, () => {
+    const rough = float(
+      (node as unknown as { roughness: number }).roughness,
+    ).toVar();
+    const at = positionWorld.xz as unknown as V2;
+    const near = grainNear(at).toVar() as unknown as F;
+    const grainAt = grainFooting(at);
+    If(near.greaterThan(0), () => {
+      // (a level grey in: only the scan's stones, none of the flattening - the atlas's clear texels would darken a blur)
+      const flat = vec3(0.1) as unknown as V3;
+      const close = grain(near, grainAt, flat, () => flat);
+      colour.rgb.mulAssign(close.tone);
+      rough.mulAssign(close.rough);
+    });
+    return { colour: vec3(1) as unknown as V3, rough };
+  });
+}
+
+/**
  * A mown lawn on a mesh of its own (`lawn`, world/v2/mesh-base.ts): blades `height` m high and `apart` m from each other near
  * the camera, as the ground has. The tile's own printed blades blur away under them.
  */

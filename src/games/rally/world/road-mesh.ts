@@ -50,7 +50,11 @@ import {
   WEAR_TEX,
   type WearMouth,
 } from './road-wear';
-import { hashString } from '../../../shared/rng';
+import { hashString, Rng } from '../../../shared/rng';
+import { countryWear, crackClimb, mapPaving } from '../engine/paving';
+import { countrySpots, markedSpots, ribbonWear } from './stage-wear';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { netMaterial } from './v2/net-material';
 import { SPLAT_DIRT, SPLAT_GRAVEL, SPLAT_ROCK } from './terrain-gen';
 import { gantryMeshJob } from './gantry-mesh';
 import { goreMeshJob } from './gore-mesh';
@@ -121,6 +125,16 @@ export const texLength = (t: RoadTexture): number =>
       : 7;
 export { pathTexture };
 const SEGMENT = 64; // samples per mesh
+/** Segments whose wear shares a mesh. */
+const WEAR_RUN = 16;
+/** Stage tiles of old asphalt, which carry a country road's wear (not the re-laid `road_tarmac_new`). */
+const OLD_TEX: ReadonlySet<string> = new Set([
+  'road_tarmac',
+  'road_tarmac_kerbed',
+  'road_tarmac_lines',
+  'road_tarmac_plain',
+  'road_tarmac_plain_kerbed',
+]);
 
 const roadMaterials = new Map<string, MeshStandardMaterial>();
 
@@ -139,7 +153,7 @@ export function getRoadMaterial(
   // The stage road's rally tarmac wears (world/road-wear.ts; its mesh has the attributes).
   const wear = layer === 0 && WEAR_TEX.has(texture);
   // (the map's own tone too: a second map built in the same page gets its own materials)
-  const key = `${texture}:${layer}:${junction ?? ''}:${tone}:${mapRoadTone()}:${mapRoadCanopy()}`;
+  const key = `${texture}:${layer}:${junction ?? ''}:${tone}:${mapRoadTone()}:${mapRoadCanopy()}:${mapPaving()}`;
   let m = roadMaterials.get(key);
   if (!m) {
     const baked = isRoadSurface(texture);
@@ -1100,9 +1114,21 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
   const tWear = performance.now();
   const wear = stageRoadWear(world, line);
   roadJobMs.wear = performance.now() - tWear;
+  const density = countryWear();
+  const halfAt = (s: number) =>
+    sides.l[Math.min(samples.length - 1, Math.round(s))];
+  const rng = new Rng(0x51a6e);
+  const spots = density
+    ? countrySpots(rng, 4, world.road.length - 4, halfAt, density, crackClimb)
+    : [];
+  // (the repairs the map marks itself, in the same scans: road-markings.ts leaves them to us)
+  const marked = density
+    ? markedSpots(rng, world.map.road.markings ?? [], halfAt)
+    : [];
   // (the last segment also draws the asphalt past the road's end; what the road carries per sample holds its last value)
   const last = samples.length - 1;
   const rowsAt = [...samples, ...pavedOn(world)];
+  const wearParts: BufferGeometry[] = [];
   for (const [si, start] of starts.entries()) {
     const end = starts[si + 1] ?? rowsAt.length - 1;
     const rows = end - start + 1;
@@ -1298,6 +1324,40 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
     // Before the terrain (0): its fragments under the road fail the depth test and are never shaded.
     mesh.renderOrder = -0.2;
     group.add(mesh);
+    // Patches and cracks on the old asphalt (not on a re-laid stretch), draped on this stretch's own rows.
+    const here = OLD_TEX.has(segTex) ? [...spots, ...marked] : marked;
+    if (here.length) {
+      const g = ribbonWear(
+        {
+          dist: Array.from({ length: rows }, (_, r) => rowsAt[start + r].dist),
+          lats: (r) => {
+            const i = Math.min(start + r, last);
+            return ACROSS.map((a) => a * (a >= 0 ? sides.l[i] : sides.r[i]));
+          },
+          at: (r, c) => {
+            const v = (r * cols + c) * 3;
+            return [pos[v], pos[v + 1], pos[v + 2]];
+          },
+        },
+        here,
+      );
+      if (g) wearParts.push(g);
+    }
+    // (a few stretches' wear in one mesh: a draw call each would cost more than it culls)
+    const material = netMaterial('wear');
+    if (
+      wearParts.length &&
+      material &&
+      (si % WEAR_RUN === WEAR_RUN - 1 || si === starts.length - 1)
+    ) {
+      const wearMesh = new Mesh(mergeGeometries(wearParts.splice(0)), material);
+      wearMesh.geometry.computeBoundingSphere();
+      wearMesh.receiveShadow = true;
+      wearMesh.matrixAutoUpdate = false;
+      wearMesh.renderOrder = -0.2;
+      wearMesh.name = 'stage:wear';
+      group.add(wearMesh);
+    }
     yield;
   }
   const dirt = surfaceFadeMesh(world, line);

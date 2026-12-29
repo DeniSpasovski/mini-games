@@ -51,3 +51,24 @@ test('a grass tile waits for the job in hand, not for the ground tiles before it
   ]);
   expect(done.length).toBe(8);
 });
+
+test('ground asked for early waits for what is wanted now', async () => {
+  const { LANE, TerrainJobs } =
+    await import('../../src/games/rally/world/terrain-jobs');
+  const jobs = new TerrainJobs({
+    map: 'test',
+    stage: 'test',
+    season: 'summer',
+  });
+  const order: string[] = [];
+  const ask = (name: string, lane?: number) =>
+    jobs.chunk(0, 0, () => order.push(name), lane);
+  sent.length = 0;
+  for (const n of ['a', 'b', 'c']) ask(`early ${n}`, LANE.early);
+  ask('now');
+  jobs.grass(0, 0, () => order.push('grass'));
+  let next = sent[0].id;
+  for (let i = 0; i < 6; i++) worker.onmessage!({ data: { id: next++ } });
+  // (the worker has had its first two already)
+  expect(order).toEqual(['early a', 'early b', 'grass', 'now', 'early c']);
+});
