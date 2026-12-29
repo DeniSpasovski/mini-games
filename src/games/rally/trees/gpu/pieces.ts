@@ -59,6 +59,7 @@ import {
 import {
   leafDepthNode,
   leafNode,
+  leafStyle,
   pieceKeep,
   sourceOf,
   turn,
@@ -86,6 +87,8 @@ const FILL = 0.92;
 /** How much of the way back they come a frame. */
 const REFILL = 0.05;
 const CARD_ROWS = 5;
+/** Of a style's pictures, 4 each (`cards`). */
+const CORNERS = CLUSTER_COLS * CLUSTER_ROWS * 4;
 const WOOD_FLOATS = 15;
 /** Sides a ring is drawn with: 2 = a flat strip turned to the camera, the rest a tube's own (trees/mesh.ts) or fewer. */
 const SIDES = [2, 3, 4, 6, 8, 12];
@@ -276,10 +279,7 @@ export class TreeShapes {
     );
     const { styles, barks } = this;
     this.corners = styles.map(() =>
-      Array.from(
-        { length: CLUSTER_COLS * CLUSTER_ROWS * 4 },
-        () => new Vector4(),
-      ),
+      Array.from({ length: CORNERS }, () => new Vector4()),
     );
     let vertex = 0;
     const of = new Uint32Array(variants.length * 8);
@@ -318,23 +318,17 @@ export class TreeShapes {
     handOver(renderer, 'storage', this.buffers);
   }
 
-  /** The cards of a style, one a draw: `at` = which one, and which of its corners. */
-  card(
-    style: LeafStyle,
-    at: () => [unit: N, corner: N],
-    room?: () => N,
-  ): Shape {
+  /** The cards of the style being drawn (`leafStyle`), one a draw: `at` = which one, and which of its corners. */
+  card(at: () => [unit: N, corner: N], room?: () => N): Shape {
     const cardsB = storage(this.cards, 'vec4').toReadOnly() as N;
-    const boxes: N = uniformArray(
-      this.corners[this.styles.indexOf(style)],
-      'vec4',
-    );
+    const boxes: N = uniformArray(this.corners.flat(), 'vec4');
     return () => {
       const [unit, corner] = at();
       const row: N = unit.mul(uint(CARD_ROWS)).toVar();
       const get = (i: number): N => cardsB.element(row.add(uint(i))).toVar();
       const [a, n, c, w, h] = [0, 1, 2, 3, 4].map(get);
-      const k: N = boxes.element(uint(h.z).mul(uint(4)).add(corner)).toVar();
+      const box: N = leafStyle.mul(uint(CORNERS)).add(uint(h.z).mul(uint(4)));
+      const k: N = boxes.element(box.add(corner)).toVar();
       return {
         position: a.xyz,
         normal: n.xyz,
@@ -355,9 +349,9 @@ export class TreeShapes {
   }
 
   /** The crown of each tree `b` lists, from its first card on (index: 6 a card). */
-  crown(b: ForestBuffers, style: LeafStyle): Shape {
+  crown(b: ForestBuffers): Shape {
     const ofB = storage(this.of, 'uvec4').toReadOnly() as N;
-    return this.card(style, () => {
+    return this.card(() => {
       const id: N = b.visibleIn.element(instanceIndex).bitAnd(uint(0xffffff));
       const w: N = b.treesIn.element(id.mul(TREE_ROWS).add(2)).w;
       const variant: N = uint(w).shiftRight(uint(2));
@@ -772,21 +766,21 @@ export class TreePieces {
         wind: vec4(f(11), f(12), f(13), f(14)).toVar(),
       };
     };
+    // (one for all styles: they share their shaders)
+    const shape = shapes.card(
+      () => [entry().y, uint(vertexIndex)],
+      () => roomIn.element(leafStyle).x.toVar(),
+    );
     styles.forEach((style, s) => {
       this.slots.push({
         name: `leaves ${style}`,
         leaf: true,
         triangles: 2,
       });
-      const shape = shapes.card(
-        style,
-        () => [entry().y, uint(vertexIndex)],
-        () => roomIn.element(uint(s)).x.toVar(),
-      );
       const leaves = (name: string, m: Material, depth: boolean) =>
         add(name, [s], blank(4, [0, 1, 2, 0, 2, 3]), m, 'near', depth);
-      leaves(`${style} depth`, leafDepthNode(source, style, shape), true);
-      leaves(style, leafNode(source, style, true, shape), false);
+      leaves(`${style} depth`, leafDepthNode(source, style, shape, s), true);
+      leaves(style, leafNode(source, style, true, shape, s), false);
     });
     barks.forEach((kind, k) => {
       const at = SIDES.map((_, j) => styles.length + k * SIDES.length + j);
