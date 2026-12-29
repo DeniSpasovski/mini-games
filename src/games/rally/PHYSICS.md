@@ -303,7 +303,7 @@ softer presets lift the body (gravel kit: more clearance, higher centre of mass,
 `Vehicle` keeps that height whatever the springs (`staticComHeight` = `comHeight` + `rideHeight`; the wheel mounts follow);
 `comHeight` stays the body's reference, so the model and the hull (both body-fixed) rise with it and the wheels hang
 lower. **Hull** = the real body: `bodyHull` (`physics/hull.ts`) puts low spheres along the splitter, sills, floor and
-rear bumper at the model's heights (Bimmer M3 floor + sills 0.14 m, Skoda Rally splitter 0.12 / floor 0.14 m, Zastava floor 0.24 m), so a
+rear bumper at the model's heights (Bimmer M3 sills 0.145 m front, 0.18 m rear, Skoda Rally splitter 0.12 / floor 0.14 m, Zastava floor 0.24 m), so a
 low car scrapes on crests and landings; `tests/rally/hull-fit.test.ts` checks it against the model for every car.
 
 Damping ratio stays 0.25-0.8 on every axle of every preset (tested; ~0.35 bump / ~0.65 rebound). The **recommended

@@ -615,6 +615,8 @@ const TAIL_AIM_DOWN = 0.9;
 export class TailLight {
   private readonly lights: SpotLight[] = [];
   private brake = 0;
+  /** Just behind the bumper (car space z, `at`). */
+  private readonly rearZ: number;
 
   /** `level` = 0..1 lights level (`Environment.lightNeed`). */
   constructor(
@@ -623,6 +625,7 @@ export class TailLight {
     private level: number,
     spacing: number,
   ) {
+    this.rearZ = at.z;
     for (let i = 0; i < 2; i++) {
       const light = new SpotLight(0xff1408, 0, 5, 0.85, 1, 2);
       car.add(light, light.target);
@@ -632,12 +635,16 @@ export class TailLight {
     this.apply();
   }
 
-  /** To the car's tail lamps: x = half their spacing, y their height, z their rearmost face (car space). */
+  /**
+   * To the car's tail lamps: x = half their spacing, y their height, z their rearmost face (car space). Never in front of
+   * the bumper: over a bumper that sticks out past the lamps the spot burned a bright patch on its ledge.
+   */
   moveTo(at: { x: number; y: number; z: number }): void {
+    const z = Math.min(at.z, this.rearZ);
     this.lights.forEach((l, i) => {
       const x = (i ? 1 : -1) * at.x;
-      l.position.set(x, at.y, at.z);
-      l.target.position.set(x, at.y - TAIL_AIM_DOWN, at.z - TAIL_AIM_BACK);
+      l.position.set(x, at.y, z);
+      l.target.position.set(x, at.y - TAIL_AIM_DOWN, z - TAIL_AIM_BACK);
     });
   }
 

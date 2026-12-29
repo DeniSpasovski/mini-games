@@ -37,9 +37,18 @@ const plain = (w: Way): boolean =>
 
 const chunksOf = new WeakMap<Network, NetChunks>();
 
+/** Within `reach` m of the stage road somewhere along it. */
+function nearStage(net: Network, { al }: Way, reach: number): boolean {
+  const s = net.stage.al;
+  for (let i = 0; i < al.n; i += POINT_EVERY)
+    for (let k = 0; k < s.n; k += POINT_EVERY)
+      if (Math.hypot(al.x[i] - s.x[k], al.z[i] - s.z[k]) < reach) return true;
+  return false;
+}
+
 /** The network's parts, the same on the page and in its worker. Undefined = it is all drawn at load. */
 export function netChunks(net: Network): NetChunks | undefined {
-  const area = net.loadFirst;
+  const { loadFirst: area, loadWithin: reach } = net;
   if (!area) return undefined;
   const known = chunksOf.get(net);
   if (known) return known;
@@ -54,8 +63,9 @@ export function netChunks(net: Network): NetChunks | undefined {
   };
   for (const w of net.ways) {
     const { x, z, n } = w.al;
-    if (!plain(w) || x.some((v, i) => i < n && inPolygon(area, v, z[i])))
-      continue;
+    if (!plain(w)) continue;
+    const inside = x.some((v, i) => i < n && inPolygon(area, v, z[i]));
+    if (inside && (!reach || nearStage(net, w, reach))) continue;
     const p = put(w, x[n >> 1], z[n >> 1]);
     for (let i = 0; i < n; i += POINT_EVERY) p.push(x[i], z[i]);
     p.push(x[n - 1], z[n - 1]);

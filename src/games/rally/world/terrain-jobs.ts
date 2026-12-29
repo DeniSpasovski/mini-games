@@ -18,6 +18,8 @@ export interface TerrainScope {
   shaderGrass?: boolean;
   /** Free drive: the deep woods keep every tree (`World` `thinDeep`). */
   everyTree?: boolean;
+  /** `Network.loadWithin`. */
+  roadsWithin?: number;
 }
 
 export type TerrainJob = { id: number; scope: TerrainScope } & (

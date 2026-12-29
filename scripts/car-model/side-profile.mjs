@@ -2,13 +2,13 @@
  * Boxy profile of a car GLB (`CarProfile`, cars/shared/profile-body.ts): the car's fallback body when the GLB can't
  * load, and the street cars of the city maps (assets/builders/vehicles.ts).
  *
- *   node scripts/car-model/side-profile.mjs <car.glb> --axles <front z>,<rear z> --wheel <radius> [--tol 0.03] [--width <m>]
+ *   node scripts/car-model/side-profile.mjs <car.glb> --axles <front z>,<rear z> --wheel <radius> [--tol 0.03] [--width <m>] [--skip <material,..>]
  *
  * Reads the plain GLB (model space: y = 0 ground, +z nose), projects every triangle onto the side (z, y) on a 1 cm
  * grid, opens it (drops antennae / wipers thinner than ~6 cm), cuts a round arch over each axle (wheel radius + 4 cm,
  * hub at y = radius), takes the top + bottom edge per column and simplifies that outline to `--tol` metres (boxy).
  * Width = the x extent of the painted `body` material (no mirrors / trim); `--width` sets it when the mirrors are painted
- * with the body. Tags: `glass` = the side projection of the glass grown 2 cm (so it stands proud of the windscreen / rear
+ * with the body. `--skip` leaves parts out of the outline (a big wing). Tags: `glass` = the side projection of the glass grown 2 cm (so it stands proud of the windscreen / rear
  * window), `lamps` = the box (x0, x1, y0, y1) of the left head / tail lamps seen from the front / back. Prints `profile.ts`
  * for the car folder.
  */
@@ -22,13 +22,14 @@ const opt = (name, def) => {
 const file = args[0];
 if (!file || !opt('axles') || !opt('wheel')) {
   console.error(
-    'usage: side-profile.mjs <car.glb> --axles <front z>,<rear z> --wheel <radius> [--tol 0.03] [--width <m>]',
+    'usage: side-profile.mjs <car.glb> --axles <front z>,<rear z> --wheel <radius> [--tol 0.03] [--width <m>] [--skip <material,..>]',
   );
   process.exit(1);
 }
 const axles = opt('axles').split(',').map(Number);
 const wheel = Number(opt('wheel'));
 const tol = Number(opt('tol', '0.03'));
+const skip = new Set(opt('skip', '').split(','));
 const CELL = 0.01;
 const OPEN = 3; // cells: features thinner than ~2 * OPEN cm go
 const ARCH = wheel + 0.04;
@@ -56,13 +57,19 @@ const LAMPS = new Set([
   'headlight',
   'twinlamp',
   'lens',
+  'lensclear',
   'lenscover',
   'lamphousing',
   'headled',
   'tail',
   'tailc',
   'tailled',
+  'runningled',
+  'brakeled',
+  'redhousing',
   'reverselamp',
+  'clearribs',
+  'reverseribs',
   'lampclear',
   'lampred',
   'brakestrip',
@@ -86,6 +93,7 @@ for (const mesh of gltf.meshes)
         ? view(p.indices)
         : pos.map((_, i) => i).slice(0, pos.length / 3);
     const mat = gltf.materials?.[p.material]?.name ?? '';
+    if (skip.has(mat)) continue;
     for (let i = 0; i < pos.length; i += 3) {
       minZ = Math.min(minZ, pos[i + 2]);
       maxZ = Math.max(maxZ, pos[i + 2]);
