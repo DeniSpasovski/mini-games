@@ -1017,8 +1017,10 @@ between carriageways, colliders off other pavements), the generic world / stage 
   `street-pack-extract.py --images`, then `bake-trucks.mjs`); the hub-cap emblem is blanked there.
 - Car GLBs are committed plain (the model scripts and `hull-fit.test.ts` read them); the build copies them meshopt-compressed, without
   the uvs of parts whose material has no picture (`NO_UV`, `scripts/car-model/glb-meshopt.mjs`; `car-glb-meshopt.test.ts`).
-- **Draws, not triangles, are a car's cost** (page thread). `join-parts.ts` (WebGPU) joins a body's plain parts, a brake and a coil-over, each part
-  with its own finish in a table; `castSolid` casts the body as one mesh. What turns on the body gets `userData.moves`.
+- **Draws, not triangles, are a car's cost** (page thread). `join-parts.ts` (WebGPU) joins a body's plain parts, those of
+  a steering wheel or wiper and a brake (each corner carries its part's finish, so all cars share the shader), and draws the
+  corner suspension in two (`joinKinds`). `castSolid` casts the body as one mesh. What turns on the body gets
+  `userData.moves`; a material with `userData.noShadow` (tyre lettering) casts nothing.
 - **Crew** (`game/car-crew.ts`, `assets/builders/crew.ts` + `crew-*.ts`): a driver and co-driver in every car whose cockpit shows through its
   glass, built for it in the people worker from `model.cockpit` (seat, wheel, roof and floor as modelled; `rhd` swaps the seats; measured with
   `scripts/car-model/cockpit.py`). A mid level by default, the full one within a few metres. `game/car-crew.ts` moves both with the car, takes
