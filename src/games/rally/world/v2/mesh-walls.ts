@@ -2,6 +2,7 @@
 import { Builder, railing, type RGB, type Row, type SP } from '../bridge-mesh';
 import { weatheredFace } from '../cut-wall-mesh';
 import { type Projection } from './alignment';
+import type { EdgeData } from './types';
 import { isLimited, type NetField } from './field';
 import {
   goreAt,
@@ -420,6 +421,48 @@ export function roadFenceRuns(
     flush();
   }
   return out;
+}
+
+/** A fence of `NetworkDef.fenceBeside`: its height, and its rows' spacing (m). */
+const SIDE_FENCE_H = 1.4;
+const SIDE_FENCE_STEP = 2;
+
+/** The ground rows of each of `NetworkDef.fenceBeside`, broken where a road is in the way. */
+export function fenceBesideRuns(net: Network, field: NetField): Row[][] {
+  return net.fenceBeside.flatMap(({ edge, side, off, to }) =>
+    net.ways
+      .filter((w) => (w as Way & { edge?: EdgeData }).edge?.id === edge)
+      .flatMap((w) => {
+        const out: Row[][] = [];
+        let run: Row[] = [];
+        const flush = () => {
+          if (run.length >= 2) out.push(run);
+          run = [];
+        };
+        const t = side === 0 ? w.sec.paveL + off : -(w.sec.paveR + off);
+        const end = Math.min(to ?? Infinity, w.al.length);
+        const n = Math.ceil(end / SIDE_FENCE_STEP);
+        for (let k = 0; k <= n; k++) {
+          const fr = frameAt(w, (end * k) / n);
+          const [x, z] = lat(fr, t + sideShift(fr, side));
+          const y = field.ground(x, z);
+          // (pavement alone: the A2's shoulder is the grass it stands in)
+          if (
+            !Number.isFinite(y) ||
+            field.pavedByOther(x, z, y, w, 0.2, 1.5, false)
+          )
+            flush();
+          else run.push({ x, z, y, tx: fr.tx, tz: fr.tz, d: fr.s, hw: 0 });
+        }
+        flush();
+        return out;
+      }),
+  );
+}
+
+export function fenceBeside(net: Network, field: NetField, parts: Parts): void {
+  for (const run of fenceBesideRuns(net, field))
+    chainLink(parts.at(run[0].x, run[0].z), run, 0, 0, SIDE_FENCE_H);
 }
 
 export function roadFences(
