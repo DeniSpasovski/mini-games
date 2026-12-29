@@ -1,36 +1,24 @@
 /**
- * Street wear on a map with paving scans (`RoadDef.paving`): repair patches, manholes, utility hatches, potholes and
+ * Road wear on a map with paving scans (`RoadDef.paving`): repair patches, manholes, utility hatches, potholes and
  * broken spots laid on the network's asphalt, from the set's atlas (engine/paving.ts, baked by
- * scripts/asphalt/bake-ambientcg.py). Seen only: no physics. Seeded by way, so a map always gets the same ones.
+ * scripts/asphalt/bake-ambientcg.py); a country road's patches and cracks (world/stage-wear.ts). Seen only: no physics.
+ * Seeded by way, so a map always gets the same ones.
  */
 import { Rng } from '../../../../shared/rng';
+import { countryWear, wornTile } from '../../engine/paving';
+import {
+  COUNTRY_WEAR,
+  thinned,
+  type Wear,
+  WEAR_CELL as CELL,
+  type WearKind as Kind,
+  type WearSpot as Spot,
+  wearUv,
+} from '../stage-wear';
 import { frameAt, lat, type Tiles } from './mesh-base';
 import { pavedMat, sideTexture } from './mesh-ways';
 import { type Network, ST_DECK, ST_TUNNEL, type Way } from './network';
 import { SURFACINGS } from './props';
-
-/** The atlas cells (4 x 3), in the bake's order. */
-const CELL = {
-  patch: [0, 1],
-  manhole: [2],
-  hatch: [3],
-  pothole: [4, 5],
-  spall: [6],
-  // crack sealing: along a joint, across a lane, snaking over a lane
-  seal: [7, 8],
-  cross: [9, 11],
-  wander: [10],
-} as const;
-const ATLAS_ROWS = 3;
-type Kind = keyof typeof CELL;
-
-interface Wear {
-  kind: Kind;
-  /** Size across the road and along it (m). */
-  size: (rng: Rng) => [number, number];
-  /** Mean metres of a lane's way between two. */
-  every: number;
-}
 
 const patch = (across: [number, number], along: [number, number]) => ({
   kind: 'patch' as const,
@@ -81,6 +69,8 @@ const SEAL_EVERY = {
 
 /** Wear tiles: bigger than the paving's (their few triangles are not worth a mesh per 256 m). */
 const WEAR_TILE = 768;
+/** A country road's is fewer still (cracks and patches alone): bigger tiles, for the draw calls. */
+const COUNTRY_WEAR_TILE = 1536;
 /** Metres over the paving (under the paint's PAINT_LIFT). */
 const LIFT = 0.007;
 /** Metres clear of a junction's cut (its crossing and stop bar). */
@@ -92,21 +82,30 @@ export function streetWear(
   /** The ways of this part of the network (`NetworkDef.loadFirst`). */
   has: (w: Way) => boolean,
 ): void {
+  const country = countryWear();
   for (const w of net.ways) {
-    if (!has(w) || w.internal || w.tpl.footpath || (w.stage && net.stageKept))
-      continue;
+    // (the stage road's ribbon wears its own: road-mesh.ts)
+    const ribbon = w.stage && (net.stageKept || net.stageRibbon);
+    if (!has(w) || w.internal || w.tpl.footpath || ribbon) continue;
     // (a gravel lane or a bare path through a park has no paving to wear)
     if (w.tpl.pave === 'gravel' || w.tpl.pave === 'terrain') continue;
+    // (a country map's motorway keeps its own surface)
+    if (country && w.tpl.pave === 'asphalt_mw') continue;
     const rng = new Rng(0x5eed + w.index * 7919);
     const from = w.cut0 + CLEAR;
     const to = w.al.length - w.cut1 - CLEAR;
     if (to - from < 4) continue;
     const lanes = laneCentres(w);
-    const set = pavedMat(w, from) === 'asphalt' ? STREET : PARKWAY;
+    const set: readonly Wear[] = country
+      ? COUNTRY_WEAR
+      : pavedMat(w, from) === 'asphalt'
+        ? STREET
+        : PARKWAY;
     for (const wear of set) {
       // (one list per way, its spacing the same whatever the lane count)
-      let s = from + rng.range(0, wear.every);
-      for (; s < to; s += wear.every * rng.range(0.4, 1.6)) {
+      const every = wear.every / (country || 1);
+      let s = from + rng.range(0, every);
+      for (; s < to; s += every * rng.range(0.4, 1.6)) {
         const lane = rng.pick(lanes);
         const [across, along] = wear.size(rng);
         const t = lane + rng.range(-0.55, 0.55);
@@ -124,7 +123,8 @@ export function streetWear(
         });
       }
     }
-    sealCracks(net, w, tiles, rng, from, to, set === STREET);
+    // (a country road's cracks are in its set)
+    if (!country) sealCracks(net, w, tiles, rng, from, to, set === STREET);
   }
 }
 
@@ -193,7 +193,12 @@ function onAsphalt(net: Network, w: Way, s0: number, s1: number): boolean {
   for (let s = s0 - 12; s < s1 + 12; s += 4) {
     const at = Math.max(0, Math.min(w.al.length, s));
     if (net.pavementAt(w, frameAt(w, at).i) === 'concrete') return false;
-    if (sideTexture(w, at)) return false;
+    // (a map road tile: only a country set's old asphalt)
+    const tile = sideTexture(w, at);
+    if (tile) {
+      if (!wornTile(tile)) return false;
+      continue;
+    }
     const id = SURFACINGS[w.props.at(at).material].id;
     if (!w.stage && id !== 'asphalt' && id !== 'asphalt_hw' && id !== 'stage')
       return false;
@@ -215,23 +220,20 @@ function laneCentres(w: Way): number[] {
   return out.map((t) => Math.max(1 - paveR, Math.min(paveL - 1, t)));
 }
 
-interface Spot {
-  s0: number;
-  s1: number;
-  t: number;
-  across: number;
-  cell: number;
-  flip: boolean[];
-  tone: number;
-}
-
-function lay(net: Network, w: Way, tiles: Tiles, kind: Kind, d: Spot): void {
+function lay(
+  net: Network,
+  w: Way,
+  tiles: Tiles,
+  kind: Kind,
+  d: Omit<Spot, 'kind'>,
+): void {
   if (d.s1 - d.s0 < 0.4) return;
   const mid = frameAt(w, (d.s0 + d.s1) / 2);
   const st = w.st[mid.i];
   // (none in the tunnel; no covers or holes through a bridge deck)
   const flat =
     kind === 'patch' ||
+    kind === 'alligator' ||
     kind === 'seal' ||
     kind === 'cross' ||
     kind === 'wander';
@@ -243,38 +245,46 @@ function lay(net: Network, w: Way, tiles: Tiles, kind: Kind, d: Spot): void {
   const t0 = Math.max(0.15 - w.sec.paveR, d.t - half);
   const t1 = Math.min(w.sec.paveL - 0.15, d.t + half);
   if (t1 - t0 < d.across * 0.7) return;
+  const size = countryWear() ? COUNTRY_WEAR_TILE : WEAR_TILE;
   const acc = tiles.at(
     'wear',
-    Math.floor(mid.x / WEAR_TILE) * WEAR_TILE + 1,
-    Math.floor(mid.z / WEAR_TILE) * WEAR_TILE + 1,
+    Math.floor(mid.x / size) * size + 1,
+    Math.floor(mid.z / size) * size + 1,
   );
-  // the cell's rectangle in the atlas (flipY: row 0 is the top half)
-  const u = [(d.cell % 4) / 4, ((d.cell % 4) + 1) / 4];
-  const row = Math.floor(d.cell / 4);
-  const v = [1 - (row + 1) / ATLAS_ROWS, 1 - row / ATLAS_ROWS];
-  if (d.flip[0]) u.reverse();
-  if (d.flip[1]) v.reverse();
-  // rows every 1.5 m and three across, to follow the crown and the slopes
-  const n = Math.max(1, Math.ceil((d.s1 - d.s0) / 1.5));
+  const { u, v } = wearUv(d);
+  // rows every 1.5 m (a country map's many side streets: 3 m) and three across, to follow the crown and the slopes
+  const n = Math.max(1, Math.ceil((d.s1 - d.s0) / (countryWear() ? 3 : 1.5)));
+  // (a narrow one there needs no middle: the crown bends next to nothing under it)
+  const cols = countryWear() && d.across < 2.3 ? [0, 1] : [0, 0.5, 1];
+  let rows = Array.from({ length: n + 1 }, (_, k) => {
+    const at = d.s0 + ((d.s1 - d.s0) * k) / n;
+    const fr = frameAt(w, at);
+    return {
+      s: at,
+      points: cols.map((a) => {
+        const t = t0 + (t1 - t0) * a;
+        const [x, z] = lat(fr, t);
+        return [x, net.surfaceAt(w, fr.i, fr.f, t) + LIFT, z];
+      }),
+    };
+  });
+  // (a country map's many side streets: none of the rows a straight run does not need, as on the stage road)
+  if (countryWear()) rows = thinned(rows);
   let prev: number[] | undefined;
-  for (let k = 0; k <= n; k++) {
-    const f = k / n;
-    const fr = frameAt(w, d.s0 + (d.s1 - d.s0) * f);
-    const next = [0, 0.5, 1].map((a) => {
-      const t = t0 + (t1 - t0) * a;
-      const [x, z] = lat(fr, t);
-      const h = net.surfaceAt(w, fr.i, fr.f, t) + LIFT;
-      return acc.v(
+  for (const row of rows) {
+    const f = (row.s - d.s0) / (d.s1 - d.s0);
+    const next = row.points.map(([x, h, z], j) =>
+      acc.v(
         x,
         h,
         z,
-        u[0] + (u[1] - u[0]) * a,
+        u[0] + (u[1] - u[0]) * cols[j],
         v[0] + (v[1] - v[0]) * f,
         d.tone,
-      );
-    });
+      ),
+    );
     if (prev)
-      for (let j = 0; j < 2; j++)
+      for (let j = 0; j < cols.length - 1; j++)
         acc.quad(prev[j], prev[j + 1], next[j], next[j + 1]);
     prev = next;
   }
