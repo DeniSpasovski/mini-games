@@ -17,6 +17,8 @@ import { drawnBy, StatsOverlay } from '../../../shared/stats-overlay';
 import { seconds, track, type EventParams } from '../../../shared/analytics';
 import gameManifest from '../game.json';
 import { CarModel } from '../cars/shared/car-model';
+import { CrowdSound } from '../world/crowd-sound';
+import type { SceneSound } from './scene-audio';
 import { CARS, getCar } from '../cars';
 import { rallyName } from '../cars/shared/rally-badge';
 import type { CarDef } from '../cars/shared/types';
@@ -422,6 +424,9 @@ export class RallyGame {
   farForest!: FarForest;
   /** What the car reflects besides the sky: trees, far forest, terrain round it (world/car-surround.ts). */
   private surround?: CarSurround;
+  /** The spectators round the camera, for the sound (world/crowd-sound.ts). */
+  private crowd?: CrowdSound;
+  private readonly camRight = new Vector3();
   /** Hill shadows past the shadow maps and sky light in valleys, baked in the background (world/terrain-light.ts). */
   private terrainLight?: TerrainLight;
   /** The sky light by place (medium and high; `?skygrid=off`). */
@@ -1226,6 +1231,23 @@ export class RallyGame {
       t0 = performance.now();
     }
     while (placed.busy) await frame();
+  }
+
+  /** The recorded surroundings this frame: the stage's background and the crowd round the camera. */
+  private sceneSound(): SceneSound {
+    const kind = this.world.map.ambience;
+    this.crowd ??= new CrowdSound(this.world.scatter);
+    const right = this.camRight.set(1, 0, 0);
+    right.applyQuaternion(this.camera.quaternion).setY(0).normalize();
+    const { x, z } = this.camera.position;
+    return {
+      ambience: this.env.night
+        ? undefined
+        : kind === 'summer' && this.season !== 'summer'
+          ? 'birds'
+          : kind,
+      crowd: this.crowd.at(x, z, right.x, right.z),
+    };
   }
 
   /** Apply player options; safe to call while driving (pause-menu options). */
@@ -2954,6 +2976,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       },
       walls: this.probeSoundWalls(dt),
       forest: this.surround?.blocked ?? 0,
+      scene: this.sceneSound(),
     });
     this.audio.setEnclosure(
       this.world.tunnelAt(v.position.x, v.position.y, v.position.z),

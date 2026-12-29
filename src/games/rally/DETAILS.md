@@ -1074,7 +1074,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
 
 ## Sound (`game/audio.ts`, `game/engine-dsp.ts`, `game/engine-sound.ts`)
 
-All synthesised (Web Audio, no samples), tuned per car by `CarDef.sound` (`CarSoundDef` in `cars/shared/types.ts`).
+The car is synthesised (Web Audio), tuned per car by `CarDef.sound` (`CarSoundDef` in `cars/shared/types.ts`).
 
 - **Engine** (`EngineDsp`, an AudioWorklet): one exhaust pulse per firing, with jitter, at the crank angles of the firing
   order (`firing()`), through header and turbine per bank, merge (`pipes.layout`), tail pipe and silencer. Rasp = steep pulse fronts, not noise; the deep note needs unequal bank runs on a V8 (`tipLag`), long pulses on a four. Off the throttle the pulses turn two-way (`overrun()`). Second output: intake and
@@ -1087,6 +1087,8 @@ All synthesised (Web Audio, no samples), tuned per car by `CarDef.sound` (`CarSo
 - **Start**: the first key press or click unblocks the sound (not a held key); pause / a hidden tab suspend it (`sync`).
 - **Surroundings**: open-air reverb (`openAirImpulse`), more near trees; an echo per side off a bank or
   wall within 18 m (`RallyGame.probeSoundWalls`, only on height chunks already built).
+- **Recorded** (`game/scene-audio.ts`, CC0, `scripts/rally/sounds.py`): background (`MapDef.ambience`, by day), spectators
+  (`world/crowd-sound.ts`), a gravel roll (sound debugger only).
 - **Tunnels**: `World.tunnelAt` -> `setEnclosure`. On a v2
   map: the bore over the car (`NetField.boreAt`) or another road's deck (`overpassAt`). Never 0 under a slab, or the whump repeats.
 - **Sound debugger**: car viewer "Sound" section (`debug/sound-debug.ts`, console `__carViewer.sound`): tick "Sound on", then set

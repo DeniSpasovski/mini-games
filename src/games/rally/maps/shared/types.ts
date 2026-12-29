@@ -1,3 +1,4 @@
+import type { AmbienceKind } from '../../game/scene-audio';
 import type { Weather, WeatherTuning } from '../../weather';
 import type { SourceLink } from '../../../../shared/about';
 import type { TimeOfDayId } from '../../game/time-of-day';
@@ -45,6 +46,11 @@ export interface MapDef {
   name: string;
   /** Where the map is: North Macedonia or the USA. Fans only wave this country's flag. */
   country: Country;
+  /**
+   * Recorded background by day (game/scene-audio.ts): `summer` = cicadas and birds in summer, forest birds in the
+   * other seasons; `birds` = forest birds all year; none = only the wind.
+   */
+  ambience?: AmbienceKind;
   /** The stages on this map (menu order). A stage id is never renamed once released: times are stored by it. */
   stages: StageDef[];
   seed: number;

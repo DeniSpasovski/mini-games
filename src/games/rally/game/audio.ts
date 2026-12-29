@@ -1,3 +1,4 @@
+import { SceneAudio, type SceneSound } from './scene-audio';
 import { Quaternion, Vector3 } from 'three';
 import { isMutedByUrl } from '../../../shared/mute-param';
 import { Rng } from '../../../shared/rng';
@@ -339,6 +340,8 @@ export interface CarSoundFrame {
   walls?: { left: number; right: number };
   /** 0..1 how closed in by trees the car is: the scatter off trunks. */
   forest?: number;
+  /** Recorded background, spectators and gravel (scene-audio.ts). */
+  scene?: SceneSound;
 }
 
 type Vec = { x: number; y: number; z: number };
@@ -402,7 +405,7 @@ const idle0 = (rpm: number, idleRpm: number, throttle: number): number =>
   clamp01(1 - (rpm - idleRpm) / (idleRpm * 0.8)) * (1 - throttle);
 
 /**
- * Synthesised car audio (no sample files), tuned per car by `CarDef.sound` (cars/shared/types.ts):
+ * Synthesised car audio (the only sample files are the surroundings', scene-audio.ts), tuned per car by `CarDef.sound` (cars/shared/types.ts):
  *  - engine: `EngineDsp` (engine-dsp.ts, an AudioWorklet): per-firing pulses through the headers, turbine, bank merge,
  *    tail pipe and silencer, plus the intake; misfires (`sputter`), idle lope of a race cam. Fallback without
  *    AudioWorklet: the firing-order PeriodicWave (engine-sound.ts) through a waveshaper with pulsed rasp / intake noise
@@ -505,6 +508,9 @@ export class CarAudio {
   private wallDelay: DelayNode[] = [];
   private wallGain: GainNode[] = [];
   private forest = 0;
+  /** The recorded sounds round the car. */
+  private scene?: SceneAudio;
+  private enclosure = 0;
   /** Doppler factor (eased) from how fast the exhaust moves away from the camera. */
   private doppler = 1;
   private lastDist = NaN;
@@ -736,6 +742,7 @@ export class CarAudio {
     bus.connect(comp);
     this.mix = ctx.createGain();
     const mix = this.mix;
+    this.scene = new SceneAudio(ctx, mix);
 
     // Tunnel: concrete walls build up the low mids, each wall sends a slap back (its own delay per ear, a
     // flutter between the walls), and a long tunnel adds a diffuse tail; all faded in by setEnclosure().
@@ -1130,6 +1137,29 @@ export class CarAudio {
     return this.muted;
   }
 
+  /** A replay export loads the recordings before it renders. */
+  prepareScene(scenes: SceneSound[]): Promise<void> {
+    return this.scene?.prepare(scenes) ?? Promise.resolve();
+  }
+
+  private sceneUpdate(s: CarSoundFrame, t: number): void {
+    let crunch = 0;
+    for (const id in s.surfaces)
+      crunch +=
+        (ROLL_SOUND[id as SurfaceId]?.crunch ?? 0) *
+        (s.surfaces[id as SurfaceId] ?? 0);
+    this.scene!.update(
+      s.scene!,
+      {
+        speed: s.speed,
+        crunch,
+        rain: this.rain,
+        enclosure: this.enclosure,
+      },
+      t,
+    );
+  }
+
   /**
    * The portal around the car (World.tunnelAt), undefined in the open: echo level, a slap off each wall at its
    * distance (narrow = tighter, stronger flutter), a tail that grows with the tunnel length, bass build-up.
@@ -1140,6 +1170,7 @@ export class CarAudio {
     if (!ctx || !this.tunnelSend) return;
     const t = ctx.currentTime;
     const f = tunnel?.enclosure ?? 0;
+    this.enclosure = f;
     this.tunnelSend.gain.setTargetAtTime(f * 0.5, t, 0.12);
     this.tunnelEq!.gain.setTargetAtTime(f * 6, t, 0.15);
     // Trees close by scatter more back (frame.forest).
@@ -1462,6 +1493,8 @@ export class CarAudio {
       0.1,
     );
     this.tyres(s, t, dt);
+    // (a muted game fetches no sound file)
+    if (s.scene && !this.muted) this.sceneUpdate(s, t);
     // Rain: louder the harder it falls (~2 mm/h light, ~8 heavy); the roof drums mostly on board.
     if (this.rainGain) {
       const pour = Math.min(1, Math.sqrt(this.rain / 8));

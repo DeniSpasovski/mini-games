@@ -1109,4 +1109,5 @@ export const rattlerMap: MapDef = {
     },
   ],
   country: 'us',
+  ambience: 'birds',
 };

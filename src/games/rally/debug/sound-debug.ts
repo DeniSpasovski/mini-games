@@ -29,7 +29,11 @@ const DEFAULTS = {
   srain: 0,
   swet: 0,
   svol: 0.5,
+  samb: 'none',
+  scrowd: 0,
+  sgrav: false,
 };
+const AMBIENCES = ['none', 'birds', 'summer'];
 const SURFACE_IDS = Object.keys(SURFACES);
 
 export class SoundDebug {
@@ -55,6 +59,7 @@ export class SoundDebug {
     const st = this.st;
     st.ssrf = paramOneOf(st.ssrf, SURFACE_IDS, DEFAULTS.ssrf);
     st.slis = paramOneOf(st.slis, CAMERA_MODES, DEFAULTS.slis);
+    st.samb = paramOneOf(st.samb, AMBIENCES, DEFAULTS.samb);
     const sync = () => writeUrlState(st, DEFAULTS);
     const e = car.physics.engine;
     if (st.srpm <= 0) st.srpm = e.idleRpm;
@@ -168,6 +173,24 @@ export class SoundDebug {
     });
     section.checkbox('In a tunnel', st.stun, (v) => {
       st.stun = v;
+      sync();
+    });
+    section.note('Recorded sounds (the surroundings):');
+    section.select('Background', st.samb, AMBIENCES, (v) => {
+      st.samb = v;
+      sync();
+    });
+    section.slider(
+      'Spectators',
+      st.scrowd,
+      { min: 0, max: 1, step: 0.01 },
+      (v) => {
+        st.scrowd = v;
+        sync();
+      },
+    );
+    section.checkbox('Recorded gravel roll', st.sgrav, (v) => {
+      st.sgrav = v;
       sync();
     });
     // CarAudio builds the rain nodes only when it starts wet: going from dry to wet rebuilds it.
@@ -289,6 +312,12 @@ export class SoundDebug {
       brake: st.sbrk,
       walls: { left: st.sbank > 0 ? st.sbank : Infinity, right: Infinity },
       forest: st.sforest,
+      scene: {
+        ambience:
+          st.samb === 'none' ? undefined : (st.samb as 'birds' | 'summer'),
+        crowd: { left: st.scrowd, right: st.scrowd },
+        gravel: st.sgrav,
+      },
     };
     this.impact = 0;
     a.setListener(st.slis as (typeof CAMERA_MODES)[number]);
