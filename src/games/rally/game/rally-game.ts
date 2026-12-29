@@ -10,6 +10,7 @@ import {
   Vector3,
   Vector4,
   type WebGLRenderer,
+  type Matrix4,
 } from 'three';
 import { urlParam } from '../engine/url-param';
 import { drawnBy, StatsOverlay } from '../../../shared/stats-overlay';
@@ -64,8 +65,8 @@ import { TYRES, wetTyre, type TyreId } from '../physics/tyres';
 import type { GearingId, SetupId } from '../physics/types';
 import { PHYSICS_HZ, Vehicle } from '../physics/vehicle';
 import { isTestCar, isTestStage, TEST_NOTE } from '../release';
-import { getAssetMeta } from '../assets/catalog';
-import { Breakables } from '../world/breakables';
+import { Breakables, breakableOf } from '../world/breakables';
+import { moveBoard } from '../world/stage-sign-mesh';
 import { PeopleAnimator } from '../world/people-anim';
 import { FarRoads } from '../world/far-roads';
 import { DistanceCull } from '../world/distance-cull';
@@ -97,7 +98,7 @@ import { TerrainRenderer } from '../world/terrain-renderer';
 import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import type { GpuGrass } from '../engine/gpu/grass';
 import { GrassField } from '../world/gpu-grass-field';
-import { setGpuGrass } from '../world/scatter';
+import { setGpuGrass, type ScatterInstance } from '../world/scatter';
 import { shaderGrass } from '../world/shader-grass';
 import { CanopyShadows } from '../world/canopy-shadows';
 import { TrunkShade } from '../world/trunk-shade';
@@ -854,8 +855,10 @@ export class RallyGame {
         q.farShadowExtent,
       );
     setForest(forestColor(this.treeLibrary), forestDistance);
-    this.breakables = new Breakables(this.world.scatter, (x, z) =>
-      this.world.heightAt(x, z),
+    this.breakables = new Breakables(
+      this.world.scatter,
+      (x, z) => this.world.heightAt(x, z),
+      this.world.signs.boards.flatMap((b) => b.stand ?? []),
     );
     await bakeCropCards(this.renderer); // field crop cards (baked once per page)
     await plantSheetsReady(assetIds(this.world)); // the grass / weed / reed atlases
@@ -1415,7 +1418,7 @@ export class RallyGame {
     this.tyreMarks?.breakStrips();
     this.resetTyreDust();
     this.rig.snap();
-    this.breakables.reset((inst) => this.streamer.setMatrix(inst, null));
+    this.breakables.reset((inst) => this.drawBreakable(inst, null));
     this.people.reset((inst, m) => this.streamer.setMatrix(inst, m));
     if (this.freeDrive) {
       this.stage.freeDrive();
@@ -1913,7 +1916,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     // The replay draws its own marks and dust from its start (no doubled marks over the run's).
     this.tyreMarks.clear();
     this.resetTyreDust();
-    this.breakables.reset((inst) => this.streamer.setMatrix(inst, null));
+    this.breakables.reset((inst) => this.drawBreakable(inst, null));
     this.hud.el.classList.add('replay');
     this.audio.setPaused(false);
     this.onReplayChange?.(true);
@@ -2322,7 +2325,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     this.input.poll();
     r.advance(dt);
     if (r.jumped && r.wentBack) {
-      this.breakables.reset((inst) => this.streamer.setMatrix(inst, null));
+      this.breakables.reset((inst) => this.drawBreakable(inst, null));
       this.tyreMarks.clear();
       this.resetTyreDust();
     }
@@ -3149,7 +3152,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     });
     // Sturdy breakables (chevrons, sand drums) take a bit of speed off the car; a drum also bursts into sand.
     for (const inst of hits) {
-      const b = getAssetMeta(inst.asset).breakable;
+      const b = breakableOf(inst);
       if (b?.slow) v.velocity.multiplyScalar(b.slow);
       if (b?.burst === 'sand')
         emitSandBurst(
@@ -3177,7 +3180,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         this.opts.quality.particles / 2000,
       );
     }
-    this.breakables.update(dt, (inst, m) => this.streamer.setMatrix(inst, m));
+    this.breakables.update(dt, (inst, m) => this.drawBreakable(inst, m));
+  }
+
+  /** A moved breakable's matrix (null = standing again): a split board's own mesh, else the streamed instance. */
+  private drawBreakable(inst: ScatterInstance, m: Matrix4 | null): void {
+    if (!moveBoard(inst, m)) this.streamer.setMatrix(inst, m);
   }
 
   /**

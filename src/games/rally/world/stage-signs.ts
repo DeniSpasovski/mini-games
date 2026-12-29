@@ -1,6 +1,7 @@
 import { type MapDef, roadSurfaceAt } from '../maps/shared/types';
 import type { StaticCollider } from '../physics/types';
 import type { TerrainSampler } from './heightfield';
+import type { ScatterInstance } from './scatter';
 import type { Road, RoadSample } from './road';
 import { kerbedIslandLift } from './v2/kerbed-island';
 
@@ -64,6 +65,8 @@ export interface BoardPlan {
    * instead, `lateral` is the barrier's line and `base` its top above the ground there (m).
    */
   onBarrier?: { base: number };
+  /** An A-frame: it stands here until a car knocks it over (world/breakables.ts); no solid collider. */
+  stand?: ScatterInstance;
 }
 
 /** Height of a barrier's top above its foot (m): the v2 Jersey (`JERSEY_H`) and a W-beam rail's top edge. */
@@ -120,6 +123,13 @@ export const BOARD_REACH =
   BOARD_H * Math.sin(BOARD_LEAN) * Math.sin(BOARD_TURN);
 /** A barrier's line this close past the A-frame leaves no room for it (half a barrier's thickness, m). */
 const BARRIER_HALF = 0.3;
+
+/** A light A-frame: the car drives through it and tips it over about its foot, with no loss of speed. */
+const BOARD_HIT = {
+  r: BOARD_W / 2,
+  h: BOARD_H,
+  pivot: BOARD_H * Math.sin(BOARD_LEAN),
+};
 
 /** Yaw (about Y, road-local frame) of the front panel of the A-frame on `side`: faces the oncoming driver and the road. */
 export const boardYaw = (side: 1 | -1): number =>
@@ -332,28 +342,26 @@ export function stageSigns(
         continue;
       }
       const p = roadLocal(s, side * lateral);
+      const y = ground.height(p.x, p.z);
       out.boards.push({
         split: i + 1,
         along,
         side,
         lateral,
-        drop: s.y - ground.height(p.x, p.z),
+        drop: s.y - y,
         distance: along - stage.start,
-      });
-      // The A-frame stands on a footprint of BOARD_W x (2 H sin lean), yawed like the board.
-      const yaw = boardYaw(side);
-      const hz = BOARD_H * Math.sin(BOARD_LEAN);
-      out.colliders.push({
-        kind: 'box',
-        x: p.x,
-        z: p.z,
-        y: ground.height(p.x, p.z) - 0.1,
-        h: BOARD_H,
-        hx: BOARD_W / 2,
-        hz,
-        // road-local yaw + the road heading (three.js: rotation about +Y)
-        rot: yaw + Math.atan2(s.tx, s.tz),
-        r: Math.hypot(BOARD_W / 2, hz),
+        stand: {
+          asset: 'split_board',
+          variant: 0,
+          ...p,
+          y,
+          // road-local yaw + the road heading (three.js: rotation about +Y)
+          rotY: boardYaw(side) + Math.atan2(s.tx, s.tz),
+          scale: 1,
+          tiltX: 0,
+          tiltZ: 0,
+          hit: BOARD_HIT,
+        },
       });
     }
   });

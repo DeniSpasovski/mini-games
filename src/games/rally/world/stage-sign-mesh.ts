@@ -28,6 +28,7 @@ import {
   type StageTitle,
 } from '../engine/stage-sign-textures';
 import type { RoadSample } from './road';
+import type { ScatterInstance } from './scatter';
 import {
   BLOWER_FWD,
   BLOWER_OUT,
@@ -524,8 +525,7 @@ function board(b: BoardPlan): {
   faces: BufferGeometry[];
 } {
   if (b.onBarrier) return plate(b, b.onBarrier.base);
-  const base = -b.drop;
-  const yaw = boardYaw(b.side);
+  // In its own frame (on its feet, facing +Z): `b.stand` places it, so it can be knocked over.
   const lean = BOARD_LEAN;
   const nz = Math.cos(lean);
   const ny = Math.sin(lean);
@@ -541,8 +541,7 @@ function board(b: BoardPlan): {
         (BOARD_H / 2) * ny + offset * nz,
       );
   for (const turn of [0, Math.PI]) {
-    const at = (g: BufferGeometry): BufferGeometry =>
-      g.rotateY(turn + yaw).translate(b.side * b.lateral, base, 0);
+    const at = (g: BufferGeometry): BufferGeometry => g.rotateY(turn);
     solids.push(
       at(
         solid(
@@ -568,10 +567,11 @@ function board(b: BoardPlan): {
   }
   solids.push(
     solid(
-      new BoxGeometry(BOARD_W + 0.06, 0.06, 0.08)
-        .translate(0, BOARD_H + 0.01, 0)
-        .rotateY(yaw)
-        .translate(b.side * b.lateral, base, 0),
+      new BoxGeometry(BOARD_W + 0.06, 0.06, 0.08).translate(
+        0,
+        BOARD_H + 0.01,
+        0,
+      ),
       '#26282c',
     ),
   );
@@ -654,6 +654,52 @@ function shadowed(m: Mesh): Mesh {
   return m;
 }
 
+/** The A-frames' meshes by their breakable instance. */
+const boardMeshes = new WeakMap<ScatterInstance, Group>();
+
+/** An A-frame as its own two meshes (it moves when a car knocks it over). */
+function standing(
+  inst: ScatterInstance,
+  built: ReturnType<typeof board>,
+): Group {
+  const g = new Group();
+  g.name = 'split-board';
+  const solid = shadowedBoard(
+    new Mesh(merge(built.solid), getMaterial('props')),
+  );
+  const face = shadowedBoard(
+    new Mesh(merge(built.faces), textured(built.texture)),
+  );
+  face.castShadow = false;
+  g.add(solid, face);
+  g.matrixAutoUpdate = false;
+  g.matrix.compose(
+    new Vector3(inst.x, inst.y, inst.z),
+    new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), inst.rotY),
+    new Vector3(1, 1, 1),
+  );
+  g.userData.standing = g.matrix.clone();
+  boardMeshes.set(inst, g);
+  return g;
+}
+
+/** Shadows of a mesh that moves: not in the far shadow map, which is drawn from what stands still. */
+function shadowedBoard(m: Mesh): Mesh {
+  m.castShadow = true;
+  m.receiveShadow = true;
+  m.matrixAutoUpdate = false;
+  return m;
+}
+
+/** Draws a knocked split board at `m` (null = standing again). False: `inst` is no split board. */
+export function moveBoard(inst: ScatterInstance, m: Matrix4 | null): boolean {
+  const g = boardMeshes.get(inst);
+  if (!g) return false;
+  g.matrix.copy(m ?? (g.userData.standing as Matrix4));
+  g.matrixWorldNeedsUpdate = true;
+  return true;
+}
+
 export function* stageSignMeshJob(
   world: World,
 ): Generator<void, Group | undefined> {
@@ -681,6 +727,10 @@ export function* stageSignMeshJob(
   for (const b of signs.boards) {
     const s = world.stageRoad.at(b.along);
     const built = board(b);
+    if (b.stand) {
+      group.add(standing(b.stand, built));
+      continue;
+    }
     for (const geo of built.solid) solids.push(bake(geo, s));
     maps.set(built.texture, [
       ...(maps.get(built.texture) ?? []),

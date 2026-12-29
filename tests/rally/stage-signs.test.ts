@@ -1,5 +1,7 @@
 import { describe, expect, test } from '@rstest/core';
+import { Quaternion, Vector3 } from 'three';
 import { ALL_STAGE_DEFS } from '../../src/games/rally/maps/all';
+import { Breakables } from '../../src/games/rally/world/breakables';
 import { newRoadQuery } from '../../src/games/rally/world/road';
 import {
   BOARD_GAP,
@@ -47,10 +49,9 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
           );
         }
       }
-      // 2 pillars per gantry, 1 footprint box per A-frame (a plate on a barrier has none): none may reach into the carriageway.
-      expect(colliders).toHaveLength(
-        (flying ? 2 : 4) + boards.filter((b) => !b.onBarrier).length,
-      );
+      // 2 pillars per gantry: none may reach into the carriageway. An A-frame has no collider, it is knocked over.
+      expect(colliders).toHaveLength(flying ? 2 : 4);
+      for (const b of boards) expect(!!b.stand).toBe(!b.onBarrier);
       for (const b of finishBoards) {
         world.stageRoad.query(b.x, b.z, q);
         expect(q.distance).toBeGreaterThan(q.halfWidth + 0.5);
@@ -59,6 +60,21 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
         world.stageRoad.query(c.x, c.z, q);
         if (q.found) expect(q.distance - c.r).toBeGreaterThan(q.halfWidth);
       }
+    });
+
+    test('a car drives into an A-frame and knocks it over', () => {
+      const stand = boards.find((b) => b.stand)?.stand;
+      if (!stand) return;
+      const breakables = new Breakables(world.scatter, () => stand.y, [stand]);
+      const hits = breakables.hit({
+        position: new Vector3(stand.x, stand.y + 0.5, stand.z),
+        quaternion: new Quaternion(),
+        velocity: new Vector3(20, 0, 0),
+        length: 4,
+        width: 1.8,
+      });
+      expect(hits).toContain(stand);
+      expect(breakables.isDown(stand)).toBe(true);
     });
 
     test('a barrier at a split carries a small plate, no A-frame behind it', () => {

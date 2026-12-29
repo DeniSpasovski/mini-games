@@ -76,6 +76,8 @@ export const rattlerStages: StageDef[] = [
     timing: { start: 48, finishFromEnd: 224, splits: 2 },
     // (the onboards: no arch, a low chequered-flag board in each verge at the flying finish)
     finishSign: 'boards',
+    // Grass crowds its narrow gravel: the split boards stand a little further out than on other gravel.
+    boardGap: 0.7,
     closures: { asset: 'road_barrier', length: 2.2, setback: 4 },
     servicePark: START_CONTROL_ONLY,
     props: EMERGENCY,
