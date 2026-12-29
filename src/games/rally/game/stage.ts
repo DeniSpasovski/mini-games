@@ -377,8 +377,8 @@ export class StageTimer {
  */
 export const STAGE_TIMES_VERSIONS: Record<string, number> = {
   test: 1,
-  // (the bumpy farmland verge and ditch, RoadDef.verge, shipped without a bump: Deni kept 2)
-  ajvatovci: 2,
+  // 3: the finish moved 38 m earlier, and the bumpy farmland verge and ditch since the stage was last bumped
+  ajvatovci: 3,
   petralica: 1,
   // 3: the stage rebuilt on the v2 road engine took over the id (the old one ended at 2): every earlier time is kept as an old run
   jackie: 3,
