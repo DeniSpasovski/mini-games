@@ -1,4 +1,4 @@
-import { Color, CylinderGeometry, Matrix4, Vector2, type Group } from 'three';
+import { CylinderGeometry, Matrix4, Vector2, type Group } from 'three';
 import type { World } from '../../../world/world';
 import type { TerrainSampler } from '../../../world/heightfield';
 import {
@@ -10,6 +10,7 @@ import {
 import { fitOf, inside } from '../../ajvatovci/farms';
 import { Local, type V3 } from '../../ajvatovci/hilltop/build/shapes';
 import { Bucket, Frame } from '../../ajvatovci/start-row/build/kit';
+import { lotAsphalt } from '../../vodno/landmarks/gap-asphalt';
 import {
   meshFence,
   powerPole,
@@ -483,8 +484,22 @@ function canopy(l: Local, w: number, d: number, h: number): void {
   );
 }
 
-/** Bleached by the sun like the old roads round it: the lots' asphalt texture is that of a new one. */
-const OLD_ASPHALT = new Color(2.2, 2.1, 1.94);
+/** How far the asphalt lies over the land (m); the drawn ground is lowered under it (index.ts `meshSink`). */
+const ASPHALT_LIFT = 0.03;
+
+/** The land rolled flat for paving: its small dips filled, its small bumps down by less than `ASPHALT_LIFT`, or they come through. */
+const rolled =
+  (lift: Lift): Lift =>
+  (x, z) => {
+    const y = lift(x, z);
+    let mean = 0;
+    for (let i = 0; i < 8; i++)
+      mean += lift(
+        x + 1.8 * Math.cos((i * Math.PI) / 4),
+        z + 1.8 * Math.sin((i * Math.PI) / 4),
+      );
+    return y + Math.max(-0.02, Math.min(0.05, mean / 8 - y));
+  };
 
 /** The iron railing round the green, open at its corners and where a path comes in. */
 function greenRail(j: Frame, lift: Lift): void {
@@ -679,22 +694,6 @@ export function* buildGinovci(world: World): Generator<void, Group> {
 
   // The junction: lay-by, the lot, the market's front, the long house's walk, the green with its rail and paths, the yard.
   const j = frame(-1340, 3868);
-  // (the drawn ground is lowered under these: index.ts `meshSink`; rolled flat, they skip its small bumps)
-  const smooth = (x: number, z: number) => {
-    const y = lift(x, z);
-    let mean = 0;
-    for (let i = 0; i < 8; i++)
-      mean += lift(
-        x + 1.8 * Math.cos((i * Math.PI) / 4),
-        z + 1.8 * Math.sin((i * Math.PI) / 4),
-      );
-    return y + Math.max(-0.05, Math.min(0.05, mean / 8 - y));
-  };
-  for (const area of [LAYBY, LOT, APRON])
-    j.polygon('patchAsphalt', v2(area), 0.03, OLD_ASPHALT, {
-      lift: smooth,
-      step: 1,
-    });
   j.polygon('patchConcrete', v2(SHOP_WALK), 0.05, '#d6d2c8', { lift, step: 2 });
   for (const path of GREEN_PATHS)
     j.sweep(
@@ -733,5 +732,17 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   cornCrib(put(-1257.4, 3799, -0.17));
   cornCrib(put(-1283.4, 3758.4, 0.2));
   yield;
-  return bucket.build('ginovci', { own: true });
+  const group = bucket.build('ginovci', { own: true });
+  // (the street's own scanned asphalt: one surface with the roads they open onto)
+  group.add(
+    lotAsphalt(
+      'ginovci asphalt',
+      [LAYBY, LOT, APRON],
+      world,
+      ASPHALT_LIFT,
+      'road_tarmac_junction',
+      rolled(lift),
+    ),
+  );
+  return group;
 }
