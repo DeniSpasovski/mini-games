@@ -1,4 +1,4 @@
-import type { DirectionalLight, Light, Material } from 'three';
+import type { DirectionalLight, Light, Material, SpotLight } from 'three';
 import {
   AmbientLightNode,
   DirectionalLightNode,
@@ -550,6 +550,25 @@ export const lightEnd = new WeakMap<
 
 /** Wrap a lit material's lighting model with the world's sky terms. */
 export function dressModel(model: LightingModel, node: NodeMaterial): void {
+  const direct = model.direct.bind(model);
+  model.direct = (light, b) => {
+    const { lightNode, lightColor } = light as unknown as {
+      lightNode: { light: Light };
+      lightColor: V3;
+    };
+    if (!(lightNode.light as SpotLight).isSpotLight) return direct(light, b);
+    // A lamp lights a small part of the picture: past it nothing is worked out. The sums start before the `If`: first used
+    // inside, each lamp would start them again from 0.
+    const { directDiffuse, directSpecular } = light.reflectedLight;
+    const { clearcoatSpecularDirect: coat, sheenSpecularDirect: sheen } =
+      model as unknown as Record<string, V3 | null>;
+    for (const sum of [directDiffuse, directSpecular, coat, sheen])
+      (sum as V3 | null)?.addAssign(0);
+    const color = vec3(lightColor).toVar();
+    If(max(color.r, max(color.g, color.b)).greaterThan(0), () => {
+      direct({ ...light, lightColor: color } as typeof light, b);
+    });
+  };
   const own = model.indirect.bind(model);
   model.indirect = (b: NodeBuilder) => {
     own(b);

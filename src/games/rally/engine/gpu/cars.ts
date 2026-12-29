@@ -1099,112 +1099,115 @@ const lowBeam = Fn(
               .mul(0.5);
             w.assign(mix(two, w, smoothstep(8, 15, dc)));
           });
-          const soft = head.soft.add(head.lens.div(max(dc, 0.5))).toVar();
-          w.mulAssign(beamShape(dot(normalize(off), up), soft));
-          If(dc.lessThan(3).and(head.units.greaterThan(0)), () => {
-            // Closer, the light comes from the car's own lit units, each through its lens.
-            const sg = dot(so, head.side).toVar();
-            const rx = normalize(
-              head.side.sub(up.mul(dot(head.side, up))),
-            ).toVar();
-            const near = float(0).toVar();
-            const count = float(0).toVar();
-            Loop(HEAD_UNITS, ({ i }: { i: unknown }) => {
-              const k = i as ReturnType<typeof int>;
-              const at = head.unit(k).toVar();
-              const lens = head.unitLens(k).toVar();
-              const mine = float(k)
-                .lessThan(head.units)
-                .and(centred.or(dot(at, head.side).mul(sg).greaterThan(0)));
-              If(mine, () => {
-                const c = head.centre.add(at).toVar();
-                const v = p.sub(c).toVar();
-                const q = vec2(dot(v, rx), dot(v, up)).toVar();
-                q.assign(
-                  select(
-                    lens.z.greaterThan(0.5),
-                    q.mul(min(1, lens.x.div(max(length(q), 1e-5)))),
-                    clamp(q, lens.xy.negate(), lens.xy),
-                  ),
-                );
-                const to = c.add(rx.mul(q.x)).add(up.mul(q.y)).sub(p).toVar();
-                const d = max(length(to), 1e-4).toVar() as unknown as F;
-                near.addAssign(
-                  smoothstep(0.08, 0.25, dot(v, dir.negate()))
-                    .mul(smoothstep(cone.x, cone.y, dot(to.div(d), dir)))
-                    .mul(
-                      falloff(d, reach, decay)
-                        .mul(d)
-                        .mul(d)
-                        .div(d.mul(d).add(lens.x.mul(lens.y))),
-                    )
-                    .mul(beamShape(dot(normalize(v), up), soft)),
-                );
-                count.addAssign(1);
+          // (beside the cone only the car's own units, up close, light anything)
+          If(w.greaterThan(0).or(dc.lessThan(3)), () => {
+            const soft = head.soft.add(head.lens.div(max(dc, 0.5))).toVar();
+            w.mulAssign(beamShape(dot(normalize(off), up), soft));
+            If(dc.lessThan(3).and(head.units.greaterThan(0)), () => {
+              // Closer, the light comes from the car's own lit units, each through its lens.
+              const sg = dot(so, head.side).toVar();
+              const rx = normalize(
+                head.side.sub(up.mul(dot(head.side, up))),
+              ).toVar();
+              const near = float(0).toVar();
+              const count = float(0).toVar();
+              Loop(HEAD_UNITS, ({ i }: { i: unknown }) => {
+                const k = i as ReturnType<typeof int>;
+                const at = head.unit(k).toVar();
+                const lens = head.unitLens(k).toVar();
+                const mine = float(k)
+                  .lessThan(head.units)
+                  .and(centred.or(dot(at, head.side).mul(sg).greaterThan(0)));
+                If(mine, () => {
+                  const c = head.centre.add(at).toVar();
+                  const v = p.sub(c).toVar();
+                  const q = vec2(dot(v, rx), dot(v, up)).toVar();
+                  q.assign(
+                    select(
+                      lens.z.greaterThan(0.5),
+                      q.mul(min(1, lens.x.div(max(length(q), 1e-5)))),
+                      clamp(q, lens.xy.negate(), lens.xy),
+                    ),
+                  );
+                  const to = c.add(rx.mul(q.x)).add(up.mul(q.y)).sub(p).toVar();
+                  const d = max(length(to), 1e-4).toVar() as unknown as F;
+                  near.addAssign(
+                    smoothstep(0.08, 0.25, dot(v, dir.negate()))
+                      .mul(smoothstep(cone.x, cone.y, dot(to.div(d), dir)))
+                      .mul(
+                        falloff(d, reach, decay)
+                          .mul(d)
+                          .mul(d)
+                          .div(d.mul(d).add(lens.x.mul(lens.y))),
+                      )
+                      .mul(beamShape(dot(normalize(v), up), soft)),
+                  );
+                  count.addAssign(1);
+                });
+              });
+              If(count.greaterThan(0), () => {
+                w.assign(mix(near.div(count), w, smoothstep(1.5, 3, dc)));
               });
             });
-            If(count.greaterThan(0), () => {
-              w.assign(mix(near.div(count), w, smoothstep(1.5, 3, dc)));
-            });
-          });
-          w.mulAssign(inv(own));
-          // Up close no surface gets more light than one a few metres ahead: the eye stops down for a wall at the bumper.
-          w.assign(min(w, 1 / (L.clamp * L.clamp)));
-          // A wall in the beam (`Headlights.clip`) keeps the light off what stands behind it.
-          const rel = p.sub(head.o).toVar();
-          const al = dot(rel, head.f).toVar();
-          const ac = dot(rel, head.r).toVar();
-          const mid = (HEAD_WALL_RAYS - 1) / 2;
-          const th = clamp(
-            atan(ac, al).div(HEAD_WALL_STEP).add(mid),
-            0,
-            HEAD_WALL_RAYS - 1,
-          ).toVar();
-          const i = min(floor(th), HEAD_WALL_RAYS - 2).toVar();
-          const k = int(i).toVar();
-          const joined = head.ray(k).y.greaterThan(0.5);
-          If(al.greaterThan(0).and(joined), () => {
-            const a0 = i.sub(mid).mul(HEAD_WALL_STEP).toVar();
-            const a1 = a0.add(HEAD_WALL_STEP);
-            const h0 = vec2(cos(a0), sin(a0)).div(head.ray(k).x).toVar();
-            const h1 = vec2(cos(a1), sin(a1)).div(head.ray(k.add(1)).x);
-            const e = h1.sub(h0).toVar();
-            const P = vec2(al, ac).toVar();
-            const dist = length(P).toVar();
-            const c = P.x.mul(e.y).sub(P.y.mul(e.x)).div(dist).toVar();
-            const hit = select(
-              abs(c).greaterThan(1e-4),
-              h0.x.mul(e.y).sub(h0.y.mul(e.x)).div(c),
-              -1,
+            w.mulAssign(inv(own));
+            // Up close no surface gets more light than one a few metres ahead: the eye stops down for a wall at the bumper.
+            w.assign(min(w, 1 / (L.clamp * L.clamp)));
+            // A wall in the beam (`Headlights.clip`) keeps the light off what stands behind it.
+            const rel = p.sub(head.o).toVar();
+            const al = dot(rel, head.f).toVar();
+            const ac = dot(rel, head.r).toVar();
+            const mid = (HEAD_WALL_RAYS - 1) / 2;
+            const th = clamp(
+              atan(ac, al).div(HEAD_WALL_STEP).add(mid),
+              0,
+              HEAD_WALL_RAYS - 1,
             ).toVar();
-            If(hit.greaterThan(0), () => {
-              const edge = mix(
-                head.ray(k).zw,
-                head.ray(k.add(1)).zw,
-                clamp(
-                  dot(P.mul(hit).div(dist).sub(h0), e).div(dot(e, e)),
-                  0,
-                  1,
-                ),
+            const i = min(floor(th), HEAD_WALL_RAYS - 2).toVar();
+            const k = int(i).toVar();
+            const joined = head.ray(k).y.greaterThan(0.5);
+            If(al.greaterThan(0).and(joined), () => {
+              const a0 = i.sub(mid).mul(HEAD_WALL_STEP).toVar();
+              const a1 = a0.add(HEAD_WALL_STEP);
+              const h0 = vec2(cos(a0), sin(a0)).div(head.ray(k).x).toVar();
+              const h1 = vec2(cos(a1), sin(a1)).div(head.ray(k.add(1)).x);
+              const e = h1.sub(h0).toVar();
+              const P = vec2(al, ac).toVar();
+              const dist = length(P).toVar();
+              const c = P.x.mul(e.y).sub(P.y.mul(e.x)).div(dist).toVar();
+              const hit = select(
+                abs(c).greaterThan(1e-4),
+                h0.x.mul(e.y).sub(h0.y.mul(e.x)).div(c),
+                -1,
               ).toVar();
-              const at = rel.y.mul(hit).div(dist).toVar();
-              const n = normalize(vec2(e.y, e.x.negate())).toVar();
-              n.mulAssign(sign(dot(n, h0).add(1e-6)));
-              const past = dot(P.sub(h0), n);
-              const bow = min(0.4, dot(e, e).div(600)).toVar();
-              const behind = smoothstep(bow.add(0.3), bow.add(0.65), past);
-              w.mulAssign(
-                inv(
-                  behind
-                    .mul(smoothstep(edge.y.sub(0.05), edge.y.add(0.05), at))
-                    .mul(
-                      inv(smoothstep(edge.x.sub(0.05), edge.x.add(0.05), at)),
-                    ),
-                ),
-              );
+              If(hit.greaterThan(0), () => {
+                const edge = mix(
+                  head.ray(k).zw,
+                  head.ray(k.add(1)).zw,
+                  clamp(
+                    dot(P.mul(hit).div(dist).sub(h0), e).div(dot(e, e)),
+                    0,
+                    1,
+                  ),
+                ).toVar();
+                const at = rel.y.mul(hit).div(dist).toVar();
+                const n = normalize(vec2(e.y, e.x.negate())).toVar();
+                n.mulAssign(sign(dot(n, h0).add(1e-6)));
+                const past = dot(P.sub(h0), n);
+                const bow = min(0.4, dot(e, e).div(600)).toVar();
+                const behind = smoothstep(bow.add(0.3), bow.add(0.65), past);
+                w.mulAssign(
+                  inv(
+                    behind
+                      .mul(smoothstep(edge.y.sub(0.05), edge.y.add(0.05), at))
+                      .mul(
+                        inv(smoothstep(edge.x.sub(0.05), edge.x.add(0.05), at)),
+                      ),
+                  ),
+                );
+              });
             });
+            out.assign(max(w, 0));
           });
-          out.assign(max(w, 0));
         });
       },
     );

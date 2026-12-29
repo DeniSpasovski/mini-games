@@ -160,6 +160,10 @@ export const mirrored = (from: V3, dir: V3, blur: number, soft = false): V4 => {
           const k = step.mul(0.5).toVar();
           const before = s.z.toVar();
           Loop(STEPS, () => {
+            // (all of it seen: what lies further back is hidden)
+            If(left.lessThan(0.02), () => {
+              Break();
+            });
             const q = at(k as unknown as F).toVar();
             const m = map
               .sample(q.xy)
