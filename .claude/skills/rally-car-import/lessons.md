@@ -94,6 +94,8 @@ render in random colours), then write the boxes.
 - **No suspension in the model**: `model.cornerSuspension`.
 - **Every name in `parts.materials` must exist in `part-materials.ts`.** An unknown one silently gets the livery. When a part has the wrong
   colour, raycast the pixel in the viewer and read the mesh's material name before blaming a rule.
+- **Openings that look through to nothing** (ducts, lip slots, wheel wells that are one tunnel, a bumper open from below): `parts.fills` with mesh
+  at the back of a duct, a radiator behind the grille, inner walls in the wells, an undertray.
 - **A new part material** goes in `part-materials.ts`, in `NO_UV` (`glb-meshopt.mjs`) if it is a plain colour, and in `NO_SHADOW_PARTS`
   (`car-model.ts`) if it sits inside the car or is a lens.
 - **Calipers inside a big black primitive** that also holds the liners: look into the empty arches of the converted GLB, then a rule with

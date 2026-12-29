@@ -269,6 +269,8 @@ script and to `PARK_CAR_IDS` in `world/park-cars.ts`. Re-run it whenever the GLB
   bbox of the part around the hub) and drop it.
 - **Compare with the source GLB**, same camera, close up, on white paint: front, each lamp, grille, wheels, cabin. The import is what
   usually loses detail: lamp sheets, reflectors, clear covers, a grille texture, panels dented by too few body triangles.
+- **A shared file changes more than one car**: search `src/` and `scripts/` for the old car's file names before replacing a model. Rims are borrowed
+  (`wheelModel`, `wheelByCompound`), and the service-park copy, the card game's car pictures and the README pictures are made from it.
 - **Look for holes and turned faces** from below, from above and into the wheel wells.
 - **Logos** also sit on the steering wheel, wheel caps, seats, inside lamp glass and in the paint texture.
 - Every borrowed part (a rim, a cockpit) has its author in this car's README and `credit`.
