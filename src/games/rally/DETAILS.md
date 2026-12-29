@@ -312,7 +312,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   `?surround=0..1`): per 2.8 deg of azimuth round the car, how much of 8 elevation bands its scatter trees (crowns as
   cylinders, trunks), the far forest's canopy map and the terrain horizon cover, in their colour lit like the env map's
   ground, plus the shade of the forest floor; eased, blurred per roughness row, one 128 x 12 texture, made on the CPU (a
-  cube-map probe costs milliseconds a face). The covered
+  cube-map probe costs milliseconds a face). Its terrain heights are kept in grids that move with the car (`Heights`), past
+  100 m read from the far forest's stored ground: a new lookup is only for ground the car has not been near. The covered
   share of the sky also dims the car's diffuse sky light (`wsSurroundOn.y`). The showroom / car viewer turn it off.
 - **World shading** (tune live with `__worldShading`): cloud shadows, a canopy shadow texture that keeps woods dark where
   neither shadow map reaches (`world/canopy-shadows.ts`: a coarse whole-map texture plus a 1.5 m local window of 768 m
