@@ -83,6 +83,7 @@ import {
   unlitZone,
   headLampOf,
   type LampNight,
+  paintReverseRunning,
   partMaterial,
 } from './part-materials';
 import {
@@ -481,9 +482,14 @@ const NO_SHADOW_PARTS = new Set([
   'lamphousing',
   'headled',
   'tailled',
+  'runningled',
+  'brakeled',
+  'redhousing',
   'brakestrip',
   'brakestripred',
   'reverselamp',
+  'clearribs',
+  'reverseribs',
   'lampclear',
   'lampred',
   'lenscover',
@@ -535,6 +541,8 @@ export class CarModel {
   /** Glow round the red tail lamps (`collectLamps`), lit by `setBrake`. */
   private halos?: LampHalos;
   private reverseHalos?: LampHalos;
+  /** The white reversing lens stays lit with the brake down (a lamp with a `reverseBrake` map). */
+  private whiteUnderBrake = false;
   private haloBuild = 0;
   /** Glow round the head lamps (`collectLamps`), lit by `setLamps`. */
   private headHalos?: LampHalos;
@@ -2065,6 +2073,8 @@ export class CarModel {
         brakeOnly: true,
         night: { idle: 0, on: lamp.night.on },
         reverseGlow: undefined,
+        reverseRunning: undefined,
+        reverseBrake: undefined,
         reverseColor: reverse ? 0xffffff : undefined,
         reverseOn: reverse ? BOOT_REVERSE : undefined,
         idleGlow: undefined,
@@ -2134,10 +2144,13 @@ export class CarModel {
     this.halos?.setSharp(this.lampsDay ? HALO_SHARP_DAY : 1);
     this.halos?.setLevel(idle + (brake - idle) * l, brake * l);
     const reverse =
-      this.reversing && l < 0.02
+      this.reversing && (l < 0.02 || this.whiteUnderBrake)
         ? HALO_REVERSE_DAY + (HALO_REVERSE_NIGHT - HALO_REVERSE_DAY) * night
         : 0;
-    this.reverseHalos?.setLevel(reverse, 0);
+    this.reverseHalos?.setLevel(
+      reverse * (this.def.model.gltf?.reverseHalo ?? 1),
+      0,
+    );
   }
 
   private applyHeadLamps(): void {
@@ -2222,7 +2235,7 @@ export class CarModel {
    * Brake lights: 0 = off (the lamps' faint idle glow), 1 = brake pedal fully down (bright). The car's brake-lamp
    * materials (`userData.brakeLamp`) are cloned once per CarModel, so other cars (showroom, bench) never light up.
    * `reversing` (gear R): lamps with a `reverseGlow` map light their white reversing section full bright, unless the brake level is up
-   * (the game passes the pedal that brakes in reverse): then only the red brake glow shows.
+   * (the game passes the pedal that brakes in reverse): then only the red brake glow shows, or both with a `reverseBrake` map.
    */
   setBrake(level: number, reversing = false): void {
     if (!this.brakeLamps) this.collectLamps();
@@ -2232,16 +2245,27 @@ export class CarModel {
     this.brakeLevel = l;
     this.reversing = reversing;
     for (const m of this.brakeLamps ?? []) {
-      const { off, on, reverseGlow, reverseColor, reverseOn, idleGlow, night } =
-        m.userData.brakeLamp as {
-          off: number;
-          on: number;
-          reverseGlow?: Texture;
-          reverseColor?: number;
-          reverseOn?: number;
-          idleGlow?: Texture;
-          night?: LampNight;
-        };
+      const {
+        off,
+        on,
+        reverseGlow,
+        reverseRunning,
+        reverseBrake,
+        reverseColor,
+        reverseOn,
+        idleGlow,
+        night,
+      } = m.userData.brakeLamp as {
+        off: number;
+        on: number;
+        reverseGlow?: Texture;
+        reverseRunning?: Texture;
+        reverseBrake?: Texture;
+        reverseColor?: number;
+        reverseOn?: number;
+        idleGlow?: Texture;
+        night?: LampNight;
+      };
       m.userData.brakeGlow ??= m.emissiveMap;
       m.userData.brakeEmissive ??= m.emissive.getHex();
       // Lights off = a dark lamp; with the lights on it moves to its night glow (`LampNight`), by how dark it is.
@@ -2256,33 +2280,43 @@ export class CarModel {
           (on * TAIL_DAY_BRAKE * (m.userData.brakeGlow ? TAIL_DAY_MAP : 1)),
       );
       const idle =
-        this.lampsDay && running
-          ? Math.max(
-              nightIdle,
-              on *
-                dayScale *
-                TAIL_DAY_GLOW *
-                this.lampsOn *
-                (idleGlow ? DAY_SPOT : 1),
-            )
-          : nightIdle;
+        this.lampsDay && night?.day
+          ? night.day.idle * this.lampsOn
+          : this.lampsDay && running
+            ? Math.max(
+                nightIdle,
+                on *
+                  dayScale *
+                  TAIL_DAY_GLOW *
+                  this.lampsOn *
+                  (idleGlow ? DAY_SPOT : 1),
+              )
+            : nightIdle;
       // The night brake level is tuned for the dark (AgX); a clear day keeps the lamp's own brake glow.
       const full = this.lampsDay
-        ? on * dayScale * TAIL_DAY_BRAKE
+        ? (night?.day?.on ?? on * dayScale * TAIL_DAY_BRAKE)
         : on + ((night?.on ?? on) - on) * this.lampsOn;
       const lit = idle + (full - idle) * l;
       const reverseLamp = reversing && l < 0.02;
+      const bothLit = reversing && !reverseLamp && !!reverseBrake;
+      this.whiteUnderBrake ||= !!reverseBrake;
       m.emissive.setHex(
         reverseLamp && reverseColor !== undefined
           ? reverseColor
           : (m.userData.brakeEmissive as number),
       );
-      if (this.lampsDay && !reverseLamp)
+      if (this.lampsDay && !reverseLamp && !bothLit)
         m.emissive.multiply(_dayRed.setRGB(1, TAIL_DAY_RED, TAIL_DAY_RED));
       if (reverseLamp && (reverseGlow || reverseColor !== undefined)) {
-        // Reversing without the brake pedal: the white section only. With the brake down the white one goes dark.
-        m.emissiveMap = reverseGlow ?? (m.userData.brakeGlow as Texture | null);
+        // Reversing without the brake pedal: the white section, and the running light if it is on. With the brake down the white one goes dark.
+        const both = this.lampsOn > 0 ? reverseRunning : undefined;
+        if (both) paintReverseRunning(m, idle / (reverseOn ?? on));
+        m.emissiveMap =
+          both ?? reverseGlow ?? (m.userData.brakeGlow as Texture | null);
         m.emissiveIntensity = reverseOn ?? on;
+      } else if (bothLit) {
+        m.emissiveMap = reverseBrake;
+        m.emissiveIntensity = lit;
       } else {
         // `idleGlow` = the running lamp's part of the glow map: the rest (small reds) lights with the brake only.
         m.emissiveMap =

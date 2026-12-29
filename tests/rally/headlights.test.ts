@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@rstest/core';
 import { Group, ShaderChunk, SpotLight } from 'three';
 import { worldUniforms } from '../../src/games/rally/engine/world-shading';
-import { Headlights } from '../../src/games/rally/game/headlights';
+import { Headlights, TailLight } from '../../src/games/rally/game/headlights';
 import type { StaticCollider } from '../../src/games/rally/physics/types';
 import { RAIL } from '../../src/games/rally/world/barrier-mesh';
 import { railBand } from '../../src/games/rally/world/barriers';
@@ -9,6 +9,24 @@ import { railBand } from '../../src/games/rally/world/barriers';
 const LAMP = { x: 0.6, y: 0.7, z: 2 };
 const spots = (h: Headlights) =>
   h.group.children.filter((c): c is SpotLight => c instanceof SpotLight);
+
+describe('tail light spill', () => {
+  test('stays behind the bumper when the lamps sit further forward', () => {
+    const car = new Group();
+    const light = new TailLight(car, { x: 0, y: 0.1, z: -2.5 }, 1, 0.6);
+    const at = () =>
+      car.children
+        .filter((c) => c instanceof SpotLight)
+        .map((l) => l.position.toArray());
+    light.moveTo({ x: 0.55, y: 0.3, z: -2.2 });
+    expect(at()).toEqual([
+      [-0.55, 0.3, -2.5],
+      [0.55, 0.3, -2.5],
+    ]);
+    light.moveTo({ x: 0.55, y: 0.3, z: -2.7 });
+    expect(at()[0][2]).toBe(-2.7);
+  });
+});
 
 describe('headlights', () => {
   test('dry night: one centred, shadowed low beam + the spill (two spot lights in every lit shader)', () => {

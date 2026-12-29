@@ -461,6 +461,18 @@ const boxChart = (t) => {
   }
   return null;
 };
+/**
+ * `atlas.undersides: 'skin'`: a painted face that looks down (the underside of a sill edge, winglet or door handle) takes the
+ * livery of the skin beside it - the end charts where it leans that way, else its own side - instead of the dark `bottom`
+ * chart, which showed as black wedges along the car. For a car whose floor pan is a part of its own.
+ */
+const skinChart = (t, nx, nz) => {
+  if (Math.abs(nz) > 1.5 * Math.abs(nx) && Math.abs(nz) > 0.3)
+    return nz > 0 ? 'front' : 'rear';
+  const x =
+    P(simple[t * 3], 0) + P(simple[t * 3 + 1], 0) + P(simple[t * 3 + 2], 0);
+  return x > 0 ? 'left' : 'right';
+};
 const chartOf = (t) => {
   if (isArch(t)) return 'matte';
   const boxed = boxChart(t);
@@ -470,6 +482,7 @@ const chartOf = (t) => {
   const ay = Math.abs(y);
   const az = Math.abs(z);
   if (ax >= ay && ax >= az) return x > 0 ? 'left' : 'right';
+  if (A.undersides === 'skin' && y < 0 && ay >= az) return skinChart(t, x, z);
   if (ay >= az) return y > 0 ? 'top' : 'bottom';
   return z > 0 ? 'front' : 'rear';
 };

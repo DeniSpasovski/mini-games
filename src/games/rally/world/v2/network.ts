@@ -1457,6 +1457,8 @@ export class Network {
   readonly stageRibbon: boolean;
   /** `NetworkDef.loadFirst`. */
   readonly loadFirst?: number[];
+  /** Of the plain roads in `loadFirst` only those this near the stage road load with it (m; a race on Low). Undefined = all. */
+  loadWithin?: number;
   /** `NetworkDef.stageOnNetwork` (only under `stageRibbon`). */
   readonly stageOnNetwork: boolean;
   /** `NetworkDef.pathsKept`. */
