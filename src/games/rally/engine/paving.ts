@@ -40,8 +40,10 @@ const SETS: Record<PavingId, Partial<Record<string, PavingImage>>> = {
   vodno: mkWear,
   ajvatovci: mkWear,
   galichica: mkWear,
-  // (a race course kept in good repair: the scan's clean asphalt, no wear laid on it)
+  // (a race course kept in good repair: clean asphalt, only tar-sealed cracks and a few fills, `keptRoad`; the city
+  // atlas's wide sealant beads read at speed, the country one's hairline cracks do not)
   glasbach: {
+    street_wear: img(wearUrl, 2048, 1536),
     asphalt_street: img(deStreetUrl, 1024, 1024),
     asphalt_parkway: img(deParkwayUrl, 1024, 1024),
   },
@@ -58,6 +60,7 @@ const COUNTRY_WEAR: Partial<Record<PavingId, number>> = {
   vodno: 1,
   ajvatovci: 0.45,
   galichica: 0.6,
+  glasbach: 1,
 };
 
 /**
@@ -92,6 +95,10 @@ export function pavingTile(id: string, set = paving): string {
 /** How much country road wear the map has (0 = none: no set, or a city's). */
 export function countryWear(): number {
   return (paving && COUNTRY_WEAR[paving]) || 0;
+}
+/** A road kept in good repair: sealed cracks and a few fills, nothing broken (world/stage-wear.ts `wearMix`). */
+export function keptRoad(): boolean {
+  return paving === 'glasbach';
 }
 /** Whether a side street laid in road tile `id` takes the map's country wear. */
 export function wornTile(id: string): boolean {
