@@ -114,6 +114,7 @@ const PART_COLORS = {
   'src:shell': '#0b0b0c',
   'src:lamp': '#d9dde0',
   'src:tail': '#b81820',
+  'src:reverse': '#e4e6e8',
 };
 /** Not drawn: the cockpit (the glass is opaque dark). */
 const DROPPED = /^(interior|cage|lining|src:int:)/;
