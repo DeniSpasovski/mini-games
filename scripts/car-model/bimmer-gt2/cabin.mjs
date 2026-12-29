@@ -13,8 +13,8 @@ import {
   BoxGeometry,
   BufferGeometry,
   CatmullRomCurve3,
+  CircleGeometry,
   CurvePath,
-  CylinderGeometry,
   ExtrudeGeometry,
   Float32BufferAttribute,
   LineCurve3,
@@ -68,15 +68,16 @@ function path(points, r = 0.07) {
 /** A tube along a polyline, its ends capped. */
 function tube(name, points, radius, sides = 10, corner = 0.07) {
   const curve = path(points, corner);
-  const steps = Math.max(2, Math.ceil(curve.getLength() / 0.035));
+  const steps = points.length > 2 ? Math.ceil(curve.getLength() / 0.035) : 1;
   add(name, new TubeGeometry(curve, steps, radius, sides));
   for (const [at, next] of [
     [points[0], points[1]],
     [points[points.length - 1], points[points.length - 2]],
   ]) {
     const axis = V(at).sub(V(next)).normalize();
-    const cap = new CylinderGeometry(radius, radius, 0.002, sides);
-    const m = new Matrix4().makeBasis(...basis(axis)).setPosition(V(at));
+    const [x, y, z] = basis(axis);
+    const cap = new CircleGeometry(radius, sides);
+    const m = new Matrix4().makeBasis(z, x, y).setPosition(V(at));
     add(name, cap, m);
   }
 }
@@ -99,14 +100,14 @@ function box(name, at, size, lean = 0, radius = 0.008) {
 }
 
 /** A side profile [[z, y], ...] extruded across x from `x0` to `x1`, with a small bevel. */
-function prism(name, profile, x0, x1, bevel = 0.006) {
+function prism(name, profile, x0, x1, bevel = 0.006, round = 1) {
   const shape = new Shape(profile.map(([z, y]) => new Vector2(z, y)));
   const g = new ExtrudeGeometry(shape, {
     depth: Math.max(0.001, x1 - x0 - 2 * bevel),
     bevelThickness: bevel,
     bevelSize: bevel,
     bevelOffset: -bevel,
-    bevelSegments: 1,
+    bevelSegments: round,
     steps: 1,
   });
   // The shape's (x, y) are (z, y); its depth runs along the car's x.
@@ -121,6 +122,39 @@ function prism(name, profile, x0, x1, bevel = 0.006) {
       [p[i + 3 + k], p[i + 6 + k]] = [p[i + 6 + k], p[i + 3 + k]];
   soup.computeVertexNormals();
   add(name, soup);
+}
+
+/** A smooth skin over sections of equal length (points down one side each), lined up along +x, its ends closed. */
+function loft(name, sections) {
+  const n = sections[0].length;
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(sections.flat(2), 3));
+  const index = [];
+  for (let c = 1; c < sections.length; c++)
+    for (let r = 1; r < n; r++) {
+      const [a, b] = [(c - 1) * n + r - 1, c * n + r - 1];
+      index.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  g.setIndex(index);
+  g.computeVertexNormals();
+  add(name, g);
+  for (const [section, turn] of [
+    [sections[0], false],
+    [sections[sections.length - 1], true],
+  ]) {
+    const mid = [0, 1, 2].map(
+      (k) => section.reduce((sum, p) => sum + p[k], 0) / n,
+    );
+    const fan = [];
+    for (let r = 0; r < n; r++) {
+      const [p, q] = [section[r], section[(r + 1) % n]];
+      fan.push(...mid, ...(turn ? q : p), ...(turn ? p : q));
+    }
+    const cap = new BufferGeometry();
+    cap.setAttribute('position', new Float32BufferAttribute(fan, 3));
+    cap.computeVertexNormals();
+    add(name, cap);
+  }
 }
 
 /** A flat strap along points, `width` across x. */
@@ -190,6 +224,9 @@ function shell() {
   for (const s of [1, -1]) {
     box('carbonmatte', [s * 0.795, 0.515, -0.07], [0.012, 0.57, 1.5]);
     box('carbonmatte', [s * 0.77, 0.34, 0.08], [0.04, 0.13, 0.95]);
+    box('carbonmatte', [s * 0.795, 0.485, 0.78], [0.012, 0.51, 0.25]);
+    // over the back of the vent behind the door
+    box('interior', [s * 0.772, 0.51, -0.895], [0.012, 0.56, 0.2]);
   }
 }
 
@@ -295,74 +332,154 @@ function cage() {
 
 // ---- dash -------------------------------------------------------------------------------------------------------
 
+/** Seven-segment digit `n`, `h` tall, centred: `draw(u, v, w, h)` lays one bar. */
+function digit(n, draw, h, at = 0) {
+  const w = h * 0.55;
+  const t = h * 0.13;
+  const lit = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd'][n];
+  const bars = {
+    a: [0, h / 2, w, t],
+    g: [0, 0, w, t],
+    d: [0, -h / 2, w, t],
+    f: [-w / 2, h / 4, t, h / 2],
+    b: [w / 2, h / 4, t, h / 2],
+    e: [-w / 2, -h / 4, t, h / 2],
+    c: [w / 2, -h / 4, t, h / 2],
+  };
+  for (const k of lit) {
+    const [u, v, bw, bh] = bars[k];
+    draw(at + u, v, bw, bh);
+  }
+}
+
+/**
+ * After stills of the real car's onboard cameras: the road car's soft one-piece dash with a hood over the display, and a
+ * switch pod that comes back beside the steering wheel, from the dash down to the tunnel.
+ */
 function dash() {
-  // flocked top under the screen
+  const ease = (t) => {
+    const k = Math.min(1, Math.max(0, t));
+    return k * k * (3 - 2 * k);
+  };
+  const columns = [];
+  for (let i = 0; i <= 42; i++) {
+    const x = -0.735 + 0.035 * i;
+    const h = 1 - ease((Math.abs(x - SEAT_X) - 0.1) / 0.13); // the hood
+    const side = 0.03 * ease((Math.abs(x) - 0.6) / 0.135); // lower towards the doors
+    const curve = new CatmullRomCurve3(
+      [
+        [0.94, 0.815],
+        [0.8, 0.848],
+        [0.66, 0.852 + 0.028 * h],
+        [0.54, 0.846 + 0.066 * h],
+        [0.45, 0.834 + 0.072 * h],
+        [0.415, 0.81 + 0.076 * h],
+        [0.405, 0.785 + 0.05 * h],
+        [0.408, 0.75 + 0.02 * h],
+        [0.43, 0.69],
+        [0.49, 0.62],
+        [0.6, 0.58],
+        [0.8, 0.57],
+      ].map(([z, y]) => new Vector3(x, y - side, z)),
+      false,
+      'centripetal',
+    );
+    columns.push(curve.getPoints(33).map((p) => p.toArray()));
+  }
+  loft('interior', columns);
+
+  // display under the hood: bezel, screen, gear and bars, shift lights along its top
+  const tilt = 0.16;
+  const face = (u, v, out = 0) => [
+    SEAT_X - u,
+    0.834 + v * Math.cos(tilt) + out * Math.sin(tilt),
+    0.398 + v * Math.sin(tilt) - out * Math.cos(tilt),
+  ];
+  box('carbonmatte', face(0, 0.004), [0.19, 0.082, 0.024], tilt, 0.008);
+  box('gloss', face(0, -0.004, 0.012), [0.16, 0.056, 0.004], tilt, 0.002);
+  const segment = (name, u, v, w, h) =>
+    box(name, face(u, v, 0.0145), [w, h, 0.001], tilt, 0);
+  digit(3, (u, v, w, h) => segment('flagwhite', u, v - 0.004, w, h), 0.034);
+  for (const [side, rows] of [
+    [-1, [0.034, 0.026, 0.03]],
+    [1, [0.03, 0.036, 0.022]],
+  ])
+    rows.forEach((w, row) =>
+      segment('flagwhite', side * 0.048, 0.012 - row * 0.016, w, 0.005),
+    );
+  for (let i = 0; i < 9; i++)
+    box(
+      i < 3 ? 'winggreen' : i < 6 ? 'amber' : 'flagred',
+      face(-0.064 + i * 0.016, 0.034, 0.012),
+      [0.009, 0.006, 0.005],
+      tilt,
+      0,
+    );
+
+  // switch pod beside the wheel, its panel turned to the driver
   prism(
     'interior',
     [
-      [0.46, 0.66],
-      [0.9, 0.66],
-      [0.9, 0.82],
-      [0.76, 0.85],
-      [0.5, 0.845],
-      [0.45, 0.81],
+      [0.6, 0.835],
+      [0.33, 0.838],
+      [0.285, 0.81],
+      [0.25, 0.46],
+      [0.3, 0.38],
+      [0.66, 0.38],
+      [0.66, 0.8],
     ],
-    -0.72,
-    0.72,
-    0.012,
+    0.02,
+    0.168,
+    0.018,
+    4,
   );
-  // binnacle and data display in front of the driver
-  prism(
-    'carbonmatte',
-    [
-      [0.4, 0.83],
-      [0.56, 0.83],
-      [0.56, 0.905],
-      [0.5, 0.92],
-      [0.41, 0.9],
-    ],
-    SEAT_X - 0.13,
-    SEAT_X + 0.13,
-    0.008,
-  );
-  box('gloss', [SEAT_X, 0.868, 0.395], [0.17, 0.06, 0.008], 0.12, 0.004);
-  for (let i = 0; i < 9; i++)
-    box(
-      i < 4 ? 'flagblue' : i < 7 ? 'amber' : 'flagred',
-      [SEAT_X + 0.06 - i * 0.015, 0.906, 0.402],
-      [0.009, 0.006, 0.006],
-      0,
-      0,
-    );
-  // centre console with its switch panel, down to the tunnel
-  prism(
-    'carbonmatte',
-    [
-      [0.36, 0.44],
-      [0.6, 0.45],
-      [0.6, 0.72],
-      [0.45, 0.72],
-    ],
-    -0.14,
-    0.15,
-    0.008,
-  );
-  const lean = Math.atan2(0.09, 0.28);
-  const on = (x, t, out = 0.012) => [x, 0.44 + 0.28 * t, 0.36 + 0.09 * t - out];
-  box('lamphousing', on(0.005, 0.5, 0.004), [0.24, 0.24, 0.008], lean, 0.004);
+  const lean = Math.atan2(0.035, 0.35);
+  const on = (u, t, out = 0) => [
+    0.094 - u,
+    0.49 + 0.3 * t + out * Math.sin(lean),
+    0.253 + 0.03 * t - out * Math.cos(lean),
+  ];
+  const stub = (name, u, t, r, from, to) =>
+    tube(name, [on(u, t, from), on(u, t, to)], r, 14);
+  box('blackpanel', on(0, 0.5, 0.001), [0.118, 0.29, 0.006], lean, 0.004);
+  // fire button and warning lamps
+  stub('flagwhite', 0.032, 0.9, 0.014, 0, 0.006);
+  stub('flagred', 0.032, 0.9, 0.0105, 0.004, 0.012);
+  for (const [i, name] of ['winggreen', 'amber', 'flagblue'].entries())
+    stub(name, -0.044 + i * 0.024, 0.9, 0.006, 0, 0.008);
+  // toggles: nut, lever, some up and some down
   for (let row = 0; row < 3; row++)
     for (let col = 0; col < 4; col++) {
-      const x = 0.085 - col * 0.053;
-      const t = 0.24 + row * 0.25;
-      if (row === 2)
-        box(
-          ['flagred', 'amber', 'gloss', 'flagblue'][col],
-          on(x, t),
-          [0.028, 0.028, 0.012],
-          lean,
-        );
-      else box('steel', on(x, t, 0.018), [0.009, 0.026, 0.02], lean - 0.3, 0);
+      const u = -0.042 + col * 0.028;
+      const t = 0.73 - row * 0.17;
+      const up = (row * 5 + col * 3) % 4 ? 0.035 : -0.035;
+      stub('satin', u, t, 0.0065, 0, 0.007);
+      tube('satin', [on(u, t, 0.005), on(u, t + up, 0.024)], 0.0028, 8);
     }
+  // rotary knobs
+  for (const u of [-0.032, 0, 0.032]) {
+    stub('lamphousing', u, 0.17, 0.0125, 0, 0.016);
+    box('flagwhite', on(u, 0.195, 0.0165), [0.002, 0.009, 0.001], lean, 0);
+  }
+
+  // pedals, hinged on the floor
+  for (const [x, w, y] of [
+    [0.265, 0.05, 0.37],
+    [0.365, 0.075, 0.38],
+    [0.465, 0.06, 0.38],
+  ]) {
+    box('satin', [x, y, 0.7], [w, 0.085, 0.008], 0.35, 0.003);
+    tube(
+      'satin',
+      [
+        [x, y - 0.01, 0.71],
+        [x, 0.25, 0.74],
+      ],
+      0.009,
+      8,
+    );
+  }
+
   // extinguisher on the passenger's floor
   tube(
     'flagred',
@@ -392,7 +509,7 @@ function dash() {
     0.022,
   );
   // electronics box beside the passenger's footwell
-  box('lamphousing', [-0.46, 0.3, 0.72], [0.3, 0.1, 0.2]);
+  box('blackpanel', [-0.46, 0.3, 0.72], [0.3, 0.1, 0.2]);
   // rear-view mirror on the header bar
   box('gloss', [0.02, 1.15, -0.06], [0.22, 0.055, 0.03], 0, 0.02);
   tube(
@@ -528,42 +645,22 @@ function wheel() {
       .addScaledVector(axis, h)
       .toArray();
   const R = WHEEL.r;
-  const loop = (points, radius, name, closed) => {
-    const curve = new CatmullRomCurve3(
-      points.map(([u, v]) => V(at(u, v))),
-      closed,
-      'centripetal',
-    );
-    add(name, new TubeGeometry(curve, 48, radius, 10, closed));
-  };
-  loop(
-    [
-      [-0.7, 0.62],
-      [0, 0.7],
-      [0.7, 0.62],
-      [0.98, 0.15],
-      [0.9, -0.45],
-      [0.55, -0.7],
-      [0, -0.72],
-      [-0.55, -0.7],
-      [-0.9, -0.45],
-      [-0.98, 0.15],
-    ].map(([u, v]) => [u * R, v * R]),
-    0.013,
+  // round suede rim, flat along the bottom
+  const rim = [];
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * Math.PI * 2;
+    rim.push(V(at(Math.sin(a) * R, Math.max(Math.cos(a), -0.84) * R)));
+  }
+  add(
     'rubber',
-    true,
+    new TubeGeometry(
+      new CatmullRomCurve3(rim, true, 'centripetal'),
+      72,
+      0.0145,
+      12,
+      true,
+    ),
   );
-  for (const s of [-1, 1])
-    loop(
-      [
-        [s * 0.82 * R, 0.48 * R],
-        [s * 0.98 * R, 0.12 * R],
-        [s * 0.93 * R, -0.36 * R],
-      ],
-      0.019,
-      'interiorgrey',
-      false,
-    );
   const m = new Matrix4().makeBasis(right, up, axis.clone().negate());
   const flat = (name, u, v, w, h, depth, back = 0) =>
     add(
@@ -571,21 +668,101 @@ function wheel() {
       new RoundedBoxGeometry(w, h, depth, 1, Math.min(w, h, depth) / 2.5),
       m.clone().setPosition(V(at(u, v, back))),
     );
-  flat('carbonmatte', 0, -0.006, 0.21, 0.092, 0.022);
-  flat('carbonmatte', 0, -0.068, 0.07, 0.09, 0.014, 0.004);
-  flat('gloss', 0, 0.012, 0.085, 0.042, 0.006, -0.013);
+  /** A round stub on the hub, `from` and `to` toward the driver. */
+  const stub = (name, u, v, r, from, to, sides = 14) =>
+    tube(name, [at(u, v, -from), at(u, v, -to)], r, sides);
+  /** A plate cut to an outline [[u, v], ...], `depth` thick. */
+  const plate = (name, outline, depth, back) => {
+    const g = new ExtrudeGeometry(
+      new Shape(outline.map(([u, v]) => new Vector2(u, v))),
+      { depth, bevelEnabled: false },
+    );
+    add(name, g, m.clone().setPosition(V(at(0, 0, back))));
+  };
+  // three spokes, wide at the rim
+  for (const s of [-1, 1])
+    plate(
+      'blackpanel',
+      [
+        [s * 0.03, -0.014],
+        [s * 0.1, -0.012],
+        [s * 0.152, -0.034],
+        [s * 0.158, 0.022],
+        [s * 0.1, 0.022],
+        [s * 0.03, 0.024],
+      ],
+      0.008,
+      0.006,
+    );
+  plate(
+    'blackpanel',
+    [
+      [-0.017, -0.04],
+      [-0.017, -0.1],
+      [-0.03, -0.132],
+      [0.03, -0.132],
+      [0.017, -0.1],
+      [0.017, -0.04],
+    ],
+    0.008,
+    0.006,
+  );
+  // hub plate with a lobe under each button
+  stub('blackpanel', 0, 0, 0.055, -0.004, 0.007, 32);
   for (const [u, v, name] of [
-    [-0.082, 0.024, 'flagred'],
-    [-0.082, -0.018, 'amber'],
-    [0.082, 0.024, 'flagblue'],
-    [0.082, -0.018, 'flagred'],
-    [-0.035, -0.035, 'steel'],
-    [0.035, -0.035, 'steel'],
-  ])
-    flat(name, u, v, 0.017, 0.017, 0.012, -0.014);
+    [-0.064, 0.047, 'flagwhite'],
+    [-0.04, 0.045, 'winggreen'],
+    [0, 0.036, 'amber'],
+    [0.04, 0.045, 'winggreen'],
+    [0.064, 0.047, 'flagred'],
+    [-0.062, -0.018, 'flagblue'],
+    [-0.051, -0.043, 'amber'],
+    [0.062, -0.018, 'interiorgrey'],
+    [0.051, -0.043, 'flagred'],
+    [-0.016, -0.057, 'gloss'],
+    [0.016, -0.057, 'gloss'],
+  ]) {
+    stub('blackpanel', u, v, 0.0125, -0.003, 0.0065);
+    stub('gloss', u, v, 0.0082, 0.006, 0.0105);
+    stub(name, u, v, 0.0062, 0.008, 0.014);
+  }
+  // rotary on each side spoke, plain cap in the middle
+  for (const s of [-1, 1]) stub('gloss', s * 0.083, 0.005, 0.009, 0, 0.017);
+  stub('satin', 0, 0, 0.0195, 0.005, 0.0085, 24);
+  stub('gloss', 0, 0, 0.0175, 0.006, 0.0095, 24);
+  // small red display over a row of lights
+  flat('blackpanel', 0, 0.071, 0.056, 0.036, 0.016, -0.006);
+  flat('gloss', 0, 0.075, 0.044, 0.02, 0.002, -0.0145);
+  [1, 0, 4].forEach((n, i) =>
+    digit(
+      n,
+      (u, v, w, h) =>
+        add(
+          'flagred',
+          new BoxGeometry(w, h, 0.001),
+          m.clone().setPosition(V(at(u, v + 0.075, -0.016))),
+        ),
+      0.013,
+      (i - 1) * 0.013,
+    ),
+  );
+  for (let i = 0; i < 9; i++)
+    stub('interiorgrey', -0.02 + i * 0.005, 0.0585, 0.0016, 0.012, 0.0155, 6);
   // shift paddles
   for (const s of [-1, 1])
-    flat('carbonmatte', s * 0.11, 0.022, 0.05, 0.06, 0.006, 0.032);
+    plate(
+      'gloss',
+      [
+        [s * 0.07, -0.02],
+        [s * 0.112, -0.036],
+        [s * 0.126, 0.02],
+        [s * 0.118, 0.052],
+        [s * 0.098, 0.03],
+        [s * 0.07, 0.02],
+      ],
+      0.003,
+      0.034,
+    );
   // column and its shroud into the dash (clear of the wheel's own depth, or it would turn with it)
   tube('steel', [at(0, 0, 0.056), at(0, 0, 0.25)], 0.018, 12);
   tube('carbonmatte', [at(0, 0, 0.14), at(0, 0, 0.27)], 0.04, 14);
@@ -647,6 +824,7 @@ function lining() {
     y < 1.36 &&
     y > (z < -0.95 ? 0.72 : 0.22) &&
     z > -2.05 &&
+    !(z > 0.65 && y > 0.8 && Math.abs(x) < 0.72) && // the cowl: the dash covers it
     z < (y > 0.86 ? 0.95 : 0.9);
   for (let i = 0; i < body.indices.length; i += 3) {
     const corners = [0, 1, 2].map((k) => body.indices[i + k]);
@@ -696,14 +874,15 @@ function sill() {
     return inner;
   };
   const columns = [];
-  for (let z = -0.82; z < 0.5; z += 0.04) {
+  for (let z = -0.82; z < 0.7; z += 0.04) {
     let top = 0.8;
     while (skin(top + 0.004, z) !== null) top += 0.004;
     if (top < 0.82) continue; // on the split itself: its neighbours span it
     columns.push(
       [0, 0.5, 1].map((t) => {
         const y = 0.795 + (top - 0.795) * t;
-        return [Math.min(0.795, skin(y, z) - 0.012), y, z];
+        const inset = z > 0.4 ? 0.026 : 0.012; // the mirror's foot comes through the skin there
+        return [Math.min(0.795, skin(y, z) - inset), y, z];
       }),
     );
   }
