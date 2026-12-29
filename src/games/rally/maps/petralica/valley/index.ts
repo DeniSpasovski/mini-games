@@ -7,6 +7,8 @@ import type { ScatterInstance } from '../../../world/scatter';
 import { inside } from '../../ajvatovci/farms';
 import { roofRise } from '../../ajvatovci/farms/models';
 import { fencePanels, meshColliders } from '../ginovci/fences';
+import { BARN } from '../ginovci/outbuilding-plans';
+import { outbuildingColliders } from '../ginovci/outbuildings';
 import {
   FENCE_T,
   nearPolygon,
@@ -30,6 +32,7 @@ import {
   GATE,
   HEAP,
   HEDGES,
+  LANE,
   NEW_APRON,
   NEW_ROAD,
   onTurn,
@@ -39,6 +42,9 @@ import {
   stageOf,
   TRUCKS,
   TUNNEL,
+  WALNUTS,
+  WASTE,
+  WOOD,
   YARD,
   YARD_FRONT,
   YARD_SIDES,
@@ -67,7 +73,8 @@ function underLoose(x: number, z: number): boolean {
     return true;
   if (t > 0 && nearPolygon(YARD, x, z, 0) && wellInside(YARD, x, z))
     return true;
-  if (nearPolygon(DRIVE, x, z, 0) && wellInside(DRIVE, x, z)) return true;
+  for (const p of [DRIVE, LANE])
+    if (nearPolygon(p, x, z, 0) && wellInside(p, x, z)) return true;
   return (
     off < 4.4 &&
     s > NEW_ROAD.from + 4 &&
@@ -100,7 +107,10 @@ const TREES = ((): [number, number, string, number][] => {
       // (a drive runs in behind each gate)
       const drive = FENCES.some(
         (f) =>
-          f.side === side && f.gates?.some((at) => Math.abs(at + 1 - s) < 3),
+          f.side === side &&
+          (f.gate
+            ? s > f.from - 1 && s < f.to + 1
+            : f.gates?.some((at) => Math.abs(at + 1 - s) < 3)),
       );
       if (drive || (side > 0 && Math.abs(s - GATE.s) < 5)) continue;
       out.push([x, z, asset, scale * (0.85 + 0.35 * r(4))]);
@@ -112,6 +122,8 @@ const TREES = ((): [number, number, string, number][] => {
     [...beside(691.3, -9), 'fruit_tree', 1.1],
     [...beside(695.6, -9.6), 'fruit_tree', 0.9],
   );
+  for (const [s, t, scale] of WALNUTS)
+    out.push([...beside(s, t), 'walnut_tree', scale]);
   return out;
 })();
 
@@ -197,6 +209,9 @@ export const valleyLandmark: Landmark = {
         });
       }
     box(GATE.s, FENCE_T, GATE.w / 2 + 0.5, 0.25, 2.6);
+    out.push(...outbuildingColliders(BARN, ground));
+    for (const [s, t] of WOOD) box(s, t, 1, 0.9, 0.7);
+    for (const [s, t] of WASTE) box(s, t, 0.75, 0.6, 1.4);
     box(SHED.s, SHED.t, SHED.w / 2, SHED.d / 2, 3.2);
     for (const [s, t, turn, n] of STACKS) box(s, t, 1.15, 0.6, n * 0.25, turn);
     for (const [s, t, turn, n] of PALLETS) box(s, t, 0.6, 0.4, n * 0.144, turn);
@@ -301,7 +316,8 @@ export const valleyLandmark: Landmark = {
       [715.5, 5.4, 9, 0.1],
       [726, 11, 1, 0.9],
       [292, 9.5, 3, 1.5],
-      [487, 9.6, 5, 1.6],
+      [493.5, 6.9, 5, 0.12],
+      [589.5, -6.6, 7, 0.05],
       [648, -9.8, 8, 1.5],
       // (on the drive, their backs to the street)
       [682.2, -16.6, 4, -2.04],
@@ -310,6 +326,12 @@ export const valleyLandmark: Landmark = {
       const p = streetAt(s, t);
       put('street_car', p.x, p.z, turn - Math.atan2(p.tz, p.tx), { variant });
     }
+    // Trunks waiting to be sawn, before the brick house.
+    const logs = streetAt(583.6, 7);
+    put('log_stack', logs.x, logs.z, 0.1 - Math.atan2(logs.tz, logs.tx), {
+      variant: 1,
+      scale: 0.6,
+    });
     const bin = streetAt(706, 4.4);
     put('wheelie_bin', bin.x, bin.z, 1);
     const tunnel = streetAt(TUNNEL.s, TUNNEL.t);

@@ -496,6 +496,8 @@ export interface BuildingDef {
   roofColor?: string;
   /** Box house on a map with stone houses (mountain villages): false = rendered or brick, never rubble stone. */
   stone?: boolean;
+  /** Box house: the walls a photo shows - 0 white, 1 ochre, 2 pink render, 3 clay brick (else picked by id). */
+  walls?: 0 | 1 | 2 | 3;
   /** The city's record of the building: drawn with its windows, door and details (world/period-building.ts). */
   lot?: BuildingLot;
   /** Real footprint outline, flat [dx, dz, ...] relative to (x, z) in world axes (absent = the box w x d). */

@@ -8,8 +8,12 @@ import { buildFarm } from '../../ajvatovci/farms/build';
 import { Local } from '../../ajvatovci/hilltop/build/shapes';
 import { Bucket, Frame } from '../../ajvatovci/start-row/build/kit';
 import { lotAsphalt } from '../../vodno/landmarks/gap-asphalt';
+import { container } from '../ginovci/build';
 import { meshFences } from '../ginovci/fences';
 import { FENCE_T, streetAt } from '../ginovci/layout';
+import { woodHeap } from '../ginovci/market-yard';
+import { BARN } from '../ginovci/outbuilding-plans';
+import { buildOutbuildings } from '../ginovci/outbuildings';
 import { softEdge, type Lift } from '../ginovci/runs';
 import { bridge, deckOf } from './bridge';
 import { looseGround } from './ground';
@@ -24,6 +28,8 @@ import {
   SHED,
   STACKS,
   TRUCKS,
+  WASTE,
+  WOOD,
   YARD_FRONT,
   YARD_SIDES,
 } from './layout';
@@ -37,7 +43,7 @@ const WHITE = new Color().setRGB(1.25, 1.24, 1.18);
 const tile = (x: number, z: number) =>
   `${Math.floor(x / 128)},${Math.floor(z / 128)}`;
 
-/** The floor of a house on the drive and the foot of its plinth (y): dug into the slope behind, so that no tall plinth stands to the drive. */
+/** The floor of a house built close up (DRIVE_HOUSES) and the foot of its plinth (y): dug into the slope behind, so that no tall plinth stands to the drive. */
 export function driveHouseFit(
   b: BuildingDef,
   ground: TerrainSampler,
@@ -76,6 +82,7 @@ export function* buildValley(world: World): Generator<void, Group> {
     // (not before the wide gate: bare earth there)
     const end = side > 0 && to < GATE.s ? Math.min(to, GATE.s - 6) : to;
     for (let s = from; s <= end; s += 4) line.push(beside(s, 0));
+    if (line.length < 2) continue;
     softEdge(frame(...line[0]), 'lawnSoft', line, {
       from: side * (FENCE_T + 0.4),
       to: side * 3.5,
@@ -85,6 +92,16 @@ export function* buildValley(world: World): Generator<void, Group> {
       y: 0.03,
     });
   }
+  yield;
+
+  buildOutbuildings(
+    BARN,
+    ground,
+    (x, z, yaw, y) => new Local(bucket, tile(x, z), { x, z, yaw }, y),
+  );
+  for (const [i, [s, t]] of WOOD.entries()) woodHeap(at(s, t, i * 2));
+  for (const [i, [s, t]] of WASTE.entries())
+    container(at(s, t, i * 0.22 - 0.06), '#7c8385');
   yield;
 
   bridge(frame(...beside(1119, 0)), deckOf(world));

@@ -1,4 +1,4 @@
-import { Vector2 } from 'three';
+import { Matrix4, Vector2 } from 'three';
 import type { StaticCollider } from '../../../physics/types';
 import type { TerrainSampler } from '../../../world/heightfield';
 import {
@@ -30,6 +30,7 @@ const PANEL: Record<
   greenIron: [STREET_FENCE.greenIron, FENCE_GATE.railing],
   stone: [STREET_FENCE.stone, STREET_FENCE.blueGate],
   block: [FENCE.block[0], STREET_FENCE.blueGate],
+  plaster: [FENCE.rendered[1], STREET_FENCE.blueGate],
   white: [FENCE.railing[2], FENCE_GATE.railing],
   firewood: [STREET_FENCE.firewood, FENCE_GATE.railing],
   parkStone: [STREET_FENCE.parkStone, FENCE_GATE.railing],
@@ -106,7 +107,7 @@ export function fencePanels(
       const u = back === a ? -FENCE_LEN : FENCE_LEN;
       const [p, q] = back === a ? [at(0), at(1)] : [at(n - 1), at(n)];
       put('fence_corner', corner[0], corner[1], rotY, {
-        variant: FENCE_CORNER[kind],
+        variant: FENCE_CORNER[kind === 'plaster' ? 'block' : kind],
         y: Math.max(
           level(p.x, p.z, q.x, q.z),
           level(...corner, corner[0] + ux * u, corner[1] + uz * u),
@@ -170,6 +171,39 @@ function steps(a: P, b: P): Vector2[] {
   );
 }
 
+/** Posts at the line's points, two rails, a cross of laths between. */
+function lathFence(f: Frame, line: Vector2[], color: string, lift: Lift): void {
+  for (const [i, a] of line.entries()) {
+    const ya = lift(a.x, a.y);
+    f.box(
+      'paint',
+      [a.x - 0.05, ya - 0.3, a.y - 0.05],
+      [a.x + 0.05, ya + 1.12, a.y + 0.05],
+      color,
+    );
+    const b = line[i + 1];
+    if (!b) return;
+    const yb = lift(b.x, b.y);
+    const yaw = new Matrix4().makeRotationY(-Math.atan2(b.y - a.y, b.x - a.x));
+    const long = a.distanceTo(b);
+    for (const [from, to] of [
+      [1, 1],
+      [0.25, 0.25],
+      [0.3, 0.95],
+      [0.95, 0.3],
+    ]) {
+      const [y0, y1] = [ya + from, yb + to];
+      const l = Math.hypot(long, y1 - y0) / 2;
+      f.box('paint', [-l, -0.045, -0.015], [l, 0.045, 0.015], color, {
+        matrix: new Matrix4()
+          .makeTranslation((a.x + b.x) / 2, (y0 + y1) / 2, (a.y + b.y) / 2)
+          .multiply(yaw)
+          .multiply(new Matrix4().makeRotationZ(Math.atan2(y1 - y0, long))),
+      });
+    }
+  }
+}
+
 export function meshFences(
   runs: FenceRun[],
   frame: (x: number, z: number) => Frame,
@@ -187,8 +221,24 @@ export function meshFences(
     const lines = [street, ...turnsOf(run).map(({ a, b }) => steps(a, b))];
     const old = typeof run.base === 'number' ? run.base : undefined;
     const bottom = old ?? (run.base ? 0.35 : 0.05);
-    for (const line of lines)
-      meshFence(frame(line[0].x, line[0].y), line, {
+    for (const line of lines) {
+      const f = frame(line[0].x, line[0].y);
+      if (run.timber) {
+        lathFence(f, line, run.paint ?? '#dcdad2', lift);
+        continue;
+      }
+      if (run.net)
+        f.sweep(
+          'shadeNet',
+          line,
+          [
+            [run.side * 0.03, bottom + 0.03],
+            [run.side * 0.03, (old ?? 0.35) + 1],
+          ],
+          run.net,
+          { lift },
+        );
+      meshFence(f, line, {
         ...(run.gate
           ? { bottom: 0.1, top: 1.2, postTop: 1.22, midRail: 0.8 }
           : {
@@ -205,5 +255,6 @@ export function meshFences(
         even: true,
         lift,
       });
+    }
   }
 }

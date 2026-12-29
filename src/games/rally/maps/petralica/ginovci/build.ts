@@ -33,6 +33,7 @@ import {
   BUS_SIGN,
   CANAL,
   CANOPY,
+  CARPORT,
   CONTAINERS,
   DRIVE,
   FENCES,
@@ -63,6 +64,8 @@ import {
   mainRoadZ,
 } from './layout';
 import { concreteShaft, cornerPole, poleFoot } from './poles';
+import { OUTBUILDINGS } from './outbuilding-plans';
+import { buildOutbuildings } from './outbuildings';
 import { market, porchHouse, postOffice } from './shops';
 
 /**
@@ -348,7 +351,7 @@ function busSign(l: Local): void {
 }
 
 /** A 1.1 m3 steel waste container: a tapered body on castors, a rounded lid, lifting pins. */
-function container(l: Local, color: string): void {
+export function container(l: Local, color: string): void {
   const side = (y: number) => 0.6 + (y - 0.25) * 0.09;
   const [y0, y1] = [0.25, 1.15];
   const ring = (y: number): V3[] => {
@@ -607,6 +610,36 @@ function service(
   );
 }
 
+/** Grey steel posts and beams with open rafters, no roof on it yet. */
+function carport(bucket: Bucket, lift: Lift): void {
+  const { from, to, near, far, h } = CARPORT;
+  const [w, d] = [(to - from) / 2, (far - near) / 2];
+  const p = streetAt((from + to) / 2, (near + far) / 2);
+  const l = new Local(
+    bucket,
+    tile(p.x, p.z),
+    { x: p.x, z: p.z, yaw: Math.atan2(p.tz, p.tx) },
+    lift(p.x, p.z),
+  );
+  const c = '#565e64';
+  for (const z of [-d, d]) {
+    for (let i = 0; i < 4; i++) {
+      const x = -w + (2 * w * i) / 3;
+      l.box('metal', [x - 0.07, -0.6, z - 0.07], [x + 0.07, h, z + 0.07], c);
+    }
+    l.box('metal', [-w - 0.2, h, z - 0.06], [w + 0.2, h + 0.18, z + 0.06], c);
+  }
+  for (let i = 0; i <= 10; i++) {
+    const x = -w + (2 * w * i) / 10;
+    l.box(
+      'metal',
+      [x - 0.03, h + 0.18, -d - 0.3],
+      [x + 0.03, h + 0.28, d + 0.3],
+      c,
+    );
+  }
+}
+
 export function* buildGinovci(world: World): Generator<void, Group> {
   const ground = world.analytic;
   const lift: Lift = (x, z) => ground.height(x, z);
@@ -640,6 +673,14 @@ export function* buildGinovci(world: World): Generator<void, Group> {
     if (h.stairs) outsideStairs(l, h, site);
     yield;
   }
+
+  buildOutbuildings(
+    OUTBUILDINGS,
+    ground,
+    (x, z, yaw, y) => new Local(bucket, tile(x, z), { x, z, yaw }, y),
+  );
+  carport(bucket, lift);
+  yield;
 
   // Poles and wires.
   const stood = new Set<Pole>();

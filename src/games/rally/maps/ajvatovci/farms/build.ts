@@ -324,7 +324,7 @@ export function gableRoof(
 }
 
 /** A steel-sheet roof plane (first edge = the eave), closed below like the tiled ones. */
-function sheetPlane(
+export function sheetPlane(
   l: Local,
   pts: V3[],
   color: string,

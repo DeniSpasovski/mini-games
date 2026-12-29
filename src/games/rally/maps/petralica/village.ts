@@ -31,6 +31,21 @@ const ROOF_COLOR: Record<string, string> = {
 
 type Row = [number, number, number, number, number, number, string, number];
 
+/** The walls of the houses at the street's edge as they are (by row). */
+const WALLS: Record<number, BuildingDef['walls']> = {
+  144: 3,
+  146: 0,
+  239: 3,
+  240: 3,
+  241: 2,
+  242: 0,
+  243: 0,
+  245: 0,
+  246: 0,
+  284: 0,
+  287: 0,
+};
+
 function placed(row: Row, i: number): BuildingDef {
   const [x, z, rw, rd, angle, storeys, roof, along] = row;
   const w = rw - EAVES;
@@ -49,6 +64,7 @@ function placed(row: Row, i: number): BuildingDef {
     source: 'manual',
     along,
   };
+  if (WALLS[i] !== undefined) b.walls = WALLS[i];
   const color = ROOF_COLOR[roof];
   if (!color) {
     if (z > VALLEY_Z) b.stone = false;

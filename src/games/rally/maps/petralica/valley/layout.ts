@@ -2,15 +2,18 @@ import type { BarrierRule, PadDef } from '../../shared/types';
 import data from '../data.json';
 import { villageHouses } from '../village';
 import {
+  BLACK,
   DARK_GREEN,
   FENCE_T,
   nearPolygon,
+  OLD_WOOD,
   RED_BROWN,
   STREET_END,
   turnTest,
   type FenceRun,
   type P,
 } from '../ginovci/layout';
+import { BARN, inOutbuilding } from '../ginovci/outbuilding-plans';
 
 /**
  * The stage from the village street (ginovci/) to past the bridge over the motorway, laid out by eye from aerial and
@@ -128,7 +131,38 @@ export const DRIVE: P[] = (
   ] as P[]
 ).map(([s, t]) => beside(s, -t));
 
-/** The two houses on it, one floor and white: the front one with bare brick gables, its door to the drive. */
+/** The field lane on the right between two gardens, gravel with grass in it. */
+export const LANE: P[] = (
+  [
+    [527.8, 2.7],
+    [534, 2.7],
+    [533.8, 6],
+    [534.6, 14],
+    [536.4, 22],
+    [533.4, 22],
+    [530.9, 13],
+    [529.4, 6],
+  ] as P[]
+).map(([s, t]) => beside(s, -t));
+
+/** What stands on open ground by the street: firewood, waste containers (s, t). */
+export const WOOD: P[] = [
+  [453.7, -7.4],
+  [455.4, -7.9],
+  [479.4, 9.2],
+];
+export const WASTE: P[] = [
+  [482.4, -5.5],
+  [485.1, -5.6],
+];
+/** The walnuts of the open grass on the left, the old tree by the firewood: s, t, scale. */
+export const WALNUTS: [number, number, number][] = [
+  [485.5, 10.6, 1.05],
+  [476.6, 11.6, 0.85],
+  [447, -7.2, 0.95],
+];
+
+/** Houses built close up instead of as boxes. The two on the drive, one floor and white: the front one with bare brick gables, its door to the drive. */
 export const DRIVE_HOUSES = [
   {
     b: villageHouses[154],
@@ -137,6 +171,17 @@ export const DRIVE_HOUSES = [
   {
     b: villageHouses[607],
     m: { kind: 'barn', walls: '#f1efe9', roof: '#a6dcf5' },
+  },
+  // (not on the drive: the bungalow under painted sheet behind the wrought gate at 550 m)
+  {
+    b: { ...villageHouses[194], h: 3.3, floors: 1 },
+    m: {
+      kind: 'house',
+      walls: '#ddd3c0',
+      roof: '#a9adae',
+      painted: 'sheet',
+      ridge: 5,
+    },
   },
 ] as const;
 
@@ -154,36 +199,51 @@ export const FENCES: FenceRun[] = [
     paint: '#3b3f3d',
     turn: [null, [6.6, 8.6]],
   },
-  { side: 1, from: 281, to: 341, kind: 'mesh', turn: [[0, 12], null] },
-  { side: 1, from: 341, to: 377, kind: 'iron', gates: [359] },
-  { side: 1, from: 377, to: 404, kind: 'stone', gates: [394] },
-  {
-    side: 1,
-    from: 404,
-    to: 425,
-    kind: 'greenIron',
-    gates: [420],
-  },
-  { side: 1, from: 425, to: 434, kind: 'mesh', turn: [null, [1.8, 7.5]] },
+  { side: 1, from: 281, to: 335, kind: 'mesh', turn: [[0, 12], null] },
+  { side: 1, from: 335, to: 358, kind: 'mesh', base: 0.15, paint: '#3a3b3a' },
+  { side: 1, from: 358, to: 361, kind: 'mesh', gate: true, paint: '#3a3b3a' },
+  { side: 1, from: 361, to: 373, kind: 'mesh', base: 0.15, paint: '#3a3b3a' },
+  // Wire on old concrete posts, on wooden ones, on pale ones.
+  { side: 1, from: 373, to: 412, kind: 'mesh', paint: '#a39c8d' },
+  { side: 1, from: 412, to: 421, kind: 'mesh', paint: '#7d5540' },
+  { side: 1, from: 421, to: 434, kind: 'mesh', turn: [null, [1.8, 7.5]] },
   {
     side: 1,
     from: 452,
-    to: 479,
+    to: 474,
     kind: 'mesh',
     base: 0.3,
     paint: RED_BROWN,
-    turn: [[0, 12], null],
+    turn: [
+      [0, 12],
+      [0, 9.5],
+    ],
   },
-  { side: 1, from: 479, to: 509, kind: 'block', gates: [502] },
-  { side: 1, from: 509, to: 539.1, kind: 'iron', gates: [520] },
-  { side: 1, from: 545, to: 566, kind: 'block' },
-  { side: 1, from: 566, to: 584, kind: 'mesh' },
+  // (open grass under the walnuts)
   {
     side: 1,
-    from: 584,
-    to: 605,
-    kind: 'iron',
-    gates: [597],
+    from: 507.5,
+    to: 521,
+    kind: 'mesh',
+    base: 0.25,
+    paint: DARK_GREEN,
+    net: '#46603f',
+    turn: [[0, 5.5], null],
+  },
+  { side: 1, from: 521, to: 523.5, kind: 'mesh', gate: true, paint: BLACK },
+  { side: 1, from: 523.5, to: 533.1, kind: 'mesh' },
+  { side: 1, from: 533.1, to: 539.1, kind: 'block' },
+  { side: 1, from: 545, to: 557, kind: 'plaster' },
+  { side: 1, from: 557, to: 574.5, kind: 'mesh', paint: DARK_GREEN },
+  // (up to the brick house, whose grass lies open to the road)
+  {
+    side: 1,
+    from: 574.5,
+    to: 579.5,
+    kind: 'mesh',
+    gate: true,
+    paint: '#6b625a',
+    turn: [null, [0, 5.4]],
   },
   {
     side: 1,
@@ -192,7 +252,10 @@ export const FENCES: FenceRun[] = [
     kind: 'mesh',
     base: 0.45,
     paint: RED_BROWN,
-    turn: [null, [5.4, 12]],
+    turn: [
+      [0, 10],
+      [5.4, 12],
+    ],
   },
   {
     side: 1,
@@ -227,17 +290,134 @@ export const FENCES: FenceRun[] = [
     paint: '#7d6e58',
     turn: [null, [0, 12]],
   },
-  { side: -1, from: 280, to: 319, kind: 'iron', turn: [[-1, 4.5], null] },
-  { side: -1, from: 319, to: 352, kind: 'stone', gates: [327, 346] },
-  { side: -1, from: 352, to: 376, kind: 'mesh' },
-  { side: -1, from: 376, to: 403, kind: 'white', gates: [388] },
-  { side: -1, from: 403, to: 430, kind: 'iron', gates: [413] },
-  { side: -1, from: 430, to: 463, kind: 'greenIron', gates: [447] },
-  { side: -1, from: 463, to: 496, kind: 'stone', gates: [474] },
-  { side: -1, from: 496, to: 520, kind: 'mesh' },
-  { side: -1, from: 520, to: 547, kind: 'mesh', base: true },
-  { side: -1, from: 547, to: 574, kind: 'white', gates: [557] },
-  { side: -1, from: 574, to: 613, kind: 'mesh', turn: [null, [4.3, 11]] },
+  // Vegetables behind old wooden posts, then the white house's fence and gate.
+  {
+    side: -1,
+    from: 280,
+    to: 294,
+    kind: 'mesh',
+    paint: OLD_WOOD,
+    turn: [[-1, 4.5], null],
+  },
+  { side: -1, from: 294, to: 312, kind: 'mesh', base: 0.3, paint: DARK_GREEN },
+  { side: -1, from: 312, to: 318, kind: 'iron', gates: [312, 315] },
+  // (all roses and vines, up to the walls of the lean-to and the barn: outbuildings.ts)
+  { side: -1, from: 318, to: 335.5, kind: 'mesh', paint: '#45403a' },
+  {
+    side: -1,
+    from: 351.2,
+    to: 379.5,
+    kind: 'mesh',
+    base: 0.2,
+    paint: '#6a4a3a',
+  },
+  { side: -1, from: 379.5, to: 385, kind: 'mesh', gate: true, paint: BLACK },
+  {
+    side: -1,
+    from: 385,
+    to: 394,
+    kind: 'mesh',
+    base: 0.35,
+    paint: '#2f3230',
+    net: '#4d6648',
+  },
+  { side: -1, from: 394, to: 398.5, kind: 'mesh', gate: true, paint: BLACK },
+  {
+    side: -1,
+    from: 398.5,
+    to: 411,
+    kind: 'mesh',
+    base: 0.35,
+    paint: '#2f3230',
+    net: '#33453c',
+  },
+  { side: -1, from: 411, to: 420, kind: 'iron', gates: [413] },
+  { side: -1, from: 420, to: 429.6, kind: 'mesh', base: 0.2, paint: '#4a4a48' },
+  { side: -1, from: 429.6, to: 435.6, kind: 'iron', gates: [431] },
+  {
+    side: -1,
+    from: 435.6,
+    to: 449,
+    kind: 'mesh',
+    paint: OLD_WOOD,
+    turn: [null, [0, 6]],
+  },
+  // (open: firewood under the old tree)
+  {
+    side: -1,
+    from: 458.5,
+    to: 473.5,
+    kind: 'stone',
+    turn: [[0, 9], null],
+  },
+  {
+    side: -1,
+    from: 473.5,
+    to: 480.7,
+    kind: 'mesh',
+    gate: true,
+    paint: '#2b2f31',
+    turn: [null, [0, 4]],
+  },
+  // (the waste containers stand in the gap)
+  {
+    side: -1,
+    from: 486.7,
+    to: 492.7,
+    kind: 'mesh',
+    gate: true,
+    paint: RED_BROWN,
+    turn: [[0, 4], null],
+  },
+  { side: -1, from: 492.7, to: 499, kind: 'mesh', paint: OLD_WOOD },
+  {
+    side: -1,
+    from: 499,
+    to: 503,
+    kind: 'mesh',
+    gate: true,
+    paint: '#8a7a68',
+    turn: [null, [0, 5]],
+  },
+  {
+    side: -1,
+    from: 508,
+    to: 526,
+    kind: 'mesh',
+    paint: '#5a4a3c',
+    turn: [
+      [0, 9],
+      [1.5, 12],
+    ],
+  },
+  // (the field lane: LANE)
+  {
+    side: -1,
+    from: 535,
+    to: 547,
+    kind: 'mesh',
+    base: 0.3,
+    turn: [[0.5, 12], null],
+  },
+  // The wide wrought gate, then iron on a plinth as far as the parking.
+  {
+    side: -1,
+    from: 547,
+    to: 583,
+    kind: 'iron',
+    gates: [548, 551],
+    turn: [null, [0, 5.6]],
+  },
+  {
+    side: -1,
+    from: 595,
+    to: 613,
+    kind: 'mesh',
+    turn: [
+      [0, 10],
+      [4.3, 11],
+    ],
+  },
   {
     side: -1,
     from: 633,
@@ -337,18 +517,21 @@ export const HEDGES: [
 ][] = [
   [1, 232, 250, 'bush'],
   [1, 282, 309, 'clipped'],
-  [1, 312, 340, 'bush'],
-  [1, 453, 478, 'clipped'],
-  [1, 550, 583, 'cypress'],
+  [1, 312, 334, 'bush'],
+  [1, 453, 473, 'clipped'],
+  [1, 508.5, 520, 'cypress'],
+  [1, 558, 573, 'bush'],
   [1, 607, 618, 'cypress'],
   [1, 640, 649, 'bush'],
   [1, 669, 691, 'clipped'],
   [1, 836, 876, 'bush'],
-  [-1, 303, 318, 'bush'],
-  [-1, 353, 375, 'cypress'],
-  [-1, 497, 515, 'bush'],
-  [-1, 521, 546, 'clipped'],
-  [-1, 575, 612, 'bush'],
+  [-1, 319, 325, 'cypress'],
+  [-1, 326, 335, 'bush'],
+  [-1, 352.5, 356, 'bush'],
+  [-1, 436, 448, 'bush'],
+  [-1, 510, 525, 'bush'],
+  [-1, 536, 546, 'clipped'],
+  [-1, 596, 612, 'bush'],
   [-1, 690, 698.5, 'bush'],
 ];
 
@@ -356,12 +539,19 @@ export const HEDGES: [
 export const GARDENS: [1 | -1, number, number][] = [
   [1, 232, 264],
   [1, 282, 432],
-  [1, 454, 534],
-  [1, 552, 618],
+  [1, 454, 473],
+  [1, 509, 534],
+  [1, 558, 573],
+  [1, 606, 618],
   [1, 640, 704],
   [1, 802, 880],
-  [-1, 280, 516],
-  [-1, 522, 612],
+  [-1, 280, 334],
+  [-1, 353, 448],
+  [-1, 460, 480],
+  [-1, 488, 498],
+  [-1, 509, 525],
+  [-1, 537, 582],
+  [-1, 592, 612],
   [-1, 634, 668],
   [-1, 718, 735],
   [-1, 814, 868],
@@ -566,6 +756,10 @@ export function built(x: number, z: number, m: number): boolean {
   if (nearPolygon(YARD, x, z, m) || nearPolygon(NEW_APRON, x, z, m))
     return true;
   if (nearPolygon(DRIVE, x, z, m)) return true;
+  if (m > 0.3 && nearPolygon(LANE, x, z, m)) return true;
+  if (inOutbuilding(BARN, x, z, m + 0.3)) return true;
+  if ([...WOOD, ...WASTE].some(([a, b]) => Math.hypot(s - a, t - b) < 1.3 + m))
+    return true;
   if (s > BRIDGE.from - 6 && s < BRIDGE.to + 6 && d < HALF + 1.6 + m)
     return true;
   // (grass grows up to the fence, nothing taller stands in the verge)

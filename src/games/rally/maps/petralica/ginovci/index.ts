@@ -30,6 +30,7 @@ import {
   VERGE_WALL,
   vergeLevel,
   yardLevel,
+  CARPORT,
   HEDGES,
   HOUSES,
   LAYBY,
@@ -62,6 +63,8 @@ import {
   type P,
   type House,
 } from './layout';
+import { inOutbuilding, OUTBUILDINGS } from './outbuilding-plans';
+import { outbuildingColliders } from './outbuildings';
 import { BENCHES } from './park';
 import { poleFoot, STUB } from './poles';
 import { SIGNS } from './canal';
@@ -129,6 +132,18 @@ function onVerge(x: number, z: number, m: number): boolean {
   return false;
 }
 
+/** Under the carport (bare trodden ground: nothing taller than grass). */
+function inCarport(x: number, z: number, m: number): boolean {
+  if (m < 0.35) return false;
+  const { from, to, near, far } = CARPORT;
+  const p = streetAt((from + to) / 2, (near + far) / 2);
+  const [dx, dz] = [x - p.x, z - p.z];
+  return (
+    Math.abs(dx * p.tx + dz * p.tz) < (to - from) / 2 + m &&
+    Math.abs(dx * p.tz - dz * p.tx) < (far - near) / 2 + m
+  );
+}
+
 export const ginovciLandmark: Landmark = {
   id: 'petralica-ginovci',
 
@@ -150,7 +165,9 @@ export const ginovciLandmark: Landmark = {
         OLD_TREES.some(
           ({ at }) => Math.hypot(x - at[0], z - at[1]) < m + 0.6,
         )) ||
-      onVerge(x, z, m)
+      onVerge(x, z, m) ||
+      inOutbuilding(OUTBUILDINGS, x, z, m + 0.3) ||
+      inCarport(x, z, m)
     );
   },
 
@@ -226,6 +243,20 @@ export const ginovciLandmark: Landmark = {
     const { x, z, tx, tz } = CORNER_POLE;
     post(x + tz * STUB.off, z - tx * STUB.off, STUB.side / 2, STUB.tall);
     out.push(...meshColliders(FENCES, ground));
+    out.push(...outbuildingColliders(OUTBUILDINGS, ground));
+    {
+      // The granite post before the shop.
+      const p = streetAt(OUTBUILDINGS[0].from - 1.9, OUTBUILDINGS[0].near);
+      post(p.x, p.z, 0.18, 1.05);
+    }
+    for (const t of [CARPORT.near, CARPORT.far])
+      for (let i = 0; i < 4; i++) {
+        const p = streetAt(
+          CARPORT.from + ((CARPORT.to - CARPORT.from) * i) / 3,
+          t,
+        );
+        post(p.x, p.z, 0.08, CARPORT.h);
+      }
     /** A box before the front of house `b`, in its frame: middle and half size along the front and out of it. */
     const before = (
       { b }: House,
@@ -401,7 +432,12 @@ export const ginovciLandmark: Landmark = {
     put('street_car', -1350.6, 3861.6, 1.5, { variant: 4 });
     put('street_car', -1347.4, 3861.7, 1.62, { variant: 7 });
     put('street_car', -1333.5, 3861.3, -0.1, { variant: 10 });
-    put('street_car', -1272.4, 3769.6, 0.2, { variant: 2 });
+    {
+      // Before the shop; under the carport.
+      const [a, b] = [streetAt(115.6, 9.6), streetAt(177.6, 7)];
+      put('street_car', a.x, a.z, 0.2, { variant: 7 });
+      put('street_car', b.x, b.z, 1.6, { variant: 9 });
+    }
 
     for (const t of TUNNELS)
       put('greenhouse_tunnel', t.x, t.z, t.yaw * deg, { variant: t.variant });

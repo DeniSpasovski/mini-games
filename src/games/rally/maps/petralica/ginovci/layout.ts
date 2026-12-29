@@ -291,7 +291,11 @@ export const FENCE_T = 4.8;
 export const POLE_T = 4.25;
 
 export type FenceKind =
-  Exclude<keyof typeof STREET_FENCE, 'blueGate'> | 'block' | 'white' | 'mesh';
+  | Exclude<keyof typeof STREET_FENCE, 'blueGate'>
+  | 'block'
+  | 'plaster'
+  | 'white'
+  | 'mesh';
 
 /** A run of one kind of fence along the street: side (+1 = left), from, to, and where its gates are (m along). */
 export interface FenceRun {
@@ -308,6 +312,10 @@ export interface FenceRun {
   piers?: string;
   /** Mesh only: a tube-framed gate, the whole run. */
   gate?: boolean;
+  /** Mesh only: a shade net of this colour tied behind it. */
+  net?: string;
+  /** Mesh only: no mesh but painted timber, two rails on posts with a cross of laths in every bay. */
+  timber?: boolean;
   /**
    * Where it turns the corner at its start / its end and runs on back from the street, to here: metres along from the
    * corner, metres back.
@@ -358,6 +366,10 @@ export const START_YARD = 45;
 /** Old paint on mesh frames and gates. */
 export const RED_BROWN = '#6b3c2f';
 export const DARK_GREEN = '#234236';
+/** Bare galvanised steel, black paint, weathered wood. */
+export const STEEL = '#8b9196';
+export const BLACK = '#1f2123';
+export const OLD_WOOD = '#7d6e58';
 const BLUE = '#2f5a88';
 const OLIVE = '#77764f';
 
@@ -392,13 +404,42 @@ export const FENCES: FenceRun[] = [
     gates: [59.5],
     turn: [null, [0, 3]],
   },
-  // (open grass under the walnut before this)
-  { side: 1, from: 101, to: 110, kind: 'iron', turn: [[0, 5.2], null] },
-  { side: 1, from: 110, to: 125, kind: 'stone', gates: [115, 118] },
-  { side: 1, from: 125, to: 149, kind: 'greenIron', gates: [139] },
-  { side: 1, from: 149, to: 167, kind: 'block', gates: [158] },
-  { side: 1, from: 167, to: 194, kind: 'iron', gates: [183] },
-  { side: 1, from: 194, to: 231, kind: 'mesh' },
+  // (open grass under the walnut before this) White laths before the lawn, then the shop's own open front.
+  {
+    side: 1,
+    from: 101,
+    to: 112,
+    kind: 'mesh',
+    timber: true,
+    paint: '#dcdad2',
+    turn: [
+      [0, 5.2],
+      [0, 3],
+    ],
+  },
+  { side: 1, from: 121.5, to: 139.5, kind: 'iron' },
+  { side: 1, from: 139.5, to: 143, kind: 'mesh', gate: true, paint: STEEL },
+  { side: 1, from: 143, to: 151, kind: 'mesh', paint: '#6d7472' },
+  {
+    side: 1,
+    from: 151,
+    to: 174,
+    kind: 'mesh',
+    base: 0.3,
+    paint: DARK_GREEN,
+    turn: [null, [0, 4.9]],
+  },
+  // (open under the carport)
+  {
+    side: 1,
+    from: 186.5,
+    to: 208,
+    kind: 'mesh',
+    base: 0.3,
+    paint: DARK_GREEN,
+    turn: [[0, 6], null],
+  },
+  { side: 1, from: 208, to: 231, kind: 'mesh' },
   {
     side: -1,
     from: START_YARD,
@@ -873,18 +914,33 @@ export const OLD_TREES: { at: P; asset: string; scale: number }[] = [
   { at: [-1292.5, 3870.8], asset: 'walnut_tree', scale: 1.15 },
   { at: [-1279.6, 3830.4], asset: 'walnut_tree', scale: 1.05 },
   { at: [-1291.6, 3799.4], asset: 'walnut_tree', scale: 0.9 },
-  { at: [-1274, 3758.6], asset: 'walnut_tree', scale: 0.95 },
+  { at: [-1274, 3754.6], asset: 'walnut_tree', scale: 0.95 },
   { at: [-1249, 3752.4], asset: 'walnut_tree', scale: 1 },
   { at: [-1306, 3841.4], asset: 'fruit_tree', scale: 1.1 },
   { at: [-1268, 3698.6], asset: 'fruit_tree', scale: 1 },
   { at: [-1240.5, 3716.6], asset: 'fruit_tree', scale: 1.1 },
+  // Grown wild along the field on the right.
+  ...(
+    [
+      [143.5, -7.6, 'thicket_shrub', 1.5],
+      [146.5, -10.2, 'locust_tree', 0.8],
+      [149.5, -7.8, 'thicket_shrub', 1.3],
+      [168.5, -7.6, 'thicket_shrub', 1.1],
+      [171.5, -8.4, 'thicket_shrub', 1.3],
+      [174, -9.2, 'thicket_shrub', 0.9],
+      [194, -8.6, 'thicket_shrub', 1.1],
+    ] as const
+  ).map(([s, t, asset, scale]) => {
+    const { x, z } = streetAt(s, t);
+    return { at: [x, z] as P, asset, scale };
+  }),
 ];
 
 /** Clipped cypress behind the fences: side, from, to (m along). */
-export const HEDGES: [1 | -1, number, number][] = [
-  [1, 44, 51],
-  [1, 169, 181],
-];
+export const HEDGES: [1 | -1, number, number][] = [[1, 44, 51]];
+
+/** The steel frame before the house on the left where its cars stand: from, to (m along), near, far (m off the line). */
+export const CARPORT = { from: 174.4, to: 186.1, near: 5, far: 9.2, h: 2.6 };
 
 /** Is (x, z) within `m` of the polygon? */
 export function nearPolygon(poly: P[], x: number, z: number, m: number) {

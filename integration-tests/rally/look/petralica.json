@@ -6,11 +6,11 @@
     "barriers": "5 meshes 13298 tris 47a6c052993f47e6",
     "bridges": "35 meshes 28314 tris 2cf6fcf61957a1db",
     "buildings": "22 meshes 1140 tris 5443f9f91e524171",
-    "ginovci": "37 meshes 126100 tris 845f174dd87b0a06",
+    "ginovci": "37 meshes 128040 tris 1b5204f50861ab2c",
     "mudTracks": "45 meshes 23764 tris eeac381708bedaae",
     "net": "1218 meshes 882787 tris 0e4b71001e662648",
     "paths": "45 meshes 2326 tris 7b389dddc1116fb7",
-    "petralica valley": "39 meshes 73418 tris 5479d94367d79386",
+    "petralica valley": "44 meshes 93954 tris 97b20558e75f8786",
     "properties": "2 meshes 7188 tris 5971bac85cbf62ae",
     "stage-signs": "11 meshes 25400 tris 8cd9e38c2e4e0785",
     "stage:wear": "5 meshes 2214 tris 2c36ae1bd4f77bd8",
@@ -20,5 +20,5 @@
   },
   "ground": "562faa48db08f6c9",
   "tiles": "5299702a5fe6450e",
-  "scatter": "46d34ea92bda7279"
+  "scatter": "dec70210e488fa15"
 }

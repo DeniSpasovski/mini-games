@@ -11,6 +11,7 @@ import {
   beside,
   BRIDGE,
   DRIVE,
+  LANE,
   HALF,
   NEW_ROAD,
   stageOf,
@@ -105,6 +106,7 @@ const tone = (c: Color, x: number, z: number, k: number): Color =>
 
 const STONE = new Color().setRGB(1.5, 1.36, 1.14);
 const PALE = new Color().setRGB(1.42, 1.26, 1.0);
+const EARTHY = new Color().setRGB(1.08, 0.92, 0.72);
 const RED = new Color().setRGB(1.02, 0.58, 0.34);
 
 /** The point `u` m along the works' bed and `v` m left of it. */
@@ -187,23 +189,35 @@ export function* looseGround(
     },
   );
   yield;
-  // The drive by the lane, thinner towards its edges.
-  layer(
-    frame(...beside(683, -12)),
-    beside,
-    [671, 690, 0.5],
-    range(-26, -2.5, 0.5),
-    lift,
-    (x, z) => {
-      const edge = offLine([...DRIVE, DRIVE[0]], x, z);
-      const d =
-        (nearPolygon(DRIVE, x, z, 0) ? edge : -edge) + 0.25 * fine.noise2(x, z);
-      return [
-        tone(PALE, x, z, 0.1),
-        0.95 * offRoad(x, z) * smoothstep(-0.35, 0.35, d),
-      ];
-    },
-  );
+  // The drive by the lane, thinner towards its edges; the field lane, grass down its middle and out over its far end.
+  for (const [line, from, to] of [
+    [DRIVE, 671, 690],
+    [LANE, 526.5, 537.5],
+  ] as const) {
+    const lane = line === LANE;
+    layer(
+      frame(...beside((from + to) / 2, -12)),
+      beside,
+      [from, to, 0.5],
+      range(-26, -2.5, 0.5),
+      lift,
+      (x, z) => {
+        const edge = offLine([...line, line[0]], x, z);
+        const d =
+          (nearPolygon(line, x, z, 0) ? edge : -edge) +
+          0.25 * fine.noise2(x, z);
+        const t = -(stageOf(x, z)?.t ?? 0);
+        const worn = lane
+          ? (1 - smoothstep(12, 21, t)) *
+            (1 - 0.6 * smoothstep(1.1, 1.6, d) * smoothstep(5, 9, t))
+          : 1;
+        return [
+          tone(lane ? EARTHY : PALE, x, z, 0.1),
+          0.95 * offRoad(x, z) * smoothstep(-0.35, 0.35, d) * worn,
+        ];
+      },
+    );
+  }
   yield;
   // The works yard.
   layer(

@@ -9,6 +9,11 @@ import {
   streetAt,
   turnsOf,
 } from '../../src/games/rally/maps/petralica/ginovci/layout';
+import {
+  BARN,
+  inOutbuilding,
+  OUTBUILDINGS,
+} from '../../src/games/rally/maps/petralica/ginovci/outbuilding-plans';
 import { petralicaMap } from '../../src/games/rally/maps/petralica/map';
 import { valleyLandmark } from '../../src/games/rally/maps/petralica/valley';
 import {
@@ -66,6 +71,9 @@ describe('petralica: from the village to the motorway bridge', () => {
       for (let s = f.from; s <= f.to; s += 1) {
         const p = streetAt(s, f.side * FENCE_T);
         expect(villageHouses.some((b) => inside(b, p.x, p.z, 0.3))).toBe(false);
+        expect(inOutbuilding([...OUTBUILDINGS, ...BARN], p.x, p.z, 0)).toBe(
+          false,
+        );
       }
   });
 
@@ -79,12 +87,18 @@ describe('petralica: from the village to the motorway bridge', () => {
             o.side === f.side &&
             Math.abs((i ? o.from : o.to) - s) < 0.2,
         );
+        // (or at the wall of a building at the street's edge)
+        const wall = [...OUTBUILDINGS, ...BARN].some(
+          (o) => o.side === f.side && Math.abs((i ? o.from : o.to) - s) < 0.2,
+        );
+        const shop = OUTBUILDINGS[0];
+        const beside = f.side === shop.side && !i && s === shop.from;
         const gate =
           f.side === 1 && Math.abs(Math.abs(s - GATE.s) - GATE.w / 2) < 0.6;
         expect({
           s,
           side: f.side,
-          ends: !met && !gate && !f.turn?.[i],
+          ends: !met && !wall && !beside && !gate && !f.turn?.[i],
         }).toEqual({
           s,
           side: f.side,
