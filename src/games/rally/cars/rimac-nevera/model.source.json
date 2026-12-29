@@ -6,7 +6,7 @@
   "scale": 1.0,
   "offset": [0, -0.0153, 0.178],
   "groundAtMin": false,
-  "targetTriangles": 110000,
+  "targetTriangles": 130000,
   "creaseDeg": 40,
   "wheels": {
     "$comment": "the wheels are separate primitives (dropped below) - nothing to cut",
@@ -189,6 +189,11 @@
       "brakecover"
     ],
     "drop": ["logo"],
+    "blocks": {
+      "$comment": "thinning the whole car at once left needle triangles: hairline marks on the bonnet and the front lip",
+      "size": 0.4,
+      "error": 0.0001
+    },
     "maxTriangles": {
       "interior": 14000,
       "leather": 9000,

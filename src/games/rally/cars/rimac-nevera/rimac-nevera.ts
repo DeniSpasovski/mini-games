@@ -177,7 +177,7 @@ export const rimacNevera: CarDef = {
       { x: [0.72], z: 0, r: 0.22, bottom: 0.1 },
       { x: [0.72], z: -0.7, r: 0.22, bottom: 0.1 },
       { x: [0], z: -0.4, r: 0.22, bottom: 0.1 },
-      { x: [0, 0.45], z: -1.9, r: 0.2, bottom: 0.14 },
+      { x: [0, 0.45], z: -1.9, r: 0.2, bottom: 0.155 },
     ]),
   },
   model: {
