@@ -105,6 +105,8 @@ render in random colours), then write the boxes.
 - **A part exported beside the car** (a loose bonnet): `move` on its rules. A `region` cut ignores `move`, so pick with boxes there.
 - **Triangle budget** (`stl-to-glb.mjs`): `parts.maxTriangles` (`{"interior": 24000}`) thins one part on its own; raise `targetTriangles`
   by the same amount, or the body pays. `parts.exact` keeps small modelled parts untouched, since thinning dents lamp lenses.
+- **Hairline dark marks or streaks on smooth panels**, seen close up and clean in an exact build: the simplifier made needle triangles. Thin in
+  cubes, `parts.blocks: { "size": 0.4, "error": 0.0001 }` (`cars/rimac-nevera/`), then rerun `hull-fit.test.ts`: the underside can move a millimetre.
 - **Dented panels or torn edges**: compare with a build at a huge `targetTriangles`; if it is clean, put the painted and glazed parts in
   `parts.exact` and let trim and cockpit take the cut (`cars/audi-rs6/`).
 
