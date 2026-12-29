@@ -1,41 +1,28 @@
 /**
- * Turns a built car GLB's shut lines into real panel gaps: a slot about 4 mm wide with a rolled edge that catches the
- * light, dark walls and a dark floor.
+ * Splits a built car GLB's body into panels: each edge is rounded over like pressed metal, so it catches the light on one
+ * side and turns into shade on the other, and the slot between two edges darkens with depth.
  *
  *   node scripts/car-model/glb-cut-gaps.mjs <car>/model.source.json [in.glb]      (last, after park-lods.mjs)
  *
  * The `shutLines` block (model space, metres):
  *
- *   into     the part (material) that gets the gaps' walls and floors: "recess" (the paint in shadow) or "trim" (black)
  *   seams    one line each:
  *              view     the plane it is drawn in: "side" (z, y), "top" (z, x), "rear" / "front" (x, y)
- *              path     [[a, b], ...] in that plane. End a line beyond the edge it runs into, or it fades out short of it
+ *              path     [[a, b], ...] in that plane. End a line beyond the edge it runs into, or it fades out short of it.
+ *                       Where the model already splits its panels (a hairline, the edges folded down), keep to within
+ *                       4 mm of the split; elsewhere keep 8 mm clear of ledges
  *              mirror   true: the same line on the other side of the car too
- *              box      { x, y, z }: only triangles with their centre in it (x counts from the middle towards the seam's side)
- *              facing   only skin turned at least this much towards the view (normal component, 0..1)
- *              wide     half the extra width (m): over 0 = wider, under 0 = narrower
+ *              box      { x, y, z }: only triangles that reach into it (side / top view: x counts from the middle
+ *                       towards the seam's side)
+ *              edge     radius (m) of the rounded panel edges
+ *              wide     half the extra width (m) of the slot: over 0 = wider, under 0 = narrower
  *              round    radius (m) for the path's sharp corners
- *              split    true: the model already splits its panels along this line (a hairline, the edges folded down).
- *                       A 12 mm band along the path is taken out and a clean gap built in its place. The path must
- *                       lie within 4 mm of the split; no `facing` cut-outs are needed
  *
- * Writes the same file with the body re-cut. It does not run twice on one file: rebuild with stl-to-glb.mjs first.
+ * A band along each line is taken out of the skin and built again; the rest of the body stays as it was. The shaded inside
+ * goes to the part "recess": the car's paint (CarModel.recessMaterial) times COLOR_0, how open that point is to the sky.
+ * It does not run twice on one file: rebuild with stl-to-glb.mjs first.
  */
 import fs from 'node:fs';
-import { register } from 'node:module';
-
-// The cutter is game code: let node import its extensionless TypeScript siblings.
-register(
-  'data:text/javascript,' +
-    encodeURIComponent(
-      `export async function resolve(s, c, next) {
-         if (s.startsWith('.') && !/\\.[cm]?[jt]s$/.test(s)) try { return await next(s + '.ts', c); } catch {}
-         return next(s, c);
-       }`,
-    ),
-);
-const { cutPanelGaps } =
-  await import('../../src/games/rally/cars/shared/panel-gaps.ts');
 
 const cfg = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const file = process.argv[3] ?? cfg.output;
@@ -84,14 +71,15 @@ const soup = (p) => {
 };
 
 /** A triangle soup back to indexed arrays (equal corners shared). */
-const weld = ({ position, normal, uv }) => {
+const weld = ({ position, normal, uv, open }) => {
   const at = new Map();
-  const out = { position: [], normal: [], uv: [], indices: [] };
+  const out = { position: [], normal: [], uv: [], open: [], indices: [] };
   for (let v = 0; v < position.length / 3; v++) {
     const corner = [
       ...position.slice(v * 3, v * 3 + 3),
       ...normal.slice(v * 3, v * 3 + 3),
       ...uv.slice(v * 2, v * 2 + 2),
+      open[v],
     ];
     const key = corner.map((x) => Math.round(x * 2e4)).join(',');
     let i = at.get(key);
@@ -100,24 +88,31 @@ const weld = ({ position, normal, uv }) => {
       out.position.push(...corner.slice(0, 3));
       out.normal.push(...corner.slice(3, 6));
       out.uv.push(...corner.slice(6, 8));
+      out.open.push(corner[8]);
     }
     out.indices.push(i);
   }
   return out;
 };
 
-// ---- Seams on a model that already splits its panels: the ragged split is replaced by a freshly built gap. ----
-
-/** Half the width of the band that is taken out and rebuilt (plus the seam's `wide`). */
-const BAND = 0.006;
-/** The gap inside the band, one side: [distance from the middle, depth, how far the normal rolls over]. */
+/** Half the width of the slot between two panels (plus the seam's `wide`). */
+const SLOT = 0.0017;
+/** Radius of the rounded panel edges (a seam's `edge`). */
+const EDGE = 0.004;
+/** The rounded edge as [degrees turned, how open to the sky]; it is plain paint up to `PLAIN`, shaded paint from there. */
 const ROLL = [
-  [0.004, 0.0001, 8],
-  [0.0031, 0.0006, 35],
-  [0.0026, 0.0017, 70],
+  [20, 1],
+  [40, 1],
+  [60, 0.62],
+  [80, 0.34],
 ];
-/** Foot of the walls; the floor spans between the two. */
-const FLOOR = [0.0023, 0.009];
+const PLAIN = 2;
+/** The walls below it: [depth under the edge (m), how open]. The floor spans between the two feet. */
+const WALL = [
+  [0.002, 0.18],
+  [0.005, 0.07],
+  [0.009, 0.03],
+];
 /** A gap that ends on the panel runs out over this length. */
 const RUN_OUT = 0.006;
 /** Points of a line closer together than this are one. */
@@ -175,15 +170,16 @@ const middle = (poly) =>
   [0, 1, 2].map((k) => poly.reduce((sum, c) => sum + c.p[k], 0) / poly.length);
 
 /** Take a band out of the skin along one seam and build the gap that fills it. */
-function replaceSplit(polys, seam, rolled, dark) {
+function splitPanels(polys, seam, rolled, dark) {
   const axis = AXIS[seam.view];
   const out = seam.view === 'rear' ? -1 : seam.view === 'side' ? seam.side : 1;
   /** Which two model axes the seam's plane reads. */
   const axes = [0, 1].map((i) =>
     [0, 1, 2].findIndex((k) => seam.plane([0, 1, 2].map((j) => +(j === k)))[i]),
   );
-  const wide = seam.wide ?? 0;
-  const half = BAND + wide;
+  const slot = SLOT + (seam.wide ?? 0);
+  const edge = seam.edge ?? EDGE;
+  const half = slot + edge + 0.0004;
   const path = seam.path;
   let length = 0;
   const legs = path.slice(1).map((end, i) => {
@@ -321,7 +317,12 @@ function replaceSplit(polys, seam, rolled, dark) {
     RUN_OUT,
     length - RUN_OUT,
   ];
-  for (let u = 0; u < length; u += 0.02) grid.push(u);
+  for (let u = 0; u < length; u += 0.02) {
+    grid.push(u);
+    // Closer steps where a side's skin starts or ends.
+    if ([1, -1].some((side) => !beyond(u, side) !== !beyond(u + 0.02, side)))
+      for (let k = 1; k < 10; k++) grid.push(u + k * 0.002);
+  }
   for (const side of [1, -1]) {
     edges[side] = edges[side].filter((e) => {
       // Also right beside it along the line: both ends of a step in the skin count.
@@ -368,8 +369,14 @@ function replaceSplit(polys, seam, rolled, dark) {
   };
   const lefts = rims(1);
   const rights = rims(-1);
+  /** Past the end of its own skin (at a slanted wheel arch) a side stops there: the row whose half it repeats. */
+  const last = (list, i) => {
+    const has = list.flatMap((skin, j) => (skin ? [j] : []));
+    if (!has.length) return i;
+    return Math.min(Math.max(i, has[0]), has[has.length - 1]);
+  };
 
-  const rows = at.map((u, row) => {
+  const built = at.map((u, row) => {
     let left = lefts[row];
     let right = rights[row];
     if (!left && !right) return null;
@@ -379,7 +386,7 @@ function replaceSplit(polys, seam, rolled, dark) {
     const m = corner ? [-leg.t0[1], leg.t0[0]] : leg.n;
     const stretch = 1 / Math.max(0.5, dot(m, leg.n));
     /** A point of the gap on one side: at `d` from the middle, `depth` into that side's skin. */
-    const point = (skin, side, d, depth, roll) => {
+    const point = (skin, side, d, depth, roll, open = 1) => {
       const plane = [0, 1].map(
         (i) => beside(u, 0)[i] + side * d * stretch * m[i],
       );
@@ -410,6 +417,7 @@ function replaceSplit(polys, seam, rolled, dark) {
       return {
         p,
         uv: skin.uv,
+        open: 1 - (1 - open) * share,
         n: unit(n.map((v, i) => v * Math.cos(a) + across[i] * Math.sin(a))),
       };
     };
@@ -420,12 +428,22 @@ function replaceSplit(polys, seam, rolled, dark) {
     });
     left ??= mirrored(right, 1);
     right ??= mirrored(left, -1);
+    // Both walls go down the same way, or they would cross where the two panels lean differently.
+    const down = unit(unit(left.n).map((v, i) => v + unit(right.n)[i]));
     const half3 = (skin, side) => [
-      { ...skin, n: unit(skin.n) },
-      ...ROLL.map(([d, depth, roll]) =>
-        point(skin, side, d + wide, depth, roll),
-      ),
-      point(skin, side, FLOOR[0] + wide, FLOOR[1], 0),
+      { ...skin, open: 1, n: unit(skin.n) },
+      ...ROLL.map(([turn, open]) => {
+        const a = (turn * Math.PI) / 180;
+        const d = slot + edge * (1 - Math.sin(a));
+        return point(skin, side, d, edge * (1 - Math.cos(a)), turn, open);
+      }),
+      ...WALL.map(([depth, open]) => {
+        const foot = point(skin, side, slot, edge, 88, open);
+        return {
+          ...foot,
+          p: foot.p.map((v, i) => v - down[i] * depth * share),
+        };
+      }),
     ];
     return {
       m,
@@ -433,7 +451,16 @@ function replaceSplit(polys, seam, rolled, dark) {
     };
   });
 
-  const count = 2 * (ROLL.length + 2);
+  const count = 2 * (1 + ROLL.length + WALL.length);
+  const rows = built.map((row, i) => {
+    if (!row) return null;
+    const [l, k] = [built[last(lefts, i)], built[last(rights, i)]];
+    if (!l || !k) return row;
+    return {
+      m: row.m,
+      cross: [...l.cross.slice(0, count / 2), ...k.cross.slice(count / 2)],
+    };
+  });
   for (let i = 1; i < rows.length; i++) {
     if (!rows[i - 1] || !rows[i]) continue;
     for (let k = 0; k + 1 < count; k++) {
@@ -449,14 +476,15 @@ function replaceSplit(polys, seam, rolled, dark) {
         c = { ...c, uv: a.uv };
         d = { ...d, uv: b.uv };
       }
-      const wall = k === count / 2 - 2 || k === count / 2;
-      // Which way the face has to look: out of the car, or (a wall) at the middle of the gap.
-      const look = [0, 0, 0];
-      if (wall) {
-        const side = k < count / 2 ? -1 : 1;
-        look[axes[0]] = side * rows[i].m[0];
-        look[axes[1]] = side * rows[i].m[1];
-      } else look[axis] = out;
+      // Faces from the skin inwards, on either side.
+      const deep = Math.min(k, count - 2 - k);
+      // Which way the face has to look: the floor out of the car, the rest where its corners' normals point.
+      const look = [a, b, c, d].reduce(
+        (sum, q) => sum.map((v, n) => v + q.n[n]),
+        [0, 0, 0],
+      );
+      if (floor)
+        look.splice(0, 3, ...[0, 1, 2].map((n) => +(n === axis) * out));
       for (let tri of [
         [a, b, d],
         [a, d, c],
@@ -464,7 +492,7 @@ function replaceSplit(polys, seam, rolled, dark) {
         const n = cross(sub(tri[1].p, tri[0].p), sub(tri[2].p, tri[0].p));
         if (Math.hypot(...n) < 1e-10) continue;
         if (dot(n, look) < 0) tri = [tri[0], tri[2], tri[1]];
-        (floor || wall ? dark : rolled).push(tri);
+        (deep < PLAIN ? rolled : dark).push(tri);
       }
     }
   }
@@ -481,13 +509,14 @@ const polygons = ({ position, normal, uv }) =>
     })),
   );
 const triangles = (polys) => {
-  const out = { position: [], normal: [], uv: [] };
+  const out = { position: [], normal: [], uv: [], open: [] };
   for (const poly of polys)
     for (let i = 2; i < poly.length; i++)
       for (const c of [poly[0], poly[i - 1], poly[i]]) {
         out.position.push(...c.p);
         out.normal.push(...unit(c.n));
         out.uv.push(...c.uv);
+        out.open.push(c.open ?? 1);
       }
   return out;
 };
@@ -539,7 +568,6 @@ const seams = (lines.seams ?? []).flatMap((s) => {
     const path = rounded(s.path, s.round).map((p) =>
       p.map((v, i) => (i === xAt ? v * side : v)),
     );
-    const facing = s.facing ?? 0.3;
     const sided = s.view === 'side' || s.view === 'top';
     const inBox = (c) => {
       const at = [sided ? c[0] * side : Math.abs(c[0]), c[1], c[2]];
@@ -547,67 +575,23 @@ const seams = (lines.seams ?? []).flatMap((s) => {
         (k, i) => !s.box?.[k] || (at[i] >= s.box[k][0] && at[i] <= s.box[k][1]),
       );
     };
-    const on = (c, n) => {
-      if (!inBox(c)) return false;
-      if (s.view === 'side') return n[0] * side >= facing;
-      if (s.view === 'top') return n[1] >= facing;
-      return n[2] * (s.view === 'rear' ? -1 : 1) >= facing;
-    };
-    const { view, wide, split } = s;
-    return { view, side, path, plane: PLANE[view], on, inBox, wide, split };
+    const { view, wide, edge } = s;
+    return { view, side, path, plane: PLANE[view], inBox, wide, edge };
   });
 });
 
 const body = prims.find((p) => p.name === 'body');
-let into = prims.find((p) => p.name === lines.into);
-if (!into) {
-  into = {
-    name: lines.into,
-    material: json.materials.push({ name: lines.into }) - 1,
-    position: [],
-    normal: [],
-    uv: [],
-    indices: [],
-  };
-  prims.push(into);
-}
 if (!body) throw new Error(`${file} has no part "body"`);
+if (prims.some((p) => p.name === 'recess'))
+  throw new Error(`${file} already has a part "recess"`);
 const before = body.indices.length / 3;
-let skin = soup(body);
-const own = soup(into);
-const ownBefore = own.position.length / 9;
-const add3 = (to, from) => {
-  for (const name of ['position', 'normal', 'uv'])
-    for (const v of from[name]) to[name].push(v);
-};
-
-// Lines the model has no split for are cut into the skin; then the split ones are rebuilt.
-const uncut = seams.filter((s) => !s.split);
-if (uncut.length) {
-  const cut = cutPanelGaps(
-    skin.position,
-    skin.uv,
-    uncut,
-    cfg.creaseDeg,
-    skin.normal,
-  );
-  const arrays = (g) => ({
-    position: Array.from(g.getAttribute('position').array),
-    normal: Array.from(g.getAttribute('normal').array),
-    uv: Array.from(g.getAttribute('uv').array),
-  });
-  skin = arrays(cut.skin);
-  add3(own, arrays(cut.dark));
-}
-let polys = polygons(skin);
+let polys = polygons(soup(body));
 const rolled = [];
 const dark = [];
-for (const seam of seams.filter((s) => s.split))
-  polys = replaceSplit(polys, seam, rolled, dark);
-Object.assign(body, weld(triangles(polys.concat(rolled))));
-add3(own, triangles(dark));
-const added = own.position.length / 9 - ownBefore;
-Object.assign(into, weld(own));
+for (const seam of seams) polys = splitPanels(polys, seam, rolled, dark);
+Object.assign(body, weld(triangles(polys.concat(rolled))), { open: undefined });
+const material = json.materials.push({ name: 'recess' }) - 1;
+prims.push({ name: 'recess', material, ...weld(triangles(dark)) });
 
 // Write the file again with fresh buffers (same layout as stl-to-glb.mjs).
 const out = {
@@ -658,6 +642,14 @@ for (const p of prims) {
       POSITION: add(position, 'VEC3', 5126, 34962, { min, max }),
       NORMAL: add(new Float32Array(p.normal), 'VEC3', 5126, 34962),
       TEXCOORD_0: add(new Float32Array(p.uv), 'VEC2', 5126, 34962),
+      ...(p.open && {
+        COLOR_0: add(
+          Float32Array.from(p.open.flatMap((v) => [v, v, v])),
+          'VEC3',
+          5126,
+          34962,
+        ),
+      }),
     },
     indices: add(indices, 'SCALAR', wide ? 5125 : 5123, 34963),
     material: p.material,
@@ -679,5 +671,5 @@ fs.writeFileSync(
   ]),
 );
 console.log(
-  `${seams.length} shut lines cut: body ${before} -> ${body.indices.length / 3} triangles, ${lines.into} +${added}; wrote ${file}`,
+  `${seams.length} seams cut: body ${before} -> ${body.indices.length / 3} triangles, recess ${dark.length}; wrote ${file}`,
 );

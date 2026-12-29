@@ -298,12 +298,10 @@
     "default": "trim"
   },
   "shutLines": {
-    "$comment": "panel gaps along the real car's seams (glb-cut-gaps.mjs), model space; `split`: the model has a hairline split there, rebuilt",
-    "into": "recess",
+    "$comment": "panel gaps along the real car's seams (glb-cut-gaps.mjs), model space",
     "seams": [
       {
         "$comment": "door; its front edge stops where the wider front wing starts to stand proud of it",
-        "wide": -0.0004,
         "view": "side",
         "path": [
           [-0.57, 1.03],
@@ -317,7 +315,6 @@
           [0.8025, 0.6835]
         ],
         "mirror": true,
-        "split": true,
         "box": {
           "x": [0.7, 1.0],
           "y": [0.28, 1.05],
@@ -326,7 +323,6 @@
       },
       {
         "$comment": "bonnet sides, windscreen corner to headlamp",
-        "wide": -0.0004,
         "view": "top",
         "path": [
           [1.111, 0.7475],
@@ -337,7 +333,6 @@
           [1.519, 0.7555]
         ],
         "mirror": true,
-        "split": true,
         "box": {
           "x": [0.65, 0.85],
           "y": [0.8, 1.08],
@@ -346,7 +341,6 @@
       },
       {
         "$comment": "hatch: down the inside of the tail lamps, round the corners, straight across",
-        "wide": -0.0004,
         "view": "rear",
         "path": [
           [0.548, 0.93],
@@ -364,26 +358,28 @@
           "x": [0, 0.75],
           "y": [0.45, 1.15],
           "z": [-2.25, -1.6]
-        }
+        },
+        "edge": 0.003
       },
       {
         "$comment": "front wing over the bumper: headlamp corner to wheel arch",
         "view": "side",
         "path": [
           [1.86, 0.7],
-          [1.79, 0.697],
-          [1.68, 0.687],
-          [1.55, 0.684],
-          [1.36, 0.69]
+          [1.79, 0.6965],
+          [1.72, 0.6905],
+          [1.65, 0.687],
+          [1.58, 0.6852],
+          [1.5, 0.685],
+          [1.43, 0.687],
+          [1.36, 0.691]
         ],
         "mirror": true,
-        "facing": 0.2,
         "box": {
           "x": [0.5, 1.05],
           "y": [0.4, 1.0],
           "z": [1.2, 2.05]
-        },
-        "wide": -0.0004
+        }
       },
       {
         "$comment": "rear bumper under the quarter panel: tail lamp corner down to the wheel arch",
@@ -393,13 +389,11 @@
           [-1.5, 0.645]
         ],
         "mirror": true,
-        "facing": 0.2,
         "box": {
           "x": [0.5, 1.05],
           "y": [0.4, 1.15],
           "z": [-2.1, -1.2]
-        },
-        "wide": -0.0004
+        }
       }
     ]
   },

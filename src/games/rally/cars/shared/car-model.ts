@@ -32,7 +32,7 @@ import {
   Vector2,
   Vector3,
   type ColorRepresentation,
-  type Material,
+  Material,
   Object3D,
   type Texture,
 } from 'three';
@@ -791,7 +791,10 @@ export class CarModel {
                 const name = (mesh.material as Material).name;
                 const part =
                   name === 'recess'
-                    ? (recess ??= this.recessMaterial(mat))
+                    ? (recess ??= this.recessMaterial(
+                        mat,
+                        mesh.geometry.hasAttribute('color'),
+                      ))
                     : !ownLook && def.model.gltf?.liveryParts?.includes(name)
                       ? partsMat
                       : partMaterial(name);
@@ -1129,16 +1132,33 @@ export class CarModel {
   /**
    * GLB material 'recess': the livery in shadow, for a deep slot / tunnel in the body (GT2 rear fender slot). The
    * lighting has no ambient occlusion, so a recess in the plain livery is lit like the outer skin; this one is darker,
-   * matt and barely reflects the sky.
+   * matt and barely reflects the sky. With `shaded` the mesh says itself how dark each point is (COLOR_0): the gaps
+   * between body panels, from full paint at the rounded edge to nearly none at the bottom (`glb-cut-gaps.mjs`).
    */
-  private recessMaterial(livery: MeshPhysicalMaterial): MeshStandardMaterial {
-    const m = new MeshStandardMaterial({
+  private recessMaterial(
+    livery: MeshPhysicalMaterial,
+    shaded = false,
+  ): MeshStandardMaterial {
+    const m = new MeshPhysicalMaterial({
       map: livery.map,
       metalness: 0,
       roughness: 0.85,
       envMapIntensity: 0.3,
     });
-    m.color.setScalar(RECESS_SHADE);
+    if (shaded) {
+      m.vertexColors = true;
+      m.color.setScalar(1 - livery.metalness);
+      m.envMapIntensity = livery.envMapIntensity;
+      m.specularIntensity = 0; // the shade does not dim reflections: the sky would show at the bottom
+      // Light bounces between the walls: a white car's gap is grey inside, a dark car's nearly black.
+      m.onBeforeCompile = (shader, renderer) => {
+        Material.prototype.onBeforeCompile.call(m, shader, renderer);
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          'diffuseColor.rgb *= vColor.rgb / (1.0 - (1.0 - vColor.rgb) * diffuseColor.rgb);',
+        );
+      };
+    } else m.color.setScalar(RECESS_SHADE);
     m.name = 'recess';
     this.owned.push(m);
     return m;

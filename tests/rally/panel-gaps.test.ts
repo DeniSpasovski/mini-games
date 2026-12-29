@@ -52,14 +52,4 @@ describe('panel gaps', () => {
       depth.set(k, z);
     }
   });
-
-  it("keeps the model's own shading normals outside the gap", () => {
-    const lean = [0.6, 0, 0.8];
-    const own = Array.from({ length: 6 }, () => lean).flat();
-    const cut = cutPanelGaps(POS, UV, [SEAM], 35, own).skin;
-    const p = cut.getAttribute('position');
-    const n = cut.getAttribute('normal');
-    for (let i = 0; i < p.count; i++)
-      if (Math.abs(p.getX(i)) > 0.006) expect(n.getX(i)).toBeCloseTo(0.6, 4);
-  });
 });

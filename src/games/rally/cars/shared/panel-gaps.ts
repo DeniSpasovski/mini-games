@@ -287,17 +287,16 @@ export interface Grooved {
   dark: BufferGeometry;
 }
 
-/** Cut `seams` into a triangle soup of positions and UVs (and normals: without them they are made by crease angle). */
+/** Cut `seams` into a triangle soup of positions and UVs. */
 export function cutPanelGaps(
   pos: readonly number[],
   uv: readonly number[],
   seams: Seam[],
   creaseDeg = 35,
-  normals?: readonly number[],
 ): Grooved {
   const flat = new Float32Array(pos);
   // Shading normals of the uncut skin: the pieces inherit them, so nothing changes outside the gaps.
-  const smooth = normals ?? creasedNormals(flat, creaseDeg);
+  const smooth = creasedNormals(flat, creaseDeg);
   const lines = seams.map(prepare);
   const pieces: Piece[] = [];
   for (let f = 0; f < pos.length / 9; f++) {
