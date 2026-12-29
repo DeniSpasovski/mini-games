@@ -76,6 +76,7 @@ const PART_COLORS = {
   mirror: '#8d97a1',
   lens: '#d5dae0',
   lenscover: '#6f7f90',
+  lensclear: '#d9dde0',
   chrome: '#b9bec5',
   amber: '#ff9a1a',
   headlight22: '#d5dbe0',
@@ -88,6 +89,9 @@ const PART_COLORS = {
   tailc: '#c81a22',
   tailc4: '#c81a22',
   tailled: '#d01418',
+  tailbowl: '#c4c8cc',
+  brakebowl: '#c4c8cc',
+  tailred: '#a01018',
   runningled: '#d01418',
   brakeled: '#d01418',
   redhousing: '#a30f17',
@@ -114,9 +118,10 @@ const PART_COLORS = {
   'src:shell': '#0b0b0c',
   'src:lamp': '#d9dde0',
   'src:tail': '#b81820',
+  'src:reverse': '#e4e6e8',
 };
-/** Not drawn: the cockpit (the glass is opaque dark). */
-const DROPPED = /^(interior|cage|lining|src:int:)/;
+/** Not drawn: the cockpit (the glass is opaque dark), a tail lamp cover's reflections. */
+const DROPPED = /^(tailgloss|interior|cage|lining|src:int:)/;
 const GLASS = /^(glass|ventglass)/;
 const CREASE = Math.cos((40 * Math.PI) / 180);
 

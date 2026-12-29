@@ -1,6 +1,6 @@
 {
   "$comment": "Input for scripts/car-model/glb-to-parts-stl.py + stl-to-glb.mjs (see .claude/skills/rally-car-import). Source: sources/cars/citroen-c4/02-citroen-c4-wrc-metres.glb = 'Citroen C4 WRC Red Bull 2007' by Max (CC BY 4.0), root node scaled x0.7542 (glb-set-root-scale.py <glb> <out> 0 0.7542: the FBX export is 1.33x too big, wheelbase 3.467 -> the real 2.615 m): +x left, +y up, +z nose, metres. The offset puts the front hub (model z 1.1895) on physics front.z = 1.2 and lifts the body 0.87 m so the hubs (model y -0.534) sit at the tyre radius 0.336. The atlas block is also read by livery.ts at runtime - edit it only here.",
-  "source": "sources/cars/citroen-c4/02-citroen-c4-wrc-metres.glb -> glb-to-parts-stl.py -> sources/cars/citroen-c4/citroen-c4-parts.stl",
+  "source": "sources/cars/citroen-c4/02-citroen-c4-wrc-metres.glb -> glb-to-parts-stl.py -> sources/cars/citroen-c4/citroen-c4-parts.stl -> stl-to-glb.mjs -> glb-src-parts.py -> bake-lamp-ao.py -> glb-tail-lamp.py -> park-lods.mjs citroen_c4",
   "output": "public/models/cars/citroen_c4.glb",
   "axes": ["x", "y", "z"],
   "scale": 1.0,
@@ -110,6 +110,73 @@
       "Distribution",
       "Plaque"
     ],
+    "$points": "the badge's chevron in the grille bars and the bonnet's lip: straight across",
+    "points": [
+      [
+        [0, 0.7267, 2.0691],
+        [0, 0.6815, 2.0975]
+      ],
+      [
+        [0, 0.7305, 2.0699],
+        [0, 0.6842, 2.0995]
+      ],
+      [
+        [0, 0.7353, 2.068],
+        [0, 0.6882, 2.0993]
+      ],
+      [
+        [0, 0.7514, 2.0504],
+        [0, 0.6989, 2.088]
+      ],
+      [
+        [0, 0.7542, 2.0539],
+        [0, 0.7003, 2.0925]
+      ],
+      [
+        [0, 0.7626, 2.0161],
+        [0, 0.7005, 2.0603]
+      ],
+      [
+        [0, 0.7629, 2.0423],
+        [0, 0.7008, 2.0864]
+      ],
+      [
+        [0, 0.7865, 1.9965],
+        [0, 0.7382, 2.0356]
+      ],
+      [
+        [0, 0.7868, 2.0227],
+        [0, 0.7385, 2.0618]
+      ],
+      [
+        [0, 0.7812, 2.0253],
+        [0, 0.7357, 2.0625]
+      ],
+      [
+        [0, 0.7853, 2.0256],
+        [0, 0.7392, 2.0636]
+      ],
+      [
+        [0, 0.7903, 2.0229],
+        [0, 0.7435, 2.062]
+      ],
+      [
+        [0, 0.8058, 2.0017],
+        [0, 0.7519, 2.0494]
+      ],
+      [
+        [0, 0.8091, 2.0049],
+        [0, 0.755, 2.0527]
+      ],
+      [
+        [0.0385, 0.7867, 2.0219],
+        [0, 0.7867, 2.024]
+      ],
+      [
+        [-0.0385, 0.7867, 2.0219],
+        [0, 0.7867, 2.024]
+      ]
+    ],
     "parts": [
       {
         "$comment": "the model's own grille bars (silver in the source): painted in the livery (body atlas); the dark bars between them stay trim",
@@ -184,20 +251,63 @@
         "node": "Vitre_Vitre_0",
         "whole": true,
         "islandTris": [29, 29],
-        "material": "lenscover"
+        "material": "lensclear"
+      },
+      {
+        "$comment": "the rear window runs on over the tail lamps: their cover (tailLamp)",
+        "mat": "Vitre",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [-0.8, 1.25],
+            [-0.8, 0.86],
+            [-0.549, 0.86],
+            [-0.482, 1.25]
+          ],
+          "depth": [-2.2, -1.7]
+        },
+        "material": "logo"
+      },
+      {
+        "$comment": "the rear window runs on over the tail lamps: their cover (tailLamp)",
+        "mat": "Vitre",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [0.482, 1.25],
+            [0.549, 0.86],
+            [0.8, 0.86],
+            [0.8, 1.25]
+          ],
+          "depth": [-2.2, -1.7]
+        },
+        "material": "logo"
       },
       {
         "mat": "Vitre",
         "material": "glass"
       },
       {
+        "$comment": "the lamps keep the model's own UVs and texture (srcParts)",
         "mat": "Phares",
-        "z": [0, 3],
-        "material": "chrome"
+        "material": "logo"
       },
       {
-        "mat": "Phares",
-        "material": "tailc4"
+        "$comment": "the flat plates filling the lower opening: the real car's wire mesh (y, z in the source's coordinates, before the offset)",
+        "mat": "Autres",
+        "whole": true,
+        "x": [-0.5, 0.5],
+        "y": [-0.57, -0.24],
+        "z": [1.95, 2.1],
+        "material": "mesh"
+      },
+      {
+        "mat": "ensemble_cr",
+        "whole": true,
+        "x": [-0.5, 0.5],
+        "y": [-0.57, -0.24],
+        "z": [1.95, 2.1],
+        "material": "mesh"
       },
       {
         "mat": "ensemble_cr",
@@ -254,6 +364,225 @@
     ],
     "default": "trim"
   },
+  "shutLines": {
+    "$comment": "panel gaps along the real car's seams (glb-cut-gaps.mjs), model space",
+    "seams": [
+      {
+        "$comment": "door; its front edge stops where the wider front wing starts to stand proud of it",
+        "view": "side",
+        "path": [
+          [-0.57, 1.03],
+          [-0.57, 0.315],
+          [0.71, 0.315],
+          [0.7175, 0.3185],
+          [0.7207, 0.326],
+          [0.724, 0.41],
+          [0.737, 0.489],
+          [0.768, 0.577],
+          [0.8025, 0.6835]
+        ],
+        "mirror": true,
+        "box": {
+          "x": [0.7, 1.0],
+          "y": [0.28, 1.05],
+          "z": [-0.65, 0.92]
+        }
+      },
+      {
+        "$comment": "bonnet sides, windscreen corner to headlamp",
+        "view": "top",
+        "path": [
+          [1.111, 0.7475],
+          [1.16, 0.757],
+          [1.207, 0.765],
+          [1.32, 0.765],
+          [1.438, 0.76],
+          [1.519, 0.7555]
+        ],
+        "mirror": true,
+        "box": {
+          "x": [0.65, 0.85],
+          "y": [0.8, 1.08],
+          "z": [1.0, 1.65]
+        }
+      },
+      {
+        "$comment": "hatch: down the inside of the tail lamps, round the corners, straight across",
+        "view": "rear",
+        "path": [
+          [0.548, 0.93],
+          [0.545, 0.8],
+          [0.529, 0.733],
+          [0.519, 0.716],
+          [0.509, 0.707],
+          [0.496, 0.701],
+          [0.473, 0.697],
+          [0.454, 0.696],
+          [-0.454, 0.696],
+          [-0.473, 0.697],
+          [-0.496, 0.701],
+          [-0.509, 0.707],
+          [-0.519, 0.716],
+          [-0.529, 0.733],
+          [-0.545, 0.8],
+          [-0.548, 0.93]
+        ],
+        "box": {
+          "x": [0, 0.75],
+          "y": [0.45, 1.15],
+          "z": [-2.25, -1.6]
+        },
+        "edge": 0.003
+      },
+      {
+        "$comment": "front wing over the bumper: headlamp corner to wheel arch",
+        "view": "side",
+        "path": [
+          [1.86, 0.7],
+          [1.79, 0.6965],
+          [1.72, 0.6905],
+          [1.65, 0.687],
+          [1.58, 0.6852],
+          [1.5, 0.685],
+          [1.43, 0.687],
+          [1.36, 0.691]
+        ],
+        "mirror": true,
+        "box": {
+          "x": [0.5, 1.05],
+          "y": [0.4, 1.0],
+          "z": [1.2, 2.05]
+        }
+      },
+      {
+        "$comment": "rear bumper under the quarter panel: tail lamp corner down to the wheel arch",
+        "view": "side",
+        "path": [
+          [-1.8, 0.925],
+          [-1.5, 0.645]
+        ],
+        "mirror": true,
+        "box": {
+          "x": [0.5, 1.05],
+          "y": [0.4, 1.15],
+          "z": [-2.1, -1.2]
+        }
+      }
+    ]
+  },
+  "srcParts": {
+    "textures": [
+      {
+        "material": "Phares",
+        "out": "public/models/cars/citroen_c4_lamps.png",
+        "size": 512
+      }
+    ],
+    "parts": [
+      {
+        "node": "Phares_Phares_0",
+        "z": [0, 3],
+        "material": "src:lamp:citroen_c4_lamps.png:mirror"
+      }
+    ]
+  },
+  "lampAo": {
+    "parts": ["src:lamp:citroen_c4_lamps.png:mirror"],
+    "skip": ["Vitre"],
+    "floor": 0.38,
+    "power": 1.2
+  },
+  "tailLamp": {
+    "$comment": "glb-tail-lamp.py: the real lamp's inner parts between the model's own cover and its own dish, after photos of the car and of the open lamp: clear windows round the bend with the amber indicator and the reversing bulb, their chambers open to the side beside them, below them the position light (outer pair) and the brake light (inner pair)",
+    "bowl": { "node": "Phares_Phares_0", "z": [-3, 0] },
+    "cover": {
+      "node": "Vitre_Vitre_0",
+      "poly": [
+        [0.482, 1.25],
+        [0.549, 0.86],
+        [0.8, 0.86],
+        [0.8, 1.25]
+      ]
+    },
+    "view": [0.55, 0.45, -0.75],
+    "origin": [0.605, 1.055, -1.885],
+    "frame": [
+      [-0.106, -0.064],
+      [0.05, 0.1255],
+      [0.088, 0.158],
+      [0.103, 0.158],
+      [0.112, 0.128],
+      [0.1095, 0.098],
+      [0.0865, 0.026],
+      [0.049, -0.079],
+      [-0.03, -0.082],
+      [-0.093, -0.078]
+    ],
+    "chambers": [
+      {
+        "outline": [
+          [0.0308, 0.0395],
+          [0.083, 0.03],
+          [0.103, 0.1],
+          [0.105, 0.127],
+          [0.09, 0.1455],
+          [0.0765, 0.1385]
+        ],
+        "side": [
+          [0.03, 0.052],
+          [0.0485, 0.092],
+          [0.036, 0.0975],
+          [0.0175, 0.0575]
+        ],
+        "clear": true,
+        "tint": [0.36, 0.32, 0.25],
+        "depth": 0.038,
+        "facet": 0.0055,
+        "bulbs": [{ "at": [0.066, 0.066], "color": [1, 0.36, 0.03] }]
+      },
+      {
+        "outline": [
+          [0.0245, 0.0295],
+          [0.078, 0.021],
+          [0.049, -0.056],
+          [-0.0132, -0.054]
+        ],
+        "side": [
+          [-0.016, -0.046],
+          [0.0075, 0.006],
+          [-0.009, 0.013],
+          [-0.0325, -0.039]
+        ],
+        "clear": true,
+        "tint": [0.36, 0.32, 0.25],
+        "depth": 0.038,
+        "facet": 0.0055,
+        "bulbs": [
+          { "at": [0.036, -0.012], "color": [0.6, 0.6, 0.58], "reverse": 1 }
+        ]
+      },
+      {
+        "outline": [
+          [-0.106, -0.093],
+          [0.058, -0.09],
+          [0.086, -0.167],
+          [0.02, -0.176],
+          [-0.06, -0.171]
+        ],
+        "tint": [0.95, 0.95, 0.95],
+        "depth": 0.026,
+        "reach": 0.04,
+        "facet": 0.006,
+        "bulbs": [
+          { "at": [-0.05, -0.112], "color": [0.75, 0.75, 0.75], "tail": 0.9 },
+          { "at": [-0.034, -0.148], "color": [0.75, 0.75, 0.75], "tail": 0.8 },
+          { "at": [0.022, -0.112], "color": [0.75, 0.75, 0.75], "stop": 1 },
+          { "at": [0.034, -0.15], "color": [0.75, 0.75, 0.75], "stop": 0.9 }
+        ]
+      }
+    ],
+    "bars": { "chamber": 2, "v": [-0.103, -0.161], "count": 6, "width": 0.0045 }
+  },
   "parts": {
     "materials": [
       "body",
@@ -261,7 +590,7 @@
       "glass",
       "headlight",
       "tailc",
-      "lenscover",
+      "lensclear",
       "chrome",
       "amber",
       "mesh",
@@ -274,16 +603,10 @@
       "cage",
       "tailled",
       "headled",
-      "redcover",
-      "lamphousing",
       "flagblue",
       "flagwhite",
-      "flagred",
-      "tailc4"
+      "flagred"
     ],
-    "wrap": {
-      "tailc4": "corner"
-    },
     "drop": ["logo"],
     "maxTriangles": {
       "interior": 18000
@@ -312,15 +635,6 @@
         ],
         "w": [1.9, 1.99],
         "bevel": 0.01
-      }
-    ],
-    "shells": [
-      {
-        "$comment": "the tail lamp is one thin sheet in the source: a see-through lens 6 mm above it plus a dark rim strip along its free edges",
-        "from": "tailc4",
-        "cover": "redcover",
-        "wall": "lamphousing",
-        "offset": 0.006
       }
     ]
   }
