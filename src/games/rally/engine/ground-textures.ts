@@ -8,6 +8,7 @@ import {
   SRGBColorSpace,
   type Texture,
 } from 'three';
+import { freePicture } from './free-arrays';
 import { gpuBackend } from './gpu/switch';
 import { imageTexture } from './image-texture';
 import { loadQuality } from './quality';
@@ -317,7 +318,7 @@ function loadArray(
       () => undefined,
     );
   const all = urls.map((_, i) => i);
-  if (only === undefined) decoding.push(load(all));
+  if (only === undefined) decoding.push(load(all).then(() => freePicture(tex)));
   else {
     const first = GROUND_LAYER[only];
     const steps: string[][] = [];

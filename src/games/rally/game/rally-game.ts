@@ -70,7 +70,12 @@ import { moveBoard } from '../world/stage-sign-mesh';
 import { PeopleAnimator } from '../world/people-anim';
 import { FarRoads } from '../world/far-roads';
 import { DistanceCull } from '../world/distance-cull';
-import { uploadShapes } from '../engine/free-arrays';
+import {
+  freesArrays,
+  setFreeArrays,
+  uploadShapes,
+} from '../engine/free-arrays';
+import { setSmallPictures } from '../engine/small-pictures';
 import { FrameLimit } from '../engine/frame-limit';
 import {
   batchRoad,
@@ -536,6 +541,9 @@ export class RallyGame {
     private container: HTMLElement,
     readonly opts: GameOptions,
   ) {
+    const low = opts.quality.name === 'low';
+    setFreeArrays(!gpuBackend() && (low || isTouchDevice()));
+    setSmallPictures(!gpuBackend() && low);
     this.renderer = createRenderer(container, opts.quality);
     if (skyGridOn(opts.quality, this.renderer)) {
       enableSkyGrid();
@@ -679,8 +687,9 @@ export class RallyGame {
       this.opts.quality.treePictureSkip,
     );
     // The page's copy of what the graphics card has goes, where memory is short (engine/free-arrays.ts).
-    const freeArrays = !gpuBackend() && (q.name === 'low' || isTouchDevice());
-    if (freeArrays) this.treeLibrary.releaseLeaves(this.renderer);
+    const freeArrays = freesArrays();
+    if (freeArrays)
+      this.treeLibrary.releaseLeaves(this.renderer, q.treePictureSkip);
 
     const spawn = this.world.spawn(this.opts.spawn);
     this.terrain = new TerrainRenderer(this.world, {

@@ -12,6 +12,7 @@ import {
 import { PEOPLE_CAST } from '../../engine/people-cast.data';
 import { castMaterial } from '../../engine/people-skin-material';
 import { inSlices } from '../../engine/slices';
+import { pictureSize } from '../../engine/small-pictures';
 import { BONE } from '../builders/people-body';
 import { castIndex, castMesh } from '../builders/people-cast';
 import { EVENT_LOGO_FONT, EVENT_LOGO_STAGES, eventLogo } from './event-logos';
@@ -334,14 +335,15 @@ function* printed(
   yield;
   if (asked !== s.asked) return;
   const canvas = s.map.image as HTMLCanvasElement;
-  if (canvas.width !== work.width || canvas.height !== work.height) {
-    canvas.width = work.width;
-    canvas.height = work.height;
+  const [w, h] = pictureSize(work.width, work.height);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
     s.map.dispose();
   }
   const to = canvas.getContext('2d', { willReadFrequently: true })!;
   to.clearRect(0, 0, canvas.width, canvas.height);
-  to.drawImage(work, 0, 0);
+  to.drawImage(work, 0, 0, w, h);
   s.map.needsUpdate = true;
 }
 
@@ -358,7 +360,7 @@ function shirtMap(who: number, kind: ShirtKind): Texture | undefined {
   if (!s) {
     // Plain cloth until the atlas is decoded: an empty canvas would be cut out whole.
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 1024;
+    [canvas.width, canvas.height] = pictureSize(1024, 1024);
     const g = canvas.getContext('2d', { willReadFrequently: true });
     if (!g) return undefined;
     g.fillStyle = PEOPLE_CAST[who].colors.torso;

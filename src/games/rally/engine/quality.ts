@@ -40,7 +40,7 @@ export interface QualitySettings {
    * the most alike models share a picture (trees/pictures.ts).
    */
   treePictureLayers: number;
-  /** Sharpest levels of those pictures left out: with one out they take a quarter of the memory (trees/impostor.ts). */
+  /** Sharpest levels of those pictures and (WebGL) the leaves left out: with one out they take a quarter of the memory. */
   treePictureSkip: number;
   /** In a race on a map with `NetworkDef.loadFirst`: only its side roads this near the stage road load (m). Undefined = all. */
   roadsWithin?: number;

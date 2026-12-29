@@ -1252,11 +1252,11 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 **Streaming and distances**
 
 - Streaming is time-sliced within the frame budget: terrain, the 1 m heightfield, grass chunks
-  (`ScatterField.detailSteps`), instance re-bucketing. Whole-map work uses `world.analytic` and spatial grids, never
-  all-against-all.
-- Scatter chunks past 1.25 x the view distance are dropped (`ScatterField.pruneChunks`), so memory stays flat.
-- **Page memory:** WebGL on Low or a touch device keeps no copy of what the graphics card has: road, tree leaves and streamed shapes
-  but plants (`engine/free-arrays.ts`). `uploadShapes` sends the road once built: nothing after may read its arrays.
+  (`ScatterField.detailSteps`), instance re-bucketing. Whole-map work uses `world.analytic` and spatial grids.
+- Scatter chunks past 1.25 x the view distance are dropped (`ScatterField.pruneChunks`).
+- **Page memory:** WebGL on Low or a touch device keeps no copy of what the graphics card has (`engine/free-arrays.ts`): road, trees,
+  ground, plant pictures, streamed shapes but plants; nothing may read them later. WebGL on Low halves big pictures of people,
+  vehicles and plants (`engine/small-pictures.ts`, `loadPicture`). Phones run 2 workers a pool (`limitWorkers`).
 - Nothing is drawn past the streamed terrain (`quality.viewDistance`; the road group via `world/distance-cull.ts`).
   Knobs: `engine/quality.ts`, LOD distances in `assets/catalog.ts`, `TERRAIN_LODS`, the **Object distance** option.
 
@@ -1271,8 +1271,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   included) and uploads happen behind the loading screen. A material first used mid-stage compiles then (a hitch): it
   must be in the scene at load (`assetIds` adds the world-placed assets).
   The warm-up also redraws the ground occlusion once, and draws a bucket caught mid-fade with its plain materials too.
-  Compile only there, not after each load phase: on a cold driver cache the D3D driver then stalls the first frames
-  after the screen goes.
+  Compile only there, not after each load phase: with a cold driver cache the first frames would stall.
 - **Disk cache of generated data** (`world/gen-cache.ts`, IndexedDB `rally-gen` via `gen-cache-worker.ts`): what a load
   generates (scatter chunks, heightfield chunks, coarse terrain tiles, crop cards) is written in idle time after it; the stage's next load reads it back in the worker. Keys start with the build id (`__BUILD_ID__`, new on every production build)
   and the scope `<map>|<stage>|<season>`; other builds' entries are deleted on the next write, 4 stages kept.

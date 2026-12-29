@@ -4,9 +4,9 @@ import {
   MeshStandardMaterial,
   SRGBColorSpace,
   Texture,
-  TextureLoader,
   type BufferGeometry,
 } from 'three';
+import { loadPicture } from '../../engine/small-pictures';
 import { US_EMERGENCY_DATA } from './us-emergency.data';
 import atlasUrl from './us-emergency.jpg';
 import maskUrl from './us-emergency-mask.png';
@@ -42,7 +42,7 @@ let material: Material | undefined;
 export function usEmergencyMaterial(): Material {
   if (material) return material;
   const load = (uri: string, srgb: boolean): Texture => {
-    const t = new TextureLoader().load(uri);
+    const t = loadPicture(uri);
     // glTF uv: origin top left.
     t.flipY = false;
     t.anisotropy = 4;
