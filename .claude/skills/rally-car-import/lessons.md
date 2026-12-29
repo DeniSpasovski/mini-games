@@ -94,6 +94,10 @@ render in random colours), then write the boxes.
 - **No suspension in the model**: `model.cornerSuspension`.
 - **Every name in `parts.materials` must exist in `part-materials.ts`.** An unknown one silently gets the livery. When a part has the wrong
   colour, raycast the pixel in the viewer and read the mesh's material name before blaming a rule.
+- **A new part material** goes in `part-materials.ts`, in `NO_UV` (`glb-meshopt.mjs`) if it is a plain colour, and in `NO_SHADOW_PARTS`
+  (`car-model.ts`) if it sits inside the car or is a lens.
+- **Calipers inside a big black primitive** that also holds the liners: look into the empty arches of the converted GLB, then a rule with
+  `whole` + `islandTris` to a dropped material.
 - **Badges** go to `logo` (dropped). One badge can be three things: a chrome piece, painted geometry under it and an outline moulded into the
   grille frame. Look at the spot on white paint after the drop; the rest goes with a `whole` box or a `region`.
 - **A part exported beside the car** (a loose bonnet): `move` on its rules. A `region` cut ignores `move`, so pick with boxes there.
@@ -124,6 +128,8 @@ Get a photo of the lamp, and of its inside, first.
 - `src:reverse:<png>`: reversing lamp behind red glass (`cars/audi-rs6/`).
 - `src:int:<png>`: matt, double-sided: seat fabric, a weathered bumper.
 - `src:tile:<colour>.png:<normal>.png`: a repeating grille texture; list the material in `srcParts.textures` with `out` + `normalOut` (`cars/audi-rs6/`).
+
+Brake light weak by day with the lit strip under red glass: map the glass to `brakecover`, not `redcover`.
 
 Bulbs and bowls face straight ahead or straight back, never along a leaning cover: look from directly in front and behind.
 

@@ -234,6 +234,7 @@ whenever the GLB is regenerated.
 
 1. Bake it from the plain GLB (axle z and wheel radius from the car's physics):
    `node scripts/car-model/side-profile.mjs public/models/cars/<file>.glb --axles <front z>,<rear z> --wheel <radius> > src/games/rally/cars/<car>/profile.ts`
+   Mirrors painted with the body count as body width: pass the real one with `--width <m>`.
 2. `<car>.ts`: `import { profile } from './profile';` and `model.profile: profile`; an explicit `model.doorBadge` from
    `python scripts/car-model/door-plate.py public/models/cars/<file>.glb --png <scratch>/plate.png` (the door-plate rule,
    after real FIA door panels: tilt = mean of the window line and the sill line, centre at 64 % of the door's height (top
@@ -294,6 +295,9 @@ of the body's z extent, `low` = sphere rows along splitter, sills / floor, rear 
 worked examples `cars/bimmer-m3/bimmer-m3.ts`, `cars/skoda-rally/`). The test then guards it; check it in the car
 viewer with `hull=1`. `tests/rally/car-setup.test.ts`, `car-matrix.test.ts` and `tyre-mesh.test.ts` run every
 registered car; see `src/games/rally/PHYSICS.md`.
+
+**Electric car**: `engine.electric` (`regen`, `regenPower`), one gear ratio, idle, launch and engine brake 0, a torque curve that falls to 0 at
+the redline, `sound: electricSound(...)` (PHYSICS.md "Electric drive", `cars/rimac-nevera/`). Its axles may have different tyre sizes.
 
 ## Per-compound wheels and a GLB's own wheel (Bimmer GT2)
 
