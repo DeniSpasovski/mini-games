@@ -84,6 +84,7 @@ import {
   unlitZone,
   headLampOf,
   type LampNight,
+  paintReverseRunning,
   partMaterial,
 } from './part-materials';
 import {
@@ -2333,11 +2334,11 @@ export class CarModel {
       if (this.lampsDay && !reverseLamp && !bothLit)
         m.emissive.multiply(_dayRed.setRGB(1, TAIL_DAY_RED, TAIL_DAY_RED));
       if (reverseLamp && (reverseGlow || reverseColor !== undefined)) {
-        // Reversing without the brake pedal: the white section only. With the brake down the white one goes dark.
+        // Reversing without the brake pedal: the white section, and the running light if it is on. With the brake down the white one goes dark.
+        const both = this.lampsOn > 0 ? reverseRunning : undefined;
+        if (both) paintReverseRunning(m, idle / (reverseOn ?? on));
         m.emissiveMap =
-          (this.lampsOn > 0 ? reverseRunning : undefined) ??
-          reverseGlow ??
-          (m.userData.brakeGlow as Texture | null);
+          both ?? reverseGlow ?? (m.userData.brakeGlow as Texture | null);
         m.emissiveIntensity = reverseOn ?? on;
       } else if (bothLit) {
         m.emissiveMap = reverseBrake;
