@@ -3,7 +3,9 @@ name: rally-car-import
 description: LICENCE GATE first, then an end-to-end checklist for importing a 3D car model (STL / print model / GLB) into Gravel Rally as a new car - orient and measure the mesh, split off glass / lamps / trim as real parts, convert, assign materials, paint the livery, bake the boxy profile (fallback body + street car), verify in the car viewer and document. Use when the user shares a car model to add, or when an imported car shows texture bleed, jagged part edges, wrong proportions, lean, white undersides or glare.
 ---
 
-# Importing a car model (worked examples: `cars/skoda-rally/` GLB import, `cars/bimmer-m3/` GLB with its own body step; the print-STL notes in [lessons.md](lessons.md) are from the single-shell model it was first built from)
+# Importing a car model
+
+Worked examples: `cars/skoda-rally/` (GLB), `cars/bimmer-m3/` (GLB with its own body step). Notes by kind of model: [lessons.md](lessons.md).
 
 The order below is the order that worked. Every step has a check; skipping checks is how our first print-STL car went wrong
 three times (crumpled fenders, lean, painted-on lights). API details live in `.claude/skills/rally-content/SKILL.md`
@@ -63,15 +65,15 @@ python scripts/car-model/segment-stl.py <model.source.json> <in.stl> <out.stl> -
   - **already split** (glTF with several primitives / materials / named nodes): import as glTF, map the names in
     `cars/shared/part-materials.ts`.
   - **real panel edges** (hard edges > ~2 % of edges, dozens of crease panels @ 25 deg, largest < 60 % of the surface - CAD /
-    print solids, e.g. 132k triangles, watertight, sharp creases): import; the `seeds` picks of step 4 grab every
-    part exactly.
+    print solids, e.g. 132k triangles, watertight, sharp creases): import; `seeds` picks grab every part
+    exactly ([lessons.md](lessons.md) "Single-shell print STL").
   - **blob** (largest panel > 90 %, hard edges < 1 % - photo / image-to-3D meshes): **abandon the
     model**. Its features are shallow rounded grooves in one smooth skin; every part border would have to be hand-drawn through
     a groove and cut (`region` / `box` picks in `rally-content`, "STL bodies"), which takes a day and never gets
     crisp. Document the rejected file in the DETAILS.md and tell the user what to look for instead: a CAD / print model that comes
     as separate shells or with real recess walls. Do not start the import "to see how far it gets".
 - **Print kit?** If the scan reports odd extents (e.g. 3.4 x 4.3 x 0.6 m "car") the STL is a model KIT: every part a
-  separate shell laid out on a sprue frame. Assemble it first (step 1b), then scan / segment the assembled STL.
+  separate shell laid out on a sprue frame. Assemble it first, then scan / segment the assembled STL.
 - The licence was checked in the gate above; do not start on a model without a green verdict.
 - **Brake discs, hub caps and wheel faces are not body.** A GLB often ships them as their own primitive next to the rims
   (Fabia: `mat_15` = four 0.34 m plates, once guessed to be "sill strips" and sent to `trim`). The game builds its own wheels,
@@ -118,78 +120,28 @@ Only then start on parts and paint - texture work on a bad mesh is wasted twice.
 
 ## 4. Split accent parts off the body (never paint them)
 
-Painting glass / lamps / vents on the body atlas bled colour across overlapping projections and gave saw-tooth
-edges. Parts are separate primitives with their own materials instead:
+Glass, lamps, grille, vents and trim are separate primitives with their own materials. Painted on the body atlas they bleed across
+overlapping charts and get saw-tooth edges.
+
+A GLB already comes in parts: write `gltf.parts` rules in `model.source.json` ([lessons.md](lessons.md) "GLB and part rules" and "GLB lamps").
 
 ```bash
-python scripts/car-model/orient-tilted-stl.py <in.stl> <oriented.stl>                  # if tilted
-python scripts/car-model/segment-stl.py <model.source.json> <oriented.stl> <parts.stl> --preview parts
+python scripts/car-model/glb-to-parts-stl.py <model.source.json> <in.glb> --list          # what is in it, first
+python scripts/car-model/glb-to-parts-stl.py <model.source.json> <in.glb> <parts.stl>     # read its `defaulted` and disc lists
 node scripts/car-model/stl-to-glb.mjs <model.source.json> <parts.stl> --preview atlas.png
-python scripts/car-model/view-glb.py <model.source.json> check                          # borders after simplification
+python scripts/car-model/view-glb.py <model.source.json> check                            # borders after simplification
 ```
 
-Picking workflow (`parts.picks`, first pick wins):
+A print STL is one shell: `orient-tilted-stl.py` and `segment-stl.py` take the place of `glb-to-parts-stl.py` (lessons.md "Single-shell print STL").
 
-1. Render `--by segment` views (front, rear, left, right, top at ~400 px/m) and read seed coordinates off the
-   grid: `["front", x, y]`, `["left", z, y]`, `["top", z, x]`. Seeds pick the patch _seen_ at that point.
-2. Thin strips (window frames 1 - 2 cm, belt mouldings) need `--grid 0.02 --scale 2600 --crop a0,a1,b0,b1`; a seed
-   2 mm off lands on the door. The script prints when a seed lands on another pick - read those lines.
-3. Clusters (165 grille patches, intake fins, vent frames) use `inside` boxes; small parts get `maxArea` so a
-   missed seed cannot swallow a door (`door handles`).
-4. The two sides are often creased differently (window frames, sail panels, arch flares): use
-   `mirror: false` with per-side seeds, and drop a part rather than have one side black and the other white.
-5. Wheel arches: walls by `inside` boxes; the inward-facing **lips** and the panel behind the front wheel by the
-   per-triangle `hub` rule (faces the wheel centre, within radius) - creases are not reliable there. Give it `maxY`
-   just above the arch tops: a downward-facing body-line step above the arch is "facing the hub" too and turns into a
-   black streak (Bimmer). The flared
-   band _outside_ the arch stays body colour (as on the real car); keep paint off it (step 6).
-6. Glass: front windows `glass`; rear door + quarter glass `ventglass` (black top panel with vent openings,
-   `parts.wrap: side`); lamps `headlight` / `tail` (`parts.wrap: corner`, u from the car's centre outwards, v top
-   down) - draw their textures in that 0..1 space after rendering the part's UV layout (a headlight can be a
-   widening blade; the layout decides where modules and light guides go).
-   Fit the art to the part's **own outline**: draw the lamp shell's triangles in its wrap UV space (u = |x| - |z|, v =
-   y, fitted 0..1) and put the round lamps in the lobes / cut-outs of the housing - that alignment is what makes the car
-   recognisable from the front (Bimmer). Lamps that should sit back in the housing: a parallax barrel in the material
-   (`lampDepth` in `part-materials.ts`, barrels along the car's forward axis; `facing: -1` for rear lamps), not new geometry. A print model's
-   domed lamp glass (a bulge over each bowl) gets `parts.flatten` (one smooth cover through the lamp outline, `stl-to-glb.mjs`).
-7. Materials by name in `cars/shared/part-materials.ts`; add names there, never per-car material code. Clearcoat on
-   dark parts (grille, wing) reflects the sky and reads grey - keep `clearcoat` <= 0.6 and `envMapIntensity` ~0.5
-   on blacks and carbon. Calipers / damper colours come from the CarDef (`rim.caliper`, `false` = none; `suspension.damper`).
-
-Check each part close up in the viewer (lamp, vent, wing, arches **with the wheels hidden**:
-`__carViewer.model.tires.visible = false; __carViewer.model.rims.visible = false`). The GLB render of
-`view-glb.py` must show the same borders as the raw-mesh preview.
-
-### 4b. If the body is a blob anyway
-
-Only for a car that is already in the game; new blobs are rejected in step 1. Per-triangle picks (`region` outline in a
-view, `box` in model space - API in `rally-content`, "STL bodies") with these lessons:
-
-- **Find the feature on the mesh, not in a photo.** Render the raw mesh with crease highlighting (triangles whose dihedral
-  angle to a neighbour is > 14 deg) at **1200 - 1600 px/m per feature** - a blob's "edge" is a rounded groove 2 - 4 cm wide,
-  invisible at 300 px/m. Read coordinates **relative to the labelled grid lines** of a zoomed crop: the image viewer rescales
-  pictures, absolute pixel maths on a wide render was wrong by 0.4 m once.
-- **Windows**: trace the middle of the frame band once; glass = that polygon with `grow: -0.016`, frames = the whole glasshouse
-  (B pillar included) with `grow: +0.018`, glass picked first (first pick wins). Windscreen / rear screen from the top view;
-  the rear screen runs from the roof's rear bend to **under the wing blade** (stop it at the blade and a white sliver of hatch
-  shows between the two).
-- **Vents / lamps / badge**: generate the outline (stadium between the two rounded ends, ellipse, circle) instead of hand-typing
-  20 points, and pick the louvre **slot**, not the bulge around it. A headlight that is a recess plus a slim light bar
-  along the bonnet lip is one polygon.
-- **Cuts must be exact**: straddling triangles are clipped against the outline (Sutherland-Hodgman, concave outlines ear-clipped
-  into convex pieces). Snapping only the nearby border vertices leaves a saw-tooth at triangle size, and a single-line cut per
-  triangle is wrong on 20 cm sliver triangles. After every cut the triangle list is re-indexed - any mask from an earlier pass
-  (the mirrored side) has to be re-indexed too, or materials land on random triangles.
-- **Mirroring**: a `region` on the left view is reused for the right view with the **depth range negated** (x -> -x); forgetting
-  that leaves one side of the car without windows and is invisible from the usual camera.
-- **Boxes catch what is under them**: wing uprights by their side faces only (`facing: {"|x|": [0.55, 1]}`), the blade split
-  into a top box and an underside / leading-edge box (`facing y <= 0.55`), the antenna box a few cm wide - otherwise roof and
-  hatch triangles turn carbon in jagged squares.
-- **Undertray** = steep down-facing surfaces (`facing y <= -0.6`) below the belt, plus a **lower lip** region cut at the
-  intake line (y 0.27): the whole lower bumper is black on a rally car. A looser facing (`-0.25`) grabbed the door skin's lower
-  curl and drew black scratches across the doors.
-- Each segmentation of a 500k-triangle mesh is ~80 s + 30 s conversion: batch several outline fixes per run, and check the
-  `--by part` preview at 300 px/m before converting.
+- **Wheel arches:** liners and the inner faces of the flares are `trim`; the flared band outside the arch stays body colour, with no paint on it (step 6).
+- **Lamps:** fit the art to the part's own outline, drawn in its wrap UV space. That alignment is what makes a car recognisable from the
+  front. Depth in a lamp comes from modelled bowls, or a parallax barrel in the material (`lampDepth`; `facing: -1` for rear lamps).
+- **Materials** by name in `cars/shared/part-materials.ts`, never per-car material code. Clearcoat on dark parts reflects the sky and
+  reads grey: `clearcoat` <= 0.6 and `envMapIntensity` about 0.5 on blacks and carbon. Caliper and damper colours come from the
+  CarDef (`rim.caliper`, `false` = none; `suspension.damper`).
+- **Check each part close up** in the viewer, the arches with the wheels hidden (`tyres=0&rims=0`), and compare the borders in `view-glb.py`
+  with the preview of the source.
 
 ## 5. Body finish
 

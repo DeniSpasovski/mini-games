@@ -28,7 +28,7 @@ server URL.
    Report failures with the first error lines; say which tests you did not run and why.
 4. **Versions** (never bump, only report): name the released rally stages / cars whose times the change affects
    (`game/stage.ts`, comment above `STAGE_TIMES_VERSIONS`) so the orchestrator asks Deni; graphics / visual changes say
-   nothing about versions. Flag any bump in the diff he did not ask for. Hole scoring or map content ->
+   nothing about versions. Flag any bump in the diff the user did not ask for. Hole scoring or map content ->
    `MAP_SCORING_VERSIONS` in `game/scores.ts`.
 5. **Licences and credits.** A new external file (model, texture, sound, font, dataset) needs a licence that allows
    redistribution of the file and derivatives, a row in the README credits, `THIRD-PARTY.md` and `public/models/CREDITS.md`

@@ -157,7 +157,7 @@ A real model replaces the car's `custom` / `profile` body when its file exists; 
    position with `offset`. Add a row to `public/models/CREDITS.md`.
    Files are served page-relative (`<base>/models/cars/…`), so subfolder hosting works.
 
-### STL bodies (untextured meshes, e.g. 3D-print / generated models) - example: `cars/bimmer-m3/`
+### STL bodies (untextured meshes, e.g. 3D-print models)
 
 The end-to-end order of work + every gotcha hit so far is in `.claude/skills/rally-car-import/SKILL.md`; the steps
 below are the tool reference.
@@ -175,15 +175,15 @@ below are the tool reference.
    It welds, re-orients to model space, **cuts the wheels out** (cylinders at `wheels.centres` - procedural
    physics wheels replace them; that centre-based cut leaves saw teeth on big arch-lip triangles when a modelled tyre
    sits 1 cm from the lip - then label the wheel with a `region` circle in `segment-stl.py` and list its material in
-   `parts.drop`: an exact clip, worked example `cars/bimmer-m3/`; give the region `any: true` so it also cuts triangles an earlier segment pick labelled, and `parts.fills` (converter) adds flat patches (e.g. glass continued under wipers: `[{material, poly:[[x,y,z],...]}]`); `wheels.liner` `floorY` to close the well's inner wall for a view from below; the liner takes the atlas' matte texel, so the car's atlas needs `matteRect` + a black patch there), simplifies (meshoptimizer, ~45k tris) and writes creased normals + projection UVs:
+   `parts.drop`: an exact clip; give the region `any: true` so it also cuts triangles an earlier segment pick labelled, and `parts.fills` (converter) adds flat patches (e.g. glass continued under wipers: `[{material, poly:[[x,y,z],...]}]`); `wheels.liner` `floorY` to close the well's inner wall for a view from below; the liner takes the atlas' matte texel, so the car's atlas needs `matteRect` + a black patch there), simplifies (meshoptimizer, ~45k tris) and writes creased normals + projection UVs:
    each triangle goes to the left / right / top / front / rear chart by its facing, charts laid out in metres
    (+ a `bottom` chart like the top one when the atlas has room for it - otherwise one underside texel).
 3. Livery = `<car>/livery.ts` exporting a `CarAtlas` (`model.gltf.atlas`, with `autoFit: false`): a canvas painter
    that draws in **model-space metres** (`side(z, y)` on both sides, `top(z, x)`, `end('front'|'rear', x, y)`,
    multi-contour shapes, per-side `'left' | 'right'`). Use the `--preview` image (10 cm grid) to find window / light / vent
    positions. Shapes and plain boxes only - never text (the painter has no text helpers; number + rally name are the door-plate
-   decal), no real brand logos. Build the livery up step by step with the user from a clean base colour - automatic photo tracing
-   was tried on the GR Yaris and rejected (`rally-car-import`, "Livery").
+   decal), no real brand logos. Build the livery up step by step with the user from a clean base colour (no automatic photo
+   tracing: `rally-car-import`, "Livery").
    Chart overrides: `atlas.chartBoxes` (`stl-to-glb.mjs`, boxes in model space, x mirrored): `chart: 'top'` sends up-facing triangles
    (normal y > `minNy`, default 0) to the top chart (crease walls inside a painted bonnet shape, a roof edge wall);
    `chart: 'side'` sends front / rear-facing ones - plus, with `maxNy` / `minNy`, steep or horizontal ones - to their own side
@@ -193,7 +193,7 @@ below are the tool reference.
 4. Wheel arches: `wheels.arch` (`faceRadius`, `radius`, `maxNormalX`, `minAbsX`) sends arch triangles to the atlas' matte texel; livery painters call `atlasKit(...).matteRect` (black fill) and export it as `CarAtlas.matteRect`. `wheels.liner` adds a dark wheel-well cup if the arch is see-through (`lip: true` also seals the slit between the cup rim and a cut edge further out; the rings are raycast to stay behind the skin). `model.suspension: true` draws uprights + wishbones + damper behind the wheels.
 5. Accent parts (glass, lamps, grille, vents, wing, trim): **never paint them on the atlas** - projection charts
    overlap (a wing over the rear window) and triangle-by-triangle colouring gives saw-tooth edges. Split them off
-   as real parts instead (example: `cars/bimmer-m3/`, `parts` block of its `model.source.json`):
+   as real parts instead:
    ```bash
    python scripts/car-model/segment-stl.py <model.source.json> <in.stl> <parts.stl> --preview seg --by segment
    node scripts/car-model/stl-to-glb.mjs <model.source.json> <parts.stl>
@@ -207,7 +207,7 @@ below are the tool reference.
    name; `cars/shared/part-materials.ts` maps names to shared materials (trim, gloss, mesh, carbon, glass,
    headlight, lens, tail, reflector) - add new names there. `parts.wrap` materials get UVs fitted to 0..1
    over the part (`corner` for lamps, `side` for side windows), so their textures are drawn in part space. Crease segments need a clean mesh with real feature edges (CAD /
-   print models). Image-to-3D blobs (the former GR Yaris, deleted) have none - the import gate rejects them. `region` (an outline polygon measured
+   print models). Image-to-3D blobs have none - the import gate rejects them. `region` (an outline polygon measured
    in a view; triangles crossing it are cut along it) and `box` picks exist in `segment-stl.py` for the rare soft feature on a CAD mesh.
    Measure outlines on crease-highlighted renders (dihedral angle > 14 deg = the mesh's recess rings) at 1200+ px/m, one section at a time,
    and check each in the car viewer close up before the next.

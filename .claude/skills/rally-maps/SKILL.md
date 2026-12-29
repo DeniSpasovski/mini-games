@@ -140,7 +140,7 @@ of the same street as itself.
 Fixing one: open the owner's camera link in your own preview (`__mapViewer.look(...)`), hide scene groups (`terrain`, `road` children
 `bridges` / `cut-walls` / `paths` / `street-detail` / `barriers`) + `shell.renderer.render(...)` to name the culprit mesh, probe heights in
 the page (`gen.height` vs `world.analytic.height`, `pathHeight`, path ends near the point - indices shift, find ways by position), fix the
-rule (never a per-bridge offset), re-check start / end and the other underpasses, run `city-maps` / `bridges` / `side-roads` tests.
+rule (never a per-bridge offset), re-check start / end and the other underpasses, run the `bridges` / `side-roads` tests.
 
 ## Road engine v2 maps (`MapDef.network`, worked example `maps/jackie/`)
 
@@ -164,7 +164,7 @@ plazas, shifts) to a v2 map - fix the rule in `world/v2/` or edit the data.
    Cracks, holes, ground through the asphalt, pieces that overlap instead of joining: [road mesh inspector](road-mesh-inspector.md).
 6. **Every junction, as soon as it is built and before the next one:** inspect it (`mesh=issues`), clear every hole, crack and
    ground showing through, look at it plain from car height, then go on ([steps](road-mesh-inspector.md#each-junction-as-it-is-built)).
-7. Moving a v1 map onto v2 (Vodno, next Ajvatovci, Palanka): follow rally `DETAILS.md` "Junctions on a v1 map moved to
+7. Moving a v1 map onto v2 (only `petralica` is left): follow rally `DETAILS.md` "Junctions on a v1 map moved to
    v2" for every junction (side mouths, land-following side ways, fill fades, one-off channelised junctions traced on
    the aerial, bare gaps paved with `levelGaps` + landmark asphalt), shot side by side with the v1 map from the same
    cameras.
@@ -223,8 +223,7 @@ OSM ways reprojected with the baker's `Proj`, one `Local` frame per structure (`
 ## Detail pass and review (lessons from Vodno)
 
 After the road is proven and the world is up, add detail one topic at a time (rock cuts and fill banks, rails, forest edge and
-floor, foot paths, car parks, landmarks, culverts) and look at each against real references before the next. Vodno's detail PR
-(122 files) only landed after these were learned:
+floor, foot paths, car parks, landmarks, culverts) and look at each against real references before the next. The traps:
 
 - **Real data first, estimates labelled.** Tree positions / sizes from the canopy map, woods by leaf type, paths and furniture from
   OSM, culverts from the DEM. Anything inferred (culverts, traced road parts, DEM streams) is said so in README + DETAILS.md. In-game and README text describes the place for players, never how it was built.
@@ -233,12 +232,11 @@ floor, foot paths, car parks, landmarks, culverts) and look at each against real
   holes (culverts, lots), the gap between wall and terrain, from the road and from the side. Rails stand on the verge, not on the
   slope; a lot's mouth is a graded pad with the ditch filled and the apron a few cm over the ground (Vodno `car-parks.ts` `Lot.mouth` + the `trail_mouth` pad in `lots.ts`); sand spills stop at the bank.
 - **Shared engine code in a map PR changes every map.** A tweak to wet shading, trees, tarmac wear or the ground (Vodno's did)
-  needs a look at one shot per other map, and a line in the PR. Foliage / species work belongs to its own PR: Vodno's restyled
-  species and photo-leaf code were taken out of the map PR and kept generated.
-- **Heavy hero assets need a stage-start check.** pack hero trees and photo leaves froze the Vodno stage start and were moved out of the PR; measure the first frame of the stage and the draw calls before keeping one. Every new in-game credit link needs the
-  owner's pick (see AGENTS.md); data-source links for the map itself are added automatically.
-- **Perf:** an early Vodno probe (headless, High) read 4-5.5 M triangles and 500-630 draw calls along the stage, 55-60 % of it trees
-  (thinning the roadside pines gained only 6 %). Measure with a probe before cutting anything; the owner times it on his devices.
+  needs a look at one shot per other map, and a line in the PR. Foliage / species work belongs to its own PR.
+- **Heavy hero assets need a stage-start check:** the stage's first frame and the draw calls, before keeping one.
+- **Links:** every new in-game credit link needs the owner's pick; data-source links for the map itself are added automatically.
+- **Perf:** trees are more than half of a forest stage's triangles. Measure draw calls and triangles before cutting anything; the owner
+  times it on real devices.
 - **Cloud shots:** software GL is slow. Open the map viewer, wait for the LOADING text to vanish, then take the shot with a long
   timeout; `weather=`, `tod=`, `drain=1` and `look(...)` get you to the spot. Hand the owner console lines per spot ([real-world-maps.md](real-world-maps.md) "Looking at a map, and pictures").
 
