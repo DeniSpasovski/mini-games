@@ -671,6 +671,9 @@ export class RallyGame {
       this.world.map.country,
       this.opts.quality.treePictureSkip,
     );
+    // The page's copy of what the graphics card has goes, where memory is short (engine/free-arrays.ts).
+    const freeArrays = !gpuBackend() && (q.name === 'low' || isTouchDevice());
+    if (freeArrays) this.treeLibrary.releaseLeaves(this.renderer);
 
     const spawn = this.world.spawn(this.opts.spawn);
     this.terrain = new TerrainRenderer(this.world, {
@@ -716,8 +719,7 @@ export class RallyGame {
     // material instead of a draw per tile (world/static-batch.ts). Not the gantries / signs / cable cars (own
     // textures or moving parts).
     batchRoad(road);
-    if (!gpuBackend() && (q.name === 'low' || isTouchDevice()))
-      releaseStaticRoad(road);
+    if (freeArrays) releaseStaticRoad(road);
     // Whole-map meshes: nothing past the streamed terrain (no ground under them there).
     this.roadCull = new DistanceCull(road, q.viewDistance);
     // The roads a race does not come to are built in free drive alone, well before the car gets there.
@@ -762,6 +764,7 @@ export class RallyGame {
     await paint();
     if (this.placed) await this.placeRest(this.placed);
     this.streamer = new InstanceStreamer(this.world, {
+      freeArrays,
       lodScale: q.lodScale * OBJECT_DISTANCE[this.opts.settings.objectDistance],
       detailDensity: q.detailDensity,
       grassNear: q.grassNear,

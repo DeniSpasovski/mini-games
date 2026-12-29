@@ -6,7 +6,11 @@ import {
   LAZY_PACK_KINDS,
   loadTreePacks,
 } from '../../src/games/rally/assets/builders/tree-packs';
-import { getAsset, getVariantSet } from '../../src/games/rally/assets/library';
+import {
+  getAsset,
+  getVariantSet,
+  hasAsset,
+} from '../../src/games/rally/assets/library';
 import * as grass from '../../src/games/rally/engine/grass' with {
   rstest: 'importActual',
 };
@@ -40,6 +44,14 @@ describe('variant sets', () => {
   test('several assets use them', () => {
     const used = sets.filter(([id, lod]) => getVariantSet(id, lod));
     expect(used.length).toBeGreaterThan(10);
+  });
+
+  test('a set keeps no second copy of its variants, but a plant’s', () => {
+    for (const a of ASSET_CATALOG.filter((a) => a.category !== 'textures'))
+      a.lods.forEach((_, lod) => {
+        if (getVariantSet(a.id, lod))
+          expect(hasAsset(a.id, 0, lod)).toBe(a.category === 'vegetation');
+      });
   });
 
   test.each(sets)('%s lod %i: same triangles per variant', (id, lod) => {

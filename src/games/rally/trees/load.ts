@@ -582,6 +582,13 @@ export class TreeLibrary {
     return [...this.variants.values()].flat();
   }
 
+  /** Uploads the leaf textures and lets their pixels go (`WebGLRenderer`: the shapes are still packed as trees come near). */
+  releaseLeaves(renderer: WebGLRenderer): void {
+    if (TreeLibrary.loading) return;
+    for (const v of this.all())
+      if (v.spriteCount) handOverSprites(renderer, v.def.foliage.leaf);
+  }
+
   /** Lets the shapes and leaf pixels go, once `renderer` has its own copy (trees/gpu/forest.ts): what a variant is stays. */
   release(renderer: WebGLRenderer): void {
     const none = new BufferGeometry();

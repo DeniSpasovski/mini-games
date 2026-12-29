@@ -1,14 +1,12 @@
 import {
   BatchedMesh,
   Box3,
-  BufferAttribute,
-  InstancedBufferAttribute,
   Mesh,
   Sphere,
-  StaticDrawUsage,
   type Material,
   type Object3D,
 } from 'three';
+import { freeOnUpload } from '../engine/free-arrays';
 
 /** Road sub-groups whose meshes never change after the build: batched (world/static-batch.ts). */
 const STATIC_ROAD_GROUPS = [
@@ -56,13 +54,11 @@ export function batchRoad(road: Object3D): void {
 }
 
 /**
- * Lets the page's copy of the road's vertices go once the graphics card has them: hundreds of MB on a town stage, too much
- * for a phone. Call after `batchRoad`, before the first frame draws them; only for a page that reloads when its context is
- * lost, and only with `WebGLRenderer`. Nothing may read or write these arrays afterwards: not a mesh whose
- * `userData.beforeRender` hook may write to it, nor instanced or changing arrays.
+ * Lets the page's copy of the road's vertices go once the graphics card has them (`freeOnUpload`): hundreds of MB on a
+ * town stage, too much for a phone. Call after `batchRoad`, before the first frame draws them. A `userData.beforeRender` hook
+ * may show and hide, not write vertices.
  */
 export function releaseStaticRoad(road: Object3D): void {
-  if (road.userData.beforeRender) return;
   const m = road as Mesh;
   if (m.isMesh && !('isInstancedMesh' in m)) {
     // Bounds are worked out from the vertices when first asked for: ask now.
@@ -76,25 +72,10 @@ export function releaseStaticRoad(road: Object3D): void {
       }
       b.computeBoundingBox();
       b.computeBoundingSphere();
-    } else {
-      m.geometry.computeBoundingBox();
-      m.geometry.computeBoundingSphere();
     }
-    const { attributes, index } = m.geometry;
-    for (const a of [...Object.values(attributes), index])
-      if (
-        a instanceof BufferAttribute &&
-        !(a instanceof InstancedBufferAttribute) &&
-        a.usage === StaticDrawUsage
-      )
-        a.onUpload(release);
+    freeOnUpload(m.geometry);
   }
   for (const c of road.children) releaseStaticRoad(c);
-}
-
-/** An empty array of the same kind (three still asks a released one for its element size). */
-function release(this: BufferAttribute): void {
-  this.array = new (this.array.constructor as Float32ArrayConstructor)(0);
 }
 
 /**
