@@ -307,15 +307,14 @@ test('straight-line launch on loose ground: every car gets to 100 km/h pointing 
       console.info(
         `${c.id} on ${s}: 0-100 ${t100.toFixed(1)} s, heading at 100 km/h ${((heading * 180) / Math.PI).toFixed(0)} deg`,
       );
-      // The ~85 hp Zastava (0-100 ~12-14 s on loose gravel, band in vehicle.test.ts) the 180 hp 206 (~9 s) and the 170 hp Rally
-      // Edition (~8 s) are slow by
-      // design; this test is about getting there pointing straight.
+      // The ~85 hp Zastava (0-100 ~12-14 s on loose gravel, band in vehicle.test.ts) the 180 hp 206 (~9 s) and the two 170 hp
+      // Zastava rally cars (~8 s) are slow by design; this test is about getting there pointing straight.
       expect(t100).toBeLessThan(
         c.id === 'pezetka'
           ? 50
           : c.id === 'zastava_101'
             ? 16
-            : c.id === 'peugeot_206' || c.id === 'zastava_rally'
+            : ['peugeot_206', 'zastava_rally', 'yugo_rally'].includes(c.id)
               ? 10
               : 8,
       );

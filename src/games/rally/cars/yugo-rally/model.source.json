@@ -1,0 +1,126 @@
+{
+  "$comment": "Input for scripts/car-model/stl-to-glb.mjs. The parts STL is written by scripts/car-model/yugo-rally/build.py: the body of 'Yugo Koral 55' by 3DDomino (CC BY 4.0, sources/cars/yugo-rally/model-01-yugo-koral-55.glb) with our rally kit on it, in game axes and metres with z = 0 at the centre of mass. The atlas block is also read by livery.ts at runtime - edit it only here.",
+  "source": "sources/cars/yugo-rally/model-01-yugo-koral-55.glb -> scripts/car-model/yugo-rally/build.py -> sources/cars/yugo-rally/parts.stl",
+  "output": "public/models/cars/yugo_rally.glb",
+  "axes": ["x", "y", "z"],
+  "scale": 1.0,
+  "offset": [0, 0, 0],
+  "groundAtMin": false,
+  "targetTriangles": 130000,
+  "creaseDeg": 35,
+  "wheels": {
+    "radius": 0,
+    "minAbsX": 9,
+    "centres": []
+  },
+  "atlas": {
+    "pxPerMetre": 256,
+    "width": 4.0,
+    "height": 8.3,
+    "bounds": {
+      "x": [-0.95, 0.95],
+      "y": [0.05, 1.5],
+      "z": [-2.05, 1.8]
+    },
+    "charts": {
+      "left": [0, 0],
+      "right": [0, 1.5],
+      "top": [0, 3.0],
+      "front": [0, 4.95],
+      "rear": [2.0, 4.95],
+      "bottom": [0, 6.4]
+    },
+    "chartBoxes": [
+      {
+        "$": "the sun strip",
+        "chart": "front",
+        "any": true,
+        "x": [0, 0.54],
+        "y": [1.18, 1.29],
+        "z": [0, 0.2]
+      },
+      {
+        "$": "the rear bumper",
+        "chart": "rear",
+        "any": true,
+        "x": [0, 0.8],
+        "y": [0.3, 0.6],
+        "z": [-1.95, -1.64]
+      },
+      {
+        "$": "the front bumper",
+        "chart": "front",
+        "any": true,
+        "x": [0, 0.8],
+        "y": [0.32, 0.54],
+        "z": [1.32, 1.7]
+      },
+      {
+        "$": "the front flares",
+        "chart": "side",
+        "minNy": -0.5,
+        "maxNy": 1.01,
+        "x": [0.6, 0.9],
+        "y": [0.37, 0.76],
+        "z": [0.5, 1.32]
+      },
+      {
+        "$": "the rear flares and their ducts",
+        "chart": "side",
+        "minNy": -0.5,
+        "maxNy": 1.01,
+        "x": [0.6, 0.9],
+        "y": [0.3, 0.8],
+        "z": [-1.72, -0.55]
+      },
+      {
+        "$": "the skirts",
+        "chart": "side",
+        "minNy": -0.9,
+        "maxNy": 1.01,
+        "x": [0.6, 0.9],
+        "y": [0.15, 0.33],
+        "z": [-1.0, 0.55]
+      }
+    ]
+  },
+  "parts": {
+    "materials": [
+      "body",
+      "trim",
+      "glass",
+      "interior",
+      "lensclear",
+      "headchrome",
+      "headbulb",
+      "chrome",
+      "mirror",
+      "tailweave",
+      "amberweave",
+      "amber",
+      "reverselamp",
+      "steel",
+      "satin",
+      "carbonmatte",
+      "gloss",
+      "rubber",
+      "cage",
+      "flagred"
+    ],
+    "exact": ["headbulb", "lensclear", "headchrome", "glass", "satin"],
+    "freeBorders": true,
+    "blocks": {
+      "size": 0.4,
+      "error": 0.0004,
+      "fine": [
+        {
+          "$": "the flares' shoulders",
+          "x": [0.68, 0.9],
+          "y": [0.6, 0.82],
+          "z": [-1.78, 1.5],
+          "error": 0.00012
+        }
+      ]
+    }
+  }
+}
