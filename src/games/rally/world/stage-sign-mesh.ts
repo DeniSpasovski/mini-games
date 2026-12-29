@@ -1,11 +1,13 @@
 import {
   BoxGeometry,
+  type BufferAttribute,
   BufferGeometry,
   Color,
   CylinderGeometry,
   Float32BufferAttribute,
   Group,
   LatheGeometry,
+  Matrix3,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -654,49 +656,66 @@ function shadowed(m: Mesh): Mesh {
   return m;
 }
 
-/** The A-frames' meshes by their breakable instance. */
-const boardMeshes = new WeakMap<ScatterInstance, Group>();
+/** An A-frame's vertices inside one of the merged sign meshes, as built (standing). */
+interface Part {
+  mesh: Mesh;
+  start: number;
+  position: Float32Array;
+  normal: Float32Array;
+}
 
-/** An A-frame as its own two meshes (it moves when a car knocks it over). */
-function standing(
-  inst: ScatterInstance,
-  built: ReturnType<typeof board>,
-): Group {
-  const g = new Group();
-  g.name = 'split-board';
-  const solid = shadowedBoard(
-    new Mesh(merge(built.solid), getMaterial('props')),
-  );
-  const face = shadowedBoard(
-    new Mesh(merge(built.faces), textured(built.texture)),
-  );
-  face.castShadow = false;
-  g.add(solid, face);
-  g.matrixAutoUpdate = false;
-  g.matrix.compose(
+/** A knockable A-frame: where it stands and its vertices in the merged meshes. */
+interface Standing {
+  at: Matrix4;
+  parts: Part[];
+}
+
+const boardsByInstance = new WeakMap<ScatterInstance, Standing>();
+
+/** The world matrix of an A-frame standing where `inst` says. */
+const standingAt = (inst: ScatterInstance): Matrix4 =>
+  new Matrix4().compose(
     new Vector3(inst.x, inst.y, inst.z),
     new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), inst.rotY),
     new Vector3(1, 1, 1),
   );
-  g.userData.standing = g.matrix.clone();
-  boardMeshes.set(inst, g);
-  return g;
+
+/** The vertices `[start, start + count)` of a merged mesh, kept as built. */
+function partOf(mesh: Mesh, start: number, count: number): Part {
+  const copy = (name: 'position' | 'normal'): Float32Array =>
+    (mesh.geometry.getAttribute(name).array as Float32Array).slice(
+      start * 3,
+      (start + count) * 3,
+    );
+  return { mesh, start, position: copy('position'), normal: copy('normal') };
 }
 
-/** Shadows of a mesh that moves: not in the far shadow map, which is drawn from what stands still. */
-function shadowedBoard(m: Mesh): Mesh {
-  m.castShadow = true;
-  m.receiveShadow = true;
-  m.matrixAutoUpdate = false;
-  return m;
-}
-
-/** Draws a knocked split board at `m` (null = standing again). False: `inst` is no split board. */
+/**
+ * Draws a knocked split board at `m` (null = standing again): its vertices are rewritten where they are, so the boards
+ * cost no draw of their own. False: `inst` is no split board.
+ */
 export function moveBoard(inst: ScatterInstance, m: Matrix4 | null): boolean {
-  const g = boardMeshes.get(inst);
-  if (!g) return false;
-  g.matrix.copy(m ?? (g.userData.standing as Matrix4));
-  g.matrixWorldNeedsUpdate = true;
+  const board = boardsByInstance.get(inst);
+  if (!board) return false;
+  const delta = m
+    ? m.clone().multiply(board.at.clone().invert())
+    : new Matrix4();
+  const turn = new Matrix3().getNormalMatrix(delta);
+  const v = new Vector3();
+  for (const part of board.parts)
+    for (const [name, from] of [
+      ['position', part.position],
+      ['normal', part.normal],
+    ] as const) {
+      const attr = part.mesh.geometry.getAttribute(name) as BufferAttribute;
+      for (let i = 0; i < from.length / 3; i++) {
+        v.fromArray(from, i * 3);
+        if (name === 'position') v.applyMatrix4(delta);
+        else v.applyMatrix3(turn).normalize();
+        attr.setXYZ(part.start + i, v.x, v.y, v.z);
+      }
+      attr.needsUpdate = true;
+    }
   return true;
 }
 
@@ -724,27 +743,57 @@ export function* stageSignMeshJob(
       maps.set(t, [...(maps.get(t) ?? []), ...geos.map((geo) => bake(geo, s))]);
     yield;
   }
+  // Where each A-frame's vertices start in the lists about to be merged (world/breakables.ts knocks them over).
+  const count = (geos: BufferGeometry[]): number =>
+    geos.reduce((n, g) => n + g.getAttribute('position').count, 0);
+  const knockable: {
+    inst: ScatterInstance;
+    at: Matrix4;
+    ranges: [BufferGeometry[], start: number, count: number][];
+  }[] = [];
   for (const b of signs.boards) {
-    const s = world.stageRoad.at(b.along);
     const built = board(b);
+    let faces = maps.get(built.texture);
+    if (!faces) maps.set(built.texture, (faces = []));
     if (b.stand) {
-      group.add(standing(b.stand, built));
-      continue;
+      const at = standingAt(b.stand);
+      for (const geo of [...built.solid, ...built.faces]) geo.applyMatrix4(at);
+      knockable.push({
+        inst: b.stand,
+        at,
+        ranges: [
+          [solids, count(solids), count(built.solid)],
+          [faces, count(faces), count(built.faces)],
+        ],
+      });
+    } else {
+      const s = world.stageRoad.at(b.along);
+      for (const geo of [...built.solid, ...built.faces]) bake(geo, s);
     }
-    for (const geo of built.solid) solids.push(bake(geo, s));
-    maps.set(built.texture, [
-      ...(maps.get(built.texture) ?? []),
-      ...built.faces.map((geo) => bake(geo, s)),
-    ]);
+    solids.push(...built.solid);
+    faces.push(...built.faces);
   }
   yield;
 
-  if (solids.length)
-    group.add(shadowed(new Mesh(merge(solids), getMaterial('props'))));
+  const merged = new Map<BufferGeometry[], Mesh>();
+  if (solids.length) {
+    const m = shadowed(new Mesh(merge(solids), getMaterial('props')));
+    merged.set(solids, m);
+    group.add(m);
+  }
   for (const [t, geos] of maps) {
     const m = shadowed(new Mesh(merge(geos), textured(t)));
     m.castShadow = false;
+    merged.set(geos, m);
     group.add(m);
+  }
+  for (const k of knockable) {
+    const parts = k.ranges.map(([list, start, n]) =>
+      partOf(merged.get(list)!, start, n),
+    );
+    // (room for a fallen board inside the meshes' bounds)
+    for (const p of parts) p.mesh.geometry.boundingSphere!.radius += 2;
+    boardsByInstance.set(k.inst, { at: k.at, parts });
   }
   yield;
   return group;
