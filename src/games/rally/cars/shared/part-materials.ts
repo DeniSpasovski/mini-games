@@ -72,6 +72,7 @@ export type PartName =
   | 'headled'
   | 'tailled'
   | 'tailbowl'
+  | 'brakebowl'
   | 'tailred'
   | 'tailgloss'
   | 'runningled'
@@ -996,6 +997,22 @@ function bulbLevels(axis: 0 | 1): CanvasTexture {
   });
   t.channel = 1;
   return t;
+}
+
+/** Polished inside of a tail lamp. COLOR_0 = colour and shade, the second UV set = how much of a bulb each point shows (`bulbLevels`). */
+function lampInside(): MeshPhysicalMaterial {
+  const m = new MeshPhysicalMaterial({
+    color: 0xe6e6e4,
+    vertexColors: true,
+    roughness: 0.2,
+    metalness: 0.55,
+    emissive: 0xff5a3c,
+    emissiveMap: bulbLevels(0),
+    emissiveIntensity: 0,
+  });
+  // The halo sits round the part the bulb lights, not round the whole lamp.
+  m.userData.haloFrom = 0.15;
+  return m;
 }
 
 let ribTiles: { map: CanvasTexture; normal: CanvasTexture } | undefined;
@@ -2692,24 +2709,21 @@ const BUILDERS: Record<PartName, () => Material> = {
   // LED strips are bright: by day the brake reads over a sunlit lens (night keeps RED_NIGHT).
   tailled: () => tailLed(0xff0000, 0.3, 2.2, RED_NIGHT),
   /**
-   * Inside of a tail lamp (glb-tail-lamp.py): the model's own dish, silver frame, faceted bowls and bulbs, lit by its bulb. COLOR_0 = shade, the second
-   * UV set = how much of the stop / tail bulb (x) and of the reversing bulb (y) each point shows. The red is the cover's (`tailred`).
+   * Inside of a tail lamp (glb-tail-lamp.py): the model's own dish, silver frame, faceted bowls and bulbs. The position light: soft,
+   * the same with the brake down. The red is the cover's (`tailred`).
    */
   tailbowl: () => {
-    const m = new MeshPhysicalMaterial({
-      color: 0xe6e6e4,
-      vertexColors: true,
-      roughness: 0.2,
-      metalness: 0.55,
-      emissive: 0xff5a3c,
-      emissiveMap: bulbLevels(0),
-      emissiveIntensity: 0,
-    });
-    // The halo sits round the part the bulb lights, not round the whole lamp.
-    m.userData.haloFrom = 0.15;
-    lamp(m, 1.6, bulbLevels(1), { idle: 0.1, on: 0.48 });
+    const m = lampInside();
+    const night = { idle: 0.11, on: 0.11, day: { idle: 0.5, on: 0.5 } };
+    lamp(m, 0, bulbLevels(1), night);
     m.userData.brakeLamp.reverseColor = 0xfff6ea;
     m.userData.brakeLamp.reverseOn = 0.9;
+    return m;
+  },
+  /** The brake light's bowls and bulbs in the same lamp: dark until the pedal. */
+  brakebowl: () => {
+    const m = lamp(lampInside(), 1.6, undefined, { idle: 0, on: 0.48 });
+    m.userData.brakeLamp.brakeOnly = true;
     return m;
   },
   /** Red cover over `tailbowl`: a filter, only red light comes through it either way. */

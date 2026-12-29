@@ -90,6 +90,7 @@ const PART_COLORS = {
   tailc4: '#c81a22',
   tailled: '#d01418',
   tailbowl: '#c4c8cc',
+  brakebowl: '#c4c8cc',
   tailred: '#a01018',
   runningled: '#d01418',
   brakeled: '#d01418',

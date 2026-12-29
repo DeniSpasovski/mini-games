@@ -482,6 +482,7 @@ const NO_SHADOW_PARTS = new Set([
   'headled',
   'tailled',
   'tailbowl',
+  'brakebowl',
   'tailred',
   'tailgloss',
   'runningled',
