@@ -231,6 +231,8 @@ function lathe(
 interface Kit {
   paint: Soup;
   trim: Soup;
+  /** Dark insides of the arches and tail pipes: one-sided and without `trim`'s depth offset, which draws hairlines through the paint. */
+  lining: Soup;
   carbon: Soup;
   chromeSoup: Soup;
   /** White, unpainted: the driving lamps' covers. */
@@ -376,20 +378,24 @@ function arches(k: Kit): void {
         // Underside of the lip, open where the vent's duct comes through.
         const d0 = wall.length ? VENT.inner : 0;
         const d1 = wall.length ? ductX(wall)[1] : 0;
-        k.trim.grid(
-          secs.map(({ pts, back }) => {
-            const p = pts[pts.length - 1];
-            const at = (x: number) => vtx(s * x, back[1], back[2]);
-            return [vtx(...p), at(d1 || 0.8), at(d0 || 0.75), vtx(...back)];
-          }),
-          undefined,
-          (i, j) =>
-            j === 1 &&
+        const under = secs.map(({ pts, back }) => {
+          const at = (x: number) => vtx(s * x, back[1], back[2]);
+          const [x, y, z] = pts[pts.length - 1];
+          return [vtx(x, y, z), at(d1 || 0.8), at(d0 || 0.75), vtx(...back)];
+        });
+        for (let i = 0; i + 1 < secs.length; i++) {
+          const [a, b] = [secs[i].back, secs[i + 1].back];
+          const duct =
             wall.length > 0 &&
-            secs[i].back[2] < f.z &&
-            secs[i].back[1] < VENT.in[1] &&
-            secs[i + 1].back[1] > VENT.in[0],
-        );
+            a[2] < f.z &&
+            a[1] < VENT.in[1] &&
+            b[1] > VENT.in[0];
+          k.lining.grid(
+            [under[i], under[i + 1]],
+            [0, B.WHEEL_R - (a[1] + b[1]) / 2, f.z - (a[2] + b[2]) / 2],
+            (_, j) => duct && j === 1,
+          );
+        }
       }
       // The two lower ends.
       const ends = all.flat();
@@ -540,7 +546,7 @@ function vent(k: Kit, s: number, f: Flare, wall: ArchSection[]): void {
         uvPlain,
       );
     k.paint.quad(a, b, half(b, c1), half(a, d1), into);
-    k.trim.quad(half(a, d1), half(b, c1), c1, d1, into);
+    k.lining.quad(half(a, d1), half(b, c1), c1, d1, into);
   });
   // The mesh: two layers of wires across each other, cut to the hole.
   const W = 0.0011;
@@ -938,7 +944,32 @@ function rearEnd(k: Kit): void {
     const rim = new TorusGeometry(0.043, 0.005, 8, 28);
     rim.translate(x, 0.272, -2.265);
     k.chrome.push(flat(rim));
-    k.trimParts.push(cyl(0.041, 0.004, 20, x, 0.272, -2.2, 'z'));
+    // Inside: bare metal just behind the rim, then soot down to the bend.
+    const SEGS = 28;
+    const ring = (i: number, r: number, z: number): Vtx => {
+      const a = (i / SEGS) * (2 * Math.PI);
+      return vtx(x + r * Math.cos(a), 0.272 + r * Math.sin(a), z);
+    };
+    for (let i = 0; i < SEGS; i++) {
+      const a = ((i + 0.5) / SEGS) * (2 * Math.PI);
+      const into: V3 = [-Math.cos(a), -Math.sin(a), 0];
+      const wall = (soup: Soup, z0: number, z1: number) =>
+        soup.quad(
+          ring(i, 0.041, z0),
+          ring(i + 1, 0.041, z0),
+          ring(i + 1, 0.041, z1),
+          ring(i, 0.041, z1),
+          into,
+        );
+      wall(k.chromeSoup, -2.265, -2.25);
+      wall(k.lining, -2.25, -2.125);
+      k.lining.tri(
+        ring(i, 0.041, -2.125),
+        ring(i + 1, 0.041, -2.125),
+        ring(0, 0, -2.125),
+        [0, 0, -1],
+      );
+    }
   }
   // Lip on the tail edge.
   plate(
@@ -1453,8 +1484,9 @@ function opened(g: BufferGeometry, well: boolean): BufferGeometry {
     const y = mid((i) => pos.getY(i));
     const z = mid((i) => pos.getZ(i));
     const d = Math.hypot(y - B.WHEEL_R, z - B.AXLE_R);
-    // The old lip, all the way round.
-    if (!well && x > 0.68 && y > 0.25 && d > 0.29 && d < 0.345) return true;
+    // The old lip and lining, all the way round: the wide arch has its own.
+    if (x > (well ? 0.56 : 0.68) && y > 0.25 && d > 0.29 && d < 0.345)
+      return true;
     if (
       y < (well ? 0.36 : 0.33) ||
       y > (z > -1.84 ? 0.7 : 0.655) ||
@@ -1493,6 +1525,7 @@ export function buildZastavaRallyBody(): {
   const k: Kit = {
     paint: new Soup(),
     trim: new Soup(),
+    lining: new Soup(),
     carbon: new Soup(),
     chromeSoup: new Soup(),
     white: new Soup(),
@@ -1528,7 +1561,7 @@ export function buildZastavaRallyBody(): {
     ),
     carbon: add(p.carbon, k.carbon.geometry(30)),
     lights: add(p.lights, ...k.lights),
-    interior: add(p.interior, ...k.interiorParts),
+    interior: add(p.interior, k.lining.geometry(40), ...k.interiorParts),
     cage: add(p.cage, k.white.geometry(40), ...k.cage),
     chrome: add(p.chrome, k.chromeSoup.geometry(40), ...k.chrome),
     headReflector: add(p.headReflector, k.headDish.geometry(35)),

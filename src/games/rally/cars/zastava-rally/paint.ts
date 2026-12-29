@@ -38,7 +38,6 @@ export const uvSteel = uv([
   (STEEL[0] + STEEL[2] / 2) * K,
   (STEEL[1] + STEEL[3] / 2) * K,
 ]);
-
 const NAVY = '#1b2455';
 const YELLOW = '#f0b323';
 const RED = '#c5161d';
@@ -187,9 +186,7 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
   );
 
   ctx.fillStyle = '#7f8286';
-  ctx.fillRect(
-    ...(STEEL.map((v) => v * K) as [number, number, number, number]),
-  );
+  ctx.fillRect(STEEL[0] * K, STEEL[1] * K, STEEL[2] * K, STEEL[3] * K);
 
   // Mud flaps: red rubber, the grooves between its ribs darker, scuffed, caked with dust at the bottom.
   {
