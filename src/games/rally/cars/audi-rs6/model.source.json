@@ -1,12 +1,12 @@
 {
-  "$comment": "Input for scripts/car-model/glb-to-parts-stl.py + stl-to-glb.mjs (see .claude/skills/rally-car-import). Source: sources/cars/audi-rs6/model-01-audi-rs6-avant-c8-m.glb = 'Audi RS 6 Avant (C8)' by Mona x Supercars (CC BY 4.0), metres (root node scale fixed with glb-set-root-scale.py 0 100), +x left, +y up, +z nose, 2.928 m wheelbase. Mapped by material (boxes where one material holds two parts); tyres, rims, discs, calipers, the engine bay, badges and the plate are dropped (the game builds its own wheels, the rim is the model's: audi_rs6_wheel.glb); the lamp sheet keeps its texture (srcParts). The offset puts the front hub (model z 1.537) on physics front.z 1.26 and the hubs (model y 0.364) at the front tyre radius 0.3665. The atlas block is also read by livery.ts at runtime - edit it only here.",
+  "$comment": "Input for scripts/car-model/glb-to-parts-stl.py + stl-to-glb.mjs (see .claude/skills/rally-car-import). Source: sources/cars/audi-rs6/model-01-audi-rs6-avant-c8-m.glb = 'Audi RS 6 Avant (C8)' by Mona x Supercars (CC BY 4.0), metres (root node scale fixed with glb-set-root-scale.py 0 100), +x left, +y up, +z nose, 2.928 m wheelbase. Mapped by material (boxes where one material holds two parts); tyres, rims, discs, calipers, the engine bay, badges and the plate are dropped (the game builds its own wheels, the rim is the model's: audi_rs6_wheel.glb); the lamp sheet and the grilles keep their textures (srcParts). The painted and glazed parts are kept triangle for triangle (parts.exact): thinning them dented the flanks and tore the panel edges. The offset puts the front hub (model z 1.537) on physics front.z 1.26 and the hubs (model y 0.364) at the front tyre radius 0.3665. The atlas block is also read by livery.ts at runtime - edit it only here.",
   "source": "sources/cars/audi-rs6/model-01-audi-rs6-avant-c8-m.glb -> glb-to-parts-stl.py -> sources/cars/audi-rs6/audi-rs6-parts.stl",
   "output": "public/models/cars/audi_rs6.glb",
   "axes": ["x", "y", "z"],
   "scale": 1.0,
   "offset": [0, 0.0025, -0.277],
   "groundAtMin": false,
-  "targetTriangles": 60000,
+  "targetTriangles": 104000,
   "creaseDeg": 40,
   "wheels": {
     "$comment": "the wheels are separate nodes (dropped below) - nothing to cut",
@@ -88,7 +88,9 @@
       "AAudi_RS6AvantRewardRecycled_2020_CallipersCalliperBadge_edcdd82",
       "AAudi_RS6AvantRewardRecycled_2020_CallipersCalliperGloss_87e966e1",
       "AAudi_RS6AvantRewardRecycled_2020_Wheel1A_3D_3DWheel1A_Material1",
-      "AAudi_RS6AvantRewardRecycled_2020EngineA_Material1"
+      "AAudi_RS6AvantRewardRecycled_2020EngineA_Material1",
+      "AAudi_RS6AvantRewardRecycled_2020Grille1A_Material1",
+      "AAudi_RS6AvantRewardRecycled_2020Grille9A_Material1"
     ],
     "parts": [
       {
@@ -149,12 +151,6 @@
         "material": "logo"
       },
       {
-        "x": [-0.23, 0.23],
-        "y": [0.45, 0.7],
-        "z": [2.2, 3],
-        "material": "mesh"
-      },
-      {
         "mat": "AAudi_RS6AvantRewardRecycled_2020Coloured_Material1",
         "whole": true,
         "x": [-0.12, 0.12],
@@ -207,14 +203,6 @@
         "material": "carbon"
       },
       {
-        "mat": "AAudi_RS6AvantRewardRecycled_2020Grille9A_Material1",
-        "material": "mesh"
-      },
-      {
-        "mat": "AAudi_RS6AvantRewardRecycled_2020Grille1A_Material1",
-        "material": "mesh"
-      },
-      {
         "mat": "AAudi_RS6AvantRewardRecycled_2020Coloured_Material1",
         "texture": {
           "maxLum": 0.22,
@@ -243,6 +231,15 @@
     ],
     "default": "trim"
   },
+  "darkSlots": {
+    "$comment": "scripts/car-model/stl-dark-slots.py: the walls of the model's own door / lid gaps in black",
+    "of": "body",
+    "into": "gap",
+    "reach": 0.013,
+    "tilt": 20,
+    "floor": 0.006,
+    "minIsland": 500
+  },
   "parts": {
     "materials": [
       "body",
@@ -251,15 +248,27 @@
       "glass",
       "carbon",
       "satin",
-      "mesh",
       "lenscover",
       "brakecover",
       "interior:2s",
       "logo",
       "reverselamp",
-      "brakestrip"
+      "brakestrip",
+      "gap"
     ],
     "drop": ["logo"],
+    "exact": [
+      "body",
+      "gap",
+      "satin",
+      "glass",
+      "carbon",
+      "trim",
+      "lenscover",
+      "brakecover",
+      "reverselamp",
+      "brakestrip"
+    ],
     "maxTriangles": {
       "interior:2s": 16000
     }
@@ -269,9 +278,27 @@
       {
         "material": "AAudi_RS6AvantRewardRecycled_2020LightA_Material1",
         "out": "public/models/cars/audi_rs6_lamps.png"
+      },
+      {
+        "material": "AAudi_RS6AvantRewardRecycled_2020Grille1A_Material1",
+        "out": "public/models/cars/audi_rs6_grille.png",
+        "normalOut": "public/models/cars/audi_rs6_grille_n.png"
+      },
+      {
+        "material": "AAudi_RS6AvantRewardRecycled_2020Grille9A_Material1",
+        "out": "public/models/cars/audi_rs6_mesh.png",
+        "normalOut": "public/models/cars/audi_rs6_mesh_n.png"
       }
     ],
     "parts": [
+      {
+        "node": "Object_2226",
+        "material": "src:tile:audi_rs6_grille.png:audi_rs6_grille_n.png"
+      },
+      {
+        "node": "Object_2209",
+        "material": "src:tile:audi_rs6_mesh.png:audi_rs6_mesh_n.png"
+      },
       {
         "node": "Object_2244",
         "z": [0, 3],
