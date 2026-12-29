@@ -110,15 +110,18 @@ describe('the renderer a rally page draws with', () => {
     expect(told.pop()).not.toContain('lost');
   });
 
-  test('is WebGL on Android, unless WebGPU is asked for', async () => {
-    const phone = 'Mozilla/5.0 (Linux; Android 10; K) Mobile Safari/537.36';
-    const own = await page('', adapter(), phone);
+  test('is WebGL on phones, unless WebGPU is asked for', async () => {
+    const touch = () =>
+      rs.stubGlobal('matchMedia', (q: string) => ({
+        matches: q === '(pointer: coarse)',
+      }));
+    touch();
+    const own = await page('', adapter());
     await own.prepareRenderer({ antialias: true });
-    expect(told.pop()).toContain(
-      'drawing with WebGL (WebGPU is off on Android',
-    );
-    const asked = await page('?renderer=webgpu', adapter(), phone);
+    expect(told.pop()).toContain('drawing with WebGL (WebGPU is off on phones');
+    touch();
+    const asked = await page('?renderer=webgpu', adapter());
     await asked.prepareRenderer({ antialias: true });
-    expect(told.pop()).not.toContain('Android');
+    expect(told.pop()).not.toContain('phones');
   });
 });

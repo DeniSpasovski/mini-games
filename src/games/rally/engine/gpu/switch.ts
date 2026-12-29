@@ -13,6 +13,8 @@ import {
   type RendererKind,
 } from '../../../../shared/gpu/switch';
 
+import { onPhone } from '../quality';
+
 export * from '../../../../shared/gpu/switch';
 
 /** The renderer the address asks for; not `webgl2`, the other games' test mode: rally's trees need compute passes. */
@@ -45,13 +47,10 @@ function lostDevice(): boolean {
   }
 }
 
-/** Phones and tablets on Android: the WebGPU stages are too heavy for them yet (very slow, or the tab dies). */
-const onAndroid = (): boolean => /android/i.test(navigator.userAgent);
-
 /** Why this page cannot draw the stages with WebGPU, null = it can. */
 async function unable(): Promise<string | null> {
-  // (`?renderer=webgpu` still tries it)
-  if (!ASKED && onAndroid()) return 'WebGPU is off on Android for now';
+  // (the WebGPU stages are too heavy for them yet: very slow, or the tab dies; `?renderer=webgpu` still tries it)
+  if (!ASKED && onPhone()) return 'WebGPU is off on phones for now';
   const { gpu } = navigator as { gpu?: GPU };
   const adapter = await gpu?.requestAdapter();
   if (!adapter) return 'no WebGPU in this browser';
