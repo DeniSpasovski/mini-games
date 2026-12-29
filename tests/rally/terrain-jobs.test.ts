@@ -126,6 +126,30 @@ test('a loading screen never waits for the worker on a map without a far ground'
   expect(fake.sent()).toBe(0);
 }, 120000);
 
+test('The Jackie: the stage opens once the ground near and the low-detail ground are there', () => {
+  const world = new World(jackieMap);
+  const fake = fakeJobs(new World(jackieMap));
+  const t = new TerrainRenderer(world, { viewDistance: 600, jobs: fake.jobs });
+  const p = world.road.at(400);
+  const focus = new Vector3(p.x, p.y + 1.5, p.z);
+  t.request(focus, 150);
+  t.update(focus, 40);
+  expect(t.ready(150)).toBe(false);
+  for (let i = 0; i < 4000 && !t.ready(150, true); i++) {
+    fake.tick();
+    t.update(focus, 40);
+  }
+  const { far } = t as unknown as { far: { whole: boolean } };
+  expect(far.whole || t.pending === 0).toBe(true);
+  const near = [...tilesOf(t).values()].filter((x) => x.lod === 0);
+  expect(near.length).toBeGreaterThan(8);
+  for (let i = 0; i < 4000 && t.pending; i++) {
+    fake.tick();
+    t.update(focus, 40);
+  }
+  expect(t.pending).toBe(0);
+}, 120000);
+
 test('The Jackie: tiles built from the terrain worker are the tiles built inline', () => {
   // the start, the cemetery cut and the Queens Blvd tunnel
   sameTiles(jackieMap, 200, 7400, 3500);

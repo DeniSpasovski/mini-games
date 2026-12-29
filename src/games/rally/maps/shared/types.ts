@@ -142,6 +142,13 @@ export interface MapDef {
       uneven: number;
       fine?: number;
       straw?: number;
+      /**
+       * A dry stand (not in spring): `oats` = the share of the seed heads that are loose and nodding, pale spikelets
+       * hanging from the stem (the stand leans more and stays green low down); `dead` = the share of the stems that are
+       * last year's, dark and taller.
+       */
+      oats?: number;
+      dead?: number;
     };
   };
   /**

@@ -24,6 +24,7 @@ import {
   deckParapetRuns,
   deckSpan,
   pierClear,
+  fenceBesideRuns,
   roadFenceRuns,
 } from './mesh';
 import {
@@ -781,6 +782,12 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
       push(c);
     }
   };
+  // the map's fences beside its streets (`NetworkDef.fenceBeside`)
+  for (const rows of fenceBesideRuns(net, field))
+    for (let k = 1; k < rows.length; k++) {
+      const [a, b] = [rows[k - 1], rows[k]];
+      push(boxAlong(a.x, a.z, b.x, b.z, Math.min(a.y, b.y) - 0.1, 1.5, 0.15));
+    }
   for (const w of net.ways) {
     // (`NetworkDef.stageKept`: nothing solid of the network's along the v1 stage road)
     if (w.internal || (w.stage && net.stageKept)) continue;

@@ -26,6 +26,7 @@ import {
   type P2,
   type V3,
 } from '../shared/mesh-kit';
+import { cutPanelGaps, type Grooved } from '../shared/panel-gaps';
 import * as B from './blueprint';
 import {
   bulb,
@@ -39,6 +40,7 @@ import {
   walls,
 } from './lamps';
 import { uvFront, uvRear, uvSide, uvTop } from './paint';
+import { zastavaSeams } from './shut-lines';
 
 /**
  * Zastava 101 body, built from the blueprint dimensions in blueprint.ts.
@@ -52,6 +54,7 @@ import { uvFront, uvRear, uvSide, uvTop } from './paint';
  *  - cabin sides (pillars, door frames): a polygon with the window openings, on the leaning
  *    side-glass plane;
  *  - nose and tail panels.
+ * The shut lines (shut-lines.ts) are then cut into the shell as real gaps.
  * Then: wheel wells + floor, glass and rubbers, cabin, bumpers, lamps, grille, mirrors,
  * handles, wipers, gutters, exhaust.
  */
@@ -257,6 +260,9 @@ const addV = (p: V3, d: V3, k: number): V3 => [
  */
 export const SEAT_DROP = 0.15;
 
+/** The shell with its gaps, cut once (the same for every car built). */
+let shellCut: Grooved | undefined;
+
 export function buildZastavaBody(): {
   paint: BufferGeometry;
   parts: CarPartGeometry;
@@ -432,6 +438,20 @@ export function buildZastavaBody(): {
       ]);
     }
   }
+
+  // The quarter vents' bars, a little proud of the glass (seen from inside too).
+  for (const s of [1, -1])
+    for (const bar of B.VENT_BARS)
+      trim.sweep(
+        bar.map(([z, y]): V3 => [s * B.cabinX(z, y), y, z]),
+        () => ({ n: [s, 0, 0], up: [0, 0, 1] }),
+        [
+          [-0.007, -0.009],
+          [0.004, -0.009],
+          [0.004, 0.009],
+          [-0.007, 0.009],
+        ],
+      );
 
   // --- windscreen + rear screen: glass and rubbers ------------------------------------------------------
   const screens: {
@@ -895,7 +915,8 @@ export function buildZastavaBody(): {
     );
   };
   bumper(B.BUMPER_F, 1.335, 0.435, 0.705, 0.13);
-  bumper(B.BUMPER_R, -1.93, 0.4, 0.69, 0.125);
+  // Wide enough that the rear wings stay inside it.
+  bumper(B.BUMPER_R, -1.93, 0.4, 0.718, 0.125);
 
   // --- bonnet: vents, wipers -----------------------------------------------------------------------------
   for (const s of [1, -1]) {
@@ -1018,50 +1039,74 @@ export function buildZastavaBody(): {
     y1: number[],
   ) => {
     skinLens(refl, s, at, y0, y1, 0.0026, 0.0045, 2, 0);
-    skinLens(glass, s, at, y0, y1, 0.0045, 0.0155, 2, 0);
+    // Fluted: horizontal ridges that catch the light in lines.
+    skinLens(glass, s, at, y0, y1, 0.0045, 0.0155, 4, 0.0018);
   };
   for (const s of [1, -1]) {
     const cluster = [...corner, onTail(0.57), onTail(0.522)];
-    // Black gasket hugging the lenses, rounded at the outer end like them.
+    // Black gasket behind the lenses, rounded at the outer end like them.
     const gasket = [...cluster, onTail(0.425)];
     const gt = [...taper, 0];
     skinLens(
       trim,
       s,
       gasket,
-      gt.map((t) => 0.524 + t * 0.85),
-      gt.map((t) => 0.706 - t * 0.85),
+      gt.map((t) => 0.526 + t),
+      gt.map((t) => 0.704 - t),
       0.0012,
       0.0026,
       1,
       0,
     );
+    // Outboard: red over amber, round the corner. Inboard: red, the full height.
     const low = taper.map((t) => 0.535 + t);
     const high = taper.map((t) => 0.695 - t);
     lamp(
-      redRefl,
-      redLens,
+      amberRefl,
+      amberLens,
       s,
       cluster,
       low,
-      cluster.map(() => 0.611),
+      cluster.map(() => 0.612),
     );
     lamp(
       redRefl,
       redLens,
       s,
       cluster,
-      cluster.map(() => 0.619),
+      cluster.map(() => 0.618),
       high,
     );
     lamp(
-      amberRefl,
-      amberLens,
+      redRefl,
+      redLens,
       s,
       [onTail(0.516), onTail(0.436)],
       [0.535, 0.535],
       [0.695, 0.695],
     );
+    // Thin black surround (the car's trim is black), a little proud of the lenses.
+    const rim = (at: typeof cluster, y0: number[], y1: number[], rows = 1) =>
+      skinLens(trim, s, at, y0, y1, 0.0026, 0.017, rows, 0);
+    rim(
+      gasket,
+      gt.map((t) => 0.528 + t),
+      gt.map((t) => 0.535 + t),
+    );
+    rim(
+      gasket,
+      gt.map((t) => 0.695 - t),
+      gt.map((t) => 0.702 - t),
+    );
+    // Its two ends, following the skin up the side.
+    const [y0, y1] = [0.528 + taper[0], 0.702 - taper[0]];
+    const tip = (y: number, lift: number): V3 => {
+      const a = corner[0](y, lift);
+      const b = corner[1](y, lift);
+      return [lerp(a[0], b[0], 0.2), y, lerp(a[2], b[2], 0.2)];
+    };
+    rim([corner[0], tip], [y0, y0 + 0.003], [y1, y1 - 0.003], 4);
+    rim([onTail(0.436), onTail(0.429)], [0.528, 0.528], [0.702, 0.702], 4);
     // Reflector set into the bumper with its black housing (ref-10).
     const ca = s * 0.52;
     slab(trim, rb, ca - 0.06, ca + 0.06, -0.03, 0.016, -0.004, 0.005);
@@ -1081,16 +1126,18 @@ export function buildZastavaBody(): {
   const zp = onTail(0)(0.6, 0)[2];
   trimParts.push(box(0.5, 0.135, 0.01, 0, 0.6, zp - 0.003));
   bright.push(box(0.46, 0.105, 0.01, 0, 0.6, zp - 0.008));
-  trimParts.push(rbox(0.15, 0.024, 0.02, 0.008, 0, 0.722, zp - 0.006));
+  trimParts.push(rbox(0.15, 0.022, 0.02, 0.008, 0, 0.737, zp - 0.006));
   trimParts.push(cyl(0.024, 0.2, 10, 0.42, 0.262, -2.13, 'z'));
 
   const empty = emptyGeometry;
+  shellCut ??= cutPanelGaps(paint.pos, paint.uv, zastavaSeams());
+  const shell = { skin: shellCut.skin.clone(), dark: shellCut.dark.clone() };
   return {
-    paint: paint.geometry(35),
+    paint: shell.skin,
     parts: {
       plain: painted.geometry(30),
       carbon: empty(),
-      trim: mergeAll([trim.geometry(40), ...trimParts]),
+      trim: mergeAll([trim.geometry(40), shell.dark, ...trimParts]),
       mesh: mergeAll([mesh.geometry(), ...meshParts]),
       glass: mergeAll([glass.geometry(), ...glassParts]),
       lights: mergeAll([...lights, ...lightParts, lightSoup.geometry(30)]),

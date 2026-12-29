@@ -102,11 +102,20 @@ export const audiRs6: CarDef = {
     displacement: 4,
     exhaust: 0.55,
     intake: 0.35,
-    turbo: { antiLag: false },
+    turbo: { antiLag: false, bov: 'recirc' },
     pops: 0.35,
     gearWhine: 0.1,
-    gearbox: 'sequential',
+    gearbox: 'manual',
     cam: 0.1,
+    roughness: 0.2, // the real one burbles a little at all revs
+    pipes: {
+      header: 0.3,
+      tail: 4.6,
+      layout: 'xpipe',
+      muffler: 0.55,
+      exit: 'rear',
+    },
+    cabin: 'road',
   },
   physics: {
     mass: 2075, // kerb weight, DIN

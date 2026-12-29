@@ -122,10 +122,13 @@ export const TREE_MULTI_DRAWS = 32;
  * Tree sub-draws go in one `multiDrawElementsInstancedWEBGL` per material and part (trees/multi-draw.ts);
  * `?multidraw=0` draws them one call each (the path without WEBGL_multi_draw), for comparing.
  */
-export const MULTI_DRAW_EXT =
-  (typeof location === 'undefined' ||
-    new URLSearchParams(location.search).get('multidraw') !== '0') &&
-  hasMultiDraw();
+export const multiDrawExt = (): boolean =>
+  (hasExt ??=
+    (typeof location === 'undefined' ||
+      new URLSearchParams(location.search).get('multidraw') !== '0') &&
+    hasMultiDraw());
+/** (asked for the first time by WebGL's own trees: the test makes a context, up to a second and a half) */
+let hasExt: boolean | undefined;
 
 /** Whether the browser has WEBGL_multi_draw (Firefox does not): without it the shaders have no gl_DrawID. */
 function hasMultiDraw(): boolean {
@@ -146,10 +149,10 @@ function multi(m: Material): void {
     ...m.defines,
     TREE_MULTI: 1,
     TREE_MULTI_DRAWS,
-    ...(MULTI_DRAW_EXT ? { TREE_MULTI_EXT: 1 } : {}),
+    ...(multiDrawExt() ? { TREE_MULTI_EXT: 1 } : {}),
   };
   (m as Material & { extensions?: Record<string, boolean> }).extensions = {
-    multiDraw: MULTI_DRAW_EXT,
+    multiDraw: multiDrawExt(),
   };
 }
 

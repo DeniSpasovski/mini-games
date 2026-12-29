@@ -403,7 +403,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   Field ditches (`terrain.ditches`, opt-in per map and channel kind; Ajvatovci's drains and canal): a V ditch (`topWidth` across, a `bedWidth` bed `depth` down, `water` m of water, 0 = dry), earth in the bed and grass on the banks; on its `track` side a mown strip and a dirt track with two ruts (world/terrain-gen.ts `ditchProfile`). `reedBed`: the reed bed in the ditch (world/reed-bed.ts: crossed cards with gaps by `cover`, never above the ditch lips, within `reach` of the stage road; from 100 to 360 m a far bed of five card rows); scatter rules with `ditchTop` stand reed cards through it with level tops above the bank line, `channelSide` keeps a rule to one side. Its plants by season: Ajvatovci's `canalGrowth` (`maps/ajvatovci/map.ts`; sheets recoloured by `scripts/plants/bake-seasons.py`). Murky water: `environment.waterMurk` (world/water-mesh.ts).
   `SHEET_GAIN` brings each sheet into the measured colour bands (a test checks) and `GRASS_CARD_ALPHA` sets the card cut. Keep
   grass at two variants (it draws as a variant set). A stage loads only the sheets its season's assets use (`plantSheetsReady`, `assetIds`).
-  WebGPU has no grass, wheat or reed cards (but in ditches): the ground's shader has the short grass (`world/shader-grass.ts`), and the graphics card places every tall blade (`engine/gpu/blades.ts`, `world/shader-plants.ts`), shaped per map by `MapDef.grassCover`: `turf` (short grass), `mown` (strip beside the road), `mix` (forbs, flowers, stems).
+  WebGPU has no grass, wheat or reed cards (but in ditches): the ground's shader has the short grass (`world/shader-grass.ts`), and the graphics card places every tall blade (`engine/gpu/blades.ts`, `world/shader-plants.ts`), shaped per map by `MapDef.grassCover`: `turf` (short grass), `mown` (strip beside the road), `mix` (forbs, flowers, oats, dead stems).
   WebGL has cards, spread evenly by a low-discrepancy sequence.
   Meadow patches (`world/meadow-patches.ts`, catalog `patches`): a seeded noise field makes the grass yellower / paler or deeper green in 5-30 m
   drifts (per-instance colour over the fine `tint` jitter) and picks the variant (0 = the drier look). `tall_grass` = knee-high seeding grass (the
@@ -565,18 +565,18 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   camera can see (Vodno: nothing south of the ridge). A way merging into another at a shallow angle sets `PathDef.mergeTaper` (its end
   narrows to a point) and `joinsUnder` (its ribbon lies under the other's).
 - **Road textures** (`RoadDef.texture`, per stretch in `sections`): gravel `road`; the tarmacs `road_tarmac` (Poly Haven Asphalt 04 scan, CC0, with hairline
-  cracks and faint tyre / oil marks: Ajvatovci, Galichica, Petralica; scan in `sources/textures/asphalt_04/`, see `PHOTOS` in
+  cracks and faint tyre / oil marks: Petralica; scan in `sources/textures/asphalt_04/`, see `PHOTOS` in
   `scripts/asphalt/bake.mjs`), `road_tarmac_kerbed` (no edge grit: Ajvatovci's kerbed start street), `road_tarmac_lines` (white edge and centre lines) and
   `road_tarmac_plain` (no lines: Vodno's crossroad, where the road paint lies over it), `road_tarmac_new` (fresh dark asphalt: Vodno's re-laid road), `road_tarmac_new_plain` (the same without lines or edge grit: the big hairpin's junction, where every line is the landmark's paint); `RoadDef.tone` darkens a map's baked tarmac and `sections[].tone` one stretch of it (`setRoadTone`, `engine/road-surface.ts`); `road_parkway` and the city asphalts (`road_city`, `road_street`,
-  `road_street4`, `junction_asphalt`). Jackie's paving: `engine/paving.ts`.
+  `road_street4`, `junction_asphalt`). `road.paving` maps: own tiles and wear, `engine/paving.ts`.
   - The asphalts (near, WebGPU: plus a scan's stones, `grain`) are baked images: `engine/asphalt/<id>.<size>.{color,normal,rough}.webp` from `scripts/asphalt/bake.mjs` (`gen.js` tiles in headless
     Chromium; committed, rerun after changing it). High loads the 1024 px set, Medium / Low their own 512 px set.
     `engine/road-surface.ts` loads them (the play page preloads the map's sets) and `getRoadMaterial` puts them on the road: colour + a normal map with the
-    roughness packed in its alpha + a tone shader (blotches and streaks that never repeat; Vodno's tiles get pale repair patches, most on the old lower road, none on the fresh stretch). A
+    roughness packed in its alpha + a tone shader (blotches and streaks that never repeat). A
     new asphalt id = a `gen.js` preset, `ROAD_SURFACE_LEN` (same `len` as `texLength`; a test checks) and a rebake.
   - Rally-worn tarmac (`world/road-wear.ts`, the stage road's `WEAR_TEX` tarmacs): per-sample masks in the `rwA` / `rwB` vertex attributes,
     drawn by the asphalt shader - a light film of earth on the inside of some hairpins (under ~40 m radius, not on decks, kerbed
-    streets or behind barriers), rubber on the braking line, mud out of dirt tracks, sealed cracks on `PATCHES` roads. Visual only.
+    streets or behind barriers), rubber on the braking line, mud out of dirt tracks; scanned patches and cracks: `stage-wear.ts`, `v2/mesh-wear.ts`, `crackClimb`. Visual only.
   - The gravel road (`road`) is not baked: it is the terrain's own gravel layer in world space (`world/gravel-road.ts`: the same taps, brightness variation
     and relief rule as `world/terrain-material.ts`, so road and verge are one surface) with two wheel tracks along the line cars drive (`drivenLine` in
     `world/road-mesh.ts`), the loose gravel pushed aside (a ridge between the tracks, a berm along each edge), water standing in the tracks when wet, and an
@@ -1070,28 +1070,25 @@ between carriageways, colliders off other pavements), the generic world / stage 
 - **Release flags** (`release.ts`): `CARS_LIST` / `STAGES_LIST` / `WEATHERS_LIST` list every car / stage / weather id (a map ships when one of its stages does; a hidden weather is left out of the Weather picker and `?weather=`); `hideInProd: true` = dev server + `npm run build:test` only (TEST badge). Same flag and `RELEASE_BUILD` check (`src/shared/release.ts`) as `game.json`.
   Unknown ids fall back to the defaults; `tests/rally/release.test.ts` guards the lists. The flag only hides - code still ships.
 
-## Sound (`game/audio.ts`, `game/engine-sound.ts`)
+## Sound (`game/audio.ts`, `game/engine-dsp.ts`, `game/engine-sound.ts`)
 
 All synthesised (Web Audio, no samples), tuned per car by `CarDef.sound` (`CarSoundDef` in `cars/shared/types.ts`).
 
-- **Engine**: one 4-stroke cycle of exhaust pulses from the firing order (`layout`: `i4 / i5 / i6`, `v8` cross-plane, `flat4`
-  unequal headers) becomes a PeriodicWave played at rpm / 120 Hz; uneven layouts burble between the firing orders.
-  `displacement` sets loudness and low end (a 1.3 l is thin and weak, a 4 l V8 heavy), `exhaust` the drive / rasp / brightness,
-  `intake` the induction roar, `cam` the idle lope, `roughness` the cylinder-to-cylinder variation (seeded).
-- **Events**: `turbo` = whistle + spool, then anti-lag bangs off throttle (`antiLag`) or a wastegate flutter on a lift; no
-  `turbo` = none of it. `pops` = overrun crackle (and a crack on flat upshifts); `gearbox: 'sequential'` = clunk + ignition
-  cut per shift; `gearWhine` follows road speed; rev limiter stutter.
-- **Start**: browsers block sound until a key or click. The first one unblocks it even during loading or the countdown
-  (a held throttle sends only key repeats, which do not count); pause and a hidden tab suspend it (`sync`, re-checked
-  when a resume / suspend lands).
-- **Listener** = camera mode: hood / bumper hear more intake, gearbox and wind, less exhaust; far chase is quieter and duller.
-- **Tunnels**: `World.tunnelAt` (portal slabs) -> `setEnclosure`: low-mid build-up, a slap echo per ear at each wall's
-  distance (narrow = tighter flutter), a tail that grows with the tunnel length, a whump at each headwall.
-- **Sound debugger**: car viewer "Sound" section (`debug/sound-debug.ts`) drives a `CarAudio` for the shown car: tick "Sound on"
-  (the gesture), then rpm / throttle / pedal / gear / speed / slide + surface / lock-up / impact / listener / tunnel. State in the
-  URL (`srpm`, `sthr`, `sgear`, `sspd`, `sslide`, `ssrf`, `slock`, `slis`, `stun`, `svol`); `mute=1` starts muted.
-- Ambient: wind (speed²), tyre roll on hard ground, gravel crunch, slide / lock-up per surface (`SLIDE_SOUND`), impacts. A
-  compressor keeps bangs and tunnel build-up from clipping.
+- **Engine** (`EngineDsp`, an AudioWorklet): one exhaust pulse per firing, with jitter, at the crank angles of the firing
+  order (`firing()`), through header and turbine per bank, merge (`pipes.layout`), tail pipe and silencer. Rasp = steep pulse fronts, not noise; the deep note needs unequal bank runs on a V8 (`tipLag`), long pulses on a four. Off the throttle the pulses turn two-way (`overrun()`). Second output: intake and
+  valve train. `engineDspConfig()` maps the car to it.
+- **Levels**: `engineNorm()` measures each car once: a common level at full load, idle under it.
+- **Worklet module**: a Blob URL of `EngineDsp.toString()`, so no imports, helpers or class fields. Without AudioWorklet a PeriodicWave plays (`engineWave`). A replay export waits for `CarAudio.ready`.
+- **Positional sources**: exhaust tips, engine bay and each side's tyres, placed by `frame.view` (pan, distance, Doppler). `LISTENER` shades the mix per camera mode.
+- **Events**: turbo whistle (pitch = shaft speed), spool hiss and blow-off (`turbo.bov`), anti-lag bangs, overrun `pops`, shift clack + ignition
+  cut (`gearbox: 'sequential'`), `gearWhine`, rev limiter stutter. Tyres per side (`frame.wheels`): `ROLL_SOUND`, `SLIDE_SOUND`.
+- **Start**: the first key press or click unblocks the sound (not a held key); pause / a hidden tab suspend it (`sync`).
+- **Surroundings**: open-air reverb (`openAirImpulse`), more near trees; an echo per side off a bank or
+  wall within 18 m (`RallyGame.probeSoundWalls`, only on height chunks already built).
+- **Tunnels**: `World.tunnelAt` -> `setEnclosure`. On a v2
+  map: the bore over the car (`NetField.boreAt`) or another road's deck (`overpassAt`). Never 0 under a slab, or the whump repeats.
+- **Sound debugger**: car viewer "Sound" section (`debug/sound-debug.ts`, console `__carViewer.sound`): tick "Sound on", then set
+  the driving state, surroundings and listener (in the URL, `s...`); `mute=1` starts muted.
 
 ## Physics and set-up
 
@@ -1275,13 +1272,13 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   generates (scatter chunks packed by `packObjects`, heightfield chunks, coarse terrain tiles, crop cards) is written after the load in idle time; the next load of that stage reads it back in the worker instead of generating. Keys start with the build id (`__BUILD_ID__`, new on every production build:
   no stale entry after any code or map change) and the scope `<map>|<stage>|<season>` (what `new World` is built from);
   other builds' entries are deleted on the next write, 4 stages kept. A read that fails or takes > 3 s generates.
-  Off unless Options -> Stage cache is on (`settings.stageCache`, default off: it takes disk space; switching it off
-  deletes the database) or `?gencache=1`; always off on a dev server without `?gencache=1`, keyed by the server's start
-  there (restart it after a generator change); `?gencache=0` off. Stats: `__rally.genCacheStats`.
-- The streamer's first fill (`InstanceStreamer.updateSliced`) and scatter chunks (`ScatterField.chunkSteps`) run in slices.
-- Baked meshes are binary: a `*.data.ts` holds the numbers and its `*.data.bin` the packed meshes (`shared/data-bin.ts`,
-  `scripts/data/data-bin.mjs`). The data module fetches its file at its top level, so an import of it waits for the bytes;
-  a decoder reads a mesh through `dataView` (a view into the file, not its own buffer).
+  Off unless Options -> Stage cache is on (`settings.stageCache`: it takes disk space; switching it off deletes the database)
+  or `?gencache=1` (on a dev server the only way, keyed by its start: restart it after a generator change). Stats:
+  `__rally.genCacheStats`.
+- **What stands on the chunks is placed by a worker** (`world/placed-chunks.ts`; not on touch devices): one of its own while the
+  stage loads. What it has not placed the page does, in slices (`Scatter.chunkSteps`): the same objects.
+- Baked meshes are binary: a `*.data.ts` holds the numbers, its `*.data.bin` the packed meshes (`shared/data-bin.ts`,
+  `scripts/data/data-bin.mjs`), fetched at the module's top level; a decoder reads a mesh through `dataView`.
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
   textures. `play.ts` starts the tree and terrain workers while the map data loads. `__rally.loadTimings` splits the load by phase.
 - **The roads the stage loads with are made in the terrain worker** (`TerrainJobs.network`) while the page makes the
@@ -1290,10 +1287,10 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - **Roads near the race first** (`NetworkDef.loadFirst`, an outline; Ajvatovci): only its roads are meshed at load. The rest
   is built in ~512 m chunks (`v2/net-chunks.ts`) by the terrain worker when the camera comes near (`world/far-roads.ts`:
   250 m in a race, 1.2 km in free drive), a mesh a frame. The network is solved whole: ground and drive never wait.
-- Every map samples its terrain tiles and the map of its tall plants (`plant-samples.ts`) in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`), with its own `World` of the
-  stage: the streamer's 1 m chunks (with their slab cut) and coarse tiles (`terrain-samples.ts`). The
-  page samples inline until it is ready, for a near tile whose answer is late, and behind a loading screen (`LOADING_MS`) on a
-  map without the low-detail ground below. The tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
+- Every map samples its terrain tiles and the map of its tall plants (`plant-samples.ts`) in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`), with its own `World`:
+  1 m chunks and coarse tiles (`terrain-samples.ts`). The load asks for them before it builds the roads (`request`) and goes on once
+  they are there (`OPEN_GROUND` m out where the low-detail ground lies below). The page samples inline until the worker is ready, for a near
+  tile that is late, and at load on a map without that ground. The tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
   One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It gets two jobs at a time: the WebGPU grass's tiles first, then the ground ahead of the car,
   and last any tile coarser than the one already there (`TerrainRenderer.plan`). Until a
   tile is in, road network (v2) maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,

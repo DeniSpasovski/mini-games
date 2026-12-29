@@ -19,6 +19,14 @@ import villageTrees from './village-trees.json';
 import { ajvatovciInfo as info } from './info';
 import { HILLTOP_FLATS, HILLTOP_PADS } from './hilltop';
 import { GATES, inPolygon, PARKING } from './hilltop/yard';
+import { FORECOURT as PETROL_FORECOURT } from './petrol/site';
+import {
+  GROUNDS as RESORT_GROUNDS,
+  POND as RESORT_POND,
+  POND_Y as RESORT_POND_Y,
+  poolPad as resortPoolPad,
+  RESORT_LAWNS,
+} from './resort/site';
 import { STATION_FLAT } from './station';
 import { fieldLinkPads, fieldLotPad, startLotPad } from './service-park';
 import { startRowPads } from './start-row';
@@ -34,6 +42,7 @@ import {
   LAYBY,
   motorwayLamps,
   motorwayPaths,
+  stationSlip,
   motorwayPosts,
   motorwaySigns,
 } from './motorway';
@@ -577,7 +586,10 @@ const endAtCarPark = (p: PathDef): PathDef => {
   return { ...p, pts: [...p.pts.slice(0, i), ...stop] };
 };
 
-const ROADS = motorwayPaths(data.paths as PathDef[])
+/** The open data's ways, the petrol station's slip lane as one (motorway.ts). */
+const WAYS = stationSlip(data.paths as PathDef[]);
+
+const ROADS = motorwayPaths(WAYS)
   .map((p) =>
     p.kind === 'service' && within(CHURCH_GATE, p.pts[0], p.pts[1])
       ? { ...p, modelled: true }
@@ -604,6 +616,8 @@ export const ajvatovciBase: MapDef = {
       uneven: 0.7,
       fine: 0.98,
       straw: 0.75,
+      oats: 0.6,
+      dead: 0.014,
     },
   },
   // Plain instanced boxes (house / flat): the baked `kind` (mesh buildings with facades) is left out so
@@ -625,6 +639,12 @@ export const ajvatovciBase: MapDef = {
     'ajvatovci-hilltop',
     'ajvatovci-station',
     'ajvatovci-village-farms',
+    'ajvatovci-petrol',
+    'ajvatovci-resort',
+  ],
+  // The pond by the hotel (./resort).
+  lakes: [
+    { kind: 'pond', area: 1500, pts: RESORT_POND, level: RESORT_POND_Y + 232 },
   ],
   // Far land around the map (terrain + land cover) as a backdrop: scripts/realmap/horizon.py.
   horizon: horizon as HorizonDef,
@@ -653,7 +673,11 @@ export const ajvatovciBase: MapDef = {
       ...villageFarmPads(),
       // Level ground under the garden pools.
       ...villagePoolPads(),
+      // The empty swimming pool by the hotel, sunk into the land.
+      resortPoolPad(),
     ],
+    // The hotel's grounds and the old camp's lawns.
+    lawns: RESORT_LAWNS,
     ditches: DITCHES,
     // Wheat and grass fields are not flat: plough lands, balks between parcels, tussocks and hummocks in the meadows.
     fieldRelief: { meadowCovers: ['grass', 'shrub'] },
@@ -694,6 +718,8 @@ export const ajvatovciBase: MapDef = {
       },
       // The young orchard at ~3 620 m (./village.ts): its own rows of young trees in dry grass.
       { cover: 'young_orchard', angle: ORCHARD_ANGLE, poly: ORCHARD_POLY },
+      // The hotel's grounds by the A2 (./resort): lawns and park, not the fields the land cover reads there.
+      { cover: 'garden', poly: RESORT_GROUNDS.flat() },
       // Ajvatovci's own gardens (the one baked built-up zone also covers Ilinden and Marino): far more trees.
       {
         cover: 'garden',
@@ -848,6 +874,8 @@ export const ajvatovciBase: MapDef = {
     },
   ],
   road: {
+    // (its own tiles and wear from scans, engine/paving.ts)
+    paving: 'ajvatovci',
     width: 6,
     shoulder: 1.1,
     // The road's own asphalt up to the monastery gate, 4 m past the end of the route.
@@ -874,6 +902,20 @@ export const ajvatovciBase: MapDef = {
       },
     ],
     points: routePoints(data.route, widthAt),
+    // The centre line where Street View and the owner's photos show one: broken on Ilinden's street, solid on the open
+    // road out to the village. None on the narrow road past the canal or in the village.
+    markings: [
+      {
+        kind: 'line',
+        from: 6,
+        to: 556,
+        edge: 'left',
+        offset: 3.5,
+        dash: [3, 5],
+      },
+      { kind: 'line', from: 1480, to: 2350, edge: 'left', offset: 2.8 },
+      { kind: 'line', from: 2350, to: 3060, edge: 'left', offset: 3 },
+    ],
     // The Aracinovo canal bridge (OSM bridge=yes): a deck over the lowered channel, abutments + parapets.
     spans: routeSpans(data.routeSpans),
   },
@@ -1557,6 +1599,60 @@ const isMotorway = (e: EdgeData) => e.kind.startsWith('motorway');
 /** The frontage street along the A2: it keeps its line (the network would move it off the A2 into the gardens). */
 const A2_FRONTAGE = [4, 5, 6, 7].map((i) => `33001984.${i}`);
 
+/**
+ * The frontage street's points that move south (x, z as imported, m south): the open data's line has the A2's slip road
+ * over it, the aerial 2 m of grass and a wire fence between them.
+ */
+const A2_CLEAR = [
+  [-1420.77, 519.77, 0.7],
+  [-1455.8, 513.85, 3],
+  [-1471.44, 511.5, 2.9],
+  [-1497.02, 507.54, 2.6],
+  [-1511.94, 505.11, 2.6],
+  [-1537.18, 501.47, 2.5],
+  [-1581.85, 495.89, 1.8],
+  [-1597.07, 493.49, 1.8],
+  [-1613.82, 491.43, 1.5],
+  [-1616.42, 491.5, 1.5],
+  [-1618.48, 492.1, 1.5],
+  [-1619.76, 493.23, 1.5],
+  [-1621.03, 494.64, 1.2],
+  [-1621.78, 496.62, 1],
+];
+
+/** `pts` (flat x, z) with the frontage street's points moved. */
+const offTheA2 = (pts: number[]): number[] =>
+  pts.map((v, i) => {
+    if (!(i % 2)) return v;
+    const at = A2_CLEAR.find(
+      ([x, z]) => Math.hypot(x - pts[i - 1], z - v) < 0.1,
+    );
+    return at ? v + at[2] : v;
+  });
+
+/**
+ * The map's own paths under them, moved the same, so the ground and its surface go along. The frontage street's (from
+ * its east end) has longer pieces than the open data's line: that stretch takes the line's points.
+ */
+const pathOffTheA2 = (p: PathDef): PathDef => {
+  if (Math.hypot(p.pts[0] + 1213.2, p.pts[1] - 558) > 1)
+    return { ...p, pts: offTheA2(p.pts) };
+  const from = p.pts.findIndex((v, i) => !(i % 2) && v < -1400);
+  const to = p.pts.findIndex((v, i) => !(i % 2) && i > from && v < -1625);
+  return {
+    ...p,
+    width: 4,
+    pts: [
+      ...p.pts.slice(0, from),
+      ...A2_CLEAR.flatMap(([x, z, south]) => [x, z + south]),
+      ...p.pts.slice(to),
+    ],
+  };
+};
+
+/** The village street along the A2 (past `A2_FRONTAGE` too, to its east). */
+const A2_STREET = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `33001984.${i}`);
+
 /** A street of Ilinden's. */
 const inIlinden = (e: EdgeData): boolean => within(ILINDEN, e.pts[0], e.pts[1]);
 
@@ -1616,16 +1712,13 @@ const asLaid = (p: PathDef): PathDef => {
     return { ...p, pts: [...HILL_ROAD.flat(), ...p.pts.slice(10)] };
   if (starts(1482.4, -184.3))
     return { ...p, pts: [...BESIDE_STAGE.flat(), ...p.pts.slice(2)] };
-  // (the way off the A2 to the yards at its west end: from the edge of the hard shoulder)
-  if (starts(-3658, 895.3))
-    return { ...p, pts: [-3731, 905.7, ...p.pts.slice(6)] };
   return p;
 };
 
 /** The A2 and its slip roads past both ends of the baked network, on the open data's lines as there. */
-const a2Paths = (data.paths as PathDef[])
-  .filter((p) => p.kind.startsWith('motorway'))
-  .flatMap(insideLimits);
+const a2Paths = WAYS.filter((p) => p.kind.startsWith('motorway')).flatMap(
+  insideLimits,
+);
 
 /** The tag set of a path's street: a carriageway keeps its two lanes (the interchanges its third leads to are cut off). */
 const tagsOf = ({ kind, bridge }: PathDef): number =>
@@ -1753,12 +1846,24 @@ function busShelters(): PropPlacement[] {
 export const ajvatovciMap: MapDef = {
   ...ajvatovciBase,
   props: [...ajvatovciBase.props, ...busShelters()],
+  paths: ajvatovciBase.paths?.map(pathOffTheA2),
   network: withProfile('overV1', {
     data: {
       ...net,
-      nodes: [...net.nodes, ...newNodes.values()],
+      nodes: [...net.nodes, ...newNodes.values()].map(
+        ([id, x, z, ...rest]): NetworkData['nodes'][number] => {
+          const [mx, mz] = offTheA2([x, z]);
+          return [id, mx, mz, ...rest];
+        },
+      ),
       edges: edges.map((e) =>
-        isMotorway(e) ? e : { ...e, surveyWidth: v1Width(e.pts) ?? 5 },
+        isMotorway(e)
+          ? e
+          : {
+              ...e,
+              pts: offTheA2(e.pts),
+              surveyWidth: v1Width(e.pts) ?? 5,
+            },
       ),
       // (the v1 route's own control points: the stage road stays where it was, to the centimetre)
       stage: { ...net.stage, cps: data.route as [number, number][] },
@@ -1779,6 +1884,12 @@ export const ajvatovciMap: MapDef = {
           ? [{ op: 'setTemplate', edge: e.id, template: 'mk_overpass_road' }]
           : [],
       ),
+      // (4 m of old asphalt along the A2, as on the aerial)
+      ...A2_STREET.map((edge): NetworkPatch => ({
+        op: 'sideWidths',
+        edge,
+        pave: [2, 2],
+      })),
       // (Ilinden's main street along the drain has none: grass verges on the aerial; the drain's bank came through it)
       { op: 'setSidewalk', edge: '238296543.0', sides: 'no' },
     ],
@@ -1789,8 +1900,16 @@ export const ajvatovciMap: MapDef = {
     loadFirst: LOAD_FIRST,
     pack: 'mk-rural',
     zebras: net.crossings,
+    // (between the street and the A2; the last edge turns off south after 30 m)
+    fenceBeside: A2_STREET.map((edge) => ({
+      edge,
+      side: 1,
+      off: 0.45,
+      to: edge === '33001984.7' ? 30 : undefined,
+    })),
     laneMouths,
     yards: { box: ILINDEN, main: MAIN_STREETS, lanes: dirtLanes },
+    pavedLots: [PETROL_FORECOURT.flat()],
     // (a Macedonian village: no kerbed islands where lanes meet)
     islands: false,
     // (flat village land: less washed away than on a mountain road)

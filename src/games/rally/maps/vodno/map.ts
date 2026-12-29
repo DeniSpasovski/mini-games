@@ -813,6 +813,8 @@ export const vodnoBase: MapDef = {
     links: START_SIDEWALKS,
   },
   road: {
+    // (its own tiles and wear from scans, engine/paving.ts)
+    paving: 'vodno',
     // Salvador Aljende street at the start, then the narrow hillside road, then the R2138 regional road.
     width: 6,
     shoulder: 0.6,
