@@ -4,6 +4,8 @@
  * `road_paint` and `crosswalk` textures (textures.ts `getTexture`), road surface tiles of its own (road-surface.ts) and
  * the atlas of road wear (world/v2/mesh-wear.ts, world/stage-wear.ts). Other maps keep the shared tiles.
  */
+import deParkwayUrl from './paving/glasbach/parkway.webp';
+import deStreetUrl from './paving/glasbach/street.webp';
 import mkWearUrl from './paving/mk/wear.webp';
 import crosswalkUrl from './paving/nyc/crosswalk.webp';
 import paintUrl from './paving/nyc/paint.webp';
@@ -12,9 +14,9 @@ import sidewalkUrl from './paving/nyc/sidewalk.webp';
 import streetUrl from './paving/nyc/street.webp';
 import wearUrl from './paving/nyc/wear.webp';
 
-/** A city's streets (`nyc`) or one of the Macedonian country roads. */
+/** A city's streets (`nyc`), one of the Macedonian country roads, or a clean German state road (`glasbach`). */
 export type PavingId =
-  'nyc' | 'vodno' | 'ajvatovci' | 'galichica' | 'petralica';
+  'nyc' | 'vodno' | 'ajvatovci' | 'galichica' | 'petralica' | 'glasbach';
 
 /** File and its size in px (`imageTexture` needs it up front). */
 export interface PavingImage {
@@ -40,6 +42,13 @@ const SETS: Record<PavingId, Partial<Record<string, PavingImage>>> = {
   ajvatovci: mkWear,
   galichica: mkWear,
   petralica: mkWear,
+  // (a race course kept in good repair: clean asphalt, only tar-sealed cracks and a few fills, `keptRoad`; the city
+  // atlas's wide sealant beads read at speed, the country one's hairline cracks do not)
+  glasbach: {
+    street_wear: img(wearUrl, 2048, 1536),
+    asphalt_street: img(deStreetUrl, 1024, 1024),
+    asphalt_parkway: img(deParkwayUrl, 1024, 1024),
+  },
 };
 
 /** Road surface tiles a set has of its own, in `asphalt/<set>/` (Vodno's are Vodno's alone already). */
@@ -59,6 +68,7 @@ const COUNTRY_WEAR: Partial<Record<PavingId, number>> = {
   ajvatovci: 0.45,
   galichica: 0.6,
   petralica: 0.3,
+  glasbach: 1,
 };
 
 /**
@@ -108,6 +118,10 @@ export function pavingTile(id: string, set = paving): string {
 /** How much country road wear the map has (0 = none: no set, or a city's). */
 export function countryWear(): number {
   return (paving && COUNTRY_WEAR[paving]) || 0;
+}
+/** A road kept in good repair: sealed cracks and a few fills, nothing broken (world/stage-wear.ts `wearMix`). */
+export function keptRoad(): boolean {
+  return paving === 'glasbach';
 }
 /** Whether a side street laid in road tile `id` takes the map's country wear. */
 export function wornTile(id: string): boolean {
