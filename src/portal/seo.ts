@@ -7,6 +7,13 @@ import type { GameManifest } from './manifest';
 export const gameUrl = (base: string, m: GameManifest) =>
   `${base}games/${m.id}/`;
 
+/** Who made the games, for the structured data and llms.txt. */
+export const AUTHOR = {
+  '@type': 'Person',
+  name: 'Deni S.',
+  url: 'https://deni.io/',
+};
+
 /** JSON-LD of the portal page. */
 export function portalJsonLd(base: string, name: string, description: string) {
   return {
@@ -15,6 +22,7 @@ export function portalJsonLd(base: string, name: string, description: string) {
     name,
     url: base,
     description,
+    author: AUTHOR,
   };
 }
 
@@ -27,6 +35,7 @@ export function gameJsonLd(base: string, m: GameManifest) {
     name: m.title,
     description: m.description,
     url,
+    author: AUTHOR,
     image: `${url}thumbnail.jpg`,
     genre: m.genre,
     applicationCategory: 'Game',

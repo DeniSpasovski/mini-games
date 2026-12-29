@@ -24,7 +24,11 @@ import { AerialTerrain } from '../world/aerial-terrain';
 import { AerialTrees, resetCanopies } from '../world/aerial-trees';
 import { InstanceStreamer } from '../world/instance-streamer';
 import { roadMeshJob } from '../world/road-mesh';
-import { setGroundMoisture, setGroundTint } from '../world/terrain-material';
+import {
+  setGroundFarPatch,
+  setGroundMoisture,
+  setGroundTint,
+} from '../world/terrain-material';
 import { TerrainGrid } from '../world/terrain-renderer';
 import { RENDER_MARGIN, World } from '../world/world';
 import {
@@ -69,6 +73,15 @@ const CANOPY_GAIN = 1.6;
 /** Yield to the browser now and then while a long job runs (keeps the page responsive). */
 const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 
+/** A deep copy of a map's plain data: objects and arrays copied, functions (data loaders) and typed arrays shared. */
+function copyData<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(copyData) as T;
+  if (!v || Object.getPrototypeOf(v) !== Object.prototype) return v;
+  return Object.fromEntries(
+    Object.entries(v).map(([k, x]) => [k, copyData(x)]),
+  ) as T;
+}
+
 /**
  * DEV ONLY (dynamically imported by the menu with `?bakecards=1` / `?bakecard=<id>`): bake a large map's stage card
  * (stage-card.ts) and save it through the dev server (`/__dev/stage-card`, rsbuild.config.ts) into
@@ -93,7 +106,9 @@ export async function bakeStageCard(
   const t0 = performance.now();
   log(`${mapId} ${season}: world`);
   await breathe();
-  const world = new World(map, stage);
+  // (the World fills in fields of the road network in place: it gets a copy, so `stageCardHash` below sees the map as
+  // loaded and matches the dev check's)
+  const world = new World({ ...map, network: copyData(map.network) }, stage);
   // (`previewCard.turned`: the trees still green take their summer colour, measured before the season's are registered)
   const turned = map.previewCard?.turned;
   const still =
@@ -163,9 +178,14 @@ export async function bakeStageCard(
   worldUniforms.wsWind.value.z = 0;
   scene.fog = null;
   env.sky.visible = false;
-  // No meadow colour patches: their noise repeats every ~50 m, a grid from this high up.
+  // No meadow patches, ground depth (with its bare stone) or far patchwork: their noise repeats every 12-50 m, a grid
+  // of dots from this high up.
   const tint = map.environment.groundTint;
-  setGroundTint(tint && { ...tint, variety: 0 }, mapSeason(map.environment));
+  setGroundTint(
+    tint && { ...tint, variety: 0, depth: 0 },
+    mapSeason(map.environment),
+  );
+  setGroundFarPatch(false);
   setGroundMoisture(world.moisture);
 
   const content = new Group();
@@ -324,6 +344,7 @@ export async function bakeStageCard(
   worldUniforms.wsCloud.value.x = saved.cloud;
   worldUniforms.wsFog.value.w = saved.fog;
   worldUniforms.wsWind.value.z = saved.wind;
+  setGroundFarPatch(true);
   terrain.dispose();
   trees.dispose();
   streamer.dispose();
