@@ -1448,6 +1448,7 @@ export class Network {
   private readonly medianBeds: NonNullable<NetworkDef['medianBeds']>;
   /** The map's ground fences, solid lane stretches, gore hatching and lane bars (`NetworkDef`). */
   readonly roadFences: NonNullable<NetworkDef['roadFences']>;
+  readonly fenceBeside: NonNullable<NetworkDef['fenceBeside']>;
   readonly solidLanes: NonNullable<NetworkDef['solidLanes']>;
   /** `NetworkDef.rampLineDots`. */
   readonly rampLineDots: NetworkDef['rampLineDots'];
@@ -1456,6 +1457,8 @@ export class Network {
   readonly stageRibbon: boolean;
   /** `NetworkDef.loadFirst`. */
   readonly loadFirst?: number[];
+  /** Of the plain roads in `loadFirst` only those this near the stage road load with it (m; a race on Low). Undefined = all. */
+  loadWithin?: number;
   /** `NetworkDef.stageOnNetwork` (only under `stageRibbon`). */
   readonly stageOnNetwork: boolean;
   /** `NetworkDef.pathsKept`. */
@@ -1597,6 +1600,7 @@ export class Network {
     this.delineators = def.medianDelineators ?? [];
     this.medianBeds = def.medianBeds ?? [];
     this.roadFences = def.roadFences ?? [];
+    this.fenceBeside = def.fenceBeside ?? [];
     this.solidLanes = def.solidLanes ?? [];
     this.rampLineDots = def.rampLineDots;
     this.goreHatch = def.goreHatch ?? false;

@@ -2,6 +2,8 @@ import { expect, rs, test } from '@rstest/core';
 import {
   gpuName,
   isIntegratedGpu,
+  loadQuality,
+  needsAutoQuality,
   qualityForFrameMs,
 } from '../../src/games/rally/engine/quality';
 
@@ -46,5 +48,22 @@ test('a page on WebGPU asks a WebGL context of its own for the name, and gives i
   });
   expect(isIntegratedGpu(gpuName(null))).toBe(true);
   expect(lose).toHaveBeenCalledTimes(1);
+  rs.unstubAllGlobals();
+});
+
+test('a phone starts on Low, whatever an earlier build measured; a choice wins', () => {
+  const saved = new Map<string, string>();
+  rs.stubGlobal('location', { search: '' });
+  rs.stubGlobal('localStorage', {
+    getItem: (k: string) => saved.get(k) ?? null,
+    setItem: (k: string, v: string) => saved.set(k, v),
+  });
+  expect(loadQuality().name).toBe('medium');
+  rs.stubGlobal('matchMedia', () => ({ matches: true }));
+  saved.set('rally.quality.auto', 'high');
+  expect(loadQuality().name).toBe('low');
+  expect(needsAutoQuality()).toBe(false);
+  saved.set('rally.quality', 'medium');
+  expect(loadQuality().name).toBe('medium');
   rs.unstubAllGlobals();
 });

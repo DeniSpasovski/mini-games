@@ -368,7 +368,7 @@ export class TreeLibrary {
 
   /**
    * Load every variant of `species`; `report` gets 0..1 progress, `layers` is the most texture layers the far pictures may
-   * take. `fine`: the fine shapes, where the renderer draws near trees a piece at a time (trees/gpu/);
+   * take and `skip` their sharpest levels left out. `fine`: the fine shapes, where the renderer draws near trees a piece at a time (trees/gpu/);
    * `country`: the map's, for the species that are another tree there (trees/refine.ts `kindOf`).
    */
   static async load(
@@ -378,6 +378,7 @@ export class TreeLibrary {
     layers = Infinity,
     fine = true,
     country?: Country,
+    skip = 0,
   ): Promise<TreeLibrary> {
     const finer = fine && FINE && canCompute(renderer);
     const lib = new TreeLibrary();
@@ -481,7 +482,7 @@ export class TreeLibrary {
     TreeLibrary.loading--;
     await Promise.all(baked);
     if (allPixels.length) {
-      const atlas = impostorArray(renderer, allPixels, chains);
+      const atlas = impostorArray(renderer, allPixels, chains, skip);
       lib.impostors = {
         atlas,
         material: impostorMaterial(atlas, spheres, bounds, crowns),

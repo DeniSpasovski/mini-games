@@ -1,6 +1,7 @@
 import { describe, expect, test } from '@rstest/core';
 import { Vector2, Vector3 } from 'three';
 import { ajvatovciMap } from '../../src/games/rally/maps/ajvatovci/map';
+import { resortLandmark } from '../../src/games/rally/maps/ajvatovci/resort';
 import {
   NORTH_FENCE,
   ORIGIN,
@@ -201,7 +202,10 @@ describe('start row in the world', () => {
   });
 
   test('placeholder buildings under the lots are hidden, the rest stay', () => {
-    const all = ajvatovciMap.buildings!.length;
+    // (not counting the ones another landmark stands in for)
+    const all = ajvatovciMap.buildings!.filter(
+      (b) => !resortLandmark.replaces(b),
+    ).length;
     const kept = world.buildings.buildings;
     expect(kept.length).toBeLessThan(all);
     expect(kept.length).toBeGreaterThan(all - 90);

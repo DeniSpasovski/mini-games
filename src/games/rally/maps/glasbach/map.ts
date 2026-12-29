@@ -654,6 +654,8 @@ export const glasbachMap: MapDef = {
     gradeSmoothing: 30,
     surface: 'tarmac',
     texture: 'road_parkway',
+    // (the state road's clean asphalt, from a scan: engine/paving.ts)
+    paving: 'glasbach',
     // (no baked tree-shadow blotches on the tarmac past the sun's shadow maps: "oil stains" under the woods)
     noCanopyShade: true,
     chicanes: CHICANES,

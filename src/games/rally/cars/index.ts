@@ -17,6 +17,7 @@ import { skodaRally } from './skoda-rally/skoda-rally';
 import { subie22b } from './subie-22b/subie-22b';
 import { subieWrxSti } from './subie-wrx-sti/subie-wrx-sti';
 import { zastava101 } from './zastava-101/zastava-101';
+import { zastavaRally } from './zastava-rally/zastava-rally';
 
 /** Car registry in menu order (AWD, FWD, RWD; each by name), test-only cars included. Add new cars here + a `hideInProd` row to CARS_LIST in release.ts (see .claude/skills/rally-content). */
 export const ALL_CARS: CarDef[] = [
@@ -31,6 +32,7 @@ export const ALL_CARS: CarDef[] = [
   // FWD, by name
   peugeot206,
   zastava101,
+  zastavaRally,
   // RWD, by name
   bimmerGt2,
   bimmerM3,

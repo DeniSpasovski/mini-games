@@ -213,6 +213,8 @@ export function getTerrainMaterial(
     uStraw: { value: 0 },
     /** Share of the depth kept out from under the crowns (`GroundTint.depthOpen`). */
     uDepthOpen: { value: 1 },
+    /** The far ground's patchwork (1 = on). Off for stage cards: from that high its noise repeats as a grid of dots. */
+    uFarPatch: { value: 1 },
     /** Soil and stone shares of those hollows out in the open (`GroundTint.bare`); the rest is litter. */
     uDepthBare: { value: new Vector2(0.12, 0) },
     /** The stone's colour there (`GroundTint.bare.colour` / the rubble scan's mean; white = the rubble's own tint). */
@@ -330,6 +332,7 @@ export function getTerrainMaterial(
         uniform float uDepth;
         uniform float uStraw;
         uniform float uDepthOpen;
+        uniform float uFarPatch;
         uniform vec2 uDepthBare;
         uniform vec3 uStoneHigh;
         uniform vec4 uPlough;
@@ -771,7 +774,7 @@ export function getTerrainMaterial(
         // From afar open ground is a patchwork, not one sheet: greener and browner patches (~50 m), drifts and mats in
         // them, on grass and soil, near and far tiles alike. Tones of the ground's own colour (\`farTone\`): with colours of
         // their own a yellow hillside turned pale with distance, a change of colour that ran ahead of the car.
-        float fp = smoothstep(60.0, 180.0, length(vWPos - cameraPosition)) * min(1.0, wb.x + wb.y) * (1.0 - plough);
+        float fp = smoothstep(60.0, 180.0, length(vWPos - cameraPosition)) * min(1.0, wb.x + wb.y) * (1.0 - plough) * uFarPatch;
         if (fp > 0.0) {
           float pA = texture2D(tMacro, wp * 0.0047 + 0.47).r;
           float pB = texture2D(tMacro, wp * 0.021 + 0.19).r;
@@ -900,6 +903,11 @@ export function setGroundTint(
     tint?.litter ?? look.litter,
     look.leaves,
   );
+}
+
+/** The far ground's patchwork on / off (stage-card-bake.ts). */
+export function setGroundFarPatch(on: boolean): void {
+  getTerrainMaterial().userData.uniforms.uFarPatch.value = on ? 1 : 0;
 }
 
 /** The furrows of the map's ploughed land (`landcover.fields.ploughed`), `angle` as the field strips'. */

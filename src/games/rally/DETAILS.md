@@ -106,10 +106,10 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
 - **Options** (main and pause menu): quality, object distance, volume, gearbox, traction assist and ABS (each hidden for
   cars with `physics.noTractionControl` / `noAbs`), car number (doors, some bonnets), start camera, stage cache. Saved in localStorage (`game/settings.ts`).
-- **Auto quality**: with no `?quality`, saved choice or earlier measurement, the first Select car / stage screen measures the menu's median
-  frame time for 2.5 s (`Showroom.measureFrameTime`) and saves a preset under its own key (`engine/quality.ts`); an integrated GPU (`isIntegratedGpu`, by the WebGL renderer name) always gets Low; a manual choice always wins. High (picked or measured) also sets object distance Far and Display HDR.
-- **Menu music** (main menu only): `game/menu-music.ts` loops `sources/music/*.mp3` (git-ignored, copied on build; only files present at
-  build time play and are credited, so a CI / Pages build is silent), starts on the first click / key, shows "now playing" bottom
+- **Auto quality**: with no `?quality`, saved choice or earlier measurement, the first Select car / stage screen measures the median
+  frame time for 2.5 s (`Showroom.measureFrameTime`) and saves a preset under its own key (`engine/quality.ts`); an integrated GPU (`isIntegratedGpu`) always gets Low; phones and tablets (`onPhone`) start on Low unmeasured; a manual choice always wins. High (picked or measured) also sets object distance Far and Display HDR.
+- **Menu music** (main menu only): `game/menu-music.ts` loops `sources/music/*.mp3` (git-ignored, copied on build; only files present then
+  play and are credited, so a CI / Pages build is silent), starts on the first click / key, shows "now playing" bottom
   right and pauses with the tab. Options slider `musicVolume` (0 = off); `?mute=1` silences it. Add a track = file + `MENU_TRACKS` row
   (+ `THIRD-PARTY.md`).
 - **Pause** (`Esc`): resume, restart, free-drive pad <-> stage, options, main menu (a page reload: the loading box goes up
@@ -565,18 +565,18 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   camera can see (Vodno: nothing south of the ridge). A way merging into another at a shallow angle sets `PathDef.mergeTaper` (its end
   narrows to a point) and `joinsUnder` (its ribbon lies under the other's).
 - **Road textures** (`RoadDef.texture`, per stretch in `sections`): gravel `road`; the tarmacs `road_tarmac` (Poly Haven Asphalt 04 scan, CC0, with hairline
-  cracks and faint tyre / oil marks: Ajvatovci, Galichica, Petralica; scan in `sources/textures/asphalt_04/`, see `PHOTOS` in
+  cracks and faint tyre / oil marks: Petralica; scan in `sources/textures/asphalt_04/`, see `PHOTOS` in
   `scripts/asphalt/bake.mjs`), `road_tarmac_kerbed` (no edge grit: Ajvatovci's kerbed start street), `road_tarmac_lines` (white edge and centre lines) and
   `road_tarmac_plain` (no lines: Vodno's crossroad, where the road paint lies over it), `road_tarmac_new` (fresh dark asphalt: Vodno's re-laid road), `road_tarmac_new_plain` (the same without lines or edge grit: the big hairpin's junction, where every line is the landmark's paint); `RoadDef.tone` darkens a map's baked tarmac and `sections[].tone` one stretch of it (`setRoadTone`, `engine/road-surface.ts`); `road_parkway` and the city asphalts (`road_city`, `road_street`,
-  `road_street4`, `junction_asphalt`). Jackie's paving: `engine/paving.ts`.
+  `road_street4`, `junction_asphalt`). `road.paving` maps: own tiles and wear, `engine/paving.ts`.
   - The asphalts (near, WebGPU: plus a scan's stones, `grain`) are baked images: `engine/asphalt/<id>.<size>.{color,normal,rough}.webp` from `scripts/asphalt/bake.mjs` (`gen.js` tiles in headless
     Chromium; committed, rerun after changing it). High loads the 1024 px set, Medium / Low their own 512 px set.
     `engine/road-surface.ts` loads them (the play page preloads the map's sets) and `getRoadMaterial` puts them on the road: colour + a normal map with the
-    roughness packed in its alpha + a tone shader (blotches and streaks that never repeat; Vodno's tiles get pale repair patches, most on the old lower road, none on the fresh stretch). A
+    roughness packed in its alpha + a tone shader (blotches and streaks that never repeat). A
     new asphalt id = a `gen.js` preset, `ROAD_SURFACE_LEN` (same `len` as `texLength`; a test checks) and a rebake.
   - Rally-worn tarmac (`world/road-wear.ts`, the stage road's `WEAR_TEX` tarmacs): per-sample masks in the `rwA` / `rwB` vertex attributes,
     drawn by the asphalt shader - a light film of earth on the inside of some hairpins (under ~40 m radius, not on decks, kerbed
-    streets or behind barriers), rubber on the braking line, mud out of dirt tracks, sealed cracks on `PATCHES` roads. Visual only.
+    streets or behind barriers), rubber on the braking line, mud out of dirt tracks; scanned patches and cracks: `stage-wear.ts`, `v2/mesh-wear.ts`, `crackClimb`. Visual only.
   - The gravel road (`road`) is not baked: it is the terrain's own gravel layer in world space (`world/gravel-road.ts`: the same taps, brightness variation
     and relief rule as `world/terrain-material.ts`, so road and verge are one surface) with two wheel tracks along the line cars drive (`drivenLine` in
     `world/road-mesh.ts`), the loose gravel pushed aside (a ridge between the tracks, a berm along each edge), water standing in the tracks when wet, and an
@@ -620,7 +620,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   footprints (`world/building-mesh.ts`). Box houses take wall / roof scans from one texture array (`engine/house-walls.ts`, UVs from the
   instance scale in the shader, which also keeps eaves, chimney and windows at their real size on any footprint; tiles in `engine/facades/`, `scripts/facades/bake.py`). A house is three instances (`world/buildings.ts` `buildingInstances`): the box, `house_windows` repeated along its walls and `house_door` on the ground at the front wall (downhill, else facing the nearest road). On Galichica / Petralica the share of rubble-stone houses
   grows with height (`buildingInstance`). New York houses: `world/period-building.ts`.
-- **Stage signs:** start / finish gantries and split boards from the stage's `timing`, along the stage road (`world/stage-signs.ts`); each inflatable gantry is rigged like a real one (sandbags, guy lines, a blower on a `generator`).
+- **Stage signs:** gantries (sandbags, guy lines, a `generator` blower) and split boards from the stage's `timing` (`world/stage-signs.ts`); boards 25 cm off asphalt, 50 cm off gravel (`StageDef.boardGap`), knocked over by a car.
 - **Terrain by hand:** `terrain.pads` level the land round a lot (along the road: `frontage` + `lift`) or a house on a slope (a terrace: `PadDef.level`); the
   road's carve wins near the road, except under a `hold` pad (applied again over the road's embankment: a lot under the road behind a wall).
   A numeric `level` is a fixed height; a `ramp` slopes a pad (eased, or `linear`), also on top of a fixed level. `terrain.meshSink` moves only the
@@ -1003,25 +1003,26 @@ between carriageways, colliders off other pavements), the generic world / stage 
 
 ## Cars
 
-| id                | name               | drive | notes                                                                                                       |
-| ----------------- | ------------------ | ----- | ----------------------------------------------------------------------------------------------------------- |
-| `skoda_rally`     | Skoda Rally        | AWD   | Rally2-class hatch from a CC BY Fabia R5 model, own livery                                                  |
-| `bimmer_m3`       | Bimmer M3          | RWD   | lowered E46 coupe from a CC BY print model, own livery                                                      |
-| `bimmer_gt2`      | Bimmer GT2         | RWD   | wide-body E92 GT2 racer from a CC BY Sketchfab model, clean livery                                          |
-| `subie_22b`       | Subaru WRX STI 22B | AWD   | 1998 22B coupe from a CC BY Sketchfab model, side swoosh                                                    |
-| `zastava_101`     | Zastava 101        | FWD   | stock "Stojadin", body hand-built from dimensions and a blueprint                                           |
-| `fiesta`          | Fiesta WRC         | AWD   | World Rally Car from a CC BY model with its cockpit, own rim and livery                                     |
-| `citroen_c4`      | Citroen C4 WRC     | AWD   | 2007 World Rally Car from a CC BY model with its cockpit, own rim and livery                                |
-| `lancer_evo_6`    | Lancer EVO VI      | AWD   | 1999-style Lancer from a CC BY model with its cockpit, own rim and livery                                   |
-| `ford_gt3`        | Ford Mustang GT3   | RWD   | 2024 GT3 racer from a CC BY model kept as is (own cockpit, lamps, rim), flat dark blue paint                |
-| `merc_190`        | Mercedes 190E      | RWD   | 2.5-16 Evolution saloon from a CC BY model kept as is (own cockpit, lamps, rim), no badges, dark grey paint |
-| `peugeot_206`     | Peugeot 206        | FWD   | tuned widebody 206 from a CC BY model kept as is (own cockpit, lamps, rim), flat paint                      |
-| `audi_rs6`        | Audi RS6           | AWD   | C8 RS6 Avant from a CC BY model kept as is (own cockpit, lamps, rim), flat grey paint                       |
-| `porsche_911_930` | Porsche 911 (930)  | RWD   | 1975 911 Turbo from a CC BY model kept as is (own lamps, rim, no interior), flat yellow paint, test car     |
-| `subie_wrx_sti`   | Subaru WRX STI     | AWD   | 2019 STI saloon from a CC BY model kept as is (own cockpit, lamps, rim), flat blue paint, released          |
-| `pezetka`         | Fiat 126p          | RWD   | 1970s rear-engined city car from a CC BY model kept as is (own cockpit, lamps, rim), blue-grey paint        |
-| `audi_quatro_gto` | Audi Quattro GTO   | AWD   | 1989 IMSA GTO racer (five-cylinder turbo, 720 hp), our own model built in code, turbofan wheels, test car   |
-| `norma_m20_fc`    | Norma M20 FC       | RWD   | open hill-climb prototype (V8, ~750 hp), our own model built in code, red with yellow stripes, test car     |
+| id                | name               | drive | notes                                                                                              |
+| ----------------- | ------------------ | ----- | -------------------------------------------------------------------------------------------------- |
+| `skoda_rally`     | Skoda Rally        | AWD   | Rally2-class hatch from a CC BY Fabia R5 model, own livery                                         |
+| `bimmer_m3`       | Bimmer M3          | RWD   | lowered E46 coupe from a CC BY print model, own livery                                             |
+| `bimmer_gt2`      | Bimmer GT2         | RWD   | wide-body E92 GT2 racer from a CC BY Sketchfab model, clean livery                                 |
+| `subie_22b`       | Subaru WRX STI 22B | AWD   | 1998 22B coupe from a CC BY Sketchfab model, side swoosh                                           |
+| `zastava_101`     | Zastava 101        | FWD   | stock "Stojadin", body hand-built from dimensions and a blueprint                                  |
+| `zastava_rally`   | Zastava 101 Rally  | FWD   | the 101 as a two-door, 10 cm shorter, rally kit built in code, 1.4 turbo, test car                 |
+| `fiesta`          | Fiesta WRC         | AWD   | World Rally Car from a CC BY model with its cockpit, own rim and livery                            |
+| `citroen_c4`      | Citroen C4 WRC     | AWD   | 2007 World Rally Car from a CC BY model with its cockpit, own rim and livery                       |
+| `lancer_evo_6`    | Lancer EVO VI      | AWD   | 1999-style Lancer from a CC BY model with its cockpit, own rim and livery                          |
+| `ford_gt3`        | Ford Mustang GT3   | RWD   | 2024 GT3 racer from a CC BY model kept as is (own cockpit, lamps, rim), flat dark blue paint       |
+| `merc_190`        | Mercedes 190E      | RWD   | 2.5-16 Evolution from a CC BY model kept as is (own cockpit, lamps, rim), no badges, dark grey     |
+| `peugeot_206`     | Peugeot 206        | FWD   | tuned widebody 206 from a CC BY model kept as is (own cockpit, lamps, rim), flat paint             |
+| `audi_rs6`        | Audi RS6           | AWD   | C8 RS6 Avant from a CC BY model kept as is (own cockpit, lamps, rim), flat grey paint              |
+| `porsche_911_930` | Porsche 911 (930)  | RWD   | 1975 911 Turbo from a CC BY model (own lamps, rim), a cabin from a second one, cut panel gaps      |
+| `subie_wrx_sti`   | Subaru WRX STI     | AWD   | 2019 STI saloon from a CC BY model kept as is (own cockpit, lamps, rim), flat blue paint, released |
+| `pezetka`         | Fiat 126p          | RWD   | 1970s rear-engined city car from a CC BY model kept as is (own cockpit, lamps, rim), blue-grey     |
+| `audi_quatro_gto` | Audi Quattro GTO   | AWD   | 1989 IMSA GTO racer (five-cylinder turbo, 720 hp), own model built in code, test car               |
+| `norma_m20_fc`    | Norma M20 FC       | RWD   | open hill-climb prototype (V8, ~750 hp), own model built in code, red and yellow, test car         |
 
 - A car is `cars/<car>/<car>.ts` (a `CarDef`: physics + model + sound) with its README. A GLB in `public/models/cars/` replaces the
   car's own body (`cars/shared/car-gltf.ts`; credits in `public/models/CREDITS.md`). Imports: rally-car-import skill.
@@ -1269,14 +1270,12 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   Compile only there, not after each load phase: on a cold driver cache the D3D driver then stalls the first frames
   after the screen goes.
 - **Disk cache of generated data** (`world/gen-cache.ts`, IndexedDB `rally-gen` via `gen-cache-worker.ts`): what a load
-  generates (scatter chunks packed by `packObjects`, heightfield chunks, coarse terrain tiles, crop cards) is written after the load in idle time; the next load of that stage reads it back in the worker instead of generating. Keys start with the build id (`__BUILD_ID__`, new on every production build:
-  no stale entry after any code or map change) and the scope `<map>|<stage>|<season>` (what `new World` is built from);
-  other builds' entries are deleted on the next write, 4 stages kept. A read that fails or takes > 3 s generates.
-  Off unless Options -> Stage cache is on (`settings.stageCache`: it takes disk space; switching it off deletes the database)
-  or `?gencache=1` (on a dev server the only way, keyed by its start: restart it after a generator change). Stats:
-  `__rally.genCacheStats`.
+  generates (scatter chunks, heightfield chunks, coarse terrain tiles, crop cards) is written in idle time after it; the stage's next load reads it back in the worker. Keys start with the build id (`__BUILD_ID__`, new on every production build)
+  and the scope `<map>|<stage>|<season>`; other builds' entries are deleted on the next write, 4 stages kept.
+  Off unless Options -> Stage cache is on (`settings.stageCache`; switching it off deletes the database) or `?gencache=1` (on a
+  dev server the only way, keyed by its start). Stats: `__rally.genCacheStats`.
 - **What stands on the chunks is placed by a worker** (`world/placed-chunks.ts`; not on touch devices): one of its own while the
-  stage loads. What it has not placed the page does, in slices (`Scatter.chunkSteps`): the same objects.
+  stage loads. What it has not placed the page does, in slices (`Scatter.chunkSteps`).
 - Baked meshes are binary: a `*.data.ts` holds the numbers, its `*.data.bin` the packed meshes (`shared/data-bin.ts`,
   `scripts/data/data-bin.mjs`), fetched at the module's top level; a decoder reads a mesh through `dataView`.
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
@@ -1285,14 +1284,14 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   rest of the road mesh; `v2/net-geometry.ts` is what crosses over. No worker, or a silent one: the page runs the same code. Nothing
   under `netGeometry` may touch a canvas or a material. Its searches use `near-lists.ts`.
 - **Roads near the race first** (`NetworkDef.loadFirst`, an outline; Ajvatovci): only its roads are meshed at load. The rest
-  is built in ~512 m chunks (`v2/net-chunks.ts`) by the terrain worker when the camera comes near (`world/far-roads.ts`:
-  250 m in a race, 1.2 km in free drive), a mesh a frame. The network is solved whole: ground and drive never wait.
+  is built in ~512 m chunks (`v2/net-chunks.ts`) by the terrain worker in free drive, 1.2 km ahead of the camera (`world/far-roads.ts`),
+  a mesh a frame; a race never has them. On Low a race loads only those within 250 m of its road (`roadsWithin`). The network is solved whole: ground and drive never wait.
 - Every map samples its terrain tiles and the map of its tall plants (`plant-samples.ts`) in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`), with its own `World`:
-  1 m chunks and coarse tiles (`terrain-samples.ts`). The load asks for them before it builds the roads (`request`) and goes on once
-  they are there (`OPEN_GROUND` m out where the low-detail ground lies below). The page samples inline until the worker is ready, for a near
-  tile that is late, and at load on a map without that ground. The tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
-  One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It gets two jobs at a time: the WebGPU grass's tiles first, then the ground ahead of the car,
-  and last any tile coarser than the one already there (`TerrainRenderer.plan`). Until a
+  1 m chunks and coarse tiles (`terrain-samples.ts`). The load asks for them before the roads (`request`) and goes on once
+  they are there (`OPEN_GROUND` m out where the low-detail ground lies below). The page samples inline until the worker is ready, for a late
+  near tile, and at load on a map without that ground (the same tiles).
+  One worker: more busy threads cost frame time on a laptop. It gets two jobs at a time: the WebGPU grass's tiles, the ground ahead,
+  then any tile coarser than the one already there (`TerrainRenderer.plan`). Until a
   tile is in, road network (v2) maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
   roads opened as on the coarse tiles, sampled by the worker from the start outwards), less the chunks a streamed tile covers.
   Its index switches between two buffers (`SWAP_MS`): writing into a buffer the GPU still draws from stalls ANGLE.

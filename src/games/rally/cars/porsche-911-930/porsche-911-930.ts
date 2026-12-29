@@ -82,8 +82,8 @@ const BONNET_NUMBER = {
 };
 
 /**
- * Porsche 911 (930) (`porsche_911_930`) - the 1975 911 Turbo: a CC BY Sketchfab model kept as it is (flat paint, own lamps
- * and rim, no interior: tinted glass), mapped to game parts by material only (model.source.json). Test car (release.ts).
+ * Porsche 911 (930) (`porsche_911_930`) - the 1975 911 Turbo: a CC BY Sketchfab model (flat paint, own lamps and rim, a
+ * second model's cabin behind see-through glass), mapped to game parts by material, its shut lines rebuilt as panel gaps.
  */
 export const porsche911930: CarDef = {
   id: 'porsche_911_930',
@@ -97,6 +97,11 @@ export const porsche911930: CarDef = {
       label: '"Porsche 911 (930) Turbo 1975" by Lexyc16 (Sketchfab)',
       url: 'https://sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136',
       note: 'imported body, lamps and rim (converted + repainted), CC BY 4.0',
+    },
+    {
+      label: '"Porsche 911 Turbo 1980" by Maarten Leys (Sketchfab)',
+      url: 'https://sketchfab.com/3d-models/porsche-911-turbo-1980-d792213008744efa9253a9147523ca2d',
+      note: 'interior (seats, dash, steering wheel), simplified, CC BY 4.0',
     },
     {
       label: 'Porsche Classic - 911 Turbo (G model)',
@@ -271,6 +276,15 @@ export const porsche911930: CarDef = {
       damperOn: 'upright',
       driven: ['rear'],
     },
+    // A cabin from another 930 (model.source.json `interior`): see-through glass shows it.
+    glass: { color: 0x141c24, opacity: 0.55 },
+    // Seats, steering wheel and roof of that cabin (scripts/car-model/cockpit.py): where the crew sits.
+    cockpit: {
+      seat: { x: 0.36, cushion: 0.46, back: [-0.14, 0.55, -0.25, 1.0] },
+      wheel: { at: [0.39, 0.848, 0.537], r: 0.126, tilt: 17.1, pull: 0.04 },
+      roof: 1.24,
+      floor: 0.39,
+    },
     // Fallback body if the GLB can't load (and the street car of the city maps): profile.ts.
     profile,
     // Door plate by the rule (scripts/car-model/door-plate.py).
@@ -324,9 +338,14 @@ export const porsche911930: CarDef = {
     gltf: {
       file: 'porsche_911_930.glb',
       credit:
-        '"Porsche 911 (930) Turbo 1975" by Lexyc16, sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136, CC BY 4.0 (converted + repainted)',
+        '"Porsche 911 (930) Turbo 1975" by Lexyc16, sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136, CC BY 4.0 (converted + repainted); interior from "Porsche 911 Turbo 1980" by Maarten Leys, sketchfab.com/3d-models/porsche-911-turbo-1980-d792213008744efa9253a9147523ca2d, CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/)',
       autoFit: false,
       atlas: porscheLivery,
+      // The model's own reflector bowl and the bulb in it, behind the clear lens (glb-headlamps.py).
+      headBowls: true,
+      headBulbs: [[0.619, 0.666, 1.918]],
+      headScatter: ['headchrome'],
+      scatterLevel: 0.5,
     },
   },
 };

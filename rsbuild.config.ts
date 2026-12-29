@@ -9,7 +9,12 @@ import { fileURLToPath } from 'node:url';
 import { meshoptGlb } from './scripts/car-model/glb-meshopt.mjs';
 import { resolveGamePage, type GameManifest } from './src/portal/manifest';
 import { GAME_LIST } from './src/portal/release';
-import { robotsTxt, sitemapUrls, sitemapXml } from './src/portal/sitemap';
+import {
+  llmsTxt,
+  robotsTxt,
+  sitemapUrls,
+  sitemapXml,
+} from './src/portal/sitemap';
 import {
   gameJsonLd,
   gameUrl,
@@ -85,6 +90,39 @@ const gamePublicFiles: Record<
   ],
 };
 
+/**
+ * UI fonts a game's play page fetches along with the HTML. Left to the stylesheet they are only asked for once the menu is
+ * on screen, which then shows the system font for a moment. File names are unhashed (output.filename.font).
+ */
+const gameFonts: Record<string, string[]> = {
+  rally: [
+    'barlow-condensed-latin-600-normal',
+    'barlow-condensed-latin-700-normal',
+    'barlow-condensed-latin-700-italic',
+    'barlow-condensed-latin-800-italic',
+    'barlow-latin-500-normal',
+    'barlow-latin-600-normal',
+  ],
+};
+
+function fontPreloads(game: string) {
+  return (gameFonts[game] ?? []).map((name) => {
+    const file = path.join(gamesDir, game, 'assets/fonts', `${name}.woff2`);
+    if (!fs.existsSync(file)) throw new Error(`missing font ${file}`);
+    return {
+      tag: 'link',
+      attrs: {
+        rel: 'preload',
+        href: `static/font/${name}.woff2`,
+        as: 'font',
+        type: 'font/woff2',
+        // Fonts are always fetched in CORS mode: without it the file downloads twice.
+        crossorigin: true,
+      },
+    };
+  });
+}
+
 const NO_ZOOM_VIEWPORT =
   'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
 
@@ -150,7 +188,7 @@ const portalMeta = {
   'twitter:card': 'summary_large_image',
 };
 
-/** sitemap.xml + robots.txt next to the portal's index.html (src/portal/sitemap.ts). */
+/** sitemap.xml, robots.txt + llms.txt next to the portal's index.html (src/portal/sitemap.ts). */
 const sitemapPlugin: RsbuildPlugin = {
   name: 'mini-games:sitemap',
   setup(api) {
@@ -163,6 +201,12 @@ const sitemapPlugin: RsbuildPlugin = {
       compilation.emitAsset(
         'robots.txt',
         new sources.RawSource(robotsTxt(PORTAL_URL)),
+      );
+      compilation.emitAsset(
+        'llms.txt',
+        new sources.RawSource(
+          llmsTxt(manifests, GAME_LIST, PORTAL_URL, PORTAL_DESCRIPTION),
+        ),
       );
     });
   },
@@ -291,6 +335,8 @@ function gameEnvironment(m: GameManifest): EnvironmentConfig {
           entryName === 'index'
             ? [
                 ...tags,
+                // After <meta charset>, which must stay in the first 1 KB of the page.
+                ...fontPreloads(m.id),
                 {
                   tag: 'link',
                   attrs: { rel: 'canonical', href: gameUrl(PORTAL_URL, m) },

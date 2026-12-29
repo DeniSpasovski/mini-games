@@ -10,6 +10,7 @@ import {
   Vector3,
   Vector4,
   type WebGLRenderer,
+  type Matrix4,
 } from 'three';
 import { urlParam } from '../engine/url-param';
 import { drawnBy, StatsOverlay } from '../../../shared/stats-overlay';
@@ -64,12 +65,12 @@ import { TYRES, wetTyre, type TyreId } from '../physics/tyres';
 import type { GearingId, SetupId } from '../physics/types';
 import { PHYSICS_HZ, Vehicle } from '../physics/vehicle';
 import { isTestCar, isTestStage, TEST_NOTE } from '../release';
-import { getAssetMeta } from '../assets/catalog';
-import { Breakables } from '../world/breakables';
+import { Breakables, breakableOf } from '../world/breakables';
+import { moveBoard } from '../world/stage-sign-mesh';
 import { PeopleAnimator } from '../world/people-anim';
 import { FarRoads } from '../world/far-roads';
 import { DistanceCull } from '../world/distance-cull';
-import { batchRoad } from '../world/static-batch';
+import { batchRoad, releaseStaticRoad } from '../world/static-batch';
 import { prefetchTextures, rememberTextures } from '../engine/texture-prefetch';
 import { isTouchDevice } from './touch-controls';
 import { warmLevels } from '../world/people-warm';
@@ -99,7 +100,7 @@ import { TerrainRenderer } from '../world/terrain-renderer';
 import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import type { GpuGrass } from '../engine/gpu/grass';
 import { GrassField } from '../world/gpu-grass-field';
-import { setGpuGrass } from '../world/scatter';
+import { setGpuGrass, type ScatterInstance } from '../world/scatter';
 import { shaderGrass } from '../world/shader-grass';
 import { CanopyShadows } from '../world/canopy-shadows';
 import { TrunkShade } from '../world/trunk-shade';
@@ -240,8 +241,7 @@ const NEAR_FADE = 30;
 const SHADOW_OVERLAP = 35;
 /** Trees farther than this from the stage road (m) are only ever impostors (trees/draw.ts `fakeFrom`). */
 const FAKE_TREES_FROM = 250;
-/** Side roads that did not load with the stage are built when the camera is this close (m): in a race, in free drive. */
-const FAR_ROADS_RACE = 250;
+/** Free drive builds the side roads that did not load with the stage when the camera is this close (m). */
 const FAR_ROADS_FREE = 1200;
 /** A gantry clock is redrawn only while the camera is this close to it (m): each redraw uploads a texture. */
 const CLOCK_NEAR = 400;
@@ -564,6 +564,7 @@ export class RallyGame {
       season: this.season,
       gpuGrass,
       shaderGrass: shaderGrass(),
+      roadsWithin: this.freeDrive ? undefined : opts.quality.roadsWithin,
     };
     this.terrainJobs = new TerrainJobs(scope);
     if (opts.map.network) this.roadNetwork = this.terrainJobs.network();
@@ -583,6 +584,7 @@ export class RallyGame {
         season: this.season,
       },
     );
+    if (this.world.gen.net) this.world.gen.net.loadWithin = scope.roadsWithin;
     // (once the network is there: before, a second worker takes the processor from what the page waits for)
     void Promise.resolve(this.roadNetwork).then(() => {
       if (isTouchDevice()) return;
@@ -667,6 +669,7 @@ export class RallyGame {
       this.opts.quality.treePictureLayers,
       this.opts.quality.fineTrees,
       this.world.map.country,
+      this.opts.quality.treePictureSkip,
     );
 
     const spawn = this.world.spawn(this.opts.spawn);
@@ -713,12 +716,14 @@ export class RallyGame {
     // material instead of a draw per tile (world/static-batch.ts). Not the gantries / signs / cable cars (own
     // textures or moving parts).
     batchRoad(road);
+    if (!gpuBackend() && (q.name === 'low' || isTouchDevice()))
+      releaseStaticRoad(road);
     // Whole-map meshes: nothing past the streamed terrain (no ground under them there).
     this.roadCull = new DistanceCull(road, q.viewDistance);
-    // The roads a race does not come to are built when the car is near one (free drive: well before it gets there).
+    // The roads a race does not come to are built in free drive alone, well before the car gets there.
     this.farRoads = new FarRoads(
       this.world,
-      this.freeDrive ? FAR_ROADS_FREE : FAR_ROADS_RACE,
+      this.freeDrive ? FAR_ROADS_FREE : 0,
       this.roadCull,
       this.terrainJobs,
     );
@@ -886,8 +891,10 @@ export class RallyGame {
         q.farShadowExtent,
       );
     setForest(forestColor(this.treeLibrary), forestDistance);
-    this.breakables = new Breakables(this.world.scatter, (x, z) =>
-      this.world.heightAt(x, z),
+    this.breakables = new Breakables(
+      this.world.scatter,
+      (x, z) => this.world.heightAt(x, z),
+      this.world.signs.boards.flatMap((b) => b.stand ?? []),
     );
     await bakeCropCards(this.renderer); // field crop cards (baked once per page)
     await plantSheetsReady(assetIds(this.world)); // the grass / weed / reed atlases
@@ -1467,7 +1474,7 @@ export class RallyGame {
     this.tyreMarks?.breakStrips();
     this.resetTyreDust();
     this.rig.snap();
-    this.breakables.reset((inst) => this.streamer.setMatrix(inst, null));
+    this.breakables.reset((inst) => this.drawBreakable(inst, null));
     this.people.reset((inst, m) => this.streamer.setMatrix(inst, m));
     if (this.freeDrive) {
       this.stage.freeDrive();
@@ -1965,7 +1972,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     // The replay draws its own marks and dust from its start (no doubled marks over the run's).
     this.tyreMarks.clear();
     this.resetTyreDust();
-    this.breakables.reset((inst) => this.streamer.setMatrix(inst, null));
+    this.breakables.reset((inst) => this.drawBreakable(inst, null));
     this.hud.el.classList.add('replay');
     this.audio.setPaused(false);
     this.onReplayChange?.(true);
@@ -2374,7 +2381,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     this.input.poll();
     r.advance(dt);
     if (r.jumped && r.wentBack) {
-      this.breakables.reset((inst) => this.streamer.setMatrix(inst, null));
+      this.breakables.reset((inst) => this.drawBreakable(inst, null));
       this.tyreMarks.clear();
       this.resetTyreDust();
     }
@@ -3201,7 +3208,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     });
     // Sturdy breakables (chevrons, sand drums) take a bit of speed off the car; a drum also bursts into sand.
     for (const inst of hits) {
-      const b = getAssetMeta(inst.asset).breakable;
+      const b = breakableOf(inst);
       if (b?.slow) v.velocity.multiplyScalar(b.slow);
       if (b?.burst === 'sand')
         emitSandBurst(
@@ -3229,7 +3236,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         this.opts.quality.particles / 2000,
       );
     }
-    this.breakables.update(dt, (inst, m) => this.streamer.setMatrix(inst, m));
+    this.breakables.update(dt, (inst, m) => this.drawBreakable(inst, m));
+  }
+
+  /** A moved breakable's matrix (null = standing again): a split board's own mesh, else the streamed instance. */
+  private drawBreakable(inst: ScatterInstance, m: Matrix4 | null): void {
+    if (!moveBoard(inst, m)) this.streamer.setMatrix(inst, m);
   }
 
   /**

@@ -1,11 +1,12 @@
 /* UI tokens + fonts shared by menu.css and hud.css (the "Stage Board" look): no literal colours in those files. */
 
-/* Barlow + Barlow Condensed (SIL OFL 1.1, assets/fonts/OFL.txt), self-hosted: latin + latin-ext subsets. */
+/* Barlow + Barlow Condensed (SIL OFL 1.1, assets/fonts/OFL.txt), self-hosted: latin + latin-ext subsets.
+   `block`, not `swap`: the system font never flashes. The play page preloads the latin cuts (rsbuild.config.ts). */
 @font-face {
   font-family: 'Barlow Condensed';
   font-style: normal;
   font-weight: 600;
-  font-display: swap;
+  font-display: block;
   src: url('../assets/fonts/barlow-condensed-latin-600-normal.woff2')
     format('woff2');
   unicode-range:
@@ -17,7 +18,7 @@
   font-family: 'Barlow Condensed';
   font-style: normal;
   font-weight: 600;
-  font-display: swap;
+  font-display: block;
   src: url('../assets/fonts/barlow-condensed-latin-ext-600-normal.woff2')
     format('woff2');
   unicode-range:
@@ -29,7 +30,7 @@
   font-family: 'Barlow Condensed';
   font-style: normal;
   font-weight: 700;
-  font-display: swap;
+  font-display: block;
   src: url('../assets/fonts/barlow-condensed-latin-700-normal.woff2')
     format('woff2');
   unicode-range:
@@ -41,7 +42,7 @@
   font-family: 'Barlow Condensed';
   font-style: normal;
   font-weight: 700;
-  font-display: swap;
+  font-display: block;
   src: url('../assets/fonts/barlow-condensed-latin-ext-700-normal.woff2')
     format('woff2');
   unicode-range:
@@ -53,7 +54,7 @@
   font-family: 'Barlow Condensed';
   font-style: italic;
   font-weight: 700;
-  font-display: swap;
+  font-display: block;
   src: url('../assets/fonts/barlow-condensed-latin-700-italic.woff2')
     format('woff2');
   unicode-range:
@@ -65,7 +66,7 @@
   font-family: 'Barlow Condensed';
   font-style: italic;
   font-weight: 700;
-  font-display: swap;
+  font-display: block;
   src: url('../assets/fonts/barlow-condensed-latin-ext-700-italic.woff2')
     format('woff2');
   unicode-range:
@@ -77,7 +78,7 @@
   font-family: 'Barlow Condensed';
   font-style: italic;
   font-weight: 800;
-  font-display: swap;
+  font-display: block;
   src: url('../assets/fonts/barlow-condensed-latin-800-italic.woff2')
     format('woff2');
   unicode-range:
@@ -89,7 +90,7 @@
   font-family: 'Barlow Condensed';
   font-style: italic;
   font-weight: 800;
-  font-display: swap;
+  font-display: block;
   src: url('../assets/fonts/barlow-condensed-latin-ext-800-italic.woff2')
     format('woff2');
   unicode-range:
@@ -102,7 +103,7 @@
   font-family: 'Barlow';
   font-style: normal;
   font-weight: 400 500;
-  font-display: swap;
+  font-display: block;
   src: url('../assets/fonts/barlow-latin-500-normal.woff2') format('woff2');
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
@@ -113,7 +114,7 @@
   font-family: 'Barlow';
   font-style: normal;
   font-weight: 400 500;
-  font-display: swap;
+  font-display: block;
   src: url('../assets/fonts/barlow-latin-ext-500-normal.woff2') format('woff2');
   unicode-range:
     U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
@@ -124,7 +125,7 @@
   font-family: 'Barlow';
   font-style: normal;
   font-weight: 600 800;
-  font-display: swap;
+  font-display: block;
   src: url('../assets/fonts/barlow-latin-600-normal.woff2') format('woff2');
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
@@ -135,7 +136,7 @@
   font-family: 'Barlow';
   font-style: normal;
   font-weight: 600 800;
-  font-display: swap;
+  font-display: block;
   src: url('../assets/fonts/barlow-latin-ext-600-normal.woff2') format('woff2');
   unicode-range:
     U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
