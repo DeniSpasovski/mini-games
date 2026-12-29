@@ -201,6 +201,8 @@ export interface CarModelDef {
    * no `gltf`, and the stand-in while / if the GLB fails.
    */
   custom?: CarCustomBody;
+  /** Credit of a third-party part on a car without a `gltf` (car viewer; a `gltf` has its own). */
+  credit?: string;
   /** Boxy side-outline extrusion: the fallback body of an imported car without a hand-built one. */
   profile?: CarProfile;
   /**

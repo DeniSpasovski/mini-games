@@ -10,9 +10,11 @@ import {
   type Material,
   type Matrix4,
   type Vector3,
+  NearestFilter,
 } from 'three';
 import { gpuAlso, gpuMaterial } from '../../engine/gpu/switch';
 import { addWorldUniforms } from '../../engine/world-shading';
+import { CABIN_SWATCHES, SWATCH_SLOTS } from './cabin-swatches';
 
 /**
  * Materials for the named parts of an imported body (scripts/car-model/segment-stl.py
@@ -79,6 +81,7 @@ export type PartName =
   | 'interior'
   | 'interiorgrey'
   | 'cage'
+  | 'cabin'
   | 'coilover'
   | 'lampcup'
   | 'lampbulb';
@@ -2398,6 +2401,35 @@ const BUILDERS: Record<PartName, () => Material> = {
   /** The same cockpit in a lighter grey-beige (Fiat 126p): the seats and floor read through tinted glass. */
   interiorgrey: () =>
     new MeshStandardMaterial({ color: 0x7a766d, roughness: 0.9 }),
+  /** Every plain finish of a code-built cabin in one material, picked by UV (cabin-swatches.ts). */
+  cabin: () => {
+    const strip = (color: boolean) => {
+      const t = canvas(
+        SWATCH_SLOTS,
+        1,
+        (g) =>
+          Object.values(CABIN_SWATCHES).forEach(([c, rough, metal], i) => {
+            g.fillStyle = color
+              ? `#${c.toString(16).padStart(6, '0')}`
+              : `rgb(0 ${Math.round(rough * 255)} ${Math.round(metal * 255)})`;
+            g.fillRect(i, 0, 1, 1);
+          }),
+        color,
+      );
+      t.magFilter = t.minFilter = NearestFilter;
+      t.generateMipmaps = false;
+      return t;
+    };
+    const finish = strip(false);
+    return new MeshStandardMaterial({
+      map: strip(true),
+      roughness: 1,
+      roughnessMap: finish,
+      metalness: 1,
+      metalnessMap: finish,
+      envMapIntensity: 0.8,
+    });
+  },
   /** Roll cage of an imported cockpit: light grey like the procedural cars' cage (car-model.ts cageMat). */
   cage: () =>
     new MeshStandardMaterial({
