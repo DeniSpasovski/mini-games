@@ -4,7 +4,7 @@ corners were measured from several photos at once (looked at and measured, never
 come from the maker's drawing.
 
 Drawing frame: x = left, y = up from the ground, z = forward with z = 0 at the FRONT AXLE (build.py shifts the result so
-the game's z = 0 is the centre of mass). Overall: splitter z 1.02 .. wing -3.62, 1.87 m wide, wheelbase 2.735 m.
+the game's z = 0 is the centre of mass). Overall: splitter z 1.0 .. wing -3.7, body 1.86 m wide, wing 2.02 m, wheelbase 2.735 m.
 
 Volumes: nose + tub + engine cover (one section with a crisp knee along the stripe), flanks from the swept lip up to
 it, front wings, side pods + rear deck, rear wings, air box, roll hoop fairings. `shade_ops` = the skin before its
