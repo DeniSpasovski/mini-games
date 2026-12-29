@@ -309,10 +309,13 @@ export const fiesta: CarDef = {
       matte: false,
       atlas: fiestaLivery,
       liveryParts: ['wingblue', 'winggreen'],
-      // The real lamp is a dark housing with two lights, not the drawn map: the outer bulb in its chrome reflector and the
-      // inner module (just ahead of its chrome face, so the face is lit from it rather than a flat lit plate).
-      lampParts: { headlight: 'chrome', lenscover: 'lensclear' },
-      lampBody: true,
+      // The real lamp is a dark housing with separate lights, not the drawn map: the outer bulb in its chrome reflector and
+      // the inner module with its two round projectors (built parts in model.source.json).
+      lampParts: {
+        headlight: 'chrome',
+        lenscover: 'lensclear',
+        lamphousing: 'lampback',
+      },
       headBowls: true,
       headBulbs: [
         [0.697, 0.705, 1.497],
