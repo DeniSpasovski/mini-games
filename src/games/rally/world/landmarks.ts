@@ -4,6 +4,8 @@ import { kewBuildingsLandmark } from '../maps/jackie/landmarks/kew-blocks';
 import { startRowLandmark } from '../maps/ajvatovci/start-row';
 import { stationLandmark } from '../maps/ajvatovci/station';
 import { villageFarmsLandmark } from '../maps/ajvatovci/farms';
+import { petrolLandmark } from '../maps/ajvatovci/petrol';
+import { resortLandmark } from '../maps/ajvatovci/resort';
 import { glasbachJunctionLandmark } from '../maps/glasbach/junction';
 import { glasbachVillageLandmark } from '../maps/glasbach/village';
 import { propertiesLandmark } from '../maps/petralica/properties';
@@ -62,6 +64,8 @@ const REGISTRY: Record<string, Landmark> = {
   [hilltopLandmark.id]: hilltopLandmark,
   [stationLandmark.id]: stationLandmark,
   [villageFarmsLandmark.id]: villageFarmsLandmark,
+  [petrolLandmark.id]: petrolLandmark,
+  [resortLandmark.id]: resortLandmark,
   [propertiesLandmark.id]: propertiesLandmark,
   [glasbachVillageLandmark.id]: glasbachVillageLandmark,
   [glasbachJunctionLandmark.id]: glasbachJunctionLandmark,

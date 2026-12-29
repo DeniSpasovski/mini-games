@@ -88,8 +88,13 @@ export class FarGround {
     this.strips.sort((a, b) => far(a) - far(b));
   }
 
-  /** Sends the next strip once the worker is ready and the last one is in; uploads what changed. */
-  update(): void {
+  /** Every strip is in, or cannot be had. */
+  get whole(): boolean {
+    return !this.inflight && (!this.strips.length || this.jobs.failed);
+  }
+
+  /** Sends the next strip once the worker is ready and the last one is in; `all`: and the rest after it (the load). */
+  sample(all = false): void {
     if (!this.inflight && this.strips.length && this.jobs.ready) {
       const s = this.strips.shift()!;
       const r0 = s * STRIP_ROWS;
@@ -106,10 +111,18 @@ export class FarGround {
           chunkStep: this.q,
           // (roads opened as on the coarse tiles: a far ground with none stood up to 5 m over Jackie's sunken roads)
         },
-        (r) => this.put(s, r0 * this.q, nz, r),
+        (r) => {
+          this.put(s, r0 * this.q, nz, r);
+          if (all) this.sample(true);
+        },
       );
       if (!sent) this.inflight = false;
     }
+  }
+
+  /** The next strip, and the upload of what changed. */
+  update(): void {
+    this.sample();
     const now = performance.now();
     if (this.dirty && now - this.swapped >= SWAP_MS) {
       this.dirty = false;
