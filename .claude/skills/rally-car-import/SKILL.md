@@ -138,7 +138,8 @@ A print STL is one shell: `orient-tilted-stl.py` and `segment-stl.py` take the p
 - **Lamps:** fit the art to the part's own outline, drawn in its wrap UV space. That alignment is what makes a car recognisable from the
   front. Depth in a lamp comes from modelled bowls, or a parallax barrel in the material (`lampDepth`; `facing: -1` for rear lamps).
 - **Materials** by name in `cars/shared/part-materials.ts`, never per-car material code. Clearcoat on dark parts reflects the sky and
-  reads grey: `clearcoat` <= 0.6 and `envMapIntensity` about 0.5 on blacks and carbon. Caliper and damper colours come from the
+  reads grey: `clearcoat` <= 0.6 and `envMapIntensity` about 0.5 on blacks and carbon. An opaque part of one colour is joined with the others and costs no draw of its own
+  (`join-parts.ts`); each textured, lit or see-through one does. Caliper and damper colours come from the
   CarDef (`rim.caliper`, `false` = none; `suspension.damper`).
 - **Check each part close up** in the viewer, the arches with the wheels hidden (`tyres=0&rims=0`), and compare the borders in `view-glb.py`
   with the preview of the source.

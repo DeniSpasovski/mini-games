@@ -11,6 +11,7 @@ import {
   Vector3,
 } from 'three';
 import type { CarPhysicsDef, SetupPreset } from '../../physics/types';
+import { joinPieces } from './join-parts';
 import { buildCoilover, SUSPENSION_STYLE_COLORS } from './suspension-mesh';
 import type { SuspensionStyle } from './suspension-mesh';
 
@@ -68,7 +69,8 @@ export class CornerSuspension {
   private jointCount = 0;
   private front: InstancedMesh[];
   private rear: InstancedMesh[];
-  private springs: MeshStandardMaterial[] = [];
+  /** (`joinPieces`) */
+  private materials: MeshStandardMaterial[] = [];
   private geoms: BufferGeometry[] = [];
   private unitLength: [number, number];
   private m = new Matrix4();
@@ -107,7 +109,20 @@ export class CornerSuspension {
         roughness: 0.45,
         metalness: 0.5,
       });
-      this.springs.push(spring);
+      // One draw a pair of units instead of three.
+      const joined = joinPieces([
+        [u.body, body],
+        [u.chrome, chromeMat],
+        [u.spring, spring],
+      ]);
+      if (joined) {
+        this.geoms.push(joined.geometry);
+        this.materials.push(joined.material);
+        return {
+          length: u.length,
+          meshes: [this.mesh(joined.geometry, joined.material, 2)],
+        };
+      }
       return {
         length: u.length,
         meshes: [
@@ -139,11 +154,6 @@ export class CornerSuspension {
     im.frustumCulled = false;
     this.group.add(im);
     return im;
-  }
-
-  /** Spring colour of the set-up (yellow / orange / red). */
-  setSpringColor(hex: number): void {
-    for (const s of this.springs) s.color.set(hex);
   }
 
   private rod(a: Vector3, b: Vector3, r: number): void {
@@ -316,5 +326,6 @@ export class CornerSuspension {
 
   dispose(): void {
     for (const g of this.geoms) g.dispose();
+    for (const m of this.materials) m.dispose();
   }
 }
