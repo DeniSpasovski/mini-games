@@ -1628,6 +1628,7 @@ export class CarModel {
     this.addHalos(
       bulbLit ? redLamps.filter((m) => m.visible) : redLamps,
       amberLenses,
+      bulbLit ? redLamps.filter((m) => !m.visible) : [],
     );
     this.addHeadHalos(headMeshes);
     this.brakeLevel = -1;
@@ -2101,7 +2102,11 @@ export class CarModel {
   }
 
   /** The glow round the red lamp meshes (own glow maps: once a lamp sheet has loaded). */
-  private addHalos(redLamps: Mesh[], amberLenses: Mesh[]): void {
+  private addHalos(
+    redLamps: Mesh[],
+    amberLenses: Mesh[],
+    standIns: Mesh[],
+  ): void {
     this.halos?.dispose();
     this.halos = undefined;
     this.reverseHalos?.dispose();
@@ -2125,6 +2130,13 @@ export class CarModel {
       );
       this.body.add(this.halos.group);
       const tail = this.halos.mount(this.body.matrix, true);
+      // The light a tail lamp throws starts behind the body (the stand-in lamps' face), or it lights the bumper from inside.
+      if (tail)
+        for (const m of standIns) {
+          const face = new Box3().setFromObject(m);
+          face.applyMatrix4(this.root.matrixWorld.clone().invert());
+          tail.z = Math.min(tail.z, face.min.z);
+        }
       // No running lamp boxes (brake-only ones are left out): no mount, not the last build's.
       this.taillampMount = tail;
       if (tail) for (const f of this.taillampListeners) f(tail);
