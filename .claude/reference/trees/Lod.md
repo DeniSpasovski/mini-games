@@ -34,7 +34,7 @@ A fine tree whole is five to eight times the triangles of a plain one, so WebGPU
 - A twig's ring has as many sides as its width on the screen needs: a flat strip turned to the camera up to 2.5 pixels, then 3 or 4 sides, 6 up to 18 pixels, and all its own past that. They are an even choice of its own corners, so nothing moves when the number changes.
 - Leaves thin out from 30 m, to 60% at the edge of the near range, by the order the sprites already thin in ([Foliage.simplification](./Foliage.md#simplification)).
 - The near range reaches past the full-detail distance to the end of its thinning: 100 m in the forest, 160 m for the first row.
-- The lists have a fixed size. When a view would overflow one, its draw stops at the end of the list; it never writes past it.
+- The lists have a fixed size, and nothing is written past the end of one. A view that asks for more leaf cards than fit (a planted pine stand asks for four times as many) thins them all, the nearest last: what the last frame asked for sets the share kept. Without that whole trees stood bare. Branches past the end of theirs are left out.
 - Shadows and the levels past the near range are not listed by the piece, but their leaves are read from the same cards. `?pieces=0` draws the fine trees whole, to compare.
 - The shapes and leaf atlases live on the graphics card alone: once uploaded, the page's own copies are let go (`handOver`, `TreeLibrary.release`). A shape cannot be read or uploaded again after that.
 
