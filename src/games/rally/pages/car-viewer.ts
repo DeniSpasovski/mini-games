@@ -812,7 +812,9 @@ function updateSpecs(): void {
   const credit =
     def.model.gltf && hasImportedModel(def) && !state.fallback
       ? `<small>Model: ${def.model.gltf.credit}</small>`
-      : '';
+      : def.model.credit
+        ? `<small>${def.model.credit}</small>`
+        : '';
   testDrive.innerHTML = `<a href="./?car=${def.id}&livery=${shownLivery()}&spawn=pad">▶ Test drive on the pad</a> · <a href="./?car=${def.id}&livery=${shownLivery()}">on a stage</a>${credit}`;
 }
 

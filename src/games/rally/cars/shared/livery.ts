@@ -33,7 +33,9 @@ export type LiveryDesign =
   /** Light blue fading to purple, torn black panels with paint runs (WRX STI). */
   | 'fade'
   /** White, yellow along the sills and over the rear quarters, black, grey and red bars (both Audis). */
-  | 'bars';
+  | 'bars'
+  /** White, teal and navy wedges along the doors, chevrons into a blue tail (Zastava Rally). */
+  | 'shards';
 
 /** One entry of a car's livery menu: a livery, or a plain colour the car (or its maker) was sold in. */
 export interface CarPaint {
