@@ -15,7 +15,7 @@ import { run, softEdge, type Lift } from './runs';
 
 /**
  * The market's yard, 75 cm under the main road: the stone wall that holds the road's verge, the kiosk, the
- * trailer behind the tractor, the heap of firewood.
+ * heap of firewood.
  */
 
 /** The kiosk: its front (window, door, awning) to the yard at -x, orange sheet to the road at +z. */
@@ -109,55 +109,6 @@ export function kiosk(l: Local, { b }: House, site: Site): void {
     );
   for (const z of [-0.38, -0.05, 0.28])
     l.box('timber', [0.025, 0.05, z], [0.11, 1.2, z + 0.1], '#a88b64', lean);
-}
-
-/** A farm trailer (3.2 x 1.7 m) with board sides, its bar out at +x. */
-export function trailer(l: Local): void {
-  const [W, D] = [1.6, 0.85];
-  const wood = '#7d5a45';
-  const iron = '#4a3b33';
-  l.box('metal', [-W, 0.66, -0.35], [W, 0.76, -0.27], iron);
-  l.box('metal', [-W, 0.66, 0.27], [W, 0.76, 0.35], iron);
-  l.box('timber', [-W, 0.76, -D], [W, 0.82, D], '#6d5a4a');
-  for (const s of [1, -1]) {
-    for (const y of [0.84, 1.04])
-      l.box('timber', [-W, y, s * D - 0.02], [W, y + 0.18, s * D + 0.02], wood);
-    for (const x of [-W, -0.5, 0.5, W])
-      l.box(
-        'metal',
-        [x - 0.03, 0.7, s * D - 0.045],
-        [x + 0.03, 1.24, s * D + 0.045],
-        iron,
-      );
-    for (const y of [0.84, 1.04])
-      l.box('timber', [s * W - 0.02, y, -D], [s * W + 0.02, y + 0.18, D], wood);
-  }
-  for (const x of [-1, 1]) {
-    l.box('metal', [x - 0.04, 0.3, -0.7], [x + 0.04, 0.38, 0.7], iron);
-    for (const z of [-0.7, 0.7]) {
-      const wheel = (r: number, w: number) =>
-        new CylinderGeometry(r, r, w, 18)
-          .rotateX(Math.PI / 2)
-          .translate(x, 0.34, z);
-      l.add('paint', wheel(0.34, 0.17), '#1f1e1d');
-      l.add('metal', wheel(0.19, 0.18), '#7c3b2c');
-    }
-    for (const z of [-0.3, 0.3])
-      l.box(
-        'metal',
-        [x - 0.05, 0.36, z - 0.04],
-        [x + 0.05, 0.68, z + 0.04],
-        iron,
-      );
-  }
-  l.box('metal', [W - 0.4, 0.5, -0.04], [W + 0.9, 0.57, 0.04], iron);
-  // Leaves and cuttings from the yard in it.
-  l.box(
-    'timber',
-    [-W + 0.05, 0.82, -D + 0.05],
-    [W - 0.05, 0.98, D - 0.05],
-    '#6f6236',
-  );
 }
 
 /** Split logs tipped in a heap, bark on the outside. */

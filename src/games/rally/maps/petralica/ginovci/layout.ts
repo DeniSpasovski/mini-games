@@ -5,9 +5,9 @@ import data from '../data.json';
 import { VILLAGE_ID } from '../village';
 
 /**
- * Ginovci round the start: the old main road behind it and the first 230 m of the village street, laid out by eye from
- * aerial and street-level photos. World metres (x east, z south). Pure: no three.js. `s` = metres along the stage from
- * the junction (the start line is at 40), `t` = metres to the left of its middle line.
+ * Ginovci round the start: the old main road behind it and the first 230 m of the village street (its power poles run on
+ * to 1 km), laid out by eye from aerial and street-level photos. World metres (x east, z south). Pure: no three.js.
+ * `s` = metres along the stage from the junction (the start line is at 40), `t` = metres to the left of its middle line.
  */
 
 export type P = [number, number];
@@ -156,9 +156,8 @@ export const APRON: P[] = [
   return [p.x, p.z];
 });
 
-/** The old tractor before the kiosk, behind the timekeepers' tent, its nose to the street; its trailer still hitched. */
+/** The old tractor before the kiosk, behind the timekeepers' tent, its nose to the street. */
 export const TRACTOR = { x: -1295.6, z: 3869.3, yaw: Math.PI - 0.1 };
-export const TRAILER = { x: -1291.3, z: 3868.9, yaw: Math.PI - 0.08 };
 
 /** The heap of split logs at the end of the canal's railing. */
 export const HEAP: P = [-1304.1, 3868.4];
@@ -301,6 +300,8 @@ export interface FenceRun {
   to: number;
   kind: FenceKind;
   gates?: number[];
+  /** Mesh only: green, on a low concrete base. */
+  base?: boolean;
 }
 
 /**
@@ -344,13 +345,31 @@ export interface Pole {
 }
 
 /** Along the street, on its left past the corner pole on its right; concrete with a lamp and older wooden ones between. */
-const STREET_POLES = [13.9, 47, 78, 107, 138, 170, 202, 234, 268, 302, 336].map(
-  (s, i): Pole => {
-    const p = streetAt(s, i ? POLE_T : -3.5);
-    const wood = i % 3 === 2;
-    return { ...p, kind: wood ? 'wood' : 'concrete', lamp: !wood };
-  },
-);
+const STREET_POLES = [
+  13.9, 47, 78, 107, 138, 170, 202, 234, 266, 302, 336, 370, 403, 435, 468, 502,
+  535, 569, 603, 637, 671, 705, 755, 782, 818, 852, 880,
+].map((s, i): Pole => {
+  const p = streetAt(s, i ? POLE_T : -3.5);
+  const wood = i % 3 === 2;
+  return { ...p, kind: wood ? 'wood' : 'concrete', lamp: !wood && s < 860 };
+});
+
+/** From the last of them over the road and up its right, away over the pasture before the motorway. */
+const PASTURE_POLES: Pole[] = [
+  STREET_POLES[STREET_POLES.length - 1],
+  ...[
+    [896, -9.5],
+    [932, -9.5],
+    [968, -9.5],
+    [1000, -14],
+    [1026, -34],
+    [1040, -64],
+  ].map(([s, t], i): Pole => ({
+    ...streetAt(s, t),
+    kind: i % 3 === 1 ? 'concrete' : 'wood',
+    lamp: false,
+  })),
+];
 
 /** Along the north side of the main road, clear of the lay-by and the mouths of the lanes. */
 const MAIN_POLES = [
@@ -368,7 +387,8 @@ const MAIN_POLES = [
   };
 });
 
-export const POLE_LINES: Pole[][] = [STREET_POLES, MAIN_POLES];
+export const POLE_LINES: Pole[][] = [STREET_POLES, MAIN_POLES, PASTURE_POLES];
+export const POLES = [...new Set(POLE_LINES.flat())];
 /** The one on the right of the street's mouth, by the timekeepers' tent. */
 export const CORNER_POLE = STREET_POLES[0];
 

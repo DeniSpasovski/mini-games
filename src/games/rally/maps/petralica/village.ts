@@ -81,13 +81,13 @@ export const villageLawns = (data.lawns as number[][]).map((pts) => ({
   wet: 0.55,
 }));
 
+/** The houses placed by hand. */
+export const villageHouses = (data.rows as Row[]).map(placed);
+
 export function villageBuildings(
   baked: BuildingDef[],
   route: [number, number][],
 ): BuildingDef[] {
   const stage = route.filter((_, i) => i % 40 === 0);
-  return [
-    ...baked.filter((b) => keep(b, stage)),
-    ...(data.rows as Row[]).map(placed),
-  ];
+  return [...baked.filter((b) => keep(b, stage)), ...villageHouses];
 }

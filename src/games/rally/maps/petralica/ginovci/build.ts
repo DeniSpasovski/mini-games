@@ -13,16 +13,13 @@ import { Local, type V3 } from '../../ajvatovci/hilltop/build/shapes';
 import { Bucket, Frame } from '../../ajvatovci/start-row/build/kit';
 import { lotAsphalt } from '../../vodno/landmarks/gap-asphalt';
 import { canal } from './canal';
+import { meshFences } from './fences';
 import { lotDirt } from './lot-dirt';
 import { lotWear } from './lot-wear';
-import { kiosk, trailer, woodHeap, yardGround } from './market-yard';
+import { kiosk, woodHeap, yardGround } from './market-yard';
 import { park } from './park';
 import type { Lift } from './runs';
-import {
-  meshFence,
-  powerPole,
-  powerWires,
-} from '../../ajvatovci/start-row/build/props';
+import { powerPole, powerWires } from '../../ajvatovci/start-row/build/props';
 import {
   APRON,
   BUS_SIGN,
@@ -39,6 +36,7 @@ import {
   MAIN_YAW,
   MARKET_END,
   CORNER_POLE,
+  POLES,
   POLE_LINES,
   SHELTER,
   SHOP_WALK,
@@ -47,7 +45,6 @@ import {
   YARD,
   nearPolygon,
   HEAP,
-  TRAILER,
   VERGE,
   type House,
   type P,
@@ -631,13 +628,14 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   }
 
   // Poles and wires.
+  const stood = new Set<Pole>();
   for (const line of POLE_LINES) {
     line.forEach((p, i) => {
       const at = new Vector2(p.x, p.z);
       // (against the line's direction: the lamp's arm reaches over the road, on its right)
       const dir = new Vector2(-p.tx, -p.tz);
       const f = frame(p.x, p.z);
-      if (p.kind === 'concrete') {
+      if (p.kind === 'concrete' && !stood.has(p)) {
         const y = lift(p.x, p.z);
         const corner = p === CORNER_POLE;
         concreteShaft(f, p.x, y, p.z, poleFoot(corner), i * 2.3);
@@ -645,6 +643,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
         if (corner) cornerPole(f, p.x, y, p.z, Math.atan2(p.tx, p.tz));
         powerPole(f, at, dir, p.lamp, lift, false);
       }
+      stood.add(p);
       const end = (q: Pole) => ({
         p: new Vector2(q.x, q.z),
         dir: new Vector2(-q.tx, -q.tz),
@@ -659,28 +658,12 @@ export function* buildGinovci(world: World): Generator<void, Group> {
     });
     yield;
   }
-  const poles = POLE_LINES.flat();
+  const poles = POLES;
   for (const h of HOUSES)
     if (h.m.kind === 'house') service(frame(h.b.x, h.b.z), h, poles, ground);
 
   // Chain-link runs (the other fences are panels: index.ts).
-  for (const run of FENCES) {
-    if (run.kind !== 'mesh') continue;
-    const line: Vector2[] = [];
-    for (let s = run.from; s <= run.to; s += 2.5) {
-      const p = streetAt(s, run.side * FENCE_T);
-      line.push(new Vector2(p.x, p.z));
-    }
-    meshFence(frame(line[0].x, line[0].y), line, {
-      bottom: 0.05,
-      top: 1.4,
-      post: '#c6c1b6',
-      postTop: 1.55,
-      square: true,
-      even: true,
-      lift,
-    });
-  }
+  meshFences(FENCES, frame, lift);
   yield;
 
   // The junction: lay-by, the lot, the market's front, the long house's walk, the yard.
@@ -706,7 +689,6 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   const c = frame(-1300, 3870);
   canal(c, put, lift, grass);
   yardGround(c, grass);
-  trailer(put(TRAILER.x, TRAILER.z, TRAILER.yaw));
   woodHeap(put(...HEAP, 0.4));
   yield;
   shelter(put(SHELTER.x, SHELTER.z));

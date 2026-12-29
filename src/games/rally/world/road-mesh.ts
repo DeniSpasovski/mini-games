@@ -1325,7 +1325,10 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
     mesh.renderOrder = -0.2;
     group.add(mesh);
     // Patches and cracks on the old asphalt (not on a re-laid stretch), draped on this stretch's own rows.
-    const here = OLD_TEX.has(segTex) ? [...spots, ...marked] : marked;
+    const old =
+      OLD_TEX.has(segTex) &&
+      !roadSurfaceAt(world.map.road, samples[start].dist).relaid;
+    const here = old ? [...spots, ...marked] : marked;
     if (here.length) {
       const g = ribbonWear(
         {

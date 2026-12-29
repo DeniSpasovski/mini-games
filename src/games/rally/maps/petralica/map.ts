@@ -25,6 +25,13 @@ import network from './network.json';
 import { GRAVEL, pavedNetwork, trackPaths } from './tracks';
 import { villageBuildings, villageLawns } from './village';
 import { ginovciPads } from './ginovci/layout';
+import {
+  EDGING,
+  NEW_ROAD,
+  RAILS,
+  valleyPads,
+  WORKS_COVER,
+} from './valley/layout';
 import { withProfile } from '../../world/v2/profiles';
 import type { NetworkData, NetworkPatch } from '../../world/v2/types';
 import { forestEdge } from '../shared/forest-edge';
@@ -75,11 +82,8 @@ const DRY = ['grass', 'shrub', 'bare', 'urban', 'industrial'];
 
 /** Ginovci (x0, z0, x1, z1): where the house plots along the streets are fenced. */
 const GINOVCI: [number, number, number, number] = [-1800, 2850, -550, 3900];
-/** Fences along the stage road stand this far off its middle line, and none closer anywhere (m). */
-const FRONT_LINE = 5.2;
-
-/** The route's points up to here run past the fences set by hand (ginovci/layout.ts). */
-const HAND_LAID = 8;
+/** No fence of theirs stands closer to the stage road's middle line than this (m): its own are set by hand. */
+const FRONT_LINE = 4.9;
 
 /** Paving of the old main road behind the start (m); the bake drew it as narrow as a lane. */
 const OLD_ROAD = 7.3;
@@ -143,18 +147,6 @@ function roadPatches(): NetworkPatch[] {
   });
 }
 
-/** The stage road through Ginovci, past the street laid out by hand (ginovci/), as a street with house plots on it. */
-function stageFronts(): { pts: number[]; width: number } {
-  const [x0, z0, x1, z1] = GINOVCI;
-  const route = data.route as [number, number][];
-  const out = route.findIndex(([x, z]) => x < x0 || x > x1 || z < z0 || z > z1);
-  return {
-    pts: route.slice(HAND_LAID, out < 0 ? route.length : out).flat(),
-    // (`yards` puts a lane's fence 1 m off its edge)
-    width: 2 * (FRONT_LINE - 1),
-  };
-}
-
 export const petralicaMap: MapDef = {
   ...info,
   // Roads 2.5: the side roads, junctions and village streets are the road network's; the stage road keeps its line,
@@ -168,12 +160,11 @@ export const petralicaMap: MapDef = {
     // (the far roads are built after the stage loads, and in a race too: they show from the stage)
     loadFirst: LOAD_FIRST,
     raceReach: 1200,
-    // Fenced house plots, gates and parked cars along Ginovci's streets, and along the stage through the village.
+    // Fenced house plots, gates and parked cars along Ginovci's streets (along the stage: ginovci/, valley/).
     yards: {
       box: GINOVCI,
       main: [],
-      lanes: [stageFronts()],
-      clear: FRONT_LINE - 0.3,
+      clear: FRONT_LINE,
     },
     // (a Macedonian village: no kerbed islands where lanes meet)
     islands: false,
@@ -189,8 +180,8 @@ export const petralicaMap: MapDef = {
     data.route as [number, number][],
   ),
   // Fenced hazelnut farm + yard, tall trees along the road through the hedge (properties/); the village street, shop and
-  // old main road at the start (ginovci/).
-  landmarks: ['petralica-properties', 'petralica-ginovci'],
+  // old main road at the start (ginovci/); the roadside from there to past the motorway bridge (valley/).
+  landmarks: ['petralica-properties', 'petralica-ginovci', 'petralica-valley'],
   // Far land around the map (terrain + land cover) as a backdrop: scripts/realmap/horizon.py.
   horizon: horizon as HorizonDef,
   terrain: {
@@ -203,7 +194,7 @@ export const petralicaMap: MapDef = {
       { scale: 18, amplitude: 0.22, octaves: 2 },
     ],
     edgeRise: 0,
-    pads: ginovciPads(),
+    pads: [...ginovciPads(), ...valleyPads()],
     flatAreas: [],
     lawns: villageLawns.map((l) => ({ ...l, holes: STRIPS })),
   },
@@ -219,6 +210,7 @@ export const petralicaMap: MapDef = {
       },
       // Strips worked right behind the houses along the start's street and the main road (by eye from aerial photos).
       ...STRIPS.map((poly) => ({ cover: 'crop', angle: 0.25, poly })),
+      ...WORKS_COVER,
     ],
     canopy: {
       cover: canopy.cover as RasterDef,
@@ -289,7 +281,17 @@ export const petralicaMap: MapDef = {
     // Asphalt valley road (Ginovci -> Petralica) that turns to gravel on the climb.
     surface: 'tarmac',
     texture: 'road_tarmac',
-    sections: [{ from: GRAVEL, surface: 'gravel', texture: 'road' }],
+    sections: [
+      // Re-laid from the works yard to past the motorway bridge.
+      {
+        from: NEW_ROAD.from,
+        surface: 'tarmac',
+        texture: 'road_tarmac_plain',
+        relaid: true,
+      },
+      { from: NEW_ROAD.to, surface: 'tarmac', texture: 'road_tarmac' },
+      { from: GRAVEL, surface: 'gravel', texture: 'road' },
+    ],
     points: routePoints(data.route, widthAt),
     // Bridge over the E-871 (OSM bridge=yes, ~1.1 km): the motorway dips under it (TerrainGen.dipUnderBridges).
     // OSM's 34 m deck sits off-centre over the motorway: its cut reached the north abutment, so it is lengthened.
@@ -717,11 +719,9 @@ export const petralicaMap: MapDef = {
       spread: 18,
     },
   ],
-  // Steel guard rails over the E-871 bridge (1097-1141 m), a few metres past each end over the embankments. The offset
-  // keeps the posts on the deck's 0.45 m edge strip (the rail's outer face is offset + 0.18 m).
-  barriers: [
-    { kind: 'guardrail', side: 'both', offset: 0.27, from: 1085, to: 1147 },
-  ],
+  // Steel guard rails over the E-871 bridge and along the banks before and after it (on the deck the offset keeps the posts
+  // on its 0.45 m edge strip: the rail's outer face is offset + 0.18 m); a strip of slabs along the village street.
+  barriers: [...RAILS, ...EDGING],
   // Benches, dustbins and utility cabinets along the street through Petralica.
   streetDressing: { village: [{ from: VILLAGE, to: CLIMB }] },
   // Start / finish gantries, lines and split boards come from `stage` (world/stage-signs.ts).

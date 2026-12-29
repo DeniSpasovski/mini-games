@@ -28,10 +28,14 @@ last 1.1 km) were traced from a route screenshot and are up to 80 m off the real
   ground, fruit trees, maize in summer.
 - **Ginovci's start** (`ginovci/`) is laid out by hand from what is there: the old main road with its lay-by and bus
   stop, the market right of the start (beer crates, terrace), its yard 75 cm under the main road behind a stone wall (an
-  old tractor, a kiosk), the open canal in the corner before it, the post office left of the start behind a lot of old
-  asphalt under trodden gravel, a small park with a fountain, power poles and wires, walls, railings and gates along the street, poplars, plastic tunnels, and strips of
-  plough, grain and maize behind the houses. The signs are generic words. The main road stays open during the stage:
-  the barriers close the street.
+  old tractor, a kiosk), the open canal in the corner before it, the post office left of the start behind a lot of old,
+  broken asphalt, a small park with a fountain, power poles and wires, walls, railings and gates along the street,
+  poplars, plastic tunnels, and strips of plough, grain and maize behind the houses. The signs are generic words. The
+  main road stays open during the stage: the barriers close the street.
+- **From there to the motorway bridge** (`valley/`) the roadside is laid out the same way: fences, hedges and garden trees
+  up to the edge of the village, the railway works' red-earth cutting across the road at 765 m, a works yard behind white
+  sheet metal at 900 m, the newer smooth asphalt with crushed-stone shoulders from there on, and the bridge's kerb
+  strips, railings and mesh screens.
 - **Trees** (`canopy.json`) stand where a 1 m canopy height map has them, at its heights; Sentinel-2 summer and winter
   scenes tell pine from broadleaf.
 - **Earthworks, farmed strips and yards** are repainted on the land cover from Sentinel-2

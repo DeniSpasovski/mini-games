@@ -1414,6 +1414,8 @@ export interface RoadDef {
     texture?: RoadTexture;
     /** Tone of this section's baked tarmac, times the road's `tone` (under 1 = darker). Default 1. */
     tone?: number;
+    /** Laid anew: none of the cracks and patches of the map's country roads (`paving`). */
+    relaid?: boolean;
   }[];
   /** Paint laid on the stage road over its texture: lane lines and arrows (world/road-markings.ts). */
   markings?: RoadMarking[];
@@ -1479,17 +1481,24 @@ export type RoadMarking =
 export function roadSurfaceAt(
   road: RoadDef,
   along: number,
-): { surface: SurfaceId; texture: RoadTexture; tone: number } {
+): {
+  surface: SurfaceId;
+  texture: RoadTexture;
+  tone: number;
+  relaid: boolean;
+} {
   let surface = road.surface;
   let texture = road.texture ?? 'road';
   let tone = 1;
+  let relaid = false;
   for (const s of road.sections ?? []) {
     if (along < s.from) break;
     surface = s.surface;
     texture = s.texture ?? texture;
     tone = s.tone ?? 1;
+    relaid = !!s.relaid;
   }
-  return { surface, texture, tone };
+  return { surface, texture, tone, relaid };
 }
 
 /** Start / finish / splits of a stage, measured along the stage road (its own direction, see StageDef.reverse). */

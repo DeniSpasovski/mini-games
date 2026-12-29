@@ -2,15 +2,10 @@ import type { StaticCollider } from '../../../physics/types';
 import type { Landmark } from '../../../world/landmarks';
 import type { ScatterInstance } from '../../../world/scatter';
 import type { TerrainSampler } from '../../../world/heightfield';
-import {
-  FENCE,
-  FENCE_GATE,
-  FENCE_LEN,
-  STREET_FENCE,
-} from '../../../assets/builders/yard-fences';
 import { fitOf, inside } from '../../ajvatovci/farms';
 import { roofOf, roofRise } from '../../ajvatovci/farms/models';
 import { buildGinovci } from './build';
+import { fencePanels, meshColliders } from './fences';
 import {
   BUS_SIGN,
   CANOPY,
@@ -31,7 +26,6 @@ import {
   LOT_SIDE,
   parkLevel,
   ROAD_SIDE,
-  TRAILER,
   VERGE,
   VERGE_WALL,
   vergeLevel,
@@ -48,7 +42,7 @@ import {
   wellInside,
   OLD_TREES,
   CORNER_POLE,
-  POLE_LINES,
+  POLES,
   POPLARS,
   MARKET,
   MARKET_STACKS,
@@ -64,7 +58,6 @@ import {
   TRACTOR,
   TUNNELS,
   YARD,
-  type FenceKind,
   type P,
   type House,
 } from './layout';
@@ -77,17 +70,6 @@ import { WEEDS } from './weeds';
  * Ginovci where the stage starts (layout.ts): the houses and walls of the village street, the market, the post office
  * and the bus stop at the junction, the poles, the poplars and the tunnels, along the old main road behind the start.
  */
-
-const PANEL: Record<
-  Exclude<FenceKind, 'mesh'>,
-  [panel: number, gate: number]
-> = {
-  iron: [STREET_FENCE.iron, FENCE_GATE.railing],
-  greenIron: [STREET_FENCE.greenIron, FENCE_GATE.railing],
-  stone: [STREET_FENCE.stone, STREET_FENCE.blueGate],
-  block: [FENCE.block[0], STREET_FENCE.blueGate],
-  white: [FENCE.railing[2], FENCE_GATE.railing],
-};
 
 /** Asphalt the car drives on. */
 const ASPHALT = [LAYBY, LOT, APRON, DRIVE];
@@ -231,18 +213,11 @@ export const ginovciLandmark: Landmark = {
         rot: -b.angle,
         r: Math.hypot(b.w / 2, b.d / 2),
       });
-    for (const p of POLE_LINES.flat())
+    for (const p of POLES)
       if (p.kind === 'concrete') post(p.x, p.z, poleFoot(p === CORNER_POLE), 9);
     const { x, z, tx, tz } = CORNER_POLE;
     post(x + tz * STUB.off, z - tx * STUB.off, STUB.side / 2, STUB.tall);
-    for (const run of FENCES) {
-      if (run.kind !== 'mesh') continue;
-      for (let s = run.from; s < run.to; s += 4) {
-        const l = Math.min(4, run.to - s);
-        const p = streetAt(s + l / 2, run.side * FENCE_T);
-        box(p.x, p.z, l / 2, 0.08, -Math.atan2(p.tz, p.tx), 1.5);
-      }
-    }
+    out.push(...meshColliders(FENCES, ground));
     /** A box before the front of house `b`, in its frame: middle and half size along the front and out of it. */
     const before = (
       { b }: House,
@@ -296,7 +271,6 @@ export const ginovciLandmark: Landmark = {
     post(...FOUNTAIN, 0.45, 1.4);
     for (const b of BENCHES) box(b.x, b.z, 0.95, 0.25, b.yaw, 0.85);
     post(...HEAP, 1, 0.75);
-    box(TRAILER.x, TRAILER.z, 1.6, 0.85, TRAILER.yaw, 1.2);
     post(SIGNS.x, SIGNS.z, 0.04, 2.4);
     post(...BUS_SIGN, 0.05, 2.8);
     for (const c of CONTAINERS) box(c.x, c.z, 0.75, 0.6, MAIN_YAW, 1.4);
@@ -325,34 +299,8 @@ export const ginovciLandmark: Landmark = {
         tiltZ: 0,
       });
 
-    // The street's fences, a panel every 3 m, its front to the road.
-    for (const { side, from, to, kind, gates = [] } of FENCES) {
-      if (kind === 'mesh') continue;
-      const [panel, gate] = PANEL[kind];
-      const n = Math.floor((to - from) / FENCE_LEN);
-      const at = (i: number) => streetAt(from + i * FENCE_LEN, side * FENCE_T);
-      const gated = new Set(
-        gates.map((g) =>
-          Math.max(0, Math.min(n - 1, Math.floor((g - from) / FENCE_LEN))),
-        ),
-      );
-      for (let i = 0; i < n; i++) {
-        const a = at(i);
-        const b = at(i + 1);
-        put(
-          'yard_fence',
-          (a.x + b.x) / 2,
-          (a.z + b.z) / 2,
-          -Math.atan2(side * (b.z - a.z), side * (b.x - a.x)),
-          {
-            variant: gated.has(i) ? gate : panel,
-            y:
-              Math.min(ground.height(a.x, a.z), ground.height(b.x, b.z)) + 0.05,
-          },
-        );
-      }
-    }
-    for (const p of POLE_LINES.flat())
+    fencePanels(FENCES, ground, put);
+    for (const p of POLES)
       if (p.kind === 'wood')
         put('power_pole', p.x, p.z, -Math.atan2(p.tz, p.tx), {
           y: ground.height(p.x, p.z) - 0.2,
