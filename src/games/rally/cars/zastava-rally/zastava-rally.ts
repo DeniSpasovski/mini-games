@@ -67,7 +67,7 @@ const BONNET_NUMBER: BonnetNumber = {
 
 /**
  * Zastava 101 Rally Edition - the road car's shell (cars/zastava-101) as a two-door, 10 cm shorter, built up into a
- * wide-arch rally car: a boosted 1.4 turbo, close gears, a plated diff, 15" wheels and a big wing.
+ * wide-arch rally car: a 9000 rpm 1.6 16V, a six-speed sequential box, a plated diff, 15" wheels and a big wing.
  */
 export const zastavaRally: CarDef = {
   id: 'zastava_rally',
@@ -75,7 +75,7 @@ export const zastavaRally: CarDef = {
   className: 'Historic rally · FWD',
   pictureRoad: 'gravel',
   description:
-    'The "Stojadin" in full war paint: two doors, wide arches, a big wing and a 1.4 turbo pulling at the front wheels.',
+    'The "Stojadin" in full war paint: two doors, wide arches, a big wing and a 1.6 16V on open throttle bodies that screams to 9,000 rpm.',
   headlights: {
     power: 1.1,
     color: 0xffe2b0,
@@ -86,20 +86,18 @@ export const zastavaRally: CarDef = {
   cameras: { hood: [1.09, 0.66], bumper: [0.55, 1.75] },
   sound: {
     layout: 'i4',
-    displacement: 1.4,
-    turbo: { antiLag: false, bov: 'flutter' },
-    exhaust: 0.85,
-    intake: 0.7,
-    pops: 0.6,
-    gearWhine: 0.55,
-    gearbox: 'manual',
-    cam: 0.25,
-    roughness: 0.1,
+    displacement: 1.6,
+    exhaust: 0.9,
+    intake: 0.95, // four open throttle bodies under the bonnet
+    pops: 0.5,
+    gearWhine: 0.7,
+    gearbox: 'sequential',
+    cam: 0.6,
     pipes: {
-      header: 0.35,
-      tail: 3,
+      header: 0.7,
+      tail: 2.9,
       layout: 'single',
-      muffler: 0.3,
+      muffler: 0.2,
       exit: 'rear',
     },
     cabin: 'stripped',
@@ -135,33 +133,35 @@ export const zastavaRally: CarDef = {
       },
     ),
     engine: {
-      // The Fiat 1.4 turbo that fits these cars (1,372 cc, ~133 hp and ~205 Nm as standard) on more boost: ~170 hp at
-      // 6000 rpm, little below 2500.
+      // The Fiat 1.6 16V these cars are swapped to (1,581 cc; 103 hp and 144 Nm as standard) in hillclimb tune, on
+      // individual throttle bodies: ~220 hp at 9000 rpm, little below 5000.
       torqueCurve: [
-        [1500, 95],
-        [2500, 155],
-        [3000, 210],
-        [3500, 235],
-        [4500, 231],
-        [5500, 215],
-        [6000, 202],
-        [6500, 181],
-        [7000, 150],
+        [1500, 65],
+        [3000, 105],
+        [4000, 130],
+        [5000, 152],
+        [6000, 172],
+        [7000, 185],
+        [7500, 187],
+        [8000, 185],
+        [8500, 181],
+        [9000, 174],
+        [9300, 160],
       ],
-      idleRpm: 950,
-      redlineRpm: 6900,
-      inertia: 0.11,
+      idleRpm: 1300,
+      redlineRpm: 9000,
+      inertia: 0.08,
       engineBrake: 42,
-      launchRpm: 4200,
+      launchRpm: 6200,
     },
     gearbox: {
-      ratios: [2.92, 1.95, 1.43, 1.13, 0.93],
-      reverse: 3.2,
-      finalDrive: 3.9,
-      shiftTime: 0.12,
+      ratios: [2.75, 2.06, 1.65, 1.37, 1.18, 1.04],
+      reverse: 3,
+      finalDrive: 4.5,
+      shiftTime: 0.08,
       efficiency: 0.9,
-      upshiftRpm: 6500,
-      downshiftRpm: 3900,
+      upshiftRpm: 8700,
+      downshiftRpm: 6000,
     },
     drivetrain: {
       frontSplit: 1,

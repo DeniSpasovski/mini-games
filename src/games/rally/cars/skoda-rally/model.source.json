@@ -33,6 +33,33 @@
     },
     "chartBoxes": [
       {
+        "$comment": "front bumper corner, the fold round the painted recess: its downward faces took the dark bottom chart and showed as black slivers along the fold - they read the front chart like the paint round them",
+        "chart": "front",
+        "minNy": -1.01,
+        "maxNy": -0.4,
+        "x": [0.3, 0.95],
+        "y": [0.24, 0.47],
+        "z": [1.5, 1.95]
+      },
+      {
+        "$comment": "bevel along the bottom of the sill (normal y -0.6 to -0.85): half its triangles took the dark bottom chart and half the side chart, a row of black bow ties - all of it reads the side chart",
+        "chart": "side",
+        "minNy": -0.9,
+        "maxNy": -0.4,
+        "x": [0.7, 0.9],
+        "y": [0.15, 0.23],
+        "z": [-0.96, 0.75]
+      },
+      {
+        "$comment": "ledge above the sill just ahead of the rear arch: its downward faces took the bottom chart and showed as a black wedge in the paint",
+        "chart": "side",
+        "minNy": -0.95,
+        "maxNy": 1.01,
+        "x": [0.75, 0.95],
+        "y": [0.34, 0.43],
+        "z": [-0.97, -0.55]
+      },
+      {
         "$comment": "front bumper lip (y 0.19 - 0.27, same band on the side and front charts): its top ledge took the top chart (white saw teeth along the lip) and the corner chamfer the side charts (green tips) - every body face of the lip and round the corners reads the front chart; undersides (ny < -0.5) stay on the dark bottom chart",
         "chart": "front",
         "minNy": -0.5,
@@ -157,26 +184,50 @@
         "material": "trim"
       },
       {
-        "$comment": "body behind the lower bumper grille shows through its slots: black like the real car's grille backing",
+        "$comment": "side walls of the tailgate's edge along the lamp only (stops at its top corner): the shut line, black along the whole lamp as on the real car (painted, they filled the gap with a white strip)",
         "mat": "Car_body",
-        "x": [-7.31, -6.41],
-        "y": [0.22, 0.48],
-        "z": [1.995, 2.255],
+        "region": {
+          "view": "rear",
+          "poly": [
+            [0.49, 0.6666],
+            [0.6045, 0.6666],
+            [0.6045, 0.918],
+            [0.49, 0.918]
+          ],
+          "depth": [-1.9, -1.69],
+          "facing": { "x": [0.68, 1] }
+        },
         "material": "trim"
       },
       {
-        "$comment": "front bumper corner intakes (the pocket behind the bumper face, model z < 1.9; outline traced in the front view): the pocket floor and walls were body colour, the real car has black openings. An exact outline cut - a centre-based box left saw teeth along the top edge",
+        "mat": "Car_body",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [-0.49, 0.6666],
+            [-0.6045, 0.6666],
+            [-0.6045, 0.918],
+            [-0.49, 0.918]
+          ],
+          "depth": [-1.9, -1.69],
+          "facing": { "x": [-1, -0.68] }
+        },
+        "material": "trim"
+      },
+      {
+        "$comment": "body behind the lower bumper grille shows through its slots: black like the real car's grille backing. An exact outline cut along the grille opening - a centre-based box also took pieces of the painted pillars beside it (saw teeth)",
         "mat": "Car_body",
         "region": {
           "view": "front",
           "poly": [
-            [0.43, 0.383],
-            [0.9, 0.383],
-            [0.9, 0.215],
-            [0.5, 0.215]
+            [-0.354, 0.482],
+            [0.354, 0.482],
+            [0.354, 0.362],
+            [0.305, 0.212],
+            [-0.305, 0.212],
+            [-0.354, 0.362]
           ],
-          "depth": [1.4, 1.9],
-          "mirror": true
+          "depth": [1.3, 1.9]
         },
         "material": "trim"
       },
@@ -269,7 +320,7 @@
         "material": "lenscover"
       },
       {
-        "$comment": "tail lamp covers (and the third brake light's): dropped - the clear cover washed the red lens pink (env reflection + 20 % haze); the lamp shell shows directly",
+        "$comment": "clear covers over the tail lamps and the third brake light: dropped, they made the lamps look milky; the lamps' own texture and gloss show directly (srcParts)",
         "mat": "mat_24",
         "z": [-3, -0.8],
         "material": "logo"
@@ -311,42 +362,27 @@
         "material": "chrome"
       },
       {
-        "$comment": "tail lamp inner wall (the side towards the tailgate, model |x| 0.5 - 0.6, faces pointing at the car's centre): the lens shell's wall, the body's opening wall and the black seal lie within 1 cm of each other - the transparent lens showed through as a red wedge outside the light (z-fighting). Black like the seal",
+        "$comment": "the tail lamp's inner edge (black in the model's texture): matt black, as gloss it caught the sun as a pale strip in the shut line",
         "mat": "mat_7",
-        "x": [-6.361, -6.261],
-        "y": [0.6, 0.95],
+        "x": [-6.861, -6.236],
+        "y": [0.6, 1],
         "z": [-3, -0.6],
-        "facing": { "x": [-1, -0.4] },
+        "facing": { "x": [-1, -0.5] },
         "material": "trim"
       },
       {
         "mat": "mat_7",
-        "x": [-7.461, -7.361],
-        "y": [0.6, 0.95],
+        "x": [-7.486, -6.861],
+        "y": [0.6, 1],
         "z": [-3, -0.6],
-        "facing": { "x": [0.4, 1] },
+        "facing": { "x": [0.5, 1] },
         "material": "trim"
       },
       {
-        "$comment": "ribbon of lens faces beyond the inner edge of the white light: it lay in the black seam gap / over the body opening and showed as a pink wedge outside the light from the side. Exact straight cut (rear view, model x, y) 0.6 cm outside the white parallelogram's inner edge (x 0.563 at y 0.759 -> 0.577 at y 0.829, i.e. x = 0.569 + 0.2 (y - 0.759)) - a centre-based box left saw teeth through the white",
-        "mat": "mat_7",
-        "region": {
-          "view": "rear",
-          "poly": [
-            [0.48, 0.6],
-            [0.537, 0.6],
-            [0.607, 0.95],
-            [0.48, 0.95]
-          ],
-          "depth": [-2.1, -1.6],
-          "mirror": true
-        },
-        "material": "trim"
-      },
-      {
+        "$comment": "tail lamps and third brake light: kept with their own texture, see srcParts",
         "mat": "mat_7",
         "z": [-3, -0.6],
-        "material": "tailc"
+        "material": "logo"
       },
       {
         "mat": "mat_7",
@@ -355,6 +391,38 @@
       {
         "mat": "mat_12",
         "material": "trim"
+      },
+      {
+        "$comment": "lip of the black seal beside each tail lamp (rear view, model x, y): in the source it pokes about 5 mm out through the tailgate's painted edge and showed as black and white slivers",
+        "mat": "mat_9",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [0.497, 0.664],
+            [0.5235, 0.664],
+            [0.622, 0.94],
+            [0.588, 0.94]
+          ],
+          "depth": [-1.9, -1.77],
+          "mirror": true
+        },
+        "material": "logo"
+      },
+      {
+        "$comment": "same lip, its lower end (a region must be convex)",
+        "mat": "mat_9",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [0.495, 0.6],
+            [0.508, 0.6],
+            [0.5095, 0.664],
+            [0.497, 0.664]
+          ],
+          "depth": [-1.9, -1.77],
+          "mirror": true
+        },
+        "material": "logo"
       },
       {
         "mat": "mat_9",
@@ -422,7 +490,6 @@
       "trim",
       "glass",
       "headlight",
-      "tailc",
       "lenscover",
       "chrome",
       "amber",
@@ -434,13 +501,59 @@
       "cage"
     ],
     "wrap": {
-      "headlight": "corner",
-      "tailc": "corner"
+      "headlight": "corner"
     },
     "drop": ["logo"],
     "maxTriangles": {
       "interior:2s": 24000,
       "cage": 6000
     }
+  },
+  "srcParts": {
+    "textures": [
+      {
+        "material": "mat_7",
+        "out": "public/models/cars/skoda_rally_lamps.png",
+        "size": 512
+      }
+    ],
+    "parts": [
+      {
+        "node": "Object_15",
+        "z": [-3, -1],
+        "y": [1, 2],
+        "material": "src:tail:skoda_rally_lamps.png"
+      },
+      {
+        "node": "Object_15",
+        "z": [-3, -1],
+        "x": [0.625, 1],
+        "y": [0.6, 1],
+        "material": "src:tail:skoda_rally_lamps.png"
+      },
+      {
+        "node": "Object_15",
+        "z": [-3, -1],
+        "x": [-1, -0.625],
+        "y": [0.6, 1],
+        "material": "src:tail:skoda_rally_lamps.png"
+      },
+      {
+        "node": "Object_15",
+        "z": [-3, -1],
+        "x": [0, 0.625],
+        "y": [0.6, 1],
+        "facing": { "x": [-0.5, 1] },
+        "material": "src:tail:skoda_rally_lamps.png"
+      },
+      {
+        "node": "Object_15",
+        "z": [-3, -1],
+        "x": [-0.625, 0],
+        "y": [0.6, 1],
+        "facing": { "x": [-1, 0.5] },
+        "material": "src:tail:skoda_rally_lamps.png"
+      }
+    ]
   }
 }

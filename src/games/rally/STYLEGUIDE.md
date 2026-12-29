@@ -52,6 +52,8 @@ ratings from the `--ui-rate-*` set (its orange is not the accent). "Recommended"
 - **Numbers:** every time, split, speed and distance uses tabular numerals (`font-variant-numeric: tabular-nums`) so digits do not jitter.
 - Fonts are self-hosted (latin + latin-ext woff2, [`assets/fonts/`](assets/fonts/), SIL Open Font License, see
   [`THIRD-PARTY.md`](../../../THIRD-PARTY.md) and About > Built with). There is no Cyrillic cut; Cyrillic text falls back to the system font.
+- No system font flash: `font-display: block` in `ui-tokens.css`, and the play page preloads the latin cuts (`gameFonts` in
+  `rsbuild.config.ts`; a new cut used by the menu goes there too).
 - Sizes: titles 34-80 px, stage timer 44 px, buttons 19-26 px, body 13-15 px, labels 12-14 px. Nothing below 12 px.
 
 ## Shape and components

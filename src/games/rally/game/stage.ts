@@ -393,7 +393,7 @@ export const STAGE_TIMES_VERSIONS: Record<string, number> = {
 export const CAR_TIMES_VERSIONS: Record<string, number> = {
   skoda_rally: 4,
   zastava_101: 4,
-  bimmer_m3: 4,
+  bimmer_m3: 5,
   bimmer_gt2: 3,
   fiesta: 3,
   subie_22b: 2,
