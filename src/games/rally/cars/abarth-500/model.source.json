@@ -36,9 +36,27 @@
         "$": "the sun strip",
         "chart": "front",
         "any": true,
-        "x": [0, 0.57],
-        "y": [1.35, 1.5],
-        "z": [0.09, 0.42]
+        "x": [0, 0.552],
+        "y": [1.33, 1.51],
+        "z": [0.066, 0.42]
+      },
+      {
+        "$": "the front flares and the bumper corners they run into: painted whole from the side",
+        "chart": "side",
+        "x": [0.55, 0.98],
+        "y": [0.25, 0.85],
+        "z": [0.42, 1.48],
+        "minNy": -1.01,
+        "maxNy": 1.01
+      },
+      {
+        "$": "the rear flares and the bumper corners they run into",
+        "chart": "side",
+        "x": [0.55, 0.98],
+        "y": [0.25, 0.85],
+        "z": [-1.95, -0.93],
+        "minNy": -1.01,
+        "maxNy": 1.01
       },
       {
         "$": "front bumper corners: the crease's ledges took the body colour -> side chart",

@@ -21,12 +21,12 @@ const WHITE = '#f1efea';
 const HUB_Y = 0.351;
 const AXLES = [0.9, -1.409];
 /** The arch's opening and how wide the painted band round it is (m). */
-const ARCH = { r: 0.325, band: 0.085 };
+const ARCH = { r: 0.336, band: 0.136 };
 /** The sill band's top, level with the front bumper's lip so the two meet round the corner; higher behind. */
 const SILL = 0.34;
 const REAR_LIP = 0.45;
 /** The sun strip's box on the front chart: half width, bottom and top (m). */
-const STRIP = { x: 0.56, y0: 1.38, y1: 1.49 };
+const STRIP = { x: 0.553, y0: 1.32, y1: 1.52 };
 
 /** The painted band round a wheel, from the sill up and over. */
 function archBand(z: number): Pt[] {

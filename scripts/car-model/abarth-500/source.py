@@ -80,6 +80,42 @@ def pieces(tris):
         yield t, p.min(0), p.max(0)
 
 
+def cut(tris, axis, at):
+    """The triangles split along the plane `axis` = `at`, so none crosses it."""
+    d = tris[..., axis] - at
+    crosses = (d.min(1) < -1e-6) & (d.max(1) > 1e-6)
+    out = [tris[~crosses]]
+    for t, h in zip(tris[crosses], d[crosses]):
+        sides = ([], [])
+        for i in range(3):
+            a, b, ha, hb = t[i], t[(i + 1) % 3], h[i], h[(i + 1) % 3]
+            if ha <= 0:
+                sides[0].append(a)
+            if ha >= 0:
+                sides[1].append(a)
+            if ha * hb < 0:
+                m = a + (b - a) * (ha / (ha - hb))
+                sides[0].append(m)
+                sides[1].append(m)
+        out += [np.array([[q[0], q[i], q[i + 1]] for i in range(1, len(q) - 1)]) for q in sides if len(q) > 2]
+    return np.concatenate(out)
+
+
+# the plate holder that hangs into the front intake: half width, bottom, top
+TONGUE = (0.3, 0.43, 0.497)
+
+
+def open_mouth(t):
+    """The paint without the plate holder: one open mouth, with a clean upper lip."""
+    front = t[..., 2].min(1) > 1.55
+    f = t[front]
+    for axis, at in ((0, -TONGUE[0]), (0, TONGUE[0]), (1, TONGUE[1]), (1, TONGUE[2])):
+        f = cut(f, axis, at)
+    c = f.mean(1)
+    gone = (np.abs(c[:, 0]) < TONGUE[0]) & (c[:, 1] > TONGUE[1]) & (c[:, 1] < TONGUE[2])
+    return np.concatenate([t[~front], f[~gone]])
+
+
 def parts():
     """{part material: triangles}"""
     out = {}
@@ -88,8 +124,10 @@ def parts():
         out.setdefault(part, []).append(t)
 
     for name, mat, t in primitives():
+        if name.startswith('Fari_Anteriori_Fendinebbia'):
+            continue  # the fog lamps: rally.py puts brake ducts there
         if mat == 'Car_Paint':
-            add('body', t)
+            add('body', open_mouth(t))
         elif mat == 'Glass_Windscreen':
             add('glass', t)
         elif mat == 'Glass':  # the covers: at the rear only their reflections, or the red behind reads washed out

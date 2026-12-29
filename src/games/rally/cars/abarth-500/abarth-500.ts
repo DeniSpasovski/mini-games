@@ -13,7 +13,7 @@ const AXLE_R = AXLE_F - 2.309;
 
 const BODY = {
   length: 3.66,
-  width: 1.7,
+  width: 1.74,
   height: 1.52,
   comHeight: 0.47,
   wheelRadius: 0.31,
@@ -21,7 +21,7 @@ const BODY = {
 
 const FRONT: AxleDef = {
   z: AXLE_F,
-  track: 1.42,
+  track: 1.48,
   spring: 46000,
   bump: 3300,
   rebound: 5200,
@@ -35,7 +35,7 @@ const FRONT: AxleDef = {
 
 const REAR: AxleDef = {
   z: AXLE_R,
-  track: 1.41,
+  track: 1.47,
   spring: 34000,
   bump: 2500,
   rebound: 3900,
@@ -104,7 +104,7 @@ export const abarth500: CarDef = {
     penumbra: 0.7,
     spill: 0.36,
   },
-  cameras: { hood: [1.37, 0.6], bumper: [0.45, 1.73] },
+  cameras: { hood: [1.37, 0.6], bumper: [0.45, 1.76] },
   sound: {
     layout: 'i4',
     displacement: 1.4,
@@ -190,7 +190,7 @@ export const abarth500: CarDef = {
     downforceArea: 0.2,
     // Fitted to abarth_500.glb (tests/rally/hull-fit.test.ts prints the model's underside per zone).
     hull: bodyHull(BODY, -0.16, [
-      { x: [0, 0.5], z: 1.4, r: 0.22, bottom: 0.2 },
+      { x: [0, 0.5], z: 1.49, r: 0.22, bottom: 0.2 },
       { x: [0, 0.6], z: -0.25, r: 0.22, bottom: 0.21 },
       { x: [0, 0.5], z: -1.75, r: 0.22, bottom: 0.25 },
     ]),
