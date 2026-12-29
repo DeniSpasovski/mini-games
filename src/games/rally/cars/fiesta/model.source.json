@@ -411,7 +411,7 @@
       {
         "node": "fiesta17_body_sub03_FIESTA17_DYNAMIC_0",
         "z": [-3, -1],
-        "material": "lamphousing"
+        "material": "reflector"
       },
       {
         "node": "fiesta17_body_sub03_FIESTA17_DYNAMIC_0",
@@ -1312,6 +1312,7 @@
       "headlight",
       "runningled",
       "brakeled",
+      "reflector",
       "reverseribs",
       "clearribs",
       "redcover",
