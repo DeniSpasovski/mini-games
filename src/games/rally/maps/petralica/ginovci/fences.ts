@@ -13,6 +13,7 @@ import { meshFence } from '../../ajvatovci/start-row/build/props';
 import {
   FENCE_T,
   streetAt,
+  onwardOf,
   turnsOf,
   type FenceKind,
   type FenceRun,
@@ -124,23 +125,29 @@ export function meshColliders(
 ): StaticCollider[] {
   const out: StaticCollider[] = [];
   for (const run of runs) {
-    if (run.kind !== 'mesh') continue;
-    for (let s = run.from; s < run.to; s += 4) {
-      const l = Math.min(4, run.to - s);
-      const p = streetAt(s + l / 2, run.side * FENCE_T);
-      out.push({
-        kind: 'box',
-        x: p.x,
-        z: p.z,
-        y: ground.height(p.x, p.z) - 0.3,
-        h: 1.8,
-        hx: l / 2,
-        hz: 0.08,
-        rot: -Math.atan2(p.tz, p.tx),
-        r: Math.hypot(l / 2, 0.08),
-      });
-    }
-    for (const { a, b } of turnsOf(run)) {
+    if (run.kind === 'mesh')
+      for (let s = run.from; s < run.to; s += 4) {
+        const l = Math.min(4, run.to - s);
+        const p = streetAt(s + l / 2, run.side * FENCE_T);
+        out.push({
+          kind: 'box',
+          x: p.x,
+          z: p.z,
+          y: ground.height(p.x, p.z) - 0.3,
+          h: 1.8,
+          hx: l / 2,
+          hz: 0.08,
+          rot: -Math.atan2(p.tz, p.tx),
+          r: Math.hypot(l / 2, 0.08),
+        });
+      }
+    const sides = run.kind === 'mesh' ? turnsOf(run) : [];
+    for (const [a, b] of [
+      ...sides.map((t) => [t.a, t.b]),
+      ...onwardOf(run).flatMap((line) =>
+        line.slice(1).map((b, i) => [line[i], b]),
+      ),
+    ]) {
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const n = Math.ceil(l / 4);
       for (let i = 0; i < n; i++) {
@@ -210,6 +217,18 @@ export function meshFences(
   lift: Lift,
 ): void {
   for (const run of runs) {
+    for (const line of onwardOf(run))
+      line.slice(1).forEach((b, i) => {
+        const wire = steps(line[i], b);
+        meshFence(frame(wire[0].x, wire[0].y), wire, {
+          ...{ bottom: 0.05, top: 1.4, postTop: 1.55 },
+          base: false,
+          post: run.kind === 'mesh' && run.paint ? run.paint : '#c6c1b6',
+          square: true,
+          even: true,
+          lift,
+        });
+      });
     if (run.kind !== 'mesh') continue;
     const street: Vector2[] = [];
     const n = Math.max(1, Math.round((run.to - run.from) / 2.5));

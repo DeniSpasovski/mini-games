@@ -6,11 +6,14 @@ import {
   FENCE_T,
   HOUSES,
   offLine,
+  onwardOf,
+  REPLACED,
   streetAt,
   turnsOf,
 } from '../../src/games/rally/maps/petralica/ginovci/layout';
 import {
   BARN,
+  CORNER_SHOP,
   inOutbuilding,
   OUTBUILDINGS,
 } from '../../src/games/rally/maps/petralica/ginovci/outbuilding-plans';
@@ -71,9 +74,14 @@ describe('petralica: from the village to the motorway bridge', () => {
       for (let s = f.from; s <= f.to; s += 1) {
         const p = streetAt(s, f.side * FENCE_T);
         expect(villageHouses.some((b) => inside(b, p.x, p.z, 0.3))).toBe(false);
-        expect(inOutbuilding([...OUTBUILDINGS, ...BARN], p.x, p.z, 0)).toBe(
-          false,
-        );
+        expect(
+          inOutbuilding(
+            [...OUTBUILDINGS, ...BARN, ...CORNER_SHOP],
+            p.x,
+            p.z,
+            0,
+          ),
+        ).toBe(false);
       }
   });
 
@@ -88,7 +96,7 @@ describe('petralica: from the village to the motorway bridge', () => {
             Math.abs((i ? o.from : o.to) - s) < 0.2,
         );
         // (or at the wall of a building at the street's edge)
-        const wall = [...OUTBUILDINGS, ...BARN].some(
+        const wall = [...OUTBUILDINGS, ...BARN, ...CORNER_SHOP].some(
           (o) => o.side === f.side && Math.abs((i ? o.from : o.to) - s) < 0.2,
         );
         const shop = OUTBUILDINGS[0];
@@ -118,7 +126,10 @@ describe('petralica: from the village to the motorway bridge', () => {
     const panels = [...world.scatter.fixedInstances()].filter(
       (i) => i.asset === 'yard_fence',
     );
-    const houses = [...villageHouses, ...HOUSES.map((h) => h.b)];
+    const houses = [
+      ...villageHouses.filter((b) => !REPLACED.has(b.id)),
+      ...HOUSES.map((h) => h.b),
+    ];
     let joined = 0;
     for (const { a, b, back } of [...STREET_FENCES, ...FENCES].flatMap(
       turnsOf,
@@ -149,6 +160,49 @@ describe('petralica: from the village to the motorway bridge', () => {
         joined++;
     }
     expect(joined).toBeGreaterThanOrEqual(6);
+  });
+
+  test('no side fence stops in the open: it ends at a house’s wall or at the next fence', () => {
+    const { netField } = world.gen;
+    const panels = [...world.scatter.fixedInstances()].filter(
+      (i) => i.asset === 'yard_fence',
+    );
+    const houses = [
+      ...villageHouses.filter((b) => !REPLACED.has(b.id)),
+      ...HOUSES.map((h) => h.b),
+    ];
+    for (const f of [...STREET_FENCES, ...FENCES]) {
+      const onward = onwardOf(f);
+      for (const line of onward)
+        for (let i = 1; i < line.length; i++) {
+          const [a, b] = [line[i - 1], line[i]];
+          const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5);
+          for (let k = 0; k <= n; k++)
+            expect(
+              netField!.occupied(
+                a[0] + ((b[0] - a[0]) * k) / n,
+                a[1] + ((b[1] - a[1]) * k) / n,
+                0.2,
+                false,
+                true,
+              ),
+            ).toBe(false);
+        }
+      const ends = turnsOf(f).map(
+        ({ back }) =>
+          onward
+            .find((l) => l[0][0] === back[0] && l[0][1] === back[1])
+            ?.at(-1) ?? back,
+      );
+      for (const [x, z] of ends)
+        expect({
+          side: f.side,
+          from: f.from,
+          open:
+            !houses.some((h) => inside(h, x, z, 1.1)) &&
+            !panels.some((p) => Math.hypot(p.x - x, p.z - z) < 1.9),
+        }).toEqual({ side: f.side, from: f.from, open: false });
+    }
   });
 
   test('the bridge’s railings stand on its kerbs, past the guard rail', () => {

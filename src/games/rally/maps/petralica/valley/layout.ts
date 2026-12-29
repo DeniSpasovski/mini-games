@@ -13,7 +13,7 @@ import {
   type FenceRun,
   type P,
 } from '../ginovci/layout';
-import { BARN, inOutbuilding } from '../ginovci/outbuilding-plans';
+import { BARN, CORNER_SHOP, inOutbuilding } from '../ginovci/outbuilding-plans';
 
 /**
  * The stage from the village street (ginovci/) to past the bridge over the motorway, laid out by eye from aerial and
@@ -172,7 +172,12 @@ export const DRIVE_HOUSES = [
     b: villageHouses[607],
     m: { kind: 'barn', walls: '#f1efe9', roof: '#a6dcf5' },
   },
-  // (not on the drive: the bungalow under painted sheet behind the wrought gate at 550 m)
+  // (not on the drive: the open shed behind the gate at 490 m)
+  {
+    b: { ...villageHouses[190], h: 3, floors: 1 },
+    m: { kind: 'shed', walls: '#9a8d7c', roof: '#a3a7a6' },
+  },
+  // (nor this one: the bungalow under painted sheet behind the wrought gate at 550 m)
   {
     b: { ...villageHouses[194], h: 3.3, floors: 1 },
     m: {
@@ -199,7 +204,14 @@ export const FENCES: FenceRun[] = [
     paint: '#3b3f3d',
     turn: [null, [6.6, 8.6]],
   },
-  { side: 1, from: 281, to: 335, kind: 'mesh', turn: [[0, 12], null] },
+  {
+    side: 1,
+    from: 281,
+    to: 335,
+    kind: 'mesh',
+    turn: [[0, 12], null],
+    on: [[[-1.4, 39.6]], null],
+  },
   { side: 1, from: 335, to: 358, kind: 'mesh', base: 0.15, paint: '#3a3b3a' },
   { side: 1, from: 358, to: 361, kind: 'mesh', gate: true, paint: '#3a3b3a' },
   { side: 1, from: 361, to: 373, kind: 'mesh', base: 0.15, paint: '#3a3b3a' },
@@ -218,6 +230,7 @@ export const FENCES: FenceRun[] = [
       [0, 12],
       [0, 9.5],
     ],
+    on: [[[11, 12.4]], [[1.6, 11]]],
   },
   // (open grass under the walnuts)
   {
@@ -229,6 +242,7 @@ export const FENCES: FenceRun[] = [
     paint: DARK_GREEN,
     net: '#46603f',
     turn: [[0, 5.5], null],
+    on: [[[-1.5, 9]], null],
   },
   { side: 1, from: 521, to: 523.5, kind: 'mesh', gate: true, paint: BLACK },
   { side: 1, from: 523.5, to: 533.1, kind: 'mesh' },
@@ -256,6 +270,7 @@ export const FENCES: FenceRun[] = [
       [0, 10],
       [5.4, 12],
     ],
+    on: [[[4.4, 10]], null],
   },
   {
     side: 1,
@@ -267,7 +282,14 @@ export const FENCES: FenceRun[] = [
   { side: 1, from: 650, to: 668, kind: 'white', gates: [660] },
   { side: 1, from: 668, to: 692, kind: 'mesh' },
   // The little park with the cobble piers.
-  { side: 1, from: 692, to: 704, kind: 'parkStone', turn: [null, [0, 12]] },
+  {
+    side: 1,
+    from: 692,
+    to: 704,
+    kind: 'parkStone',
+    turn: [null, [0, 12]],
+    on: [null, [[-21, 12.7]]],
+  },
   // Old wire on rusty posts, most of it overgrown.
   {
     side: 1,
@@ -279,6 +301,7 @@ export const FENCES: FenceRun[] = [
       [0, 8.6],
       [0, 12],
     ],
+    on: [null, [[-2.4, 11]]],
   },
   { side: -1, from: 231, to: 241, kind: 'mesh', paint: DARK_GREEN },
   // A vegetable plot behind netting on wooden posts.
@@ -289,6 +312,13 @@ export const FENCES: FenceRun[] = [
     kind: 'mesh',
     paint: '#7d6e58',
     turn: [null, [0, 12]],
+    on: [
+      null,
+      [
+        [0, 31],
+        [-21, 31],
+      ],
+    ],
   },
   // Vegetables behind old wooden posts, then the white house's fence and gate.
   {
@@ -340,7 +370,7 @@ export const FENCES: FenceRun[] = [
     to: 449,
     kind: 'mesh',
     paint: OLD_WOOD,
-    turn: [null, [0, 6]],
+    turn: [null, [-0.4, 8.7]],
   },
   // (open: firewood under the old tree)
   {
@@ -349,6 +379,7 @@ export const FENCES: FenceRun[] = [
     to: 473.5,
     kind: 'stone',
     turn: [[0, 9], null],
+    on: [[[3.8, 12.6]], null],
   },
   {
     side: -1,
@@ -358,6 +389,13 @@ export const FENCES: FenceRun[] = [
     gate: true,
     paint: '#2b2f31',
     turn: [null, [0, 4]],
+    on: [
+      null,
+      [
+        [0, 13],
+        [-8, 13],
+      ],
+    ],
   },
   // (the waste containers stand in the gap)
   {
@@ -368,6 +406,13 @@ export const FENCES: FenceRun[] = [
     gate: true,
     paint: RED_BROWN,
     turn: [[0, 4], null],
+    on: [
+      [
+        [0, 8.6],
+        [6, 8.6],
+      ],
+      null,
+    ],
   },
   { side: -1, from: 492.7, to: 499, kind: 'mesh', paint: OLD_WOOD },
   {
@@ -378,6 +423,13 @@ export const FENCES: FenceRun[] = [
     gate: true,
     paint: '#8a7a68',
     turn: [null, [0, 5]],
+    on: [
+      null,
+      [
+        [0, 10.5],
+        [-4.5, 10.5],
+      ],
+    ],
   },
   {
     side: -1,
@@ -389,6 +441,13 @@ export const FENCES: FenceRun[] = [
       [0, 9],
       [1.5, 12],
     ],
+    on: [
+      [[0, 27]],
+      [
+        [3.4, 30],
+        [-13, 30],
+      ],
+    ],
   },
   // (the field lane: LANE)
   {
@@ -398,6 +457,7 @@ export const FENCES: FenceRun[] = [
     kind: 'mesh',
     base: 0.3,
     turn: [[0.5, 12], null],
+    on: [[[3.2, 18.2]], null],
   },
   // The wide wrought gate, then iron on a plinth as far as the parking.
   {
@@ -417,25 +477,40 @@ export const FENCES: FenceRun[] = [
       [0, 10],
       [4.3, 11],
     ],
+    on: [
+      [
+        [0, 20],
+        [-7.2, 20],
+      ],
+      null,
+    ],
   },
   {
     side: -1,
     from: 633,
-    to: 645,
+    to: 654.1,
     kind: 'mesh',
     base: 0.8,
     paint: '#6f5a4a',
     turn: [[-8, 11.9], null],
   },
-  { side: -1, from: 645, to: 657, kind: 'iron', gates: [647] },
+  // (the corner shop's terrace)
   {
     side: -1,
-    from: 657,
+    from: 666.5,
     to: 669,
     kind: 'mesh',
     base: 0.3,
     paint: '#8d8378',
     turn: [null, [0, 7.8]],
+    on: [
+      null,
+      [
+        [-4.5, 9.7],
+        [-8.5, 13],
+        [-17.5, 27],
+      ],
+    ],
   },
   // The low block wall with the winter's wood behind it, back along the lane from the drive's gate post; the drive's wide
   // gate; the garden held up by an old concrete wall.
@@ -490,6 +565,13 @@ export const FENCES: FenceRun[] = [
     base: 0.45,
     paint: RED_BROWN,
     turn: [null, [0, 12]],
+    on: [
+      null,
+      [
+        [0, 28],
+        [-15.5, 28],
+      ],
+    ],
   },
   {
     side: -1,
@@ -502,6 +584,13 @@ export const FENCES: FenceRun[] = [
       [0, 12],
       [0, 12],
     ],
+    on: [
+      [[1, 16.9]],
+      [
+        [0, 20],
+        [-11, 20],
+      ],
+    ],
   },
 ];
 
@@ -513,9 +602,9 @@ export const HEDGES: [
   1 | -1,
   number,
   number,
-  'bush' | 'cypress' | 'clipped',
+  'bush' | 'wild' | 'cypress' | 'clipped',
 ][] = [
-  [1, 232, 250, 'bush'],
+  [1, 212, 230, 'bush'],
   [1, 282, 309, 'clipped'],
   [1, 312, 334, 'bush'],
   [1, 453, 473, 'clipped'],
@@ -528,10 +617,10 @@ export const HEDGES: [
   [-1, 319, 325, 'cypress'],
   [-1, 326, 335, 'bush'],
   [-1, 352.5, 356, 'bush'],
-  [-1, 436, 448, 'bush'],
+  [-1, 436, 449, 'wild'],
   [-1, 510, 525, 'bush'],
   [-1, 536, 546, 'clipped'],
-  [-1, 596, 612, 'bush'],
+  [-1, 596, 612, 'wild'],
   [-1, 690, 698.5, 'bush'],
 ];
 
@@ -540,7 +629,7 @@ export const GARDENS: [1 | -1, number, number][] = [
   [1, 232, 264],
   [1, 282, 432],
   [1, 454, 473],
-  [1, 509, 534],
+  [1, 509, 522],
   [1, 558, 573],
   [1, 606, 618],
   [1, 640, 704],
@@ -552,7 +641,7 @@ export const GARDENS: [1 | -1, number, number][] = [
   [-1, 509, 525],
   [-1, 537, 582],
   [-1, 592, 612],
-  [-1, 634, 668],
+
   [-1, 718, 735],
   [-1, 814, 868],
 ];
@@ -564,14 +653,42 @@ export const EDGING: BarrierRule[] = [
   [450, 534],
   [549, 622],
   [636, 708],
-].map(([from, to]) => ({
+  // (on the right only along the field and up to the lane)
+  [62, 98],
+  [-128, -212],
+  [-241, -262],
+].map(([a, b]) => ({
   kind: 'edge',
-  side: 'left',
+  side: a < 0 ? 'right' : 'left',
   offset: 0.62,
   width: 0.3,
-  from,
-  to,
+  from: Math.abs(a),
+  to: Math.abs(b),
 }));
+
+/** Kitchen gardens in rows behind the fence: side, from, to (m along), near, far (m off the line). */
+export const BEDS: [1 | -1, number, number, number, number][] = [
+  [1, 238, 259, 6, 13],
+  [-1, 284.5, 296, 6.2, 14],
+];
+/** Maize up to the street on the left. */
+export const MAIZE: P[] = [
+  beside(524.3, 5),
+  beside(533, 5),
+  beside(533, 13),
+  beside(526.5, 15.5),
+];
+/** Between their rows (m). */
+export const BED_ROW = 0.65;
+/** Bean poles stacked for the winter at its near end (s, t). */
+export const BEAN_POLES: P = [282.6, -7];
+
+/** Is it in a bed, or within `m` of one? */
+export const inBed = (s: number, t: number, m: number): boolean =>
+  BEDS.some(
+    ([side, from, to, near, far]) =>
+      s > from - m && s < to + m && t * side > near - m && t * side < far + m,
+  );
 
 // ----- The railway works across the road at 765 m -----
 
@@ -634,7 +751,11 @@ export const WORKS_COVER = [
 /** The block shed and the heap of red soil on the left past the crossing, the tunnel behind them. */
 export const SHED = { s: 789, t: 12.5, w: 5.4, d: 4.2 };
 export const HEAP = { s: 776, t: 10.5, r: 3.4, h: 1.7 };
-export const TUNNEL = { s: 791, t: 31 };
+/** Plastic tunnels: by the crossing, in the plot by the field lane: s, t, turned. */
+export const TUNNELS: [number, number, number][] = [
+  [791, 31, 0.5],
+  [518, -16, 1.4],
+];
 /** The pale gravel apron on the left before the crossing: from, to (m along), how deep. */
 export const APRON = { from: 712, to: 752, deep: 17 };
 
@@ -750,14 +871,15 @@ export function built(x: number, z: number, m: number): boolean {
   const [side, d] = [Math.sign(t), Math.abs(t)];
   if (Math.hypot(s - SHED.s, t - SHED.t) < 3.6 + m) return true;
   if (Math.hypot(s - HEAP.s, t - HEAP.t) < HEAP.r + m) return true;
-  if (Math.hypot(s - TUNNEL.s, (t - TUNNEL.t) * 1.6) < 7 + m) return true;
+  if (TUNNELS.some(([a, b]) => Math.hypot(s - a, t - b) < 6 + m)) return true;
   if (s > APRON.from && s < APRON.to && t > 0 && t < APRON.deep + m)
     return m > 0.3 || t < APRON.deep - 3;
   if (nearPolygon(YARD, x, z, m) || nearPolygon(NEW_APRON, x, z, m))
     return true;
   if (nearPolygon(DRIVE, x, z, m)) return true;
   if (m > 0.3 && nearPolygon(LANE, x, z, m)) return true;
-  if (inOutbuilding(BARN, x, z, m + 0.3)) return true;
+  if (inBed(s, t, Math.min(m, 1.5))) return true;
+  if (inOutbuilding([...BARN, ...CORNER_SHOP], x, z, m + 0.3)) return true;
   if ([...WOOD, ...WASTE].some(([a, b]) => Math.hypot(s - a, t - b) < 1.3 + m))
     return true;
   if (s > BRIDGE.from - 6 && s < BRIDGE.to + 6 && d < HALF + 1.6 + m)

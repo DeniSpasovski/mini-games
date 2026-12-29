@@ -6,7 +6,8 @@ import { streetAt } from './layout';
  * timber barn. Laid out by eye from street-level photos. Pure: no three.js (outbuildings.ts builds them).
  */
 
-export type OutbuildingKind = 'shop' | 'garage' | 'shed' | 'leanTo' | 'barn';
+export type OutbuildingKind =
+  'shop' | 'garage' | 'shed' | 'leanTo' | 'barn' | 'corner';
 
 export interface Outbuilding {
   as: OutbuildingKind;
@@ -81,6 +82,20 @@ export const BARN: Outbuilding[] = [
   },
 ];
 
+/** The green corner shop on the right, its terrace up to the road (built with valley/). */
+export const CORNER_SHOP: Outbuilding[] = [
+  {
+    as: 'corner',
+    side: -1,
+    from: 654.1,
+    to: 666.5,
+    near: 4.9,
+    deep: 9.6,
+    h: 2.75,
+    top: 4.35,
+  },
+];
+
 const middle = ({ side, from, to, near, deep }: Outbuilding) =>
   streetAt((from + to) / 2, side * (near + deep / 2));
 
@@ -104,7 +119,9 @@ export function planOf(o: Outbuilding): BuildingDef {
 
 /** Each one's plan. */
 export const PLANS = new Map(
-  [...OUTBUILDINGS, ...BARN].map((o) => [o, planOf(o)] as const),
+  [...OUTBUILDINGS, ...BARN, ...CORNER_SHOP].map(
+    (o) => [o, planOf(o)] as const,
+  ),
 );
 
 /** Is (x, z) within `m` of one of them? */

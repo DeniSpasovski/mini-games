@@ -1,4 +1,5 @@
 import { hash3 } from '../../../../../shared/rng';
+import { CABBAGE_ROW } from '../../../assets/builders/cabbages';
 import { HEDGE_LENGTH } from '../../../assets/builders/hedges';
 import type { StaticCollider } from '../../../physics/types';
 import type { TerrainSampler } from '../../../world/heightfield';
@@ -7,7 +8,7 @@ import type { ScatterInstance } from '../../../world/scatter';
 import { inside } from '../../ajvatovci/farms';
 import { roofRise } from '../../ajvatovci/farms/models';
 import { fencePanels, meshColliders } from '../ginovci/fences';
-import { BARN } from '../ginovci/outbuilding-plans';
+import { BARN, CORNER_SHOP } from '../ginovci/outbuilding-plans';
 import { outbuildingColliders } from '../ginovci/outbuildings';
 import {
   FENCE_T,
@@ -16,10 +17,14 @@ import {
   streetAt,
   wellInside,
 } from '../ginovci/layout';
+import { standing } from '../parked';
 import { villageHouses } from '../village';
 import { buildValley, driveHouseFit } from './build';
 import {
   APRON,
+  BEDS,
+  BED_ROW,
+  inBed,
   BED,
   BED_HALF,
   beside,
@@ -41,7 +46,7 @@ import {
   STACKS,
   stageOf,
   TRUCKS,
-  TUNNEL,
+  TUNNELS,
   WALNUTS,
   WASTE,
   WOOD,
@@ -73,6 +78,7 @@ function underLoose(x: number, z: number): boolean {
     return true;
   if (t > 0 && nearPolygon(YARD, x, z, 0) && wellInside(YARD, x, z))
     return true;
+  if (inBed(s, t, -0.8)) return true;
   for (const p of [DRIVE, LANE])
     if (nearPolygon(p, x, z, 0) && wellInside(p, x, z)) return true;
   return (
@@ -82,6 +88,12 @@ function underLoose(x: number, z: number): boolean {
     (s < BRIDGE.from - 2 || s > BRIDGE.to + 2)
   );
 }
+
+/** Along the street and off its middle line (m). */
+const sideOf = (x: number, z: number): [number, number] => {
+  const o = stageOf(x, z);
+  return [o?.s ?? 0, o?.t ?? 0];
+};
 
 /** The trees of the gardens behind the fences: x, z, asset, scale. */
 const TREES = ((): [number, number, string, number][] => {
@@ -102,7 +114,12 @@ const TREES = ((): [number, number, string, number][] => {
       s += 4 + 6.5 * r(1);
       const [x, z] = beside(s, side * (FENCE_T + 1.9 + 4.6 * r(2) ** 1.4));
       const [asset, scale] = kinds[hash3(g, i, 3, 2107) % kinds.length];
-      if (s > to || onTurn(x, z, 0.8) || NEAR.some((b) => inside(b, x, z, 1.5)))
+      if (
+        s > to ||
+        inBed(...sideOf(x, z), 0.8) ||
+        onTurn(x, z, 0.8) ||
+        NEAR.some((b) => inside(b, x, z, 2.6))
+      )
         continue;
       // (a drive runs in behind each gate)
       const drive = FENCES.some(
@@ -209,7 +226,7 @@ export const valleyLandmark: Landmark = {
         });
       }
     box(GATE.s, FENCE_T, GATE.w / 2 + 0.5, 0.25, 2.6);
-    out.push(...outbuildingColliders(BARN, ground));
+    out.push(...outbuildingColliders([...BARN, ...CORNER_SHOP], ground));
     for (const [s, t] of WOOD) box(s, t, 1, 0.9, 0.7);
     for (const [s, t] of WASTE) box(s, t, 0.75, 0.6, 1.4);
     box(SHED.s, SHED.t, SHED.w / 2, SHED.d / 2, 3.2);
@@ -279,6 +296,28 @@ export const valleyLandmark: Landmark = {
         }
         continue;
       }
+      if (plant === 'wild') {
+        // Grown over the fence, taller than a man: hazel, brambles and young trees in two rows.
+        for (let i = 0, s = from; s < to; i++, s += 0.95) {
+          const k = (hash3(i, from, 1, 2111) % 100) / 100;
+          const [x, z] = beside(
+            s,
+            side * (FENCE_T + (i % 2 ? 2 : 0.8) + k / 2),
+          );
+          put(
+            (['hazelnut_tree', 'pack_bush', 'thicket_shrub'] as const)[i % 3],
+            x,
+            z,
+            i * 2.4,
+            {
+              variant: i % 3,
+              scale: [0.72, 1.7, 1.15][i % 3] + 0.3 * k,
+              y: ground.height(x, z) - 0.15,
+            },
+          );
+        }
+        continue;
+      }
       const step = plant === 'bush' ? 1.35 : 1.05;
       for (let i = 0, s = from; s < to; i++, s += step) {
         const [x, z] = beside(s, side * (FENCE_T + 0.85));
@@ -290,6 +329,37 @@ export const valleyLandmark: Landmark = {
         });
       }
     }
+    // Cabbages, a gap in the rows here and there.
+    for (const [side, from, to, near, far] of BEDS)
+      for (let t = near + 0.5; t < far - 0.2; t += BED_ROW)
+        for (let s = from + 1.7; s < to - 1.5; s += CABBAGE_ROW) {
+          const p = streetAt(s, side * t);
+          const k = hash3(
+            Math.round(s * 2),
+            Math.round(t * 20),
+            side + 1,
+            2113,
+          );
+          if (k % 9 === 0) continue;
+          put('cabbage_row', p.x, p.z, -Math.atan2(p.tz, p.tx), {
+            variant: k % 3,
+            y: ground.height(p.x, p.z) + 0.04,
+            scale: 0.95 + (k % 10) / 80,
+          });
+        }
+    // Flowers along the fences before the orchard and the beds.
+    for (const [from, to, side] of [
+      [335.8, 357, 1],
+      [285, 294, -1],
+    ])
+      for (let s = from; s < to; s += 0.7) {
+        const p = streetAt(s, side * (FENCE_T + 0.45));
+        const k = hash3(Math.round(s * 10), side + 1, 5, 2113) % 100;
+        put('flower_weeds', p.x, p.z, k, {
+          variant: k % 3,
+          scale: 0.8 + k / 250,
+        });
+      }
     TREES.forEach(([x, z, asset, scale], i) =>
       put(asset, x, z, 0, {
         variant: i % 4,
@@ -297,20 +367,11 @@ export const valleyLandmark: Landmark = {
         y: ground.height(x, z) - 0.2,
       }),
     );
-    // Standing on the slope of the yard: nose and roll from the ground under the wheels.
-    for (const [x, z, yaw] of TRUCKS) {
-      const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
-      const at = (dx: number, dz: number) =>
-        ground.height(x + dx * c + dz * s, z - dx * s + dz * c);
-      const [front, back] = [at(2.4, 0), at(-2.2, 0)];
-      const [near, far] = [at(0, 1), at(0, -1)];
+    for (const [x, z, yaw] of TRUCKS)
       put('service_tow', x, z, yaw, {
         variant: 3,
-        y: (front + back) / 2,
-        tiltX: Math.atan2(far - near, 2),
-        tiltZ: Math.atan2(front - back, 4.6),
+        ...standing(ground, x, z, yaw, { axles: 4.6, track: 2 }),
       });
-    }
     // Parked along the street and by the crossing.
     for (const [s, t, variant, turn] of [
       [715.5, 5.4, 9, 0.1],
@@ -318,13 +379,17 @@ export const valleyLandmark: Landmark = {
       [292, 9.5, 3, 1.5],
       [493.5, 6.9, 5, 0.12],
       [589.5, -6.6, 7, 0.05],
-      [648, -9.8, 8, 1.5],
+      [641.5, -8.6, 8, 1.5],
       // (on the drive, their backs to the street)
       [682.2, -16.6, 4, -2.04],
       [679.2, -18, 10, -2.1],
     ]) {
       const p = streetAt(s, t);
-      put('street_car', p.x, p.z, turn - Math.atan2(p.tz, p.tx), { variant });
+      const yaw = turn - Math.atan2(p.tz, p.tx);
+      put('street_car', p.x, p.z, yaw, {
+        variant,
+        ...standing(ground, p.x, p.z, yaw),
+      });
     }
     // Trunks waiting to be sawn, before the brick house.
     const logs = streetAt(583.6, 7);
@@ -334,14 +399,12 @@ export const valleyLandmark: Landmark = {
     });
     const bin = streetAt(706, 4.4);
     put('wheelie_bin', bin.x, bin.z, 1);
-    const tunnel = streetAt(TUNNEL.s, TUNNEL.t);
-    put(
-      'greenhouse_tunnel',
-      tunnel.x,
-      tunnel.z,
-      0.5 - Math.atan2(tunnel.tz, tunnel.tx),
-      { variant: 1 },
-    );
+    for (const [s, t, turn] of TUNNELS) {
+      const p = streetAt(s, t);
+      put('greenhouse_tunnel', p.x, p.z, turn - Math.atan2(p.tz, p.tx), {
+        variant: 1,
+      });
+    }
     // Weeds along the foot of the sheet fence and the shed.
     for (let s = 885; s < 916; s += 1.7) {
       if (s > YARD_FRONT.gate[0] - 0.5 && s < YARD_FRONT.gate[1] + 0.5)

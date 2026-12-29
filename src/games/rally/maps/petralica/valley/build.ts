@@ -11,8 +11,8 @@ import { lotAsphalt } from '../../vodno/landmarks/gap-asphalt';
 import { container } from '../ginovci/build';
 import { meshFences } from '../ginovci/fences';
 import { FENCE_T, streetAt } from '../ginovci/layout';
-import { woodHeap } from '../ginovci/market-yard';
-import { BARN } from '../ginovci/outbuilding-plans';
+import { woodHeap, beanPoles } from '../ginovci/market-yard';
+import { BARN, CORNER_SHOP } from '../ginovci/outbuilding-plans';
 import { buildOutbuildings } from '../ginovci/outbuildings';
 import { softEdge, type Lift } from '../ginovci/runs';
 import { bridge, deckOf } from './bridge';
@@ -32,6 +32,7 @@ import {
   WOOD,
   YARD_FRONT,
   YARD_SIDES,
+  BEAN_POLES,
 } from './layout';
 import { heap, pallets, sheetFence, skip, slabs, tiledGate } from './works';
 
@@ -95,11 +96,12 @@ export function* buildValley(world: World): Generator<void, Group> {
   yield;
 
   buildOutbuildings(
-    BARN,
+    [...BARN, ...CORNER_SHOP],
     ground,
     (x, z, yaw, y) => new Local(bucket, tile(x, z), { x, z, yaw }, y),
   );
   for (const [i, [s, t]] of WOOD.entries()) woodHeap(at(s, t, i * 2));
+  beanPoles(at(...BEAN_POLES));
   for (const [i, [s, t]] of WASTE.entries())
     container(at(s, t, i * 0.22 - 0.06), '#7c8385');
   yield;

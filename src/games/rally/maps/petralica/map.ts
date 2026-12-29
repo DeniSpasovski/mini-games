@@ -31,6 +31,7 @@ import {
   RAILS,
   valleyPads,
   WORKS_COVER,
+  MAIZE,
 } from './valley/layout';
 import { withProfile } from '../../world/v2/profiles';
 import type { NetworkData, NetworkPatch } from '../../world/v2/types';
@@ -505,6 +506,16 @@ export const petralicaMap: MapDef = {
       minRoadDist: 5,
       minPathDist: 2.5,
       scale: [0.85, 1],
+    },
+    // Right behind the street's edge (cut by autumn like the rest).
+    {
+      asset: 'corn_row',
+      cover: ['garden'],
+      season: ['summer'],
+      density: 0,
+      within: [MAIZE.flat()],
+      rows: { spacing: 3, rowSpacing: 0.9, face: true },
+      scale: [0.9, 1.05],
     },
     // The maize strips of the fields, within sight of the road.
     {

@@ -5,6 +5,7 @@ import { sheetPlane } from '../../ajvatovci/farms/build';
 import type { Local, V3 } from '../../ajvatovci/hilltop/build/shapes';
 import type { MatKey } from '../../ajvatovci/start-row/build/materials';
 import { streetAt } from './layout';
+import { crates } from './shops';
 import { PLANS, type Outbuilding } from './outbuilding-plans';
 
 /** Geometry of the small buildings at the street's edge (outbuilding-plans.ts), in the start row's kit. */
@@ -109,12 +110,284 @@ function boards(
   }
 }
 
+/**
+ * The corner shop: a low house in green render under old corrugated sheet, boards in its gables; before it a terrace behind a
+ * low wall, an awning of brown sheet over it, a white porch with arches at its near end.
+ */
+function cornerShop(l: Local, o: Outbuilding, foot: number): void {
+  const [w, d] = [(o.to - o.from) / 2, o.deep / 2];
+  const road = o.side;
+  const { h, top } = o;
+  const [GREEN, WHITE, BROWN] = ['#9b9a66', '#ece9e1', '#4b2723'];
+  /** `v` metres back from the road's side of the plan. */
+  const z = (v: number) => road * (d - v);
+  const box = (key: MatKey, a: V3, b: V3, color: string) =>
+    l.box(
+      key,
+      [0, 1, 2].map((k) => Math.min(a[k], b[k])) as V3,
+      [0, 1, 2].map((k) => Math.max(a[k], b[k])) as V3,
+      color,
+    );
+  /** The house begins behind the porch, its front behind the terrace. */
+  const [near, front] = [-w + 2.2, 1.75];
+  const mid = (front + 2 * d) / 2;
+  const floor = 0.12;
+
+  box('wall', [-w, foot, z(0)], [w, floor, z(front)], '#a8a398');
+  box('render', [near, foot, z(front)], [w, h, z(2 * d)], GREEN);
+  box(
+    'wall',
+    [near - 0.03, foot, z(front - 0.03)],
+    [w + 0.03, 0.3, z(2 * d)],
+    '#8f8d84',
+  );
+
+  // The roof: its ridge along the street, boards in the gables.
+  const rise = (v: number) =>
+    top - ((top - h) * Math.abs(v - mid)) / (mid - front);
+  for (const s of [1, -1])
+    boards(
+      l,
+      [front, 2 * d],
+      h,
+      rise,
+      (u, y, off) => [s > 0 ? w + off : near - off, y, z(u)],
+      [s, 0, 0],
+    );
+  for (const v of [front - 0.35, 2 * d + 0.35])
+    sheetPlane(
+      l,
+      [
+        [near - 0.4, rise(v) + 0.07, z(v)],
+        [w + 0.4, rise(v) + 0.07, z(v)],
+        [w + 0.4, top + 0.07, z(mid)],
+        [near - 0.4, top + 0.07, z(mid)],
+      ],
+      CORRUGATED,
+    );
+  box(
+    'sheet',
+    [near - 0.4, top + 0.03, z(mid - 0.16)],
+    [w + 0.4, top + 0.14, z(mid + 0.16)],
+    CORRUGATED,
+  );
+  // The awning on thin posts.
+  const [high, low] = [h - 0.12, h - 0.5];
+  sheetPlane(
+    l,
+    [
+      [-w - 0.15, low, z(-0.12)],
+      [w + 0.1, low, z(-0.12)],
+      [w + 0.1, high, z(front)],
+      [-w - 0.15, high, z(front)],
+    ],
+    BROWN,
+  );
+  for (const x of [near + 3, near + 6.2, near + 9.3, w - 0.1])
+    box(
+      'metal',
+      [x - 0.025, floor, z(0.1)],
+      [x + 0.025, low, z(0.15)],
+      '#3b3c3b',
+    );
+  // The terrace's wall, wire over it.
+  box('wall', [near, foot, z(0)], [w, 0.5, z(0.16)], '#9d978b');
+  l.fan(
+    'fence',
+    [
+      [near, 0.5, z(0.08)],
+      [w, 0.5, z(0.08)],
+      [w, 1.25, z(0.08)],
+      [near, 1.25, z(0.08)],
+    ],
+    '#8b8f8d',
+    [0, 0, road],
+    (p) => [p[0], p[1]],
+  );
+  box('metal', [near, 1.24, z(0.06)], [w, 1.27, z(0.1)], '#6f7371');
+
+  // The porch: an arch to the street, one up the road and one down it.
+  const porchTop = low - 0.02;
+  const arch = (a: V3, b: V3, out: V3): void => {
+    const at = (k: number, y: number): V3 => [
+      a[0] + (b[0] - a[0]) * k,
+      y,
+      a[2] + (b[2] - a[2]) * k,
+    ];
+    const uv = (p: V3): [number, number] => [p[0] + p[2], p[1]];
+    const face = (pts: V3[]) => {
+      l.fan('render', pts, WHITE, out, uv);
+      l.fan('render', pts, WHITE, out.map((n) => -n) as V3, uv);
+    };
+    const [k0, k1, spring, crown] = [0.17, 0.83, 1.45, porchTop - 0.18];
+    face([at(0, foot), at(k0, foot), at(k0, porchTop), at(0, porchTop)]);
+    face([at(k1, foot), at(1, foot), at(1, porchTop), at(k1, porchTop)]);
+    const n = 10;
+    const curve = (i: number) => {
+      const c = 1 - (2 * i) / n;
+      return at(
+        k0 + ((k1 - k0) * i) / n,
+        spring + (crown - spring) * Math.sqrt(Math.max(0, 1 - c * c)),
+      );
+    };
+    for (let i = 0; i < n; i++)
+      face([
+        curve(i),
+        curve(i + 1),
+        at(k0 + ((k1 - k0) * (i + 1)) / n, porchTop),
+        at(k0 + ((k1 - k0) * i) / n, porchTop),
+      ]);
+  };
+  // (walls 18 cm thick: their two faces, and piers in the corners)
+  for (const inset of [0, 0.18]) {
+    arch(
+      [-w + inset, 0, z(inset)],
+      [near - inset, 0, z(inset)],
+      [0, 0, inset ? -road : road],
+    );
+    arch(
+      [-w + inset, 0, z(inset)],
+      [-w + inset, 0, z(front + 1.2 - inset)],
+      [inset ? 1 : -1, 0, 0],
+    );
+  }
+  for (const [x, v] of [
+    [-w, 0],
+    [near - 0.3, 0],
+    [-w, front + 0.9],
+  ])
+    box('render', [x, foot, z(v)], [x + 0.3, porchTop, z(v + 0.3)], WHITE);
+  box('wall', [-w, foot, z(front)], [near, floor, z(front + 1.2)], '#a8a398');
+  box(
+    'render',
+    [-w, foot, z(front + 1.2)],
+    [near, h - 0.1, z(front + 1.35)],
+    WHITE,
+  );
+  sheetPlane(
+    l,
+    [
+      [-w - 0.15, high, z(front)],
+      [near, high, z(front)],
+      [near, h + 0.1, z(front + 1.5)],
+      [-w - 0.15, h + 0.1, z(front + 1.5)],
+    ],
+    BROWN,
+  );
+
+  // The front: a wide window and the door, white frames.
+  const face = z(front - 0.03);
+  for (const [a, b, y0, y1, bars] of [
+    [near + 5.6, near + 8.8, 0.85, 2.15, 2],
+    [near + 3.9, near + 4.9, floor, 2.15, 1],
+    [near + 0.9, near + 2.5, 0.95, 2.05, 2],
+    [near + 9.4, near + 10.2, 1.2, 1.95, 1],
+  ]) {
+    l.fan(
+      'glass',
+      [
+        [a, y0, face],
+        [b, y0, face],
+        [b, y1, face],
+        [a, y1, face],
+      ],
+      '#ffffff',
+      [0, 0, road],
+      (p) => [(p[0] - a) / (b - a), (p[1] - y0) / (y1 - y0)],
+    );
+    for (let i = 0; i <= bars; i++) {
+      const x = a + ((b - a) * i) / bars;
+      box(
+        'paint',
+        [x - 0.045, y0, z(front)],
+        [x + 0.045, y1, z(front - 0.07)],
+        '#efeeea',
+      );
+    }
+    for (const y of [y0, y1])
+      box(
+        'paint',
+        [a, y - 0.045, z(front)],
+        [b, y + 0.045, z(front - 0.07)],
+        '#efeeea',
+      );
+  }
+
+  // On the terrace: an ice-cream chest, a table and chairs, the empties by the wall.
+  box(
+    'paint',
+    [near + 6, floor, z(0.85)],
+    [near + 7.5, 0.95, z(1.55)],
+    '#3f8fb8',
+  );
+  box(
+    'paint',
+    [near + 5.95, 0.95, z(0.82)],
+    [near + 7.55, 1.02, z(1.58)],
+    '#eef1f0',
+  );
+  const table = near + 9.1;
+  box(
+    'timber',
+    [table - 0.45, 0.8, z(0.6)],
+    [table + 0.45, 0.85, z(1.4)],
+    '#a8713f',
+  );
+  for (const [dx, dv] of [
+    [-0.38, 0.67],
+    [0.38, 0.67],
+    [-0.38, 1.33],
+    [0.38, 1.33],
+  ])
+    box(
+      'timberPost',
+      [table + dx - 0.03, floor, z(dv - 0.03)],
+      [table + dx + 0.03, 0.8, z(dv + 0.03)],
+      '#8d5d35',
+    );
+  for (const [x, s] of [
+    [table - 0.95, -1],
+    [table + 0.95, 1],
+  ]) {
+    box(
+      'paint',
+      [x - 0.22, 0.52, z(0.78)],
+      [x + 0.22, 0.56, z(1.22)],
+      '#4d5152',
+    );
+    box(
+      'paint',
+      [x + s * 0.2, 0.52, z(0.78)],
+      [x + s * 0.24, 0.98, z(1.22)],
+      '#4d5152',
+    );
+    for (const dx of [-0.19, 0.19])
+      for (const v of [0.81, 1.19])
+        box(
+          'paint',
+          [x + dx - 0.02, floor, z(v - 0.02)],
+          [x + dx + 0.02, 0.52, z(v + 0.02)],
+          '#4d5152',
+        );
+  }
+  const up = { y: floor };
+  for (const [i, n, color] of [
+    [0, 4, '#c43d2a'],
+    [1, 5, '#c43d2a'],
+    [2, 3, '#1f7a45'],
+    [3, 4, '#c43d2a'],
+    [4, 2, '#1f7a45'],
+  ] as const)
+    crates(l, near + 3 + i * 0.44 - 0.2, z(0.42), n, color, up.y);
+}
+
 /** Builds it: `l` at the middle of its plan, x along the stage, z to its right, y up from the floor. */
 export function outbuilding(l: Local, o: Outbuilding, foot: number): void {
   const [w, d] = [(o.to - o.from) / 2, o.deep / 2];
   /** The road is on this side of it (z). */
   const road = o.side;
   const { h, top } = o;
+  if (o.as === 'corner') return cornerShop(l, o, foot);
   const uv: Uv = (p) => [p[0] + p[2], p[1]];
   const box = (key: MatKey, a: V3, b: V3, color: string) =>
     l.box(

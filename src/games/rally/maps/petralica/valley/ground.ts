@@ -8,6 +8,8 @@ import {
   APRON,
   BED,
   BED_HALF,
+  BED_ROW,
+  BEDS,
   beside,
   BRIDGE,
   DRIVE,
@@ -107,6 +109,7 @@ const tone = (c: Color, x: number, z: number, k: number): Color =>
 const STONE = new Color().setRGB(1.5, 1.36, 1.14);
 const PALE = new Color().setRGB(1.42, 1.26, 1.0);
 const EARTHY = new Color().setRGB(1.08, 0.92, 0.72);
+const SOIL = new Color().setRGB(0.4, 0.29, 0.21);
 const RED = new Color().setRGB(1.02, 0.58, 0.34);
 
 /** The point `u` m along the works' bed and `v` m left of it. */
@@ -172,9 +175,15 @@ export function* looseGround(
   layer(
     frame(...beside(730, 9)),
     beside,
-    [APRON.from - 2, APRON.to + 8, 1],
-    range(HALF - 0.1, APRON.deep + 2, 1),
-    lift,
+    [APRON.from - 2, APRON.to + 8, 0.5],
+    [
+      ...[-0.1, 0.1, 0.4, 0.8, 1.2].map((o) => HALF + o),
+      ...range(HALF + 1.7, APRON.deep + 2, 1),
+    ],
+    // (over the side road's own asphalt, which ends under it)
+    (x, z) =>
+      lift(x, z) +
+      0.08 * smoothstep(HALF - 0.1, HALF + 0.7, stageOf(x, z)?.t ?? 0),
     (x, z, u, v) => {
       const mid = (APRON.from + APRON.to) / 2;
       const r = Math.hypot(
@@ -219,6 +228,26 @@ export function* looseGround(
     );
   }
   yield;
+  // The kitchen gardens: dug black, in ridges along the rows.
+  for (const [side, from, to, near, far] of BEDS) {
+    layer(
+      frame(...beside((from + to) / 2, side * near)),
+      (u, v) => beside(u, side * v),
+      [from - 0.6, to + 0.6, 0.6],
+      range(near - 0.6, far + 0.6, 0.15),
+      lift,
+      (x, z, u, v) => {
+        const n = 0.35 * fine.noise2(x, z);
+        const d = Math.min(u - from, to - u, v - near, far - v) + n;
+        const ridge = Math.cos(((v - near) / BED_ROW) * Math.PI * 2);
+        return [
+          tone(SOIL, x, z, 0.14).multiplyScalar(0.94 + 0.16 * ridge),
+          0.96 * smoothstep(-0.4, 0.4, d),
+        ];
+      },
+    );
+    yield;
+  }
   // The works yard.
   layer(
     frame(-930, 3065),

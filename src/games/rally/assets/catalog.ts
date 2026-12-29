@@ -381,6 +381,20 @@ export const ASSET_CATALOG: AssetMeta[] = [
     ],
     tint: 0.06,
   },
+  {
+    id: 'cabbage_row',
+    name: 'Cabbages',
+    category: 'vegetation',
+    fade: true,
+    description:
+      'A 3 m row of head cabbages for a kitchen garden, laid end to end. Drive-through.',
+    variants: 3,
+    lods: [
+      { maxDistance: 22, castShadow: true },
+      { maxDistance: 60, castShadow: false },
+      { maxDistance: 160, castShadow: false },
+    ],
+  },
   // Pack oaks, firs, birches, maples, elms and willows: their models are a chunk of their own (`loadTreePacks`, tree-packs.ts).
   {
     id: 'pack_oak',

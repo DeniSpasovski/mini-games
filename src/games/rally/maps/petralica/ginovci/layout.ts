@@ -54,6 +54,7 @@ const WHITE = '#efece4';
 const CREAM = '#e9dcbd';
 const PEACH = '#e8cdb0';
 const SAGE = '#d9dfcf';
+const PINK = '#dfb8a2';
 const RED_GUTTER = '#8a2f28';
 
 export interface House {
@@ -220,19 +221,9 @@ export const HOUSES: House[] = [
   house([-1259, 3787, 6.4, 5.4, 0.17, 1], { kind: 'barn', roof: OLD }, 1, {
     h: 2.6,
   }),
-  house(
-    [-1249.6, 3790.5, 15.5, 10.4, 0.17, 1],
-    {
-      kind: 'house',
-      sheet: true,
-      roof: '#a9aaa6',
-      walls: '#d9d5cb',
-    },
-    1,
-    { h: 3.6 },
-  ),
+  house([-1249.6, 3790.5, 15.5, 10.4, 0.17, 2], { roof: OLD, walls: PINK }, 1),
   house([-1245, 3769.3, 23.5, 7.6, 0.27, 1], { roof: OLD }, 1, { h: 3.2 }),
-  house([-1232.6, 3670.6, 14.6, 9, 0.12, 2], { roof: CLAY }, 1),
+  house([-1229.8, 3670.2, 14.6, 9, 0.12, 2], { roof: CLAY }, 1),
   // The kiosk on the main road with a shed behind it, the long store behind the tunnels.
   house([-1286, 3868.7, 6.2, 4.4, -MAIN_YAW, 1], { kind: 'barn' }, 1, {
     as: 'kiosk',
@@ -321,6 +312,8 @@ export interface FenceRun {
    * corner, metres back.
    */
   turn?: [start: P | null, end: P | null];
+  /** From where a turned side ends, on along the plot to a house's wall or another fence (plain wire; points as `turn`). */
+  on?: [start: P[] | null, end: P[] | null];
 }
 
 /** A run's two turned sides, each drawn a -> b with its front as the run's own from start to end. */
@@ -331,15 +324,29 @@ export function turnsOf({ side, from, to, turn }: FenceRun): {
 }[] {
   return (turn ?? []).flatMap((far, i) => {
     if (!far) return [];
-    const c = streetAt(i ? to : from, side * FENCE_T);
-    const [along, off] = far;
-    const corner: P = [c.x, c.z];
-    const back: P = [
-      c.x + c.tx * along + c.tz * side * off,
-      c.z + c.tz * along - c.tx * side * off,
-    ];
+    const at = fromCorner({ side, from, to }, i);
+    const [corner, back] = [at([0, 0]), at(far)];
     return [i ? { a: corner, b: back, back } : { a: back, b: corner, back }];
   });
+}
+
+/** A run's start (0) or end (1) as a frame: metres along from it, metres back from the street. */
+function fromCorner(
+  { side, from, to }: Pick<FenceRun, 'side' | 'from' | 'to'>,
+  i: number,
+): (p: P) => P {
+  const c = streetAt(i ? to : from, side * FENCE_T);
+  return ([along, off]) => [
+    c.x + c.tx * along + c.tz * side * off,
+    c.z + c.tz * along - c.tx * side * off,
+  ];
+}
+
+/** The lines its turned sides run on along (`on`), each from the turned side's end. */
+export function onwardOf(run: FenceRun): P[][] {
+  return (run.on ?? []).flatMap((points, i) =>
+    points ? [[run.turn![i]!, ...points].map(fromCorner(run, i))] : [],
+  );
 }
 
 /** A test for points within `m` of a turned side (grass and the next fence, `m` small, come right up to its far end). */
@@ -347,7 +354,9 @@ export function turnTest(
   runs: FenceRun[],
 ): (x: number, z: number, m: number) => boolean {
   const sides = runs.flatMap(turnsOf);
+  const onward = runs.flatMap(onwardOf);
   return (x, z, m) =>
+    onward.some((line) => offLine(line, x, z) < 0.12 + m) ||
     sides.some(({ a, b, back }) => {
       const reach = 15 + m;
       if (Math.abs(x - back[0]) > reach || Math.abs(z - back[1]) > reach)
@@ -394,6 +403,7 @@ export const FENCES: FenceRun[] = [
     gate: true,
     paint: RED_BROWN,
     turn: [[0, 4.5], null],
+    on: [[[2.2, 8.9]], null],
   },
   { side: 1, from: 46.5, to: 52, kind: 'mesh', paint: RED_BROWN },
   {
@@ -413,8 +423,8 @@ export const FENCES: FenceRun[] = [
     timber: true,
     paint: '#dcdad2',
     turn: [
-      [0, 5.2],
-      [0, 3],
+      [0, 10.2],
+      [0, 8.9],
     ],
   },
   { side: 1, from: 121.5, to: 139.5, kind: 'iron' },
@@ -438,6 +448,7 @@ export const FENCES: FenceRun[] = [
     base: 0.3,
     paint: DARK_GREEN,
     turn: [[0, 6], null],
+    on: [[[-2.4, 6.1]], null],
   },
   { side: 1, from: 208, to: 231, kind: 'mesh' },
   {
@@ -463,7 +474,7 @@ export const FENCES: FenceRun[] = [
     kind: 'mesh',
     gate: true,
     paint: BLUE,
-    turn: [[0, 3], null],
+    turn: [[-0.8, 3], null],
   },
   // (open at the long house's steps)
   {
@@ -518,6 +529,13 @@ export const FENCES: FenceRun[] = [
     kind: 'mesh',
     paint: DARK_GREEN,
     turn: [[0, 12], null],
+    on: [
+      [
+        [0, 28.5],
+        [9.8, 28.5],
+      ],
+      null,
+    ],
   },
 ];
 
@@ -933,6 +951,19 @@ export const OLD_TREES: { at: P; asset: string; scale: number }[] = [
   ).map(([s, t, asset, scale]) => {
     const { x, z } = streetAt(s, t);
     return { at: [x, z] as P, asset, scale };
+  }),
+  // Hazels and roses hide the house behind its green fence.
+  ...(
+    [
+      [215.5, -6.4, 'hazelnut_tree', 0.75],
+      [218.6, -6.1, 'pack_bush', 1.5],
+      [221.8, -6.5, 'hazelnut_tree', 0.7],
+      [225, -6.2, 'pack_bush', 1.6],
+      [228.4, -6.4, 'hazelnut_tree', 0.7],
+    ] as const
+  ).map(([s, t, asset, scale]) => {
+    const p = streetAt(s, t);
+    return { at: [p.x, p.z] as P, asset, scale };
   }),
 ];
 

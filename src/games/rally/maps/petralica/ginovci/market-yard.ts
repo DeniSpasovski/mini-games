@@ -151,6 +151,35 @@ export function woodHeap(l: Local): void {
   }
 }
 
+/** Bean poles leant together for the winter: a cone of bare sticks, some sliding off it. */
+export function beanPoles(l: Local): void {
+  const rng = new Rng(0x2b91);
+  const up = new Vector3(0, 1, 0);
+  for (let i = 0; i < 46; i++) {
+    const a = rng.range(0, Math.PI * 2);
+    const foot = rng.range(0.55, 0.95) * (i % 9 ? 1 : 1.3);
+    const long = rng.range(1.9, 2.5);
+    const from = new Vector3(Math.cos(a) * foot * 1.3, 0, Math.sin(a) * foot);
+    const to = new Vector3(
+      rng.range(-0.18, 0.18),
+      Math.sqrt(long ** 2 - foot ** 2),
+      rng.range(-0.12, 0.12),
+    );
+    const dir = to.sub(from).normalize();
+    const r = rng.range(0.014, 0.026);
+    l.add(
+      'timber',
+      new CylinderGeometry(r * 0.7, r, long, 5, 1, true),
+      rng.pick(['#8d7c67', '#7a6b5a', '#a08e76', '#6d5f50']),
+      new Matrix4().compose(
+        from.addScaledVector(dir, long / 2 - 0.08),
+        new Quaternion().setFromUnitVectors(up, dir),
+        new Vector3(1, 1, 1),
+      ),
+    );
+  }
+}
+
 /** The verge's wall and its grass. */
 export function yardGround(f: Frame, grass: Color): void {
   const verge: Lift = (x) => vergeLevel(x);

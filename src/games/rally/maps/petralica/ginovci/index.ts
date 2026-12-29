@@ -2,6 +2,7 @@ import type { StaticCollider } from '../../../physics/types';
 import type { Landmark } from '../../../world/landmarks';
 import type { ScatterInstance } from '../../../world/scatter';
 import type { TerrainSampler } from '../../../world/heightfield';
+import { standing } from '../parked';
 import { fitOf, inside } from '../../ajvatovci/farms';
 import { roofOf, roofRise } from '../../ajvatovci/farms/models';
 import { buildGinovci } from './build';
@@ -324,18 +325,19 @@ export const ginovciLandmark: Landmark = {
       x: number,
       z: number,
       rotY: number,
-      o: { variant?: number; scale?: number; y?: number } = {},
+      o: Partial<ScatterInstance> = {},
     ) =>
       out.push({
         asset,
-        variant: o.variant ?? 0,
+        variant: 0,
         x,
-        y: o.y ?? ground.height(x, z),
+        y: ground.height(x, z),
         z,
         rotY,
-        scale: o.scale ?? 1,
+        scale: 1,
         tiltX: 0,
         tiltZ: 0,
+        ...o,
       });
 
     fencePanels(FENCES, ground, put);
@@ -405,39 +407,22 @@ export const ginovciLandmark: Landmark = {
         scale,
         y: y ?? ground.height(x, z),
       });
-    // Parked: on the lot, in the yard; the rally's rescue in the lay-by.
-    put('fire_truck_mk', -1364, mainRoadZ(-1364) - 6.6, MAIN_YAW);
-    put('ambulance', -1355.5, mainRoadZ(-1355.5) - 6.4, MAIN_YAW);
-    // The tractor's wheels follow the ground (nose-up and roll from the ground under them).
-    const [c, sn] = [Math.cos(TRACTOR.yaw), Math.sin(TRACTOR.yaw)];
-    const [fl, fr, rl, rr] = [
-      [1, -0.6],
-      [1, 0.6],
-      [-1, -0.6],
-      [-1, 0.6],
-    ].map(([dx, dz]) =>
-      ground.height(TRACTOR.x + dx * c + dz * sn, TRACTOR.z - dx * sn + dz * c),
-    );
-    out.push({
-      asset: 'old_tractor',
-      variant: 0,
-      x: TRACTOR.x,
-      y: (fl + fr + rl + rr) / 4,
-      z: TRACTOR.z,
-      rotY: TRACTOR.yaw,
-      scale: 1,
-      tiltX: Math.atan2(fl + rl - fr - rr, 2.4),
-      tiltZ: Math.atan2(fl + fr - rl - rr, 4),
-    });
-    put('street_car', -1350.6, 3861.6, 1.5, { variant: 4 });
-    put('street_car', -1347.4, 3861.7, 1.62, { variant: 7 });
-    put('street_car', -1333.5, 3861.3, -0.1, { variant: 10 });
-    {
-      // Before the shop; under the carport.
-      const [a, b] = [streetAt(115.6, 9.6), streetAt(177.6, 7)];
-      put('street_car', a.x, a.z, 0.2, { variant: 7 });
-      put('street_car', b.x, b.z, 1.6, { variant: 9 });
-    }
+    // Parked: the rally's rescue in the lay-by; the tractor in the yard; cars on the lot, before the shop, under the carport.
+    const [shop, carport] = [streetAt(115.6, 9.6), streetAt(177.6, 7)];
+    for (const [asset, x, z, yaw, variant, over, axles] of [
+      ['fire_truck_mk', -1364, mainRoadZ(-1364) - 6.6, MAIN_YAW, 0, 0.03, 4],
+      ['ambulance', -1355.5, mainRoadZ(-1355.5) - 6.4, MAIN_YAW, 0, 0.03, 3.6],
+      ['old_tractor', TRACTOR.x, TRACTOR.z, TRACTOR.yaw, 0, 0.03, 2],
+      ['street_car', -1350.6, 3861.6, 1.5, 4, 0.03, 2.6],
+      ['street_car', -1347.4, 3861.7, 1.62, 7, 0.03, 2.6],
+      ['street_car', -1333.5, 3861.3, -0.1, 10, 0.03, 2.6],
+      ['street_car', shop.x, shop.z, 0.2, 7, 0.04, 2.6],
+      ['street_car', carport.x, carport.z, 1.6, 9, 0, 2.6],
+    ] as const)
+      put(asset, x, z, yaw, {
+        variant,
+        ...standing(ground, x, z, yaw, { over, axles }),
+      });
 
     for (const t of TUNNELS)
       put('greenhouse_tunnel', t.x, t.z, t.yaw * deg, { variant: t.variant });

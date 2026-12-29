@@ -32,8 +32,8 @@ last 1.1 km) were traced from a route screenshot and are up to 80 m off the real
   broken asphalt, a small park with a fountain, power poles and wires, walls, railings and gates along the street,
   poplars, plastic tunnels, and strips of plough, grain and maize behind the houses. The signs are generic words. The
   main road stays open during the stage: the barriers close the street.
-- **From there to the motorway bridge** (`valley/`) the roadside is laid out the same way: fences, hedges and garden trees
-  up to the edge of the village, the railway works' red-earth cutting across the road at 765 m, a works yard behind white
+- **From there to the motorway bridge** (`valley/`) the roadside is laid out the same way: fences, hedges, garden trees,
+  vegetable plots and a corner shop up to the edge of the village, the railway works' red-earth cutting across the road at 765 m, a works yard behind white
   sheet metal at 900 m, the newer smooth asphalt with crushed-stone shoulders from there on, and the bridge's kerb
   strips, railings and mesh screens.
 - **Trees** (`canopy.json`) stand where a 1 m canopy height map has them, at its heights; Sentinel-2 summer and winter

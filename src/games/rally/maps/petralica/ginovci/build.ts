@@ -206,6 +206,28 @@ function outsideStairs(l: Local, { b, front, stairs }: House, site: Site) {
     [wide - 0.09, wide - 0.03],
     rail,
   );
+  // The landing's open end, from the front rail back to the wall.
+  for (let o = 0.06; o < wide - 0.1; o += 0.18)
+    onWall(
+      l,
+      b,
+      s,
+      'metal',
+      span(0.02, 0.06),
+      [top, top + 0.95],
+      [o, o + 0.04],
+      rail,
+    );
+  onWall(
+    l,
+    b,
+    s,
+    'metal',
+    span(0.01, 0.07),
+    [top + 0.92, top + 0.97],
+    [0, wide - 0.03],
+    rail,
+  );
   for (let i = 0; i < n - 1; i++) {
     const y = top - (i + 1) * (top / n);
     const d = land + (i + 0.5) * run;
@@ -723,10 +745,10 @@ export function* buildGinovci(world: World): Generator<void, Group> {
 
   // The junction: lay-by, the lot, the market's front, the long house's walk, the yard.
   const j = frame(-1340, 3868);
-  j.polygon('patchConcrete', v2(SHOP_WALK), 0.05, '#d6d2c8', { lift, step: 2 });
+  j.polygon('patchConcrete', v2(SHOP_WALK), 0.05, '#d6d2c8', { lift, step: 1 });
   frame(YARD[0][0], YARD[0][1]).polygon('concrete', v2(YARD), 0.04, '#d8d4ca', {
     lift,
-    step: 2,
+    step: 1,
   });
   verges(frame, lift);
 

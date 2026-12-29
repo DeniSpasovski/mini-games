@@ -165,16 +165,17 @@ function frontGable(
 }
 
 /** A stack of beer crates, `n` high: slatted sides, the bottles' necks in the top one. */
-function crates(
+export function crates(
   l: Local,
   x: number,
   z: number,
   n: number,
   color: string,
+  y0 = 0,
 ): void {
   const [W, D, H] = [0.2, 0.15, 0.27];
   for (let i = 0; i < n; i++) {
-    const y = i * (H + 0.012);
+    const y = y0 + i * (H + 0.012);
     // (each one set down a little off the one below)
     const o = 0.012 * Math.sin(i * 5.3 + x * 7);
     const [x0, x1, z0, z1] = [x + o - W, x + o + W, z - D, z + D];
