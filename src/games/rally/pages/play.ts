@@ -3,6 +3,7 @@ import { probePasses, probeScene } from '../engine/perf-probe';
 import '../game/ui-tokens.css';
 import '../game/hud.css';
 import '../game/menu.css';
+import gameManifest from '../game.json';
 import { portalUrl } from '../../../shared/portal-link';
 import { installThumbnailCapture } from '../../../shared/thumbnail';
 import { readUrlState, writeUrlState } from '../../../shared/url-state';
@@ -715,6 +716,12 @@ function overlay(html: string, kind = ''): HTMLDivElement {
   const el = document.createElement('div');
   el.className = `overlay ${kind}`.trim();
   el.innerHTML = html;
+  // Loading screens show the game version in the menus' corner.
+  if (kind.startsWith('loading'))
+    el.insertAdjacentHTML(
+      'beforeend',
+      `<div class="menu-version">v${gameManifest.version}</div>`,
+    );
   root.append(el);
   return el;
 }
