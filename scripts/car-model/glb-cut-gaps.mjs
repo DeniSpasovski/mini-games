@@ -347,16 +347,25 @@ function replaceSplit(polys, seam, rolled, dark) {
     const corner = Math.abs(u - leg.at) < 2e-4 && u > 0;
     const m = corner ? [-leg.t0[1], leg.t0[0]] : leg.n;
     const stretch = 1 / Math.max(0.5, dot(m, leg.n));
-    /** A point of the gap on one side: at `d` from the middle, `depth` below that side's skin. */
+    /** A point of the gap on one side: at `d` from the middle, `depth` into that side's skin. */
     const point = (skin, side, d, depth, roll) => {
       const plane = [0, 1].map(
         (i) => beside(u, 0)[i] + side * d * stretch * m[i],
       );
+      const n = unit(skin.n);
       const p = [0, 0, 0];
       p[axes[0]] = plane[0];
       p[axes[1]] = plane[1];
-      p[axis] = skin.p[axis] - out * depth * share;
-      const n = unit(skin.n);
+      // On the surface: its own height there, else the slope carried on from the edge (over the split).
+      const slope = Math.max(0.35, Math.abs(n[axis])) * out;
+      const flat =
+        skin.p[axis] -
+        axes.reduce((sum, k) => sum + n[k] * (p[k] - skin.p[k]), 0) / slope;
+      const hit = ray(plane);
+      p[axis] =
+        hit && Math.abs(hit.p[axis] - flat) < 0.004 ? hit.p[axis] : flat;
+      // Into the metal, not along the view: a line also runs over skin that turns away.
+      for (let k = 0; k < 3; k++) p[k] -= n[k] * depth * share;
       const g = [0, 0, 0];
       g[axes[0]] = -side * m[0];
       g[axes[1]] = -side * m[1];
