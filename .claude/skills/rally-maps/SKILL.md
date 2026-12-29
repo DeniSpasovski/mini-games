@@ -240,7 +240,7 @@ floor, foot paths, car parks, landmarks, culverts) and look at each against real
 - **Perf:** an early Vodno probe (headless, High) read 4-5.5 M triangles and 500-630 draw calls along the stage, 55-60 % of it trees
   (thinning the roadside pines gained only 6 %). Measure with a probe before cutting anything; the owner times it on his devices.
 - **Cloud shots:** software GL is slow. Open the map viewer, wait for the LOADING text to vanish, then take the shot with a long
-  timeout; `weather=`, `tod=`, `drain=1` and `look(...)` get you to the spot. Hand the owner console lines per spot (above).
+  timeout; `weather=`, `tod=`, `drain=1` and `look(...)` get you to the spot. Hand the owner console lines per spot ([real-world-maps.md](real-world-maps.md) "Looking at a map, and pictures").
 
 ## New map checklist
 

@@ -3,7 +3,7 @@ name: rally-car-import
 description: LICENCE GATE first, then an end-to-end checklist for importing a 3D car model (STL / print model / GLB) into Gravel Rally as a new car - orient and measure the mesh, split off glass / lamps / trim as real parts, convert, assign materials, paint the livery, bake the boxy profile (fallback body + street car), verify in the car viewer and document. Use when the user shares a car model to add, or when an imported car shows texture bleed, jagged part edges, wrong proportions, lean, white undersides or glare.
 ---
 
-# Importing a car model (worked examples: `cars/skoda-rally/` GLB import, `cars/bimmer-m3/` GLB with its own body step; its lessons below are from the single-shell print STL it was first built from)
+# Importing a car model (worked examples: `cars/skoda-rally/` GLB import, `cars/bimmer-m3/` GLB with its own body step; the print-STL notes in [lessons.md](lessons.md) are from the single-shell model it was first built from)
 
 The order below is the order that worked. Every step has a check; skipping checks is how our first print-STL car went wrong
 three times (crumpled fenders, lean, painted-on lights). API details live in `.claude/skills/rally-content/SKILL.md`

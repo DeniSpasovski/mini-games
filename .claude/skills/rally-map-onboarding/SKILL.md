@@ -105,7 +105,7 @@ surfaces on the drawn terrain). Landmarks we draw are "ai-generated" in README a
   and `road-holes-<id>.test.ts` (v2 maps).
 - Map viewer `/games/rally/map-viewer.html?map=<id>&stage=<id>` (a click shows lat / lon and Google Maps / Street View links: use them to
   compare with the developer's pictures), drive `/games/rally/?stage=<id>&spawn=<m>&mute=1`.
-- Send the developer review shots and camera links (or one console line per spot, rally-maps "Owner review of many spots"); ask for pictures of anything that looks wrong. Cloud rendering is slow: wait for the LOADING text to go before a shot. Review shots go to
+- Send the developer review shots and camera links (or one console line per spot, `rally-maps/real-world-maps.md` "Looking at a map, and pictures"); ask for pictures of anything that looks wrong. Cloud rendering is slow: wait for the LOADING text to go before a shot. Review shots go to
   `sources/maps/<id>/review/`, never `src/games/rally/screenshots/`.
 - Do not bake the stage card unless asked (rally-maps "Verify" 6).
 

@@ -17,7 +17,7 @@ if (file && existsSync(file) && existsSync(prettier)) {
   if (existsSync(join(dir, '.prettierignore')))
     spawnSync(
       process.execPath,
-      [prettier, '--write', '--ignore-unknown', resolve(file)],
+      [prettier, '--write', '--cache', '--ignore-unknown', resolve(file)],
       { cwd: dir, stdio: 'ignore' },
     );
 }

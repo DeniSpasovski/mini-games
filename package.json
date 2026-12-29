@@ -10,7 +10,7 @@
     "build:test": "rsbuild build --env-mode test",
     "dev": "rsbuild",
     "dev:noreload": "rsbuild dev --env-mode noreload",
-    "format": "prettier --write .",
+    "format": "prettier --write --cache .",
     "format:check": "prettier --check --cache .",
     "lint": "rslint",
     "typecheck": "tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/src.tsbuildinfo && tsc --noEmit -p tests/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/tests.tsbuildinfo && tsc --noEmit -p integration-tests/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/integration.tsbuildinfo",

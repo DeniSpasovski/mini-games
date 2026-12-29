@@ -22,7 +22,7 @@
   to CI on the draft PR, and say so in the report. Run one here only to reproduce a CI failure, or when it tests the thing you
   changed (physics: that stage's playtest).
 - `.claude/settings.json` formats each edited file with Prettier. Cloud threads in a claude.ai project run no repo hooks:
-  there, `npx prettier --write <files you changed>` before committing.
+  there, `npx prettier --write --cache <files you changed>` before committing.
 
 ## Public repo and licences - read before adding anything
 

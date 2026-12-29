@@ -47,7 +47,7 @@ for a level, feel free to suggest it!
 ```bash
 npm install
 npm run dev        # http://localhost:3000
-npm run test       # unit + data tests (fast); `npm run test:integration` = playtests (slow), see `integration-tests/README.md`
+npm run test       # unit + data tests (`test:fast` = the quick ones); `npm run test:integration` = playtests (slow), see `integration-tests/README.md`
 npm run lint
 npm run build      # dist/ (portal + one self-contained folder per game)
 npm run build -- --environment rally   # rebuild only dist/games/rally/
