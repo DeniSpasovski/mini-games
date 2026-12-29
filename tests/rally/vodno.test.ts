@@ -98,6 +98,7 @@ import {
   aerialwayLayout,
   cabinPose,
 } from '../../src/games/rally/world/aerialway';
+import { lowerBeamSpan } from '../../src/games/rally/world/barrier-mesh';
 import { newRoadQuery } from '../../src/games/rally/world/road';
 import { setbackAt } from '../../src/games/rally/world/scatter';
 import {
@@ -165,6 +166,39 @@ describe('vodno stage', () => {
     );
     expect(rails.length).toBeGreaterThanOrEqual(2);
     expect(rails.every((r) => r.kind === 'guardrail')).toBe(true);
+  });
+
+  test('guard rails that meet leave no gap or side step for a car to catch on', () => {
+    for (const side of [1, -1]) {
+      const runs = world.barrierRuns
+        .filter(
+          (r) =>
+            r.path === undefined &&
+            r.side === side &&
+            r.rule.kind === 'guardrail',
+        )
+        .sort((a, b) => a.from - b.from);
+      for (let i = 1; i < runs.length; i++) {
+        const a = runs[i - 1];
+        const b = runs[i];
+        // (a real break in the rail is metres wide)
+        if (b.from - a.to > 2) continue;
+        expect(b.from - a.to).toBeLessThan(0.05);
+        expect(b.rule.offset).toBe(a.rule.offset);
+      }
+    }
+  });
+
+  test('where a single rail turns two-tier, the lower beam runs on to a post', () => {
+    const join = stageAlong(3715);
+    const run = world.barrierRuns.find(
+      (r) => r.rule.tiers === 2 && Math.abs(r.from - join) < 1,
+    )!;
+    const [from] = lowerBeamSpan(run, world.barrierRuns);
+    // (posts stand every 2 m of the road's metres)
+    const post = Math.floor(run.from / 2) * 2;
+    expect(from).toBeLessThan(post);
+    expect(post - from).toBeLessThan(0.3);
   });
 
   test('the landmarks stand on the ridge: cross, mast, cable car', () => {

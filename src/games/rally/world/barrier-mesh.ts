@@ -690,6 +690,34 @@ function convexNormal(prof: [number, number][], i: number): [number, number] {
   return [n[0] / l, n[1] / l];
 }
 
+/** How far a lower beam's end laps past its post (m): from the road it covers the post, no daylight between. */
+const LAP = 0.15;
+
+/**
+ * Where a two-tier run's lower beam starts and ends (m along): where a single rail carries it on, at that rail's
+ * first post past the join, so the lower beam's end is bolted to a post and not left hanging in mid-bay.
+ */
+export function lowerBeamSpan(
+  run: BarrierRun,
+  runs: readonly BarrierRun[],
+): [number, number] {
+  let { from, to } = run;
+  if (run.rule.kind !== 'guardrail' || run.rule.tiers !== 2) return [from, to];
+  const carriesOn = (r: BarrierRun, at: number) =>
+    r !== run &&
+    r.rule.kind === 'guardrail' &&
+    r.side === run.side &&
+    r.path === run.path &&
+    r.rule.offset === run.rule.offset &&
+    (r.rule.tiers ?? 1) === 1 &&
+    Math.abs(at) < 0.5;
+  if (runs.some((r) => carriesOn(r, r.to - run.from)))
+    from = Math.floor(run.from / POST_GAP) * POST_GAP - LAP;
+  if (runs.some((r) => carriesOn(r, r.from - run.to)))
+    to = Math.ceil(run.to / POST_GAP) * POST_GAP + LAP;
+  return [from, to];
+}
+
 /** Galvanised rail steel and its posts (weathered zinc gone grey-brown: a slim post, not a dark block), linear. */
 export const RAIL_STEEL: [number, number, number] = [0.52, 0.53, 0.53];
 export const RAIL_POST: [number, number, number] = [0.4, 0.37, 0.33];
@@ -801,6 +829,7 @@ export function* barrierMeshJob(
         continue;
       }
       const rusty = run.rule.kind === 'guardrail' && !!run.rule.rusty;
+      const [low0, low1] = lowerBeamSpan(run, runs);
       const acc = tileAcc(
         rusty ? 'rust' : run.rule.kind,
         rows[0].x,
@@ -827,8 +856,7 @@ export function* barrierMeshJob(
         if (to === run.to) cap(acc, rows[rows.length - 1], JERSEY, 1, white);
       } else {
         const uvOf = (r: Row, dy: number): [number, number] => [r.d / 8, dy];
-        // A two-tier rail: the same beam again, TIER2 m lower on the same posts.
-        for (const lower of run.rule.tiers === 2 ? [0, TIER2] : [0])
+        const beam = (along: Row[], lower: number) => {
           for (let i = 0; i < RAIL.length - 1; i++) {
             const a: [number, number] = [RAIL[i][0], RAIL[i][1] - lower];
             const b: [number, number] = [
@@ -841,10 +869,25 @@ export function* barrierMeshJob(
               -(b[1] - a[1]) / len,
               (b[0] - a[0]) / len,
             ];
-            strip(acc, rows, a, b, n, run.rule.rusty ? rustSteel : steel, uvOf);
+            const col = run.rule.rusty ? rustSteel : steel;
+            strip(acc, along, a, b, n, col, uvOf);
           }
+        };
+        beam(rows, 0);
+        // A two-tier rail: the same beam again, TIER2 m lower on the same posts, run on to the next rail's post.
+        if (run.rule.tiers === 2) {
+          beam(rows, TIER2);
+          if (from === run.from && low0 < from)
+            beam(rowsOf(ctx, world.analytic, run, low0, from), TIER2);
+          if (to === run.to && low1 > to)
+            beam(rowsOf(ctx, world.analytic, run, to, low1), TIER2);
+        }
         // Posts every 2 m (aligned to the rail's own metres so they never shift between pieces).
-        for (let d = Math.ceil(from / 2) * 2; d < to; d += 2) {
+        for (
+          let d = Math.ceil(from / POST_GAP) * POST_GAP;
+          d < to;
+          d += POST_GAP
+        ) {
           const r = rowsOf(ctx, world.analytic, run, d, d + 0.01)[0];
           post(
             acc,

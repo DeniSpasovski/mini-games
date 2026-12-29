@@ -199,7 +199,9 @@ export function barrierRuns(
         if (ok && start < 0) start = a;
         if ((!ok || a + STEP > hi + 1e-6) && start >= 0) {
           // A run ends AT the first sample it no longer holds: the next rule's run (bridge / open road) starts there.
-          const end = ok ? Math.min(hi, a) : a;
+          // One that holds to the last sample ends on its rule's own end, not up to STEP short of it (a car-catching
+          // gap before a rail that starts there).
+          const end = ok ? hi : a;
           if (end - start >= 3) {
             const run: BarrierRun = { rule, side, from: start, to: end };
             if (rule.endAt && ok) endBend(road, run, rule.endAt);
