@@ -184,6 +184,37 @@
         "material": "trim"
       },
       {
+        "$comment": "side walls of the tailgate's edge from the lamp's lower corner up to the glass: the shut line, black along its full height as on the real car (painted, they filled the gap with a white strip)",
+        "mat": "Car_body",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [0.49, 0.6666],
+            [0.6045, 0.6666],
+            [0.6045, 0.9862],
+            [0.49, 0.9862]
+          ],
+          "depth": [-1.9, -1.69],
+          "facing": { "x": [0.68, 1] }
+        },
+        "material": "trim"
+      },
+      {
+        "mat": "Car_body",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [-0.49, 0.6666],
+            [-0.6045, 0.6666],
+            [-0.6045, 0.9862],
+            [-0.49, 0.9862]
+          ],
+          "depth": [-1.9, -1.69],
+          "facing": { "x": [-1, -0.68] }
+        },
+        "material": "trim"
+      },
+      {
         "$comment": "body behind the lower bumper grille shows through its slots: black like the real car's grille backing. An exact outline cut along the grille opening - a centre-based box also took pieces of the painted pillars beside it (saw teeth)",
         "mat": "Car_body",
         "region": {
@@ -289,14 +320,7 @@
         "material": "lenscover"
       },
       {
-        "$comment": "tail lamp covers: the model's own clear cover closes the recess of the white light and lies on the red round it. Without it (dropped until 2026-12-29, the smoked cover washed the lens pink) one looked into a 3 cm deep open box whose walls stood beside the tailgate's edge like clipping parts",
-        "mat": "mat_24",
-        "y": [0.6, 1.0],
-        "z": [-3, -0.8],
-        "material": "lensclear"
-      },
-      {
-        "$comment": "third brake light's cover: dropped, the lamp shell shows directly",
+        "$comment": "clear covers over the tail lamps and the third brake light: dropped, they made the lamps look milky; the lamps' own texture and gloss show directly (srcParts)",
         "mat": "mat_24",
         "z": [-3, -0.8],
         "material": "logo"
@@ -336,6 +360,23 @@
         "mat": "mat_7",
         "z": [0.9, 3],
         "material": "chrome"
+      },
+      {
+        "$comment": "the tail lamp's inner edge (black in the model's texture): matt black, as gloss it caught the sun as a pale strip in the shut line",
+        "mat": "mat_7",
+        "x": [-6.861, -6.236],
+        "y": [0.6, 1],
+        "z": [-3, -0.6],
+        "facing": { "x": [-1, -0.5] },
+        "material": "trim"
+      },
+      {
+        "mat": "mat_7",
+        "x": [-7.486, -6.861],
+        "y": [0.6, 1],
+        "z": [-3, -0.6],
+        "facing": { "x": [0.5, 1] },
+        "material": "trim"
       },
       {
         "$comment": "tail lamps and third brake light: kept with their own texture, see srcParts",
@@ -450,7 +491,6 @@
       "glass",
       "headlight",
       "lenscover",
-      "lensclear",
       "chrome",
       "amber",
       "mesh",
@@ -481,6 +521,37 @@
       {
         "node": "Object_15",
         "z": [-3, -1],
+        "y": [1, 2],
+        "material": "src:tail:skoda_rally_lamps.png"
+      },
+      {
+        "node": "Object_15",
+        "z": [-3, -1],
+        "x": [0.625, 1],
+        "y": [0.6, 1],
+        "material": "src:tail:skoda_rally_lamps.png"
+      },
+      {
+        "node": "Object_15",
+        "z": [-3, -1],
+        "x": [-1, -0.625],
+        "y": [0.6, 1],
+        "material": "src:tail:skoda_rally_lamps.png"
+      },
+      {
+        "node": "Object_15",
+        "z": [-3, -1],
+        "x": [0, 0.625],
+        "y": [0.6, 1],
+        "facing": { "x": [-0.5, 1] },
+        "material": "src:tail:skoda_rally_lamps.png"
+      },
+      {
+        "node": "Object_15",
+        "z": [-3, -1],
+        "x": [-0.625, 0],
+        "y": [0.6, 1],
+        "facing": { "x": [-1, 0.5] },
         "material": "src:tail:skoda_rally_lamps.png"
       }
     ]

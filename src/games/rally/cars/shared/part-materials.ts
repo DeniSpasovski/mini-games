@@ -527,6 +527,13 @@ const HOT_SKIP: Record<string, [number, number, number, number][]> = {
 const REVERSE_LENS: Record<string, [number, number, number, number]> = {
   'skoda_rally_lamps.png': [262, 216, 478, 306],
 };
+/**
+ * Tint of a sheet that is a bright photo of the lamp: it carries its own daylight, so lit again by the sun it looks milky (Skoda).
+ * The glow is not tinted.
+ */
+const SHEET_TINT: Record<string, number> = {
+  'skoda_rally_lamps.png': 0xbcbcbc,
+};
 const srcSheets = new Map<string, Promise<HTMLImageElement>>();
 
 function sheetFor(file: string): Promise<HTMLImageElement> {
@@ -807,6 +814,7 @@ function srcPart(name: string): Material {
     .catch(() => {}); // no sheet: the dark placeholder stays
   const m = new MeshPhysicalMaterial({
     map,
+    color: SHEET_TINT[file] ?? 0xffffff,
     emissive: 0xffffff,
     emissiveMap: glow,
     emissiveIntensity: clear ? 0.02 : kind === 'tail' ? 0.35 : 0.5,
