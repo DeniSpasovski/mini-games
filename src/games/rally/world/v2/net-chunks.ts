@@ -48,7 +48,7 @@ function nearStage(net: Network, { al }: Way, reach: number): boolean {
 
 /** The network's parts, the same on the page and in its worker. Undefined = it is all drawn at load. */
 export function netChunks(net: Network): NetChunks | undefined {
-  const { loadFirst: area, loadWithin: reach } = net;
+  const { loadFirst: area, within: reach } = net;
   if (!area) return undefined;
   const known = chunksOf.get(net);
   if (known) return known;

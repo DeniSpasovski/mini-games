@@ -24,6 +24,8 @@ import {
   type WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
+import { freePicture } from './free-arrays';
+import { smallLevels } from './small-pictures';
 import { Rng } from '../../../shared/rng';
 import { CROP_MODELS } from '../assets/builders/crop-models.data';
 import { coverageMips, type MipLevel } from '../trees/materials';
@@ -545,6 +547,8 @@ function setCard(
   const t = cards.get(card) ?? emptyCard();
   t.image = { data, width: px, height: rows };
   t.mipmaps = mips;
+  smallLevels(t);
+  freePicture(t);
   t.generateMipmaps = false;
   // Repeats across (`cropBlock` strips run several cards long); the variants are stacked the other way.
   t.wrapS = RepeatWrapping;

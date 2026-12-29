@@ -9,11 +9,17 @@ export interface Answer {
   error?: string;
 }
 
+let most = Infinity;
+/** At most `n` workers in every pool started from here on: each costs tens of MB, its garbage more (a page short of memory). */
+export function limitWorkers(n: number): void {
+  most = n;
+}
+
 /** Threads for background work: at least 4 on any CPU (the main thread and the GPU process are not counted). */
 export function workerCount(): number {
   const cores =
     typeof navigator === 'undefined' ? 4 : navigator.hardwareConcurrency;
-  return Math.min(6, Math.max(4, (cores || 4) - 2));
+  return Math.min(most, 6, Math.max(4, (cores || 4) - 2));
 }
 
 export class WorkerPool<R extends Answer> {
@@ -42,7 +48,7 @@ export class WorkerPool<R extends Answer> {
     if (typeof Worker === 'undefined') return null;
     try {
       const slots: { worker: Worker; load: number }[] = [];
-      for (let i = 0; i < this.size; i++) {
+      for (let i = 0; i < Math.min(this.size, most); i++) {
         const worker = this.make();
         const slot = { worker, load: 0 };
         worker.onmessage = (e: MessageEvent<R>) => {

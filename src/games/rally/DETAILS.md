@@ -1213,8 +1213,9 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   (`ScatterField.detailSteps`), instance re-bucketing. Whole-map work uses `world.analytic` and spatial grids, never
   all-against-all.
 - Scatter chunks past 1.25 x the view distance are dropped (`ScatterField.pruneChunks`), so memory stays flat.
-- **Page memory:** WebGL on Low or a touch device keeps no copy of what the graphics card has: road, tree leaves and streamed shapes
-  but plants (`engine/free-arrays.ts`). `uploadShapes` sends the road once built: nothing after may read its arrays.
+- **Page memory:** WebGL on Low or a touch device keeps no copy of what the graphics card has (`engine/free-arrays.ts`): road, trees,
+  ground, plant pictures, streamed shapes but plants; nothing may read them. WebGL on Low halves big pictures
+  (`engine/small-pictures.ts`, `loadPicture`). Phones run 2 workers a pool (`limitWorkers`).
 - Nothing is drawn past the streamed terrain (`quality.viewDistance`; the road group via `world/distance-cull.ts`).
   Knobs: `engine/quality.ts`, LOD distances in `assets/catalog.ts`, `TERRAIN_LODS`, the **Object distance** option.
 
@@ -1247,7 +1248,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   under `netGeometry` may touch a canvas or a material. Its searches use `near-lists.ts`.
 - **Roads near the race first** (`NetworkDef.loadFirst`, an outline; Ajvatovci): only its roads are meshed at load. The rest
   is built in ~512 m chunks (`v2/net-chunks.ts`) by the terrain worker in free drive, 1.2 km ahead of the camera (`world/far-roads.ts`),
-  a mesh a frame; a race never has them. On Low a race loads only those within 250 m of its road (`roadsWithin`). The network is solved whole: ground and drive never wait.
+  a mesh a frame; a race never has them. The network is solved whole, but for a race on Low: only
+  the roads within 250 m of its own (`roadsNear`; the ground is not the network's there, `stageKept`).
 - Every map samples its terrain tiles and the map of its tall plants (`plant-samples.ts`) in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`), with its own `World`:
   1 m chunks and coarse tiles (`terrain-samples.ts`). The load asks for them before the roads (`request`) and goes on once
   they are there (`OPEN_GROUND` m out where the low-detail ground lies below). The page samples inline until the worker is ready, for a late

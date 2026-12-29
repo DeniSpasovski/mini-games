@@ -16,6 +16,7 @@ import {
   type BufferGeometry,
   type Texture,
 } from 'three';
+import { dropArray } from '../engine/free-arrays';
 import { freeContext, glOf, isGpu } from '../engine/gpu/switch';
 import {
   ALPHA_TEST,
@@ -415,6 +416,7 @@ export function impostorArray(
     renderer.resetState();
     // Uploaded once and never updated: drop the CPU copy (every layer, ~180 MB on a forest map) so the heap does not keep it.
     (t.image as { data: Uint8Array | null }).data = null;
+    dropArray(data);
   }
   return t;
 }

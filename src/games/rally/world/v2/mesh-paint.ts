@@ -1587,7 +1587,8 @@ export function zebras(
       if (!best || Math.abs(p.t) < Math.abs(best.t))
         [way, best] = [net.ways[wi], p];
     if (!way || !best) {
-      if (net.pathsKept) laneZebra(world, x, z, tiles);
+      // (`within`: its street may be left out, bare ground there)
+      if (net.pathsKept && !net.within) laneZebra(world, x, z, tiles);
       continue;
     }
     const w = way;
