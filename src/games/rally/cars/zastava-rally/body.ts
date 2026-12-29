@@ -1040,8 +1040,8 @@ const noseZ = (y: number) => B.Z_TIP - B.noseSetback(y);
 function spotLamp(k: Kit, x: number, y: number, z: number): void {
   const pl = plane([x, y, z], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
   const R = 0.078;
-  const bowl = Array.from({ length: 7 }, (_, i): P2 => {
-    const t = (i / 6) * (Math.PI / 2);
+  const bowl = Array.from({ length: 6 }, (_, i): P2 => {
+    const t = (i / 5) * (Math.PI / 2);
     return [0.03 + 0.056 * Math.sin(t), -0.095 + 0.06 * (1 - Math.cos(t))];
   });
   lathe(k.trim, pl, 0, 0, [
@@ -1078,8 +1078,8 @@ function reflector(
     n,
     a,
     b,
-    Array.from({ length: 11 }, (_, i): P2 => {
-      const r = lerp(R, 0.013, i / 10);
+    Array.from({ length: 8 }, (_, i): P2 => {
+      const r = lerp(R, 0.013, i / 7);
       return [r, 0.003 - deep * (1 - (r / R) ** 2)];
     }),
   );
@@ -1122,8 +1122,8 @@ function lampGlass(
     Array.from({ length: flutes + 1 }, (_, i) => {
       const x = lerp(-R, R, i / flutes) * 0.9995;
       const h = Math.sqrt(R * R - x * x);
-      return Array.from({ length: 11 }, (_, j) => {
-        const y = lerp(-h, h, j / 10);
+      return Array.from({ length: 9 }, (_, j) => {
+        const y = lerp(-h, h, j / 8);
         const d = dome(x, y, i);
         return vtx(
           ...(n.o.map(
