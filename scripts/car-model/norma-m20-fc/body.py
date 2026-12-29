@@ -291,7 +291,7 @@ def wall_foot(g):
     return cover_w(g.Z) + 0.012 + 0.014 * smooth((g.Z + 1.88) / 0.05) + 1.3 * cover_gills(g)
 
 
-# Air box, two parts on the centre line behind the head. The base is black: a collar at the roll hoop that sweeps in to a
+# Air box, two parts on the centre line behind the head. The base is painted in the livery's line colour: a collar at the roll hoop that sweeps in to a
 # flat-topped ridge, narrowing down the engine cover. The roof is a carbon scoop standing on the front of it.
 BOX_FRONT = -1.56
 RIDGE_REAR = -2.86
@@ -425,7 +425,7 @@ RAD_DEEP = 0.05
 
 def radiator_intake(g):
     ax = np.abs(g.X)
-    return inter(0.02, RAD_IN - ax, ax - rad_out(g.Y), RAD_Y[0] - g.Y, g.Y - RAD_Y[1], (POD_FRONT - RAD_DEEP) - g.Z, g.Z + 0.5)
+    return inter(0.02, RAD_IN - ax, ax - rad_out(g.Y), RAD_Y[0] - g.Y, g.Y - RAD_Y[1], (POD_FRONT - RAD_DEEP) - g.Z, g.Z + 0.62)
 
 
 def radiator_core(g):
@@ -458,7 +458,7 @@ def tunnels(g):
 # each front wing that runs down its inner side into the lip, and the facet and wall of the engine cover.
 bonnet_edge = lin((0.92, 0.124), (0.683, 0.152), (0.655, 0.199))  # half width of the bonnet's own colour ahead of the knee
 arch_back = lin((0.54, 0.56), (0.6, 0.525), (0.68, 0.455), (0.78, 0.37), (0.86, 0.29), (0.93, 0.21))
-ARCH_TOP = 0.46  # the red under the arch: its top, and by height its inner edge as the angle (degrees) round the wing's nose
+ARCH_TOP = 0.44  # the red under the arch: its top, and by height its inner edge as the angle (degrees) round the wing's nose
 arch_leg = prof((0.28, 40.5), (0.33, 38.0), (0.37, 35.5), (0.41, 31.5), (0.43, 28.0), (0.45, 22.5), (0.48, 12.0), (0.52, 0.0))
 GILLS = (0.076, -2.2, 7, 0.02)  # pitch, first gill z, gills, height
 STRIPE_Z = (-1.785, -3.4)  # the cover stripe: from the roll hoop's foot to the tail
@@ -542,7 +542,7 @@ def nose_underside(g):
 # --- head lamps ------------------------------------------------------------------------------------------------------
 # An upright pocket in the middle of the yellow band on the face of each front wing, sunk straight back along the lamp's
 # aim (parts.py puts one round projector and the clear cover in it).
-LAMP_XY = (0.762, 0.53)  # its centre on the face, seen from ahead
+LAMP_XY = (0.7, 0.512)  # its centre on the face, seen from ahead
 LAMP_HALF = (0.052, 0.052, 0.022)  # half width, half height, corner radius, seen from ahead
 LAMP_AIM = (0.0, 0.0995, 0.995)  # the projector's axis: ahead, a few degrees up
 LAMP_UP = (0.0, 0.995, -0.0995)
@@ -591,7 +591,7 @@ def shade_ops(g):
         ('paint', nose_underside(g), BLACK, 0),
         ('add', pylons(g), BLACK, 0.008),
         ('add', duct(g), BLACK, 0.006),
-        ('add', air_base(g), BLACK, 0.006),
+        ('add', air_base(g), LINE, 0.006),
         ('add', air_roof(g), CARBON, 0.01),
         ('paint', bowl_rim(g), BLACK, 0),
         ('add', fairings(g), BLACK, 0.004),

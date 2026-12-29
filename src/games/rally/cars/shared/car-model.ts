@@ -1105,6 +1105,7 @@ export class CarModel {
     map.anisotropy = 8;
     const mat = new MeshPhysicalMaterial({ map, ...paintParams(finish) });
     mat.userData.carPaint = true; // wears on a stage (engine/world-shading.ts `dirtyCar`)
+    mat.userData.beads = finish === 'candy'; // its clear coat is thin, but the rain beads on it like on any glossy paint
     if (atlas.matteRect && !matte) {
       // Matte patch (wheel arches): rough + no clearcoat where the atlas says so.
       const [rx, ry, rw, rh] = atlas.matteRect;
@@ -2160,7 +2161,12 @@ export class CarModel {
     void this.ready.then(() =>
       this.root.traverse((o) => {
         const m = (o as Mesh).material as MeshPhysicalMaterial | undefined;
-        if ((o as Mesh).isMesh && m && !Array.isArray(m) && m.clearcoat >= 0.5)
+        if (
+          (o as Mesh).isMesh &&
+          m &&
+          !Array.isArray(m) &&
+          (m.clearcoat >= 0.5 || m.userData.beads)
+        )
           wetCar(m);
       }),
     );

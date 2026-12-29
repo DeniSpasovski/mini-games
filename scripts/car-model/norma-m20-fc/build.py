@@ -29,7 +29,7 @@ MATERIALS = [
     'brakestripred', 'bodyaccent', 'lamphousing', 'headchrome', 'headbulb', 'lenscover',
 ]  # fmt: skip
 # body.py labels -> part. 'bodyaccent' and 'bodyline' are painted too: model.source.json `atlas.flatParts` gives them
-# the livery's second colour and its pinstripe.
+# the livery's second colour, and its line colour (pinstripe, air box base).
 SHELL = {
     body.BODY: 'body', body.DARK: 'trim', body.COCKPIT: 'interior', body.GRILLE: 'mesh', body.ACCENT: 'bodyaccent',
     body.CARBON: 'carbon', body.LAMP: 'body', body.BLACK: 'trim', body.SHIELD: 'satin', body.LINE: 'bodyline',

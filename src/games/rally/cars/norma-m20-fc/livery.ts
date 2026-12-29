@@ -5,15 +5,15 @@ import source from './model.source.json';
 
 /**
  * Runtime paint for the Norma M20 FC BODY (our own model, atlas layout in model.source.json): red with yellow stripes
- * edged in black (`own`; any other paint is one flat colour). The stripes and their edging are cut in the mesh itself
- * (scripts/car-model/norma-m20-fc/body.py `accent`) and read one flat patch of the atlas each
- * (`atlas.flatParts`), so only those patches are painted here.
+ * edged in black, and a black ridge behind the air scoop (`own`; any other paint is one flat colour). Stripes, edging
+ * and ridge are cut in the mesh itself (scripts/car-model/norma-m20-fc/body.py) and read one flat patch of the atlas
+ * each (`atlas.flatParts`), so only those patches are painted here.
  * Floor, wing, cage and cockpit are separate parts.
  */
 const A = source.atlas;
 const { baseCoat, K, sidePx } = atlasKit(A);
 
-export const NORMA_RED = '#a3080f';
+export const NORMA_RED = '#9c070b';
 const YELLOW = '#d98e00';
 const EDGING = '#0d0d0f';
 /** Half size (m) of a patch round its `atlas.flatParts` point on each side chart. */

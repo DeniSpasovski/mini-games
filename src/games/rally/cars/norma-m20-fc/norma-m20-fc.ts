@@ -214,7 +214,7 @@ export const normaM20Fc: CarDef = {
         name: 'Red and yellow',
         base: NORMA_RED,
         design: 'own',
-        finish: 'metallic',
+        finish: 'candy',
         bonnetNumber: { z: 1.9, height: 0.22, color: '#f2f1ec' },
       },
       { name: 'Racing blue', base: '#1f5fc4' },
@@ -256,7 +256,7 @@ export const normaM20Fc: CarDef = {
       atlas: normaM20FcLivery,
       // The cover over each lamp pocket is clear, and the projector lens under it is the bulb.
       lampParts: { lenscover: 'lensclear' },
-      headBulbs: [[0.762, 0.525, 2.191]],
+      headBulbs: [[0.7, 0.507, 2.243]],
     },
   },
 };
