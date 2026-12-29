@@ -90,6 +90,7 @@ const PART_COLORS = {
   tailled: '#d01418',
   runningled: '#d01418',
   brakeled: '#d01418',
+  redhousing: '#a30f17',
   seal: '#1a0a0c',
   flagblue: '#1d3a9e',
   flagwhite: '#f1f1f1',

@@ -510,6 +510,7 @@ const NO_SHADOW_PARTS = new Set([
   'tailled',
   'runningled',
   'brakeled',
+  'redhousing',
   'brakestrip',
   'brakestripred',
   'reverselamp',

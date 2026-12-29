@@ -64,6 +64,7 @@ export type PartName =
   | 'tailled'
   | 'runningled'
   | 'brakeled'
+  | 'redhousing'
   | 'brakestrip'
   | 'reverselamp'
   | 'clearribs'
@@ -2508,6 +2509,13 @@ const BUILDERS: Record<PartName, () => Material> = {
   /** `runningled` for the brake alone: dark with the running lights, lit with the pedal (a brake light apart from the tail light). */
   brakeled: () => {
     const m = tailLed(0xff0000, 0, 0.9, { idle: 0, on: RED_NIGHT.on });
+    m.userData.brakeLamp.brakeOnly = true;
+    return m;
+  },
+  /** Red housing round a tail lamp's brake LEDs: no light of its own, lit by them (dimmer than they are) while braking. */
+  redhousing: () => {
+    const m = tailLed(0xff0000, 0, 0.45, { idle: 0, on: 0.24 });
+    m.color.set(0xa80f08);
     m.userData.brakeLamp.brakeOnly = true;
     return m;
   },
