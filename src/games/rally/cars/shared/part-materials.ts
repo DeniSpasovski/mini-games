@@ -66,6 +66,8 @@ export type PartName =
   | 'lamphousing'
   | 'headled'
   | 'tailled'
+  | 'runningled'
+  | 'brakeled'
   | 'brakestrip'
   | 'reverselamp'
   | 'lampclear'
@@ -2518,6 +2520,14 @@ const BUILDERS: Record<PartName, () => Material> = {
   /** Modelled tail-lamp LED strip: red, idle glow, bright with the brake pedal (setBrake). */
   // LED strips are bright: by day the brake reads over a sunlit lens (night keeps RED_NIGHT).
   tailled: () => tailLed(0xff0000, 0.3, 2.2, RED_NIGHT),
+  /** `tailled` for a large lamp area: its daytime brake glow stays red (more of it turns orange). */
+  runningled: () => tailLed(0xff0000, 0.3, 0.9, RED_NIGHT),
+  /** `runningled` for the brake alone: dark with the running lights, lit with the pedal (a brake light apart from the tail light). */
+  brakeled: () => {
+    const m = tailLed(0xff0000, 0, 0.9, { idle: 0, on: RED_NIGHT.on });
+    m.userData.brakeLamp.brakeOnly = true;
+    return m;
+  },
   /** Red bumper reflector strip (Audi RS6 bumper corners): passive, never lit (a real one only throws light back). */
   brakestrip: () =>
     new MeshPhysicalMaterial({
