@@ -12,6 +12,7 @@ import {
   type Vector3,
   NearestFilter,
 } from 'three';
+import { Rng } from '../../../../shared/rng';
 import { gpuAlso, gpuMaterial } from '../../engine/gpu/switch';
 import { addWorldUniforms } from '../../engine/world-shading';
 import { CABIN_SWATCHES, SWATCH_SLOTS } from './cabin-swatches';
@@ -26,7 +27,8 @@ import { CABIN_SWATCHES, SWATCH_SLOTS } from './cabin-swatches';
  * UVs: plain parts are box-projected in metres (tiling textures: mesh, carbon); fitted
  * parts are 0..1 over the part, v from the top down, and their textures below are drawn in
  * that space - lamps ('headlight', 'tail'): u from the car's centre outwards round the
- * corner; 'ventglass' (rear side windows): u from the rear end forwards.
+ * corner; 'ventglass' (rear side windows): u from the rear end forwards; 'heatshield': seen from above, u from the car's
+ * right, v from its front edge back; 'hotsteel' (an exhaust that opens up and back): u from its rear end forwards.
  */
 export type PartName =
   | 'trim'
@@ -54,7 +56,9 @@ export type PartName =
   | 'headchrome'
   | 'headbulb'
   | 'satin'
+  | 'heatshield'
   | 'steel'
+  | 'hotsteel'
   | 'amber'
   | 'tail'
   | 'tailc'
@@ -2037,6 +2041,82 @@ function ventGlassMaps(): { map: CanvasTexture; finish: CanvasTexture } {
 }
 
 /**
+ * Soot on a heat shield: a brown burnt haze that starts under the pipe's mouth and widens toward the rear, black where
+ * the gas hits the plate, drawn out into streaks. `finish` = roughness (green) and metalness (blue): soot is matt.
+ */
+function heatShieldMaps(): { map: CanvasTexture; finish: CanvasTexture } {
+  const W = 256;
+  const H = 512;
+  const draw = (
+    g: CanvasRenderingContext2D,
+    metal: string,
+    layers: readonly (readonly [string, number, number, number, number])[],
+    streak: string,
+  ) => {
+    g.fillStyle = metal;
+    g.fillRect(0, 0, W, H);
+    for (const [rgb, alpha, v, rx, ry] of layers) {
+      g.save();
+      g.translate(PIPE_U * W, v * H);
+      g.scale(rx * W, ry * H);
+      const fade = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+      for (const t of [0, 0.25, 0.5, 0.75, 1])
+        fade.addColorStop(t, `rgba(${rgb},${alpha * (1 - t * t) ** 1.6})`);
+      g.fillStyle = fade;
+      g.fillRect(-1, -1, 2, 2);
+      g.restore();
+    }
+    const rng = new Rng(20);
+    for (let i = 0; i < 90; i++) {
+      const u = PIPE_U + (rng.next() + rng.next() - 1) * 0.6;
+      const v = 0.42 + rng.next() * 0.36;
+      const len = 0.12 + rng.next() * 0.26;
+      const w = 2 + rng.next() * 7;
+      const alpha =
+        (0.05 + rng.next() * 0.16) * (1 - Math.abs(u - PIPE_U) * 1.5);
+      const fade = g.createLinearGradient(0, v * H, 0, (v + len) * H);
+      fade.addColorStop(0, `rgba(${streak},0)`);
+      fade.addColorStop(0.3, `rgba(${streak},${alpha})`);
+      fade.addColorStop(1, `rgba(${streak},0)`);
+      g.fillStyle = fade;
+      g.fillRect(u * W - w / 2, v * H, w, len * H);
+    }
+  };
+  return {
+    map: canvas(W, H, (g) =>
+      draw(
+        g,
+        '#b4b8be',
+        [
+          ['122,106,66', 0.75, 0.76, 0.8, 0.5],
+          ['78,66,38', 0.6, 0.72, 0.52, 0.4],
+          ['34,29,19', 0.42, 0.66, 0.34, 0.27],
+        ],
+        '44,37,22',
+      ),
+    ),
+    finish: canvas(
+      W,
+      H,
+      (g) =>
+        draw(
+          g,
+          'rgb(0,102,217)',
+          [
+            ['0,170,120', 0.8, 0.76, 0.8, 0.5],
+            ['0,235,20', 0.85, 0.7, 0.5, 0.38],
+          ],
+          '0,235,20',
+        ),
+      false,
+    ),
+  };
+}
+
+/** Where the pipe stands across the plate, from the car's right. */
+const PIPE_U = 0.32;
+
+/**
  * Twin lamp layout in lamp space, fitted to the Bimmer M3's lamp outline (the engraved groove traced on the mesh,
  * cars/bimmer-m3/DETAILS.md "Headlights"): the lamp runs from its inner tip by the kidney (u 0) to the amber
  * divider (|x| 0.74; the amber is its own part, not drawn here). Measured on the GLB (u = 1.843 (|x| - |z|) + 3.02,
@@ -2513,6 +2593,18 @@ const BUILDERS: Record<PartName, () => Material> = {
       metalness: 0.85,
       envMapIntensity: 0.7,
     }),
+  /** Bare aluminium plate under an open exhaust, sooted behind the pipe (the Norma's exhaust bay). */
+  heatshield: () => {
+    const { map, finish } = heatShieldMaps();
+    return new MeshStandardMaterial({
+      map,
+      roughness: 1,
+      roughnessMap: finish,
+      metalness: 1,
+      metalnessMap: finish,
+      envMapIntensity: 0.7,
+    });
+  },
   /** Satin stainless steel: exhaust tail pipes. */
   steel: () =>
     new MeshPhysicalMaterial({
@@ -2521,6 +2613,23 @@ const BUILDERS: Record<PartName, () => Material> = {
       metalness: 0.65,
       emissive: 0x2a2d32,
       envMapIntensity: 1.2,
+    }),
+  /** Polished stainless steel of an open exhaust, coloured by the heat toward its mouth (the Norma's pipe). */
+  hotsteel: () =>
+    new MeshStandardMaterial({
+      map: canvas(128, 128, (g) => {
+        const heat = g.createLinearGradient(0, 0, 128, 128);
+        heat.addColorStop(0, '#2b2724');
+        heat.addColorStop(0.1, '#3b3743');
+        heat.addColorStop(0.22, '#5c463c');
+        heat.addColorStop(0.42, '#86754f');
+        heat.addColorStop(0.7, '#8b8c8e');
+        g.fillStyle = heat;
+        g.fillRect(0, 0, 128, 128);
+      }),
+      roughness: 0.12,
+      metalness: 1,
+      envMapIntensity: 1.1,
     }),
   /** Amber indicator lens: orange plastic, only a faint glow (no indicator lamp is ever lit, so it must not shine at night). */
   amber: () =>
