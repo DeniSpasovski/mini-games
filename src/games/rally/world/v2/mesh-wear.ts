@@ -5,14 +5,14 @@
  * Seeded by way, so a map always gets the same ones.
  */
 import { Rng } from '../../../../shared/rng';
-import { countryWear, wornTile } from '../../engine/paving';
+import { countryWear, keptRoad, wornTile } from '../../engine/paving';
 import {
-  COUNTRY_WEAR,
   thinned,
   type Wear,
   WEAR_CELL as CELL,
   type WearKind as Kind,
   type WearSpot as Spot,
+  wearMix,
   wearUv,
 } from '../stage-wear';
 import { frameAt, lat, type Tiles } from './mesh-base';
@@ -71,6 +71,8 @@ const SEAL_EVERY = {
 const WEAR_TILE = 768;
 /** A country road's is fewer still (cracks and patches alone): bigger tiles, for the draw calls. */
 const COUNTRY_WEAR_TILE = 1536;
+/** A kept road's, fewer again (a map at its mesh budget). */
+const KEPT_WEAR_TILE = 8192;
 /** Metres over the paving (under the paint's PAINT_LIFT). */
 const LIFT = 0.007;
 /** Metres clear of a junction's cut (its crossing and stop bar). */
@@ -97,7 +99,7 @@ export function streetWear(
     if (to - from < 4) continue;
     const lanes = laneCentres(w);
     const set: readonly Wear[] = country
-      ? COUNTRY_WEAR
+      ? wearMix()
       : pavedMat(w, from) === 'asphalt'
         ? STREET
         : PARKWAY;
@@ -245,7 +247,11 @@ function lay(
   const t0 = Math.max(0.15 - w.sec.paveR, d.t - half);
   const t1 = Math.min(w.sec.paveL - 0.15, d.t + half);
   if (t1 - t0 < d.across * 0.7) return;
-  const size = countryWear() ? COUNTRY_WEAR_TILE : WEAR_TILE;
+  const size = keptRoad()
+    ? KEPT_WEAR_TILE
+    : countryWear()
+      ? COUNTRY_WEAR_TILE
+      : WEAR_TILE;
   const acc = tiles.at(
     'wear',
     Math.floor(mid.x / size) * size + 1,
