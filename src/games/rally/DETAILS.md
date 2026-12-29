@@ -233,7 +233,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   - Sky light by place (medium / high, `?skygrid=off`): `world/sky-grid.ts` keeps probes 8 m apart, 1.2 and 14 m over the ground, up to 380 m away. Each holds
     what hills, woods and buildings change in the `SkyProbe`'s light (`world/sky-bake.ts`: rays in the terrain worker), read per vertex (`SKY_GRID_VERTEX`: no fragment
     sampler). There it replaces the cuts by hill and stand (`TERRAIN_SKY`, `SKY_VIS`, most of `CANOPY_FLOOR`, `wsSurroundOn.y`); `CROWN_DENSITY` sets how dark a wood gets.
-  - Haze: lit by the sky's horizon round the view (`setSkyHaze`), so far land fades into the sky behind it; at dusk and in rain with the lamps on too, not at night.
+  - Haze: lit by the sky's horizon round the view (`setSkyHaze`), so far land fades into the sky behind it; at dusk and in rain with the lamps on too, not at night. A weather sets how far the camera opens up (`WeatherLook.camera`); deep in a fog layer the sun's light comes from all round (`scatterFog`).
   - Exposure: one for the whole day like the per-map light's, scaled by the map's noon light on sunlit ground
     (`noonGroundLight`, `V2.lit`) so a sunlit surface lands where it does in the per-map light. Under trees it opens up
     like an eye, eased (`Environment.adapt`, `canopyLift`, `V2.adaptStops`): driven by the crown cover round the camera
@@ -341,7 +341,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     albedo makes up the light a tilted relief facet loses (`/ dot( normal, nonPerturbedNormal )`) and the fade starts early (`RELIEF_FADE`). Dry
     gravel keeps half its specular (`GRAVEL_SPEC`, road and verge): the full grazing sheen turned the far road grey against the brown near road. Rebake: `python3 -I scripts/ground/bake.py sources/rally/polyhaven` (scans in `<id>/`, see its `DETAILS.md`).
 - **Effects:** dust, haze and water splash (`game/dust.ts`; sprites fade into the ground or water under them, `floor`), gravel spray as tumbling stones
-  (`game/gravel-stones.ts`), splash off wheels in water (`rally-game.ts` `emitSplash`), tyre marks (`game/tyre-marks.ts`) and a contact shadow under the car.
+  (`game/gravel-stones.ts`), splash off wheels in water (`rally-game.ts` `emitSplash`), on a wet road mist off each tread and a wide veil in the wake (`emitSpray`, `emitVeil`, `sprayShare`), tyre marks (`game/tyre-marks.ts`) and a contact shadow under the car.
 - **Car lamps** (`CarModel.setBrake(level, reversing)`, `part-materials.ts` `lamp()`, `cars/shared/lamp-halo.ts`): with the lights off a lamp is dark (by day
   too); on, it moves to its `LampNight` glow and gets a soft halo plus a camera-facing corona per lit lens. Brake and reversing lamps follow the pedal and
   gear R (in R the throttle key is the brake pedal). Red glows stay low and pure red because AgX turns a bright red salmon pink. Special cases: a centre-line

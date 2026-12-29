@@ -3,6 +3,7 @@ import {
   Color,
   DataTexture,
   LinearFilter,
+  MathUtils,
   RGBAFormat,
   Mesh,
   MeshBasicMaterial,
@@ -36,7 +37,9 @@ function streakTexture(peak: number, spread: number): DataTexture {
         Math.max(0, 1 - u * u) ** 3 *
         (Math.exp(-(((v - peak) / spread) ** 2)) * 0.85 +
           0.15 * Math.exp(-v * 3)) *
-        Math.min(1, v * 14);
+        Math.min(1, v * 14) *
+        // (gone before the quad's far end, or that shows as a straight edge)
+        (1 - MathUtils.smoothstep(v, 0.45, 0.97));
       // Texture row 0 is the quad's far (camera) end: v = 0 is written to the last row, under the lamp.
       data.set([255, 255, 255, Math.round(a * 255)], ((h - 1 - y) * w + x) * 4);
     }
@@ -147,9 +150,10 @@ export class LampReflections {
 
   /**
    * Lay the streaks under the lamps towards the camera (every frame, after the car moved). `rough` 0..1: how loose the
-   * ground is; wet gravel scatters the lamp into a wide dim glow where tarmac shows a clear streak.
+   * ground is; wet gravel scatters the lamp into a wide dim glow where tarmac shows a clear streak. `lost` 0..1: how much
+   * of the tail lamps' streaks daylight and the car's own spray swallow.
    */
-  update(cam: Vector3, rough = 0): void {
+  update(cam: Vector3, rough = 0, lost = 0): void {
     const m = this.car.matrixWorld;
     this.fwd.set(0, 0, 1).transformDirection(m);
     for (const l of this.lamps) {
@@ -183,7 +187,9 @@ export class LampReflections {
         Math.min(l.facing > 0 ? HEAD_LENGTH : LENGTH, d * 0.6),
       );
       l.mat.opacity =
-        Math.min(1, a) * (l.facing > 0 ? 0.4 : 0.6) * (1 - 0.65 * rough);
+        Math.min(1, a) *
+        (l.facing > 0 ? 0.4 : 0.6 * (1 - lost)) *
+        (1 - 0.65 * rough);
     }
   }
 

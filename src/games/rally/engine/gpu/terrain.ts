@@ -34,7 +34,7 @@ import { turf } from './turf';
 import { shaderGrass } from '../../world/shader-grass';
 import { skyOf } from './lights';
 import { plantShare, plantsOn, waterOf, wetStage } from './wet';
-import { worldUniforms } from '../world-shading';
+import { WET_GRAVEL_SPEC, worldUniforms } from '../world-shading';
 import {
   camDistance,
   footing,
@@ -652,7 +652,11 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
 
     const wetness = clamp(ws.wet.x, 0, 1);
     const sheen = GROUND_PBR
-      ? (mix(1, mix(d.gravelSpec, 1, wetness), laid.shares[3]).mul(
+      ? (mix(
+          1,
+          mix(d.gravelSpec, WET_GRAVEL_SPEC, wetness),
+          laid.shares[3],
+        ).mul(
           mix(
             1,
             mix(num('uSheen'), 1, wetness),

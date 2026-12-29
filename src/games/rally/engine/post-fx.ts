@@ -237,9 +237,12 @@ const DROPS = /* glsl */ `
     float rad = size * ( 0.6 + 0.4 * r3 / max( amount, 1e-3 ) );
     vec2 d = ( f - c ) / rad;
     d.y *= 1.0 + 0.6 * smoothstep( 0.3, 1.0, t );
+    // No drop is a circle: a few slow waves round its edge, its own.
+    float a = atan( d.y, d.x + 1e-5 );
+    d *= 1.0 + 0.17 * sin( 2.0 * a + 6.3 * r1 ) + 0.1 * sin( 3.0 * a + 19.0 * r2 ) + 0.05 * sin( 5.0 * a + 31.0 * r1 );
     float l = length( d );
     float fade = smoothstep( 0.0, 0.04, t ) * ( 1.0 - smoothstep( 0.6, 1.0, t ) );
-    return vec3( d, ( 1.0 - smoothstep( 0.8, 1.0, l ) ) * fade );
+    return vec3( d, ( 1.0 - smoothstep( 0.7, 1.0, l ) ) * fade );
   }
   void main() {
     vec3 a = drop( vUv, 7.0, 0.0, 0.2 );
@@ -248,9 +251,9 @@ const DROPS = /* glsl */ `
     vec4 c = texture2D( tDiffuse, vUv );
     if ( d.z <= 0.0 ) { gl_FragColor = c; return; }
     float l = length( d.xy );
-    // A water lens: the view behind it flipped and squeezed, darker towards the rim (refraction out of the frame).
-    vec2 uvR = vUv - d.xy * vec2( 1.0 / aspect, 1.0 ) * 0.012;
-    vec3 r = texture2D( tDiffuse, uvR ).rgb * ( 1.0 - 0.18 * smoothstep( 0.6, 1.0, l ) );
+    // A water lens: the view behind it flipped and squeezed; only its upper edge is darker (no even ring: a bubble has one).
+    vec2 uvR = clamp( vUv - d.xy * vec2( 1.0 / aspect, 1.0 ) * ( a.z >= b.z ? 0.05 : 0.02 ), 0.002, 0.998 );
+    vec3 r = texture2D( tDiffuse, uvR ).rgb * ( 1.0 - 0.28 * smoothstep( 0.45, 1.0, l ) * clamp( 0.3 + d.y / max( l, 1e-3 ), 0.0, 1.0 ) );
     // The light above the view caught at the top of the drop: dark at night (a fixed glint glowed like snow).
     vec3 sky = texture2D( tDiffuse, vec2( uvR.x, min( uvR.y + 0.3, 0.97 ) ) ).rgb;
     float up = min( dot( sky, vec3( 0.2126, 0.7152, 0.0722 ) ) * exposure, 0.4 );

@@ -40,6 +40,8 @@ export interface WeatherLook {
   deck: number;
   /** Direct sun left under the clouds (x the map's sun). */
   sun: number;
+  /** How far the camera opens up by day (x the map's exposure): heavy rain is dark, a photo of it is not. */
+  camera: number;
   /** Visibility (m) in the air (null = the map's own haze). */
   visibility: number | null;
   /** How wet the surfaces and the grip are, 0..1 (darker porous ground, a water film on the road, less grip). */
@@ -72,6 +74,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: null,
     deck: 0,
     sun: 1,
+    camera: 1,
     visibility: null,
     wet: 0,
     rain: 0,
@@ -85,6 +88,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: 0.9,
     deck: 1.6,
     sun: 0.3,
+    camera: 1.21,
     visibility: 6000,
     wet: 0,
     rain: 0,
@@ -99,6 +103,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     deck: 1.05,
     // (a dark deck about to break: clearly darker than the overcast)
     sun: 0.1,
+    camera: 1.27,
     visibility: 2500,
     wet: 0,
     rain: 0,
@@ -112,6 +117,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: 1,
     deck: 1.2,
     sun: 0.2,
+    camera: 1.24,
     visibility: 2000,
     wet: 0.7,
     rain: 2,
@@ -125,6 +131,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: 1,
     deck: 0.9,
     sun: 0,
+    camera: 2.6,
     visibility: 250,
     wet: 1,
     rain: 8,
@@ -138,6 +145,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: 0.6,
     deck: 0,
     sun: 0.7,
+    camera: 1.09,
     visibility: 4000,
     wet: 0.6,
     rain: 0,
@@ -151,6 +159,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: null,
     deck: 0,
     sun: 1,
+    camera: 1,
     visibility: null,
     wet: 0,
     rain: 0,
@@ -161,6 +170,17 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     fog: { top: 300, visibility: 150, damp: 0.25 },
   },
 };
+
+/** The share of the rain a closed canopy keeps off the ground under it. */
+export const CROWN_DRY = 0.7;
+
+/**
+ * How much spray tyres throw at a speed (m/s), 1 at 120 km/h: hardly any below 50 km/h, twice as much for every 28 % more
+ * speed (road tests of spray behind cars).
+ */
+export function sprayShare(speed: number): number {
+  return speed < 8 ? 0 : Math.min(1.5, (speed / 33) ** 2.8);
+}
 
 /** True for the weathers with rain falling. */
 export const isRaining = (w: Weather): boolean => WEATHER_LOOKS[w].rain > 0;

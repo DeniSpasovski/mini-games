@@ -21,6 +21,7 @@ import {
 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import {
+  atan,
   clamp,
   dot,
   float,
@@ -623,6 +624,15 @@ export class GpuPostFx implements PostEffects {
         const rad = size.mul(r3.div(max(u.drops, 1e-3)).mul(0.4).add(0.6));
         const d = f.sub(c).div(rad).toVar();
         d.y.mulAssign(smoothstep(0.3, 1, t).mul(0.6).add(1));
+        // No drop is a circle: a few slow waves round its edge, its own.
+        const a = atan(d.y, d.x.add(1e-5)).toVar();
+        d.mulAssign(
+          sin(a.mul(2).add(r1.mul(6.3)))
+            .mul(0.17)
+            .add(sin(a.mul(3).add(r2.mul(19))).mul(0.1))
+            .add(sin(a.mul(5).add(r1.mul(31))).mul(0.05))
+            .add(1),
+        );
         const fade = smoothstep(0, 0.04, t).mul(
           float(1).sub(smoothstep(0.6, 1, t)),
         );
@@ -630,7 +640,7 @@ export class GpuPostFx implements PostEffects {
           vec3(
             d,
             float(1)
-              .sub(smoothstep(0.8, 1, length(d)))
+              .sub(smoothstep(0.7, 1, length(d)))
               .mul(fade),
           ),
         );
@@ -651,11 +661,21 @@ export class GpuPostFx implements PostEffects {
             big.z.greaterThanEqual(small.z).select(big, small),
           ).toVar();
           If(d.z.greaterThan(0), () => {
-            const l = length(d.xy);
-            // A water lens: the view behind it flipped and squeezed, darker towards the rim.
-            const o = d.xy.mul(vec2(u.size.y.div(u.size.x), -1)).mul(0.012);
-            const r = picture(uv.sub(o))
-              .mul(float(1).sub(smoothstep(0.6, 1, l).mul(0.18)))
+            const l = length(d.xy).toVar();
+            // A water lens: the view behind it flipped and squeezed; only its upper edge is darker (no even ring: a bubble
+            // has one).
+            const o = d.xy
+              .mul(vec2(u.size.y.div(u.size.x), -1))
+              .mul(big.z.greaterThanEqual(small.z).select(float(0.05), 0.02))
+              .toVar();
+            const r = picture(clamp(uv.sub(o), 0.002, 0.998))
+              .mul(
+                float(1).sub(
+                  smoothstep(0.45, 1, l)
+                    .mul(clamp(d.y.div(max(l, 1e-3)).add(0.3), 0, 1))
+                    .mul(0.28),
+                ),
+              )
               .toVar();
             // The light above the view caught at the top of the drop: dark at night. (Light is still to be exposed.)
             const e = this.display

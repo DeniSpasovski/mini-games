@@ -86,7 +86,7 @@ import {
   LOW_BEAM,
   worldUniforms,
 } from '../world-shading';
-import { shared, type Assignable } from './ground';
+import { camDistance, shared, type Assignable } from './ground';
 import {
   after,
   gradientNoise,
@@ -95,7 +95,15 @@ import {
 import { liveTexture } from '../../../../shared/gpu/shell';
 import { definesOf, lampHooks, lightEnd } from './lights';
 import { dye, lowSky, wetFace, wetMore, wrapNormal } from './wet';
-import { mapOf, uniformOf, type F, type V2, type V3, type V4 } from './world';
+import {
+  mapOf,
+  uniformOf,
+  ws,
+  type F,
+  type V2,
+  type V3,
+  type V4,
+} from './world';
 
 /**
  * The cars (WebGPU): road dirt, worn paint and rain on the body (`CAR_DIRT`, the beads of `WET_PHYSICAL`), what stands
@@ -593,9 +601,13 @@ export function carDirt(node: NodeMaterial): void {
   if (glass) wrapNormal(node, (n) => n.mul(select(turn.lessThan(0), -1, 1)));
 }
 
+/** Cells of the drops on the car, per metre. */
+const BEADS = 44;
+
 /**
- * Water beading on the paint: domed drops 2-6 mm on a ~1.6 cm grid in the car's own space (they ride with it), thick on
- * the roof, bonnet and boot, sparse on the flanks; each a tiny lens with a sharp highlight.
+ * Water beading on the paint: domed drops 3-9 mm on a ~2.3 cm grid in the car's own space (they ride with it), on the
+ * roof, bonnet and boot, fewer on the flanks, where some have joined and run down in thin trails; each a tiny lens with a
+ * sharp highlight that is gone a few metres away (from there it read as dust).
  */
 export function carBeads(node: NodeMaterial): void {
   const defs = definesOf(node);
@@ -617,7 +629,7 @@ export function carBeads(node: NodeMaterial): void {
     const top = up.greaterThan(0.5);
     const p = top
       .select(o.xz, vec2(o.z.add(o.x), o.y))
-      .mul(62)
+      .mul(BEADS)
       .toVar();
     const cell = floor(p).toVar();
     const at = p.sub(cell).toVar();
@@ -625,10 +637,10 @@ export function carBeads(node: NodeMaterial): void {
     // (upright windows hold more than paint; under the wipers only the drops landed since the last wipe)
     const share = (
       wipers
-        ? mix(0.4, 0.75, up)
+        ? mix(0.3, 0.5, up)
             .mul(rain)
             .mul(inv(swipe.mul(0.8)))
-        : mix(0.25, 0.75, up).mul(w)
+        : mix(0.16, 0.5, up).mul(w)
     ).toVar();
     for (let j = -1; j <= 1; j++)
       for (let i = -1; i <= 1; i++) {
@@ -645,13 +657,42 @@ export function carBeads(node: NodeMaterial): void {
             .add(0.15)
             .sub(at)
             .toVar();
-          const r = h3.mul(0.26).add(0.12).toVar();
+          const r = h3.mul(0.42).add(0.14).toVar();
           const l = inv(length(d).div(r)).toVar();
           If(l.greaterThan(bead.z), () => {
             bead.assign(vec3(d.negate().div(r), l));
           });
         });
       }
+    // Runs down the upright faces: a drop at the foot of each, its trail thinning out above it.
+    If(ws.wet.y.greaterThan(0).and(up.lessThan(0.5)), () => {
+      const x = o.z.add(o.x).mul(16).toVar();
+      const id = floor(x).toVar();
+      const h1 = hash(vec2(id, 3)).toVar();
+      const h2 = hash(vec2(id, 71)).toVar();
+      If(h2.lessThan(w.mul(1.3)), () => {
+        const s = fract(
+          o.y
+            .mul(1.1)
+            .add(ws.time.mul(h2.mul(0.5).add(0.12)))
+            .add(h1.mul(7)),
+        ).toVar();
+        const bend = sin(o.y.mul(37).add(h1.mul(20))).mul(0.05);
+        const across = x
+          .sub(id)
+          .sub(h1.mul(0.6).add(0.2))
+          .sub(bend)
+          .div(mix(0.05, 0.02, smoothstep(0, 0.05, s)))
+          .toVar();
+        const l = inv(abs(across))
+          .mul(smoothstep(0, 0.012, s))
+          .mul(inv(smoothstep(0.08, 0.4, s)))
+          .toVar();
+        If(l.greaterThan(bead.z), () => {
+          bead.assign(vec3(across, 0, l));
+        });
+      });
+    });
     If(bead.z.greaterThan(0), () => {
       dome.assign(smoothstep(0, 0.25, bead.z));
       const x = mul(modelViewMatrix, vec4(1, 0, 0, 0)).xyz.normalize();
@@ -659,7 +700,9 @@ export function carBeads(node: NodeMaterial): void {
       tilt.assign(top.select(x.mul(bead.x).add(z.mul(bead.y)), z.mul(bead.x)));
       roughness.assign(mix(roughness, 0.03, dome));
       glint.assign(
-        smoothstep(0.55, 0.85, bead.z).mul(smoothstep(-0.2, 0.4, bead.y)),
+        smoothstep(0.55, 0.85, bead.z)
+          .mul(smoothstep(-0.2, 0.4, bead.y))
+          .mul(inv(smoothstep(2, 6, camDistance()))),
       );
       if (glass) {
         // On a see-through window a drop shows by its rim and its glint.

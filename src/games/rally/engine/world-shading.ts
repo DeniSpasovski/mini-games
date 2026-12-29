@@ -256,6 +256,12 @@ export const worldUniforms = {
 (globalThis as { __worldShading?: typeof worldUniforms }).__worldShading =
   worldUniforms;
 
+/** Every drop that hits the road near the camera drawn by the road's own shader (WebGPU; off on Low): set before a stage's materials are made. */
+export const rainHits = { on: true };
+
+/** The share of the sky wet gravel reflects (dry: `GRAVEL_SPEC`): broken stones show it in small bits, not as one pale sheet. */
+export const WET_GRAVEL_SPEC = 0.65;
+
 /** The sky's light probe (engine/sky-probe.ts): its SH times its intensity. */
 export function setSkyProbe(sh: readonly Vector3[], intensity: number): void {
   sh.forEach((c, i) =>
@@ -2120,11 +2126,12 @@ const CAR_DIRT_END = /* glsl */ `
 `;
 
 /**
- * What rain takes off a plant's colour (`plantSoak` in engine/gpu/wet.ts): little off a waxy green leaf, more off straw
- * and dead leaves. The ground's plants (`WS_PLANTS`, their share of it) soak like the plants standing on it.
+ * What rain does to a plant's colour (`plantSoak` in engine/gpu/wet.ts): little to a waxy green leaf; straw and dead
+ * leaves go dark and dull brown. The ground's plants (`WS_PLANTS`, their share of it) soak like the plants standing on it.
  */
 const PLANT_SOAK = /* glsl */ `
-	#define WS_PLANT_SOAK mix( 0.18, 0.36, smoothstep( 0.95, 1.3, diffuseColor.r / max( diffuseColor.g, 1e-4 ) ) )
+	#define WS_STRAW smoothstep( 0.9, 1.25, diffuseColor.r / max( diffuseColor.g, 1e-4 ) )
+	#define WS_PLANT_SOAKED( w ) ( mix( diffuseColor.rgb, vec3( 1.12, 0.98, 0.8 ) * dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.5 * WS_STRAW * ( w ) ) * ( 1.0 - mix( 0.18, 0.55, WS_STRAW ) * ( w ) ) )
 `;
 
 const WET_PHYSICAL = /* glsl */ `
@@ -2156,18 +2163,17 @@ const WET_PHYSICAL = /* glsl */ `
 		#ifdef WS_PLANTS
 			// (blades stand every way: no film lies over them)
 			float wsPlants = clamp( WS_PLANTS, 0.0, 1.0 );
-			float wsSoak = mix( 0.55 * wsPorous, WS_PLANT_SOAK, wsPlants );
+			diffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 - 0.55 * wsPorous * wsW ), WS_PLANT_SOAKED( wsW ), wsPlants );
 		#else
 			float wsPlants = 0.0;
-			float wsSoak = 0.55 * wsPorous;
+			diffuseColor.rgb *= 1.0 - 0.55 * wsPorous * wsW;
 		#endif
-		diffuseColor.rgb *= 1.0 - wsSoak * wsW;
 		roughnessFactor = mix( roughnessFactor, min( roughnessFactor, mix( 0.6, wsGloss, wsUp ) ), wsW * ( 1.0 - 0.6 * wsPlants ) );
 		normal = normalize( mix( normal, wsFaceN, ( 1.0 - wsGloss ) * 0.8 * wsW * wsUp * ( 1.0 - 0.8 * wsPlants ) ) );
 		#ifdef RALLY_CAR_WET
-			// Water beading on the paint (\`wetCar\`): domed drops 2-6 mm on a ~1.6 cm grid in the car's own space (they ride
+			// Water beading on the paint (\`wetCar\`): domed drops 3-9 mm on a ~2.3 cm grid in the car's own space (they ride
 			// with it), thick on the roof, bonnet and boot, sparse on the flanks; each a tiny lens with a sharp highlight.
-			vec2 wsBp = ( wsUp > 0.5 ? wsObjPos.xz : vec2( wsObjPos.z + wsObjPos.x, wsObjPos.y ) ) * 62.0;
+			vec2 wsBp = ( wsUp > 0.5 ? wsObjPos.xz : vec2( wsObjPos.z + wsObjPos.x, wsObjPos.y ) ) * 44.0;
 			vec2 wsBi = floor( wsBp );
 			vec2 wsBf = wsBp - wsBi;
 			vec3 wsBead = vec3( 0.0 );
@@ -2179,12 +2185,12 @@ const WET_PHYSICAL = /* glsl */ `
 				float h3 = fract( h1 * 17.13 + h2 * 3.7 );
 				// Under the wipers only the few drops landed since the last wipe; upright windows hold more than paint.
 				#if defined( RALLY_CAR_GLASS ) && defined( RALLY_CAR_DIRT )
-					if ( h3 > mix( 0.4, 0.75, wsUp ) * wsWetAmt * ( 1.0 - 0.8 * wsSwipe ) ) continue;
+					if ( h3 > mix( 0.3, 0.5, wsUp ) * wsWetAmt * ( 1.0 - 0.8 * wsSwipe ) ) continue;
 				#else
-					if ( h3 > mix( 0.25, 0.75, wsUp ) * wsW ) continue;
+					if ( h3 > mix( 0.16, 0.5, wsUp ) * wsW ) continue;
 				#endif
 				vec2 d = o + 0.15 + 0.7 * vec2( h1, h2 ) - wsBf;
-				float r = 0.12 + 0.26 * h3;
+				float r = 0.14 + 0.42 * h3;
 				float l = length( d ) / r;
 				if ( l < 1.0 && l < 1.0 - wsBead.z ) wsBead = vec3( - d / r, 1.0 - l );
 			}
@@ -2194,7 +2200,7 @@ const WET_PHYSICAL = /* glsl */ `
 				normal = normalize( mix( normal, normalize( wsFaceN + 0.5 * wsTilt ), wsDome ) );
 				roughnessFactor = mix( roughnessFactor, 0.03, wsDome );
 				// The sky caught in the top of each drop: a small bright point (drops read as water, not dirt).
-				float wsGlint = smoothstep( 0.55, 0.85, wsBead.z ) * smoothstep( -0.2, 0.4, wsBead.y );
+				float wsGlint = smoothstep( 0.55, 0.85, wsBead.z ) * smoothstep( -0.2, 0.4, wsBead.y ) * ( 1.0 - smoothstep( 2.0, 6.0, length( vViewPosition ) ) );
 				#ifdef USE_FOG
 					totalEmissiveRadiance += ( wsHaze.w > 0.5 ? wsHaze.rgb * 1.6 : fogColor ) * 0.35 * wsGlint;
 				#endif
@@ -2233,7 +2239,7 @@ const WET_PHYSICAL = /* glsl */ `
 				diffuseColor.rgb *= 1.0 - ( 0.3 + 0.3 * wsPdDeep ) * wsPd;
 				#ifdef WS_LEVEL_WATER
 					// (a hole or a hollow in the dirt: brown, silty water you cannot see the bottom through when deep)
-					diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.05, 0.036, 0.022 ), wsPd * ( 0.6 + 0.35 * wsPdDeep ) );
+					diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.095, 0.07, 0.045 ), wsPd * ( 0.6 + 0.35 * wsPdDeep ) );
 				#endif
 				#ifdef WS_LEVEL_WATER
 					// (silt in suspension and a skin of fines: a duller mirror than a puddle on tarmac)
@@ -2264,13 +2270,17 @@ const WET_PHYSICAL = /* glsl */ `
  * wobbles. Muddy water over gravel mirrors less, the thin shore film less than the deep middle.
  */
 const PUDDLE_SKY = /* glsl */ `
+	#if defined( RALLY_WET ) && NUM_SPOT_LIGHTS > 0
+		// At night: a wet road throws the lamps' light on, away from the driver (\`lampBack\` in engine/gpu/lights.ts).
+		if ( wsHaze.w < 0.5 ) reflectedLight.directDiffuse *= ( 1.0 - 0.55 * wsWetAmt ) * ( 1.0 - 0.7 * wsPd );
+	#endif
 	#if ( defined( RALLY_PUDDLES ) || defined( WS_LOW_WATER ) ) && defined( USE_FOG )
 		if ( wsPd > 0.0 ) {
 			vec3 wsUpS = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
 			float wsCos = saturate( dot( geometryNormal, geometryViewDir ) );
 			float wsF = 0.02 + 0.98 * pow( 1.0 - wsCos, 5.0 );
 			float wsElev = max( dot( reflect( - geometryViewDir, geometryNormal ), wsUpS ), 0.0 );
-			vec3 wsSky = ( wsHaze.w > 0.5 ? wsHaze.rgb * 1.6 : fogColor ) * mix( 1.0, 0.3, smoothstep( 0.05, 0.8, wsElev ) ) * mix( 0.45, 1.0, smoothstep( 0.02, 0.2, wsElev ) );
+			vec3 wsSky = ( wsHaze.w > 0.5 ? wsHaze.rgb * 1.6 : fogColor * 0.35 ) * mix( 1.0, 0.3, smoothstep( 0.05, 0.8, wsElev ) ) * mix( 0.45, 1.0, smoothstep( 0.02, 0.2, wsElev ) );
 			#ifdef RALLY_WET
 				float wsClear = 1.0 - 0.5 * smoothstep( 0.2, 0.4, float( RALLY_WET ) );
 			#else
@@ -2312,12 +2322,12 @@ const WET_LAMBERT = /* glsl */ `
 		vec3 wsCardPw = wsWorldPos( - vViewPosition );
 		if ( wsWet.w > 0.5 ) wsCardWet *= 1.0 - smoothstep( wsWet.z - 15.0, wsWet.z + 5.0, wsCardPw.y );
 		if ( wsCardWet > 0.0 && wsDryN > 0 ) wsCardWet *= 1.0 - wsDryAt( wsCardPw );
-		diffuseColor.rgb *= 1.0 - WS_PLANT_SOAK * wsCardWet;
+		diffuseColor.rgb = WS_PLANT_SOAKED( wsCardWet );
 		// (the water film is smoother: it reflects more of the sky away)
 		#undef WS_CARD_SKY
 		#define WS_CARD_SKY ( 0.95 - 0.1 * wsCardWet )
 	#else
-		diffuseColor.rgb *= 1.0 - WS_PLANT_SOAK * wsWet.x;
+		diffuseColor.rgb *= 1.0 - mix( 0.18, 0.36, WS_STRAW ) * wsWet.x;
 	#endif
 `;
 

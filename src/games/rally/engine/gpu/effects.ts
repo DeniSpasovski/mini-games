@@ -61,10 +61,19 @@ import {
   viewportSize,
 } from 'three/tsl';
 import { NIGHT_SKY_LOOK } from '../night-sky/real-sky';
+import { CROWN_DRY } from '../../weather';
 import { LUX, NIGHT_TABLE_H } from '../night-sky/night-light';
 import { raw } from './output';
 import { liveTexture } from '../../../../shared/gpu/shell';
-import { uniformOf, ws, type F, type V2, type V3, type V4 } from './world';
+import {
+  canopyCoverByVertex,
+  uniformOf,
+  ws,
+  type F,
+  type V2,
+  type V3,
+  type V4,
+} from './world';
 
 /**
  * The effects that are shaders of their own in WebGL (lamp glows, beam, rain, night skies, sun glare), for
@@ -329,7 +338,9 @@ export function rainDrops(src: ShaderMaterial): NodeMaterial {
               ),
             ),
           )
-          .mul(min(1, float(0.005).div(width))),
+          .mul(min(1, float(0.005).div(width)))
+          // (the crowns hold most of it back)
+          .mul(float(1).sub(canopyCoverByVertex(head.xz).mul(CROWN_DRY))),
       );
       // Glint in the low beam: in the cone ahead of the lamps, fading with distance.
       const toDrop = at.sub(ws.headPos).toVar();

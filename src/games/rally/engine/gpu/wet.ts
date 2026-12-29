@@ -1,5 +1,6 @@
 import type { NodeMaterial } from 'three/webgpu';
 import {
+  abs,
   atan,
   cameraViewMatrix,
   clamp,
@@ -38,10 +39,10 @@ import {
   vec4,
 } from 'three/tsl';
 import { PUDDLES } from '../../puddles';
-import { worldUniforms } from '../world-shading';
+import { rainHits, worldUniforms } from '../world-shading';
 import { camDistance, shared, type Assignable } from './ground';
 import { after, hooked } from '../../../../shared/gpu/hooks';
-import { definesOf, lightEnd } from './lights';
+import { definesOf, lampBack, lightEnd } from './lights';
 import { mirrored, mirrors } from './wet-mirror';
 import { dryAt, fogScene, ws, type F, type V2, type V3 } from './world';
 
@@ -170,6 +171,9 @@ export const ripples = (xz: V2, rate: F): V2 =>
     rings(xz.add(5.3), float(0.9), ws.time.mul(0.8).add(7), rate, float(11)),
   ) as unknown as V2;
 
+/** Water with silt in it, as an overcast sky lights it: ochre, no darker than the wet gravel round it. */
+const SILT = [0.095, 0.07, 0.045] as const;
+
 /** Water that stands on a material: x cover, y deep, z rim. */
 export interface Water {
   at(wp: V3, wet: F): V3;
@@ -221,9 +225,11 @@ export const wetFace = (node: NodeMaterial): { world: V3; view: V3 } =>
     : { world: faceWorld, view: faceView };
 /** The sky low over the land, in scene light: what water mirrors at a glance (`bright`: by day, times this). */
 export const lowSky = (bright: number): V3 =>
-  ws.haze.w
-    .greaterThan(0.5)
-    .select(ws.haze.rgb.mul(bright), fogScene.color) as unknown as V3;
+  ws.haze.w.greaterThan(0.5).select(
+    ws.haze.rgb.mul(bright),
+    // (at night what stands round the water is black: the whole deck's glow in it read as white paint)
+    fogScene.color.mul(0.35),
+  ) as unknown as V3;
 /** How wet a ground card is here. */
 export const cardWet = shared('float', 'cardWet');
 
@@ -233,13 +239,59 @@ export const cardWet = shared('float', 'cardWet');
  */
 export const plantShare = shared('float', 'plantShare');
 export const plantsOn = new WeakSet<object>();
-/** What rain takes off a plant's colour: little off a waxy green leaf, more off straw and dead leaves. */
-const plantSoak = (c: V3): F =>
-  mix(
-    0.18,
-    0.36,
-    smoothstep(0.95, 1.3, c.r.div(max(c.g, 1e-4))),
-  ) as unknown as F;
+/**
+ * What rain does to a plant's colour: little to a waxy green leaf; straw and dead leaves on the ground go dark and dull
+ * brown. (Leaves on a tree keep their autumn colour.)
+ */
+const plantSoak = (c: V3, wet: F, ground = true): V3 => {
+  const straw = smoothstep(0.9, 1.25, c.r.div(max(c.g, 1e-4))).toVar();
+  const less = float(1).sub(mix(0.18, ground ? 0.55 : 0.36, straw).mul(wet));
+  if (!ground) return c.mul(less) as unknown as V3;
+  const dull = vec3(1.12, 0.98, 0.8).mul(dot(c, vec3(0.2126, 0.7152, 0.0722)));
+  return mix(c, dull, straw.mul(0.5).mul(wet)).mul(less) as unknown as V3;
+};
+
+/** Side (m) of the cells rain hits one drop at a time, and how far (m) the hits are drawn. */
+const HIT_CELL = 0.1;
+const HIT_FAR = 11;
+/** A hit's brightness (x the sky low over the land), by day and at night. */
+const HIT_LIGHT = 0.45;
+const HIT_NIGHT = 0.15;
+/** Drops hitting the ground: a tiny ring that jumps up and is gone in about a tenth of a second, 0..1. */
+const hits = Fn(([xz, rate]: [V2, F]) => {
+  const q = xz.div(HIT_CELL).toVar();
+  const id = floor(q).toVar();
+  const h = hash(id.add(23)).toVar();
+  const age = ws.time.mul(h.mul(3).add(6)).add(h.mul(31)).toVar();
+  const t = fract(age).toVar();
+  const c = id.add(floor(age).mul(vec2(13, 5))).toVar();
+  const at = vec2(hash(c.add(3)), hash(c.add(57)))
+    .sub(0.5)
+    .mul(0.55);
+  const d = length(q.sub(id).sub(0.5).sub(at)).toVar();
+  const left = float(1).sub(t).toVar();
+  const ring = float(1).sub(smoothstep(0, 0.07, abs(d.sub(t.mul(0.24)))));
+  const drop = float(1)
+    .sub(smoothstep(0, 0.1, d))
+    .mul(left);
+  // (most are faint, a few big drops bright)
+  const size = hash(c.add(211));
+  return hash(c.add(131))
+    .lessThan(rate)
+    .select(
+      max(ring.mul(0.55), drop)
+        .mul(left)
+        .mul(size.mul(size).mul(size).mul(1.5).add(0.12)),
+      0,
+    );
+}).setLayout({
+  name: 'wsHits',
+  type: 'float',
+  inputs: [
+    { name: 'xz', type: 'vec2' },
+    { name: 'rate', type: 'float' },
+  ],
+});
 
 export function wetPhysical(node: NodeMaterial): void {
   const defs = definesOf(node);
@@ -250,6 +302,7 @@ export function wetPhysical(node: NodeMaterial): void {
   const pool = shared('float', 'wetPool');
   const deep = shared('float', 'wetDeep');
   const flat = shared('vec3', 'wetFlat');
+  const hit = shared('float', 'wetHit');
   const wp = positionWorld as unknown as V3;
   const face = wetFace(node);
   const water = (): Water | undefined =>
@@ -258,9 +311,22 @@ export function wetPhysical(node: NodeMaterial): void {
       ? { at: (p, w) => puddle(p.xz, w) as unknown as V3 }
       : undefined);
 
+  /** Roads and paths: rain hits them hard, and their film throws a lamp's light on, away from the driver. */
+  const paved = 'RALLY_WET' in defs;
+  const splashes = paved && rainHits.on;
+  if (paved)
+    lampBack.set(
+      node,
+      () =>
+        float(1)
+          .sub(film.mul(0.55))
+          .mul(float(1).sub(pool.mul(0.7))) as unknown as F,
+    );
+
   after(node, 'setupVariants', () => {
     film.assign(0);
     pool.assign(0);
+    if (splashes) hit.assign(0);
     const amount = wetAt();
     If(amount.greaterThan(0), () => {
       const up = smoothstep(0.1, 0.85, face.world.y).toVar();
@@ -277,13 +343,12 @@ export function wetPhysical(node: NodeMaterial): void {
       if (leaf || plantsOn.has(node)) {
         // (blades stand every way: no film lies over them)
         const plants = (leaf ? float(1) : clamp(plantShare, 0, 1)).toVar();
-        soaks.assign(
-          mix(soaks, plantSoak(diffuseColor.rgb as unknown as V3), plants),
-        );
         held.mulAssign(float(1).sub(plants.mul(0.8)));
         shine.mulAssign(float(1).sub(plants.mul(0.6)));
-      }
-      dye((c) => c.mul(float(1).sub(soaks.mul(w))));
+        dye((c) =>
+          mix(c.mul(float(1).sub(soaks.mul(w))), plantSoak(c, w), plants),
+        );
+      } else dye((c) => c.mul(float(1).sub(soaks.mul(w))));
       roughness.assign(
         mix(roughness, min(roughness, mix(0.6, gloss, up)), shine),
       );
@@ -293,6 +358,17 @@ export function wetPhysical(node: NodeMaterial): void {
         up as unknown as F,
         amount as unknown as F,
       );
+      if (splashes)
+        If(ws.wet.y.greaterThan(0).and(camDistance().lessThan(HIT_FAR)), () => {
+          hit.assign(
+            hits(
+              wp.xz as unknown as V2,
+              clamp(ws.wet.y.div(8), 0, 1).mul(0.9) as unknown as F,
+            )
+              .mul(w)
+              .mul(float(1).sub(smoothstep(4, HIT_FAR, camDistance()))),
+          );
+        });
       const stands = water();
       if (!stands) return;
       const s = vec3(0).toVar();
@@ -307,9 +383,7 @@ export function wetPhysical(node: NodeMaterial): void {
         const rate = clamp(ws.wet.y.div(8), 0, 1).toVar();
         dye((c) => c.mul(float(1).sub(s.y.mul(0.3).add(0.3).mul(s.x))));
         if (stands.level)
-          dye((c) =>
-            mix(c, vec3(0.05, 0.036, 0.022), s.x.mul(s.y.mul(0.35).add(0.6))),
-          );
+          dye((c) => mix(c, vec3(...SILT), s.x.mul(s.y.mul(0.35).add(0.6))));
         roughness.assign(
           mix(
             roughness,
@@ -339,6 +413,18 @@ export function wetPhysical(node: NodeMaterial): void {
   const end = lightEnd.get(node) ?? [];
   /** How much of a mirror the film alone is: a tight wet asphalt, not a gravel. */
   const smooth = Math.max(0, Math.min(1, (0.4 - gloss) / 0.2));
+  if (splashes)
+    end.push((light) => {
+      If(hit.greaterThan(0), () => {
+        (light.indirectSpecular as Assignable<V3>).addAssign(
+          lowSky(1.6)
+            .mul(hit)
+            .mul(
+              ws.haze.w.greaterThan(0.5).select(float(HIT_LIGHT), HIT_NIGHT),
+            ),
+        );
+      });
+    });
   end.push((light) => {
     const stands = water();
     if (!stands) return;
@@ -450,16 +536,16 @@ export function wetLambert(node: NodeMaterial, card: boolean): void {
   after(node, 'setupVariants', () => {
     if (card) {
       cardWet.assign(wetAt().mul(frontFacing.select(float(1), float(0.3))));
-      diffuseColor.rgb.mulAssign(
-        float(1).sub(cardWet.mul(plantSoak(diffuseColor.rgb as unknown as V3))),
+      diffuseColor.rgb.assign(
+        plantSoak(diffuseColor.rgb as unknown as V3, cardWet) as never,
       );
     } else
-      diffuseColor.rgb.mulAssign(
-        float(1).sub(
-          (standing ? wetAt() : ws.wet.x).mul(
-            plantSoak(diffuseColor.rgb as unknown as V3),
-          ),
-        ),
+      diffuseColor.rgb.assign(
+        plantSoak(
+          diffuseColor.rgb as unknown as V3,
+          standing ? wetAt() : ws.wet.x,
+          standing,
+        ) as never,
       );
   });
 }

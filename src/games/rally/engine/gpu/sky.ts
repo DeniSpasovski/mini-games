@@ -141,6 +141,24 @@ const vnoise = Fn(([p]: [V2]) => {
   inputs: [{ name: 'p', type: 'vec2' }],
 });
 
+/** The uneven base of a cloud deck (`DECK_CLOUDS` in engine/environment.ts): soft lighter and darker banks, none at the horizon. */
+const deckClouds = (dir: V3, time: F): F => {
+  const p = dir.xz
+    .div(max(dir.y, 0).add(0.18))
+    .mul(1.3)
+    .add(time.mul(vec2(0.012, 0.007)))
+    .toVar();
+  // (`vnoise` is -1..1)
+  const n = vnoise(p.add(40) as unknown as V2)
+    .mul(0.55)
+    .add(vnoise(p.mul(2.1).add(71) as unknown as V2).mul(0.3))
+    .add(vnoise(p.mul(4.7).add(13) as unknown as V2).mul(0.15));
+  return n
+    .mul(0.45)
+    .mul(smoothstep(0.02, 0.3, dir.y))
+    .add(1) as unknown as F;
+};
+
 const view = new Vector3();
 
 /** The WebGPU counterpart of a `patchSky` material. */
@@ -658,7 +676,13 @@ export function skyMaterial(src: ShaderMaterial): NodeMaterial {
     });
     const overcast = vec4u('skyOvercast');
     out.assign(
-      mix(out, overcast.rgb.mul(max(dir.y, 0).mul(0.5).add(0.5)), overcast.a),
+      mix(
+        out,
+        overcast.rgb
+          .mul(max(dir.y, 0).mul(0.5).add(0.5))
+          .mul(deckClouds(dir as unknown as V3, time)),
+        overcast.a,
+      ),
     );
     out.mulAssign(num('skyGain'));
     // The fog layer over the dome (`SKY_FOG_LAYER`).

@@ -14,7 +14,7 @@ import {
   GROUND_SCAN,
 } from '../engine/ground-textures';
 import { gpuMaterial } from '../engine/gpu/switch';
-import { addWorldUniforms } from '../engine/world-shading';
+import { addWorldUniforms, WET_GRAVEL_SPEC } from '../engine/world-shading';
 import {
   ROAD_LITTER_DEFINES,
   ROAD_LITTER_GLSL,
@@ -381,7 +381,7 @@ export function gravelShader(
           grLitM = max( max( 1.0 - smoothstep( 0.25, 1.6, vGrX.y ), 0.3 * ( 1.0 - smoothstep( 0.05, 0.7, abs( x ) ) ) * smoothstep( 0.3, 0.75, grNoise( vec2( along / 3.5, 7.0 ) ) ) ), 0.25 ) * ( 1.0 - smoothstep( 0.05, 0.45, rut ) );
           // Wet (engine/world-shading.ts wsWet.x): water stands in the packed tracks (darker, glossier: roughness below) and
           // drains out of the loose stones first.
-          a *= 1.0 - 0.15 * wsWet.x * rut + 0.05 * wsWet.x * loose;
+          a *= ( 1.0 - 0.45 * wsWet.x * rut + 0.05 * wsWet.x * loose ) * mix( vec3( 1.0 ), vec3( 1.02, 0.94, 0.84 ), wsWet.x );
           grRut = rut;
         }
         #endif
@@ -498,9 +498,9 @@ export function gravelShader(
       '#include <lights_fragment_end>',
       `#include <lights_fragment_end>
       #ifdef GR_PBR
-      // Dry gravel's sheen (see GRAVEL_SPEC); wet, the full reflection.
-      reflectedLight.directSpecular *= mix( GRAVEL_SPEC, 1.0, clamp( wsWet.x, 0.0, 1.0 ) );
-      reflectedLight.indirectSpecular *= mix( GRAVEL_SPEC, 1.0, clamp( wsWet.x, 0.0, 1.0 ) );
+      // Dry gravel's sheen (see GRAVEL_SPEC, WET_GRAVEL_SPEC).
+      reflectedLight.directSpecular *= mix( GRAVEL_SPEC, ${WET_GRAVEL_SPEC}, clamp( wsWet.x, 0.0, 1.0 ) );
+      reflectedLight.indirectSpecular *= mix( GRAVEL_SPEC, ${WET_GRAVEL_SPEC}, clamp( wsWet.x, 0.0, 1.0 ) );
       #endif`,
     );
 }

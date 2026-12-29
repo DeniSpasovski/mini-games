@@ -161,6 +161,9 @@ export interface LampHooks {
 }
 export const lampHooks = new WeakMap<object, LampHooks>();
 
+/** The share of a lamp's light a material's own colour sends back (a wet road mirrors most of it away from the driver). */
+export const lampBack = new WeakMap<object, () => F>();
+
 /** Upright plants at `at` in a lamp's light (`wsLampPlant`). */
 export const plantLamp = (at: V3): LampHooks => ({
   at,
@@ -565,8 +568,14 @@ export function dressModel(model: LightingModel, node: NodeMaterial): void {
     for (const sum of [directDiffuse, directSpecular, coat, sheen])
       (sum as V3 | null)?.addAssign(0);
     const color = vec3(lightColor).toVar();
+    const back = lampBack.get(node);
     If(max(color.r, max(color.g, color.b)).greaterThan(0), () => {
+      const before = back && vec3(directDiffuse as unknown as V3).toVar();
       direct({ ...light, lightColor: color } as typeof light, b);
+      if (back && before)
+        (directDiffuse as unknown as { assign(v: unknown): void }).assign(
+          mix(before, directDiffuse as unknown as V3, back()),
+        );
     });
   };
   const own = model.indirect.bind(model);

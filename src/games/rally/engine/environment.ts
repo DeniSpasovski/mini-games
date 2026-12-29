@@ -63,6 +63,7 @@ import {
   NIGHT,
   NIGHT_SUN_ELEVATION,
   NightSky,
+  overcastDome,
 } from './night';
 import type { EnvironmentDef, NightSkyDef } from '../maps/shared/types';
 import { seasonMonth } from '../maps/shared/climate';
@@ -495,8 +496,7 @@ export function weatherEnv(
     // ... and all of the env map's: under a deck there is no sun for it to be weighed against.
     envDiffuse: MathUtils.lerp(def.envDiffuse ?? DAY_LIGHT.envDiffuse, 1, dark),
     wind: (def.wind ?? 1) * w.wind,
-    // The eye (and a camera) opens up under a dark sky.
-    exposure: def.exposure * (1 + 0.3 * dark),
+    exposure: def.exposure * w.camera,
     grade: {
       ...g,
       warmth: (g.warmth ?? 0) * w.sun - 0.04 * dark,
@@ -559,16 +559,32 @@ function patchSky(sky: Sky): Sky {
       'void main() {',
       'uniform float skyGain;\nuniform vec4 skyOvercast;\nuniform vec4 skyFog;\nuniform vec3 skyFogColor;\n' +
         SKY_V2_PARS +
+        '\n' +
+        DECK_CLOUDS +
         '\nvoid main() {',
     )
     .replace(
       out,
-      'texColor = mix( texColor, skyOvercast.rgb * ( 0.5 + 0.5 * max( direction.y, 0.0 ) ), skyOvercast.a );\n\t\t\tgl_FragColor = vec4( texColor * skyGain, 1.0 );\n' +
+      'texColor = mix( texColor, skyOvercast.rgb * ( 0.5 + 0.5 * max( direction.y, 0.0 ) ) * deckClouds( direction ), skyOvercast.a );\n\t\t\tgl_FragColor = vec4( texColor * skyGain, 1.0 );\n' +
         SKY_FOG_LAYER,
     );
   gpuMaterial(mat, 'sky');
   return sky;
 }
+
+/** The uneven base of a cloud deck (engine/gpu/sky.ts `deckClouds`): soft lighter and darker banks, none at the horizon. */
+const DECK_CLOUDS = /* glsl */ `
+float deckHash( vec2 p ) { vec3 q = fract( p.xyx * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
+float deckNoise( vec2 p ) {
+	vec2 i = floor( p ), f = fract( p );
+	f = f * f * ( 3.0 - 2.0 * f );
+	return mix( mix( deckHash( i ), deckHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( deckHash( i + vec2( 0.0, 1.0 ) ), deckHash( i + 1.0 ), f.x ), f.y );
+}
+float deckClouds( vec3 dir ) {
+	vec2 p = dir.xz / ( max( dir.y, 0.0 ) + 0.18 ) * 1.3 + time * vec2( 0.012, 0.007 );
+	float n = 0.55 * deckNoise( p + 40.0 ) + 0.3 * deckNoise( p * 2.1 + 71.0 ) + 0.15 * deckNoise( p * 4.7 + 13.0 );
+	return 1.0 + 0.9 * ( n - 0.5 ) * smoothstep( 0.02, 0.3, dir.y );
+}`;
 
 /**
  * Daylight: the sky dome drawn from the physical atmosphere's sky-view table (engine/atmosphere.ts, scene light),
@@ -664,6 +680,12 @@ function overcastFog(def: NightSkyDef): Color {
     Math.max(c[2], f.b),
   );
 }
+
+/** Reflections and sky light of an overcast night's glowing deck: enough that a car under it is not a black hole. */
+const DECK_ENV = 0.4;
+
+/** The share of the sun a fog layer swallows that still reaches the ground, scattered. */
+const FOG_SCATTER = 0.3;
 
 export class Environment {
   readonly sky = new Sky();
@@ -1160,6 +1182,8 @@ export class Environment {
 
   /** Daylight: the exposure lift under trees (`adapt`) and when it was last eased (-1 = snap on the next call). */
   private v2Lift = 1;
+  /** The probe's intensity in clear air (`scatterFog` raises it). */
+  private probeBase = 0;
   private liftAt = -1;
 
   /**
@@ -1326,7 +1350,9 @@ export class Environment {
     const nightDome = this.night
       ? this.realLight && this.realSky
         ? this.realSky.envDome()
-        : dome(this.sunDir, 40)
+        : this.nightDeck
+          ? overcastDome(this.sunDir, this.nightDeck)
+          : dome(this.sunDir, 40)
       : null;
     const sky = patchSky(new Sky());
     sky.scale.setScalar(1000);
@@ -1431,7 +1457,9 @@ export class Environment {
     this.scene.environmentIntensity = this.night
       ? this.realLight
         ? 1
-        : NIGHT.envIntensity
+        : this.nightDeck && this.def.nightSky
+          ? DECK_ENV
+          : NIGHT.envIntensity
       : this.daylight
         ? 1
         : (this.def.envIntensity ?? 0.3);
@@ -1459,7 +1487,7 @@ export class Environment {
             return c.lerp(new Vector3(grey, grey, grey), V2.fillGrey);
           };
           this.probe.sh.coefficients.forEach(fill);
-          this.probe.intensity = intensity * diffuse;
+          this.probe.intensity = this.probeBase = intensity * diffuse;
           this.skyRays = this.lightOnRays(open, fill);
           setSkyProbe(this.probe.sh.coefficients, this.probe.intensity);
           this.hemi.intensity = 0;
@@ -1587,9 +1615,12 @@ export class Environment {
     // In a fog layer the sun comes through dimmed (the climb out of it brings the sun and hard shadows back).
     const layer = worldUniforms.wsFogLayer.value;
     if (layer.w > 0 && !this.night) {
-      // Most of the light still gets through, scattered: ~0.25 of the sun 100 m deep (the plan's 0.2-0.35).
-      const tau = layer.y * Math.max(0, layer.x - focus.y) * 0.5;
-      this.sun.intensity = this.sunBase * Math.max(0.2, Math.exp(-tau));
+      // Deep in it no shadow is left (never 0: the light stays in the scene); what gets through comes scattered, from the
+      // whole sky.
+      const tau = layer.y * Math.max(0, layer.x - focus.y);
+      const through = Math.max(0.01, Math.exp(-tau));
+      this.sun.intensity = this.sunBase * through;
+      this.scatterFog(1 - through);
     }
     const c = this.center.copy(focus);
     if (forward) {
@@ -1610,6 +1641,15 @@ export class Environment {
     this.sun.position.copy(c).addScaledVector(this.sunDir, 300);
     this.sun.updateMatrixWorld();
     this.target.updateMatrixWorld();
+  }
+
+  /** Fog: a share of the sun it swallows (`lost`, 0..1) lights the world from all round (the sky's probe). */
+  private scatterFog(lost: number): void {
+    if (!this.daylight || this.probeBase <= 0) return;
+    const share = this.v2SunShare;
+    const more = 1 + (FOG_SCATTER * lost * share) / Math.max(0.05, 1 - share);
+    this.probe.intensity = this.probeBase * more;
+    setSkyProbe(this.probe.sh.coefficients, this.probe.intensity);
   }
 
   /** Move the sky dome with the camera so it never clips; drift the clouds. */

@@ -135,6 +135,7 @@ import {
   enableSkyGrid,
   setTerrainLight,
   type DryZone,
+  rainHits,
   worldUniforms,
 } from '../engine/world-shading';
 import { World } from '../world/world';
@@ -161,7 +162,7 @@ import { emitSandBurst, emitSandKick } from './sand-burst';
 import { GravelStones } from './gravel-stones';
 import { nearestZones, Rain, RAIN_DROPS, roofZones } from './rain';
 import { LampReflections } from './lamp-reflections';
-import { weatherLook, weatherParam } from '../weather';
+import { CROWN_DRY, sprayShare, weatherLook, weatherParam } from '../weather';
 import { TyreDust } from './tyre-dust';
 import { WiperMotor } from '../cars/shared/wipers';
 import { TyreMarks } from './tyre-marks';
@@ -423,6 +424,7 @@ export class RallyGame {
   private gravelAcc = [0, 0, 0, 0];
   private splashAcc = [0, 0, 0, 0];
   private sprayAcc = [0, 0, 0, 0];
+  private veilAcc = 0;
   private rainHitAcc = 0;
   private roofs: DryZone[] = [];
   private nearRoofs: DryZone[] = [];
@@ -766,6 +768,7 @@ export class RallyGame {
     setTerrainRelief(q.name === 'low' ? 0 : 1);
     // Second ground-scan taps + relief: a 45 m ring on high, 20 m on medium, none on low.
     setTerrainDetail(q.name === 'high' ? 45 : q.name === 'medium' ? 20 : 0);
+    rainHits.on = q.name !== 'low';
     progress(0.3, 'Terrain');
     await this.genCache.wait();
     // (this stage's chunks are on the disk: nothing left to place)
@@ -1420,12 +1423,15 @@ export class RallyGame {
       .clone()
       .multiplyScalar(this.env.sun.intensity / DAY_LIGHT.sun);
     // Half sky colour, half white: dust in the shade stays dust-coloured, not blue. Night: only the moon's blue.
+    // Rain: the light the grey sky really gives, or the spray stands out of the dark day like white smoke.
     const ambient = this.env.night
       ? this.env.hemi.color.clone().multiplyScalar(0.25)
-      : this.env.hemi.color
-          .clone()
-          .lerp(new Color(1, 1, 1), 0.5)
-          .multiplyScalar(0.65);
+      : this.env.weatherLook.rain > 0
+        ? this.env.horizonLight(new Color()).multiplyScalar(1.1)
+        : this.env.hemi.color
+            .clone()
+            .lerp(new Color(1, 1, 1), 0.5)
+            .multiplyScalar(0.65);
     for (const p of [this.dust, this.splash, this.gravel, this.haze])
       p?.setLight(sun, ambient);
     // Drops show the grey of the sky and the rain-filled air around them, a little of the brighter sky overhead.
@@ -1462,6 +1468,10 @@ export class RallyGame {
     this.lampReflections?.update(
       this.camera.position,
       Math.min(1, this.vehicle.wheels[2].surface.loose),
+      // (by day the bright road outshines them)
+      1 -
+        (this.env.night ? 1 : 0.35) *
+          (1 - 0.85 * Math.min(1, sprayShare(Math.abs(this.vehicle.speed)))),
     );
     const at = this.tailTintAt;
     if (at) {
@@ -3334,6 +3344,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     // A wet road throws spray instead of dust (`weather.ts`).
     const wet = this.env.weatherLook.wet;
     const dry = 1 - 0.95 * wet;
+    if (wet > 0) this.emitVeil(wet, quality, dt);
     for (let i = 0; i < 4; i++) {
       const w = v.wheels[i];
       if (!w.contact) continue;
@@ -3502,8 +3513,10 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       const d = 2 + Math.random() * 12;
       p.set(cam.x + Math.cos(a) * d, 0, cam.z + Math.sin(a) * d);
       const ground = this.world.heightAt(p.x, p.z);
-      // Not up on a bridge deck or under the camera's own roof line.
+      // Not up on a bridge deck or under the camera's own roof line; fewer under the crowns.
       if (ground > cam.y - 0.3) continue;
+      if (Math.random() < CROWN_DRY * this.canopy.coverAt(p.x, p.z, 1))
+        continue;
       p.y = Math.max(ground, this.world.waterLevel(p.x, p.z)) + 0.02;
       const r = () => (Math.random() - 0.5) * 0.6;
       this.splash.emit(
@@ -3520,47 +3533,96 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     }
   }
 
-  /**
-   * Wet road spray behind wheel `i`: a mist plume that rises and hangs for about a second, more with speed, grey-white
-   * on hard ground, muddy on loose (the tyre throws the ground's own colour in the water).
-   */
+  /** The spray's colour behind wheel `i`: grey-white on hard ground, the ground's own brown on loose. */
+  private sprayTint(i: number): Color {
+    const { surface } = this.vehicle.wheels[i];
+    const muddy = Math.min(1, surface.loose + surface.dust * 0.5);
+    return this.sprayColor
+      .setHex(SPRAY_COLOR)
+      .lerp(
+        this.dustColor.setHex(surface.dustColor).multiplyScalar(0.55),
+        0.85 * muddy,
+      );
+  }
+
+  /** Wet road spray off wheel `i`: fine mist off the tread, and drops thrown back and up. */
   private emitSpray(i: number, wet: number, quality: number, dt: number): void {
     const v = this.vehicle;
     const w = v.wheels[i];
-    const speed = w.contactSpeed;
-    if (speed < 4) return;
-    this.sprayAcc[i] +=
-      wet * (speed - 4) * 3 * quality * (i >= 2 ? 1 : 0.6) * dt;
+    const much = sprayShare(w.contactSpeed) * wet;
+    if (much <= 0) return;
+    this.sprayAcc[i] += much * 90 * quality * (i >= 2 ? 1 : 0.5) * dt;
     if (this.sprayAcc[i] < 1) return;
-    const muddy = Math.min(1, w.surface.loose + w.surface.dust * 0.5);
-    this.sprayColor
-      .setHex(SPRAY_COLOR)
-      .lerp(
-        this.dustColor.setHex(w.surface.dustColor).multiplyScalar(0.6),
-        0.6 * muddy,
-      );
+    const color = this.sprayTint(i);
     const p = this.sprayPos;
+    const r = () => (Math.random() - 0.5) * 2;
     while (this.sprayAcc[i] >= 1) {
       this.sprayAcc[i] -= 1;
-      const r = () => (Math.random() - 0.5) * 2;
       p.copy(w.contactPoint).addScaledVector(
         v.forward,
-        -0.3 - Math.random() * 0.4,
+        -0.3 - Math.random() * 0.5,
       );
-      p.y += 0.15;
-      const carry = 0.35 + Math.random() * 0.25;
-      // A low mist: thrown out by the tread, barely up, then left behind the car.
-      const out = (w.isLeft ? -1 : 1) * Math.random() * 1.8;
+      p.y += 0.1 + Math.random() * 0.2;
+      const out = (w.isLeft ? -1 : 1) * Math.random() * 1.6;
+      const carry = 0.6 + Math.random() * 0.25;
       this.dust.emit(
         p,
-        v.velocity.x * carry + v.right.x * out + r() * 0.8,
-        0.2 + Math.random() * 0.7 + speed * 0.015,
-        v.velocity.z * carry + v.right.z * out + r() * 0.8,
-        0.3 + Math.random() * 0.25,
-        1.8 + Math.random() * 1.6,
-        0.6 + Math.random() * 0.6,
-        this.sprayColor,
-        (0.1 + 0.06 * Math.min(1, speed / 30)) * wet,
+        v.velocity.x * carry + v.right.x * out + r() * 0.6,
+        0.5 + Math.random() * 2 * much,
+        v.velocity.z * carry + v.right.z * out + r() * 0.6,
+        0.2 + Math.random() * 0.25,
+        2.4 + Math.random() * 1.6,
+        0.45 + Math.random() * 0.45,
+        color,
+        0.035 + 0.03 * much,
+      );
+      if (i < 2) continue;
+      this.splash.emit(
+        p,
+        v.velocity.x * 0.7 + v.right.x * out + r() * 0.8,
+        1 + Math.random() * 3 * much,
+        v.velocity.z * 0.7 + v.right.z * out + r() * 0.8,
+        0.02 + Math.random() * 0.03,
+        0.1,
+        0.25 + Math.random() * 0.25,
+        color,
+        0.35,
+      );
+    }
+  }
+
+  /** The veil a fast car drags over a wet road: one wide cloud of thin mist in its wake, as high as its roof and more. */
+  private emitVeil(wet: number, quality: number, dt: number): void {
+    const v = this.vehicle;
+    const at = v.wheels[2].contact ? 2 : 3;
+    if (!v.wheels[at].contact) return;
+    const much = sprayShare(Math.abs(v.speed)) * wet;
+    if (much <= 0) return;
+    this.veilAcc += much * 65 * quality * dt;
+    if (this.veilAcc < 1) return;
+    const color = this.sprayTint(at);
+    const p = this.sprayPos;
+    const r = () => (Math.random() - 0.5) * 2;
+    while (this.veilAcc >= 1) {
+      this.veilAcc -= 1;
+      p.copy(v.position)
+        .addScaledVector(v.forward, -2.4 - Math.random() * 1.2)
+        .addScaledVector(v.right, r());
+      p.y =
+        this.world.heightAt(p.x, p.z) +
+        0.3 +
+        Math.random() * (0.4 + 0.5 * much);
+      const carry = 0.45 + Math.random() * 0.25;
+      this.dust.emit(
+        p,
+        v.velocity.x * carry + r() * 0.9,
+        0.4 + Math.random() * 1.6 * much,
+        v.velocity.z * carry + r() * 0.9,
+        0.9 + Math.random() * 0.6,
+        2.2 + Math.random() * 1.6,
+        0.9 + Math.random() * 0.7,
+        color,
+        0.075 + 0.07 * much,
       );
     }
   }

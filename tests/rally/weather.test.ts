@@ -26,6 +26,7 @@ import {
   WEATHER_LOOKS,
   WEATHERS,
   offeredWeathers,
+  sprayShare,
   weatherLook,
   weatherParam,
   weatherTemps,
@@ -58,6 +59,23 @@ describe('weather picker', () => {
   test('dry keeps the map its own environment', () => {
     const def = STAGES[0].environment;
     expect(weatherEnv(def, WEATHER_LOOKS.dry)).toBe(def);
+  });
+
+  test('the camera opens up under a dark sky, most in heavy rain', () => {
+    const def = STAGES[0].environment;
+    const shown = (w: (typeof WEATHERS)[number]) =>
+      weatherEnv(def, WEATHER_LOOKS[w]).exposure / def.exposure;
+    for (const w of WEATHERS) expect(shown(w)).toBeGreaterThanOrEqual(1);
+    for (const w of WEATHERS)
+      if (w !== 'rain_heavy')
+        expect(shown('rain_heavy')).toBeGreaterThan(shown(w));
+  });
+
+  test('tyres throw hardly any spray below 50 km/h, twice as much for 28 % more speed', () => {
+    const at = (kmh: number) => sprayShare(kmh / 3.6);
+    expect(at(20)).toBe(0);
+    expect(at(50)).toBeLessThan(0.1);
+    expect(at(100 * 1.28) / at(100)).toBeCloseTo(2, 1);
   });
 
   test('a run shows its weather, a dry one nothing', () => {
