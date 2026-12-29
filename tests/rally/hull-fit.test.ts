@@ -18,9 +18,19 @@ type P = [number, number, number];
 
 /** Hanging rubber: it bends over a bump instead of scraping, so the hull stops at the body above it. */
 const isRubber = (car: CarDef, [x, y, z]: P): boolean =>
-  car.id === 'zastava_rally' &&
-  Math.abs(Math.abs(x) - 0.72) < 0.13 &&
-  MUD_FLAPS.some(([fz, , y1]) => Math.abs(z - shorten(fz)) < 0.05 && y < y1);
+  (car.id === 'zastava_rally' &&
+    Math.abs(Math.abs(x) - 0.72) < 0.13 &&
+    MUD_FLAPS.some(
+      ([fz, , y1]) => Math.abs(z - shorten(fz)) < 0.05 && y < y1,
+    )) ||
+  (car.id === 'abarth_500' &&
+    Math.abs(Math.abs(x) - 0.69) < 0.13 &&
+    ABARTH_FLAPS.some(([fz, y1]) => Math.abs(z - fz) < 0.05 && y < y1));
+/** The Abarth's mud flaps (scripts/car-model/abarth-500/rally.py `mud_flaps`): [z, top]. */
+const ABARTH_FLAPS: [number, number][] = [
+  [0.548, 0.34],
+  [-1.769, 0.385],
+];
 
 /** Body vertices in model space (y = 0 = ground at the standard ride height, z forward). */
 function bodyPoints(car: CarDef): P[] | null {

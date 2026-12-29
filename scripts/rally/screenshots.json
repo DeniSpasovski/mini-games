@@ -428,5 +428,12 @@
     "car": "yugo_rally",
     "file": "src/games/rally/cars/yugo-rally/screenshots",
     "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-abarth_500",
+    "kind": "car",
+    "car": "abarth_500",
+    "file": "src/games/rally/cars/abarth-500/screenshots",
+    "views": ["front-34", "rear-34", "side"]
   }
 ]

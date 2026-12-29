@@ -1,0 +1,97 @@
+{
+  "$comment": "Input for scripts/car-model/stl-to-glb.mjs. The parts STL is written by scripts/car-model/abarth-500/build.py: 'Fiat 500 Abarth' by attix84work (CC BY 4.0, sources/cars/abarth-500/model/abarth-500-attix84work.glb) with our rally kit on it, in game axes and metres with z = 0 at the centre of mass. The atlas block is also read by livery.ts at runtime - edit it only here.",
+  "source": "sources/cars/abarth-500/model/abarth-500-attix84work.glb -> scripts/car-model/abarth-500/build.py -> sources/cars/abarth-500/parts.stl",
+  "output": "public/models/cars/abarth_500.glb",
+  "axes": ["x", "y", "z"],
+  "scale": 1.0,
+  "offset": [0, 0, 0],
+  "groundAtMin": false,
+  "targetTriangles": 150000,
+  "creaseDeg": 35,
+  "wheels": {
+    "radius": 0,
+    "minAbsX": 9,
+    "centres": []
+  },
+  "atlas": {
+    "undersides": "skin",
+    "pxPerMetre": 256,
+    "width": 4.0,
+    "height": 8.9,
+    "bounds": {
+      "x": [-0.98, 0.98],
+      "y": [0.1, 1.65],
+      "z": [-2.05, 1.75]
+    },
+    "charts": {
+      "left": [0, 0],
+      "right": [0, 1.65],
+      "top": [0, 3.3],
+      "front": [0, 5.3],
+      "rear": [2.0, 5.3],
+      "bottom": [0, 6.95]
+    },
+    "chartBoxes": [
+      {
+        "$": "the sun strip",
+        "chart": "front",
+        "any": true,
+        "x": [0, 0.57],
+        "y": [1.35, 1.5],
+        "z": [0.09, 0.42]
+      },
+      {
+        "$": "front bumper corners: the crease's ledges took the body colour -> side chart",
+        "chart": "side",
+        "x": [0.45, 0.98],
+        "y": [0.15, 0.335],
+        "z": [1.15, 1.75],
+        "minNy": -1.01,
+        "maxNy": 1.01
+      },
+      {
+        "$": "the same on the rear bumper",
+        "chart": "side",
+        "x": [0.45, 0.98],
+        "y": [0.15, 0.44],
+        "z": [-2.05, -1.55],
+        "minNy": -1.01,
+        "maxNy": 1.01
+      }
+    ]
+  },
+  "parts": {
+    "materials": [
+      "body",
+      "trim",
+      "glass",
+      "interior",
+      "lensclear",
+      "headchrome",
+      "headbulb",
+      "chrome",
+      "mirror",
+      "tailled",
+      "reverselamp",
+      "steel",
+      "satin",
+      "carbonmatte",
+      "gloss",
+      "rubber",
+      "cage",
+      "flagred"
+    ],
+    "exact": [
+      "body",
+      "glass",
+      "lensclear",
+      "headchrome",
+      "headbulb",
+      "tailled",
+      "satin",
+      "mirror"
+    ],
+    "maxTriangles": { "rubber": 6000 },
+    "freeBorders": true
+  }
+}

@@ -1,0 +1,163 @@
+"""
+The road car out of the source model ("Fiat 500 Abarth" by attix84work, CC BY 4.0), in the game's axes: metres, +x the
+car's left, +y up from the road, +z the nose, z = 0 at the centre of mass. `parts()` gives its panels, glass, lamps, trim
+and cabin by part material; the wheels, brakes, badges and the rear bench stay behind. `Skin` is the body's outside as
+heights, for the rally kit laid on it (rally.py).
+"""
+
+import os
+import sys
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, '..'), os.path.join(HERE, '..', 'yugo-rally'), os.path.join(HERE, '..', 'norma-m20-fc')]
+from gltfio import accessor, load_glb, node_matrix  # noqa: E402
+from shell import Heights  # noqa: E402  (yugo-rally/shell.py)
+
+SOURCE = 'sources/cars/abarth-500/model/abarth-500-attix84work.glb'
+UNIT = 0.01  # the model is in centimetres
+WHEELBASE = 2.309  # between the model's wheel centres (real car: 2.300 m)
+AXLE_F = 0.9  # 61 % of the weight on the front wheels
+AXLE_R = AXLE_F - WHEELBASE
+SRC_AXLE_F = 1.056  # the front hub in the model
+SHIFT_Z = AXLE_F - SRC_AXLE_F
+LIFT = 0.045  # gravel ride height: how much higher than the road car the body sits
+
+# Source materials the game builds itself (wheels, brakes) or that are makers' badges.
+GONE_MATERIALS = {'Tyre', 'Rims_Main', 'Rims_Secondary', 'LockNut', 'Cerchi_Main_CapNut', 'Brakedisc', 'Abarth_Logo', 'Logo500_Back'}
+
+
+def primitives():
+    """(mesh name, material, triangles (n, 3, 3) in the game's frame), every triangle wound to its vertex normals."""
+    g, binary = load_glb(SOURCE)
+    out = []
+
+    def walk(i, M):
+        n = g['nodes'][i]
+        M = M @ node_matrix(n)
+        if 'mesh' in n:
+            normal = np.linalg.inv(M[:3, :3]).T
+            for p in g['meshes'][n['mesh']]['primitives']:
+                mat = g['materials'][p['material']].get('name', '')
+                if mat in GONE_MATERIALS:
+                    continue
+                P = accessor(g, binary, p['attributes']['POSITION'])
+                N = accessor(g, binary, p['attributes']['NORMAL']) @ normal.T
+                P = P @ M[:3, :3].T + M[:3, 3]
+                idx = accessor(g, binary, p['indices']).astype(np.int64).ravel()
+                t = P[idx].reshape(-1, 3, 3) * UNIT
+                t[..., 1] += LIFT
+                t[..., 2] += SHIFT_Z
+                face = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+                back = (face * N[idx].reshape(-1, 3, 3).sum(1)).sum(1) < 0
+                t[back] = t[back][:, ::-1]
+                out.append((g['meshes'][n['mesh']].get('name', ''), mat, t))
+        for c in n.get('children', []):
+            walk(c, M)
+
+    for s in g['scenes'][g.get('scene', 0)]['nodes']:
+        walk(s, np.eye(4))
+    return out
+
+
+def components(tris):
+    """A label per triangle: which welded piece it belongs to."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    ids = np.unique(np.round(tris.reshape(-1, 3) * 1e4).astype(np.int64), axis=0, return_inverse=True)[1].reshape(-1, 3)
+    n = ids.max() + 1
+    edges = coo_matrix((np.ones(2 * len(ids)), (ids[:, [0, 1]].ravel(), ids[:, [1, 2]].ravel())), shape=(n, n))
+    return connected_components(edges, directed=False)[1][ids[:, 0]]
+
+
+def pieces(tris):
+    lab = components(tris)
+    for i in np.unique(lab):
+        t = tris[lab == i]
+        p = t.reshape(-1, 3)
+        yield t, p.min(0), p.max(0)
+
+
+def parts():
+    """{part material: triangles}"""
+    out = {}
+
+    def add(part, t):
+        out.setdefault(part, []).append(t)
+
+    for name, mat, t in primitives():
+        if mat == 'Car_Paint':
+            add('body', t)
+        elif mat == 'Glass_Windscreen':
+            add('glass', t)
+        elif mat == 'Glass':
+            add('lensclear', t)
+        elif mat in ('Glass_Red', 'Red_Chrome'):
+            add('tailled', t)
+        elif mat == 'Satin_Metal':
+            add('satin', t)
+        elif mat == 'Chrome':
+            if name.startswith('Specchietti'):
+                add('mirror', t)
+            elif name.startswith('Cromature.001'):
+                # the hatch handle stays; the ring that framed the badge above it goes with the badge
+                for q, lo, hi in pieces(t):
+                    if not (hi[0] - lo[0] < 0.15 and lo[1] - LIFT > 0.95):
+                        add('chrome', q)
+            elif name.startswith('Fari_Anteriori_Principali'):
+                # the small disc in the middle of each head lamp is its bulb
+                for p, lo, hi in pieces(t):
+                    add('headbulb' if hi[0] - lo[0] < 0.1 else 'headchrome', p)
+            else:
+                add('chrome', t)
+        elif mat == 'Seat':
+            for p, lo, hi in pieces(t):
+                if (lo[2] + hi[2]) / 2 - SHIFT_Z > -0.55:  # the front seats; the rear bench is stripped out
+                    add('interior', p)
+        elif mat == 'Black_Diffuse':
+            add('interior', t)
+        elif name.startswith('Seats'):
+            for p, lo, hi in pieces(t):
+                if hi[1] - lo[1] < 0.01 and hi[2] - lo[2] > 0.2:  # the parcel shelf
+                    continue
+                steering = lo[0] > 0.15 and hi[0] < 0.52 and hi[2] - SHIFT_Z < 0.47
+                add('rubber' if steering else 'interior', p)
+        else:
+            add('trim', t)
+    return {k: np.concatenate(v) for k, v in out.items()}
+
+
+class Skin:
+    """The body's outside: `x(z, y)` half width, `y(x, z)` height of the top, `front(x, y)` / `back(x, y)` the ends."""
+
+    def __init__(self, body, glass):
+        self.glass = np.asarray(glass)
+        t = np.concatenate([body, glass])
+        self.side = Heights(t, 2, 1, 0, (-2.05, 0.15), (1.75, 1.6))
+        self.top = Heights(t, 0, 2, 1, (-1.0, -2.05), (1.0, 1.75))
+        self.nose = Heights(t[t[..., 2].max(1) > 0.6], 0, 1, 2, (-0.85, 0.2), (0.85, 1.05))
+        self.tail = Heights(t[t[..., 2].min(1) < -1.2] * (1, 1, -1), 0, 1, 2, (-0.85, 0.2), (0.85, 1.55))
+
+    def x(self, z, y):
+        return self.side(z, y)
+
+    def y(self, x, z):
+        return self.top(x, z)
+
+    def front(self, x, y):
+        return self.nose(x, y)
+
+    def back(self, x, y):
+        return -self.tail(x, y)
+
+    def glass_top(self, x):
+        """z of the windscreen's top edge (its rearmost point) where the plane at `x` cuts it."""
+        t = self.glass[(self.glass[..., 2].min(1) > -0.2) & (self.glass[..., 1].max(1) > 1.2)]
+        a, b = t[:, [0, 1, 2]].reshape(-1, 3), t[:, [1, 2, 0]].reshape(-1, 3)
+        cut = (a[:, 0] - x) * (b[:, 0] - x) <= 0
+        a, b = a[cut], b[cut]
+        d = b[:, 0] - a[:, 0]
+        u = np.divide(x - a[:, 0], d, out=np.zeros_like(d), where=d != 0)
+        return float((a[:, 2] + u * (b[:, 2] - a[:, 2])).min()) if len(a) else None
