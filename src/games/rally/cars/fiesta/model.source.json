@@ -417,6 +417,40 @@
         "material": "interior"
       },
       {
+        "$comment": "the skin between each rear flare and the tail lamp: painted; the duct and wheel-well rules below would take it",
+        "mat": "WCCARBODY",
+        "x": [0.74, 0.82],
+        "y": [0.61, 0.7],
+        "z": [-1.62, -1.25],
+        "facing": { "|x|": [0.85, 1] },
+        "material": "body"
+      },
+      {
+        "mat": "WCCARBODY",
+        "x": [-0.82, -0.74],
+        "y": [0.61, 0.7],
+        "z": [-1.62, -1.25],
+        "facing": { "|x|": [0.85, 1] },
+        "material": "body"
+      },
+      {
+        "$comment": "rear ducts: the top fins' upper faces, but not the flat painted ledge above them",
+        "mat": "WCCARBODY",
+        "x": [0.63, 0.89],
+        "y": [0.6, 0.65],
+        "z": [-1.87, -1.5],
+        "facing": { "y": [0.3, 1], "z": [0.2, 1] },
+        "material": "carbon"
+      },
+      {
+        "mat": "WCCARBODY",
+        "x": [-0.89, -0.63],
+        "y": [0.6, 0.65],
+        "z": [-1.87, -1.5],
+        "facing": { "y": [0.3, 1], "z": [0.2, 1] },
+        "material": "carbon"
+      },
+      {
         "$comment": "rear ducts: the fins' upper faces (normals up and forward, seen from above) carbon too",
         "mat": "WCCARBODY",
         "x": [0.63, 0.89],
@@ -440,7 +474,7 @@
         "x": [0.63, 0.89],
         "y": [0.15, 0.65],
         "z": [-1.87, -1.5],
-        "facing": { "y": [-1, -0.2], "z": [-1, -0.5] },
+        "facing": { "y": [-1, -0.2], "z": [-1, -0.4] },
         "material": "carbon"
       },
       {
@@ -449,7 +483,7 @@
         "x": [-0.89, -0.63],
         "y": [0.15, 0.65],
         "z": [-1.87, -1.5],
-        "facing": { "y": [-1, -0.2], "z": [-1, -0.5] },
+        "facing": { "y": [-1, -0.2], "z": [-1, -0.4] },
         "material": "carbon"
       },
       {
