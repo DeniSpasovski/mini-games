@@ -1,6 +1,6 @@
 {
   "$comment": "Input for scripts/car-model/glb-to-parts-stl.py + stl-to-glb.mjs (see .claude/skills/rally-car-import). Source: sources/cars/citroen-c4/02-citroen-c4-wrc-metres.glb = 'Citroen C4 WRC Red Bull 2007' by Max (CC BY 4.0), root node scaled x0.7542 (glb-set-root-scale.py <glb> <out> 0 0.7542: the FBX export is 1.33x too big, wheelbase 3.467 -> the real 2.615 m): +x left, +y up, +z nose, metres. The offset puts the front hub (model z 1.1895) on physics front.z = 1.2 and lifts the body 0.87 m so the hubs (model y -0.534) sit at the tyre radius 0.336. The atlas block is also read by livery.ts at runtime - edit it only here.",
-  "source": "sources/cars/citroen-c4/02-citroen-c4-wrc-metres.glb -> glb-to-parts-stl.py -> sources/cars/citroen-c4/citroen-c4-parts.stl -> stl-to-glb.mjs -> glb-cut-gaps.mjs -> glb-src-parts.py -> bake-lamp-ao.py -> park-lods.mjs citroen_c4",
+  "source": "sources/cars/citroen-c4/02-citroen-c4-wrc-metres.glb -> glb-to-parts-stl.py -> sources/cars/citroen-c4/citroen-c4-parts.stl -> stl-to-glb.mjs -> (park-lods.mjs citroen_c4 here, on the uncut body) -> glb-cut-gaps.mjs -> glb-src-parts.py -> bake-lamp-ao.py",
   "output": "public/models/cars/citroen_c4.glb",
   "axes": ["x", "y", "z"],
   "scale": 1.0,
@@ -278,6 +278,7 @@
     "seams": [
       {
         "$comment": "door; its front edge stops where the wider front wing starts to stand proud of it",
+        "wide": -0.0008,
         "view": "side",
         "path": [
           [-0.57, 1.03],
@@ -291,11 +292,11 @@
         ],
         "mirror": true,
         "split": true,
-        "wide": 0.001,
         "box": { "x": [0.7, 1.0], "y": [0.28, 1.05], "z": [-0.65, 0.92] }
       },
       {
         "$comment": "bonnet sides, windscreen corner to headlamp (its front edge is the upper grille bar)",
+        "wide": -0.0008,
         "view": "top",
         "path": [
           [1.06, 0.74],
@@ -313,6 +314,7 @@
       },
       {
         "$comment": "hatch: down the inside of the tail lamps, round the corners, straight across",
+        "wide": -0.0008,
         "view": "rear",
         "path": [
           [0.548, 0.93],
@@ -326,11 +328,11 @@
           [-0.01, 0.69]
         ],
         "mirror": true,
-        "wide": 0.001,
         "box": { "x": [0, 0.75], "y": [0.45, 1.15], "z": [-2.25, -1.6] }
       },
       {
         "$comment": "rear bumper joint, tail",
+        "wide": -0.0008,
         "view": "rear",
         "path": [
           [0.535, 0.73],
@@ -342,6 +344,7 @@
       },
       {
         "$comment": "rear bumper joint, round to the wheel arch",
+        "wide": -0.0008,
         "view": "side",
         "path": [
           [-1.99, 0.729],
@@ -372,7 +375,7 @@
   "lampAo": {
     "parts": ["src:lamp:citroen_c4_lamps.png:mirror"],
     "skip": ["Vitre"],
-    "floor": 0.22,
+    "floor": 0.38,
     "power": 1.2
   },
   "parts": {
