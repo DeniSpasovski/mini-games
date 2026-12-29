@@ -201,6 +201,9 @@ for name, parts in groups.items():
     N = np.concatenate(N).astype(np.float32)
     UV = np.concatenate(UV).astype(np.float32)
     T = np.concatenate(T).astype(np.uint32).ravel()
+    if name.startswith('src:tile'):
+        # large tiled UVs: snapped to 1/512 of a tile they pass the build's meshopt filter unchanged (glb-meshopt.mjs)
+        UV = np.round(UV * 512) / 512
     j['materials'].append({'name': name, 'pbrMetallicRoughness': {'baseColorFactor': [1, 1, 1, 1], 'roughnessFactor': 0.5}})
     mesh['primitives'].append({
         'attributes': {
