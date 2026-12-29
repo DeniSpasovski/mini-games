@@ -131,6 +131,25 @@ function meanAlbedo(px: ImpostorPixels): [number, number, number] {
   return w > 0 ? [r / w, g / w, b / w] : [0.05, 0.08, 0.03];
 }
 
+/** An impostor and what the load reads off its pixels: these go early (`trim`). */
+interface Picture {
+  pixels: ImpostorPixels;
+  canopyColor: [number, number, number];
+  bounds: [number, number, number, number];
+  bytes: number;
+}
+const pictureOf = (pixels: ImpostorPixels): Picture => ({
+  pixels,
+  canopyColor: meanAlbedo(pixels),
+  bounds: impostorBounds(pixels),
+  bytes:
+    pixels.albedo.byteLength +
+    pixels.normal.byteLength +
+    pixels.thickness.byteLength,
+});
+/** Freshly baked pictures whose mip chains are still to come: more wait. */
+const BAKES_AHEAD = 8;
+
 function geometry(m: MeshData): BufferGeometry {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(m.position, 3));
@@ -399,6 +418,15 @@ export class TreeLibrary {
     ]);
     // The bark scans decode meanwhile: an impostor baked before would keep the placeholder grey in the disk cache.
     const barks = barkReady(species.map(barkKind));
+    // A picture keeps the levels that are drawn alone, as soon as it has them: all of them whole were the load's peak.
+    const chains = new Map<ImpostorPixels, MipLevel[][]>();
+    const trim = (px: ImpostorPixels, made: MipLevel[][]) => {
+      chains.set(
+        px,
+        made.map((c) => c.slice(skip)),
+      );
+      px.albedo = px.normal = px.thickness = new Uint8Array(0);
+    };
     let done = 0;
     // Cache reads (with their impostors' mip chains) / generation run in the workers, in parallel; baking (GPU)
     // one after another once all are in.
@@ -408,19 +436,16 @@ export class TreeLibrary {
         const hit = await gen.cached(key);
         if (hit) {
           st.cached++;
-          const impostor = hit.variant.impostor;
-          return { def, i, key, g: hit.variant, impostor, chains: hit.chains };
+          const picture = pictureOf(hit.variant.impostor);
+          // (no workers: the chains are made here)
+          trim(picture.pixels, hit.chains ?? impostorChains(picture.pixels));
+          return { def, i, key, g: hit.variant, picture };
         }
         const g = await gen.generate(def, i);
         st.generateMs += g.ms;
-        return { def, i, key, g, impostor: undefined, chains: undefined };
+        return { def, i, key, g, picture: undefined };
       }),
     );
-    // Chains the workers did not make (no workers): here, while they finish the leaf atlases.
-    const chains = new Map<ImpostorPixels, MipLevel[][]>();
-    for (const r of results)
-      if (r.impostor)
-        chains.set(r.impostor, r.chains ?? impostorChains(r.impostor));
     await Promise.all([atlases, barks]);
     const allPixels: ImpostorPixels[] = [];
     const spheres: { cy: number; r: number }[] = [];
@@ -428,32 +453,32 @@ export class TreeLibrary {
     const crowns: Crown[] = [];
     const heights: number[] = [];
     const baked: Promise<unknown>[] = [];
-    const picture = sharedPictures(
+    const shared = sharedPictures(
       results.map((r) => r.g.info),
       Math.floor(Math.min(layers, maxLayers(renderer)) / IMPOSTOR_LAYERS),
     );
     const all: LoadedVariant[] = [];
-    for (const { def, i, key, g, impostor } of results) {
+    for (const { def, i, key, g, picture } of results) {
       const b0 = performance.now();
-      const v = lib.build(def, g.info, g.meshes, impostor, renderer);
-      if (!impostor) st.bakeMs += performance.now() - b0;
-      if (!impostor) {
+      const v = lib.build(def, g.info, g.meshes, picture, renderer);
+      const { pixels } = v.picture;
+      const own = shared[all.length] === all.length;
+      if (!picture) st.bakeMs += performance.now() - b0;
+      if (!picture) {
         // (a fresh bake's mip chains: in the workers while the next variants bake)
-        baked.push(gen.chains(v.pixels).then((c) => chains.set(v.pixels, c)));
+        if (own) baked.push(gen.chains(pixels).then((c) => trim(pixels, c)));
         void putCached(key, {
           info: g.info,
           meshes: g.meshes,
-          impostor: v.pixels,
+          impostor: { ...pixels },
         });
+        await baked[baked.length - BAKES_AHEAD];
       }
       // Memory: mesh buffers + impostor pixels on disk; on the GPU the same + the atlases' mips (~1/3 more).
       const meshBytes =
         meshBuffers(g.meshes).reduce((n, b) => n + b.byteLength, 0) +
         g.info.capsules.byteLength;
-      const px =
-        v.pixels.albedo.byteLength +
-        v.pixels.normal.byteLength +
-        v.pixels.thickness.byteLength;
+      const px = v.picture.bytes;
       st.diskBytes += meshBytes + px;
       st.gpuBytes +=
         meshBytes - g.info.capsules.byteLength + Math.round((px * 4) / 3);
@@ -461,13 +486,13 @@ export class TreeLibrary {
       let list = lib.variants.get(def.name);
       if (!list) lib.variants.set(def.name, (list = []));
       list[i] = v.loaded;
-      if (picture[all.length] === all.length) {
+      if (own) {
         v.loaded.slot = v.loaded.id = allPixels.length;
-        allPixels.push(v.pixels);
+        allPixels.push(pixels);
         spheres.push(g.info.sphere);
         crowns.push(g.info.shadeCrown);
         heights.push(g.info.height);
-        bounds.push(impostorBounds(v.pixels));
+        bounds.push(v.picture.bounds);
       }
       all.push(v.loaded);
       report(++done / jobs.length);
@@ -475,14 +500,14 @@ export class TreeLibrary {
     let id = allPixels.length;
     all.forEach((v, k) => {
       if (v.slot >= 0) return;
-      v.slot = all[picture[k]].slot;
+      v.slot = all[shared[k]].slot;
       v.id = id++;
     });
     endBake();
     TreeLibrary.loading--;
     await Promise.all(baked);
     if (allPixels.length) {
-      const atlas = impostorArray(renderer, allPixels, chains, skip);
+      const atlas = impostorArray(renderer, allPixels, chains);
       lib.impostors = {
         atlas,
         material: impostorMaterial(atlas, spheres, bounds, crowns),
@@ -523,9 +548,9 @@ export class TreeLibrary {
     def: SpeciesDef,
     info: TreeVariantInfo,
     meshes: VariantMeshes,
-    cachedImpostor: ImpostorPixels | undefined,
+    cached: Picture | undefined,
     renderer: WebGLRenderer,
-  ): { loaded: LoadedVariant; pixels: ImpostorPixels } {
+  ): { loaded: LoadedVariant; picture: Picture } {
     registerVariant(info);
     const levels = meshes.levels.map(geometry);
     const sprites = spriteGeometry(meshes.sprites);
@@ -533,20 +558,22 @@ export class TreeLibrary {
     for (const g of [sprites, quads.geometry])
       crownAttributes(g, info.shadeCrown);
     const tex = spriteTextures(def.foliage.leaf);
-    const pixels =
-      cachedImpostor ??
-      bakeImpostor(
-        renderer,
-        [
-          {
-            geometry: levels[0],
-            map: barkTexture(barkKind(def)),
-            gain: barkGain(barkKind(def)),
-          },
-          { geometry: sprites, map: tex.albedo, normalMap: tex.normal },
-        ],
-        info.sphere,
-        !!def.fine,
+    const picture =
+      cached ??
+      pictureOf(
+        bakeImpostor(
+          renderer,
+          [
+            {
+              geometry: levels[0],
+              map: barkTexture(barkKind(def)),
+              gain: barkGain(barkKind(def)),
+            },
+            { geometry: sprites, map: tex.albedo, normalMap: tex.normal },
+          ],
+          info.sphere,
+          !!def.fine,
+        ),
       );
     // Materials are shared per bark / foliage kind; created here so they exist before the first frame.
     barkMaterial(barkKind(def));
@@ -564,9 +591,9 @@ export class TreeLibrary {
         proxy: crownProxy(meshes.sprites),
         slot: -1,
         id: -1,
-        canopyColor: meanAlbedo(pixels),
+        canopyColor: picture.canopyColor,
       },
-      pixels,
+      picture,
     };
   }
 

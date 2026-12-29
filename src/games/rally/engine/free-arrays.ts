@@ -2,7 +2,13 @@ import {
   BufferAttribute,
   type BufferGeometry,
   InstancedBufferAttribute,
+  MeshBasicMaterial,
+  type Object3D,
+  OrthographicCamera,
+  Scene,
   StaticDrawUsage,
+  type WebGLRenderer,
+  WebGLRenderTarget,
 } from 'three';
 
 /**
@@ -26,4 +32,40 @@ export function freeOnUpload(g: BufferGeometry): void {
 /** An empty array of the same kind (three still asks a freed one for its element size). */
 function free(this: BufferAttribute): void {
   this.array = new (this.array.constructor as Float32ArrayConstructor)(0);
+}
+
+/**
+ * Uploads every shape under `root` now, hidden and far ones too, so what `freeOnUpload` marked goes before the rest of the
+ * stage loads and not with the first frame. three uploads what it draws: one draw into a single pixel, all of it out of view.
+ */
+export function uploadShapes(renderer: WebGLRenderer, root: Object3D): void {
+  const shown: [o: Object3D, visible: boolean, culled: boolean][] = [];
+  root.traverse((o) => {
+    shown.push([o, o.visible, o.frustumCulled]);
+    o.visible = true;
+    o.frustumCulled = false;
+  });
+  const { parent } = root;
+  const scene = new Scene();
+  const material = (scene.overrideMaterial = new MeshBasicMaterial());
+  scene.add(root);
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  camera.position.y = -1e5;
+  camera.layers.enableAll();
+  const target = new WebGLRenderTarget(1, 1);
+  const before = renderer.getRenderTarget();
+  const { shadowMap } = renderer;
+  const shadows = shadowMap.autoUpdate;
+  shadowMap.autoUpdate = false;
+  renderer.setRenderTarget(target);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(before);
+  shadowMap.autoUpdate = shadows;
+  target.dispose();
+  material.dispose();
+  parent?.add(root);
+  for (const [o, visible, culled] of shown) {
+    o.visible = visible;
+    o.frustumCulled = culled;
+  }
 }
