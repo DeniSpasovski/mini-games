@@ -559,13 +559,11 @@ for (let t = 0; t < nTri; t++) {
   const box = painted ?? (part === 0 ? boxAt(FLAT_BOXES, t) : null);
   const flat = box?.at;
   const out = box?.out ?? prims[part];
-  // the painted body and its 'recess' (the same paint in shadow) take the livery atlas UVs
-  const inAtlas = part === 0 || MATERIALS[part] === 'recess';
   const chart = flat
     ? flat[0] > 0
       ? 'left'
       : 'right'
-    : inAtlas
+    : part === 0
       ? chartOf(t)
       : `p${part}`;
   for (let k = 0; k < 3; k++) {
@@ -582,13 +580,15 @@ for (let t = 0; t < nTri; t++) {
     const l = Math.hypot(...n) || 1;
     const nn = n.map((c) => c / l);
     const p = [P(v, 0), P(v, 1), P(v, 2)];
-    const uv = inAtlas
-      ? chartUv(chart, flat ?? p).map((c, i) => c / (i ? A.height : A.width))
-      : partUv(out.name, p, t);
+    const uv =
+      part === 0
+        ? chartUv(chart, flat ?? p).map((c, i) => c / (i ? A.height : A.width))
+        : partUv(out.name, p, t);
     // Box-projected parts split vertices where the projection axis changes.
-    const uvKey = inAtlas
-      ? `${chart}${flat ? ':flat' : ''}`
-      : uv.map((c) => Math.round(c * 2000)).join(',');
+    const uvKey =
+      part === 0
+        ? `${chart}${flat ? ':flat' : ''}`
+        : uv.map((c) => Math.round(c * 2000)).join(',');
     const key = `${v}|${uvKey}|${nn.map((c) => Math.round(c * 50)).join(',')}`;
     let o = out.keys.get(key);
     if (o === undefined) {

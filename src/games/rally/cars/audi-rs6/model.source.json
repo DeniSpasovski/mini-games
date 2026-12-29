@@ -6,7 +6,7 @@
   "scale": 1.0,
   "offset": [0, 0.0025, -0.277],
   "groundAtMin": false,
-  "targetTriangles": 104000,
+  "targetTriangles": 98500,
   "creaseDeg": 40,
   "wheels": {
     "$comment": "the wheels are separate nodes (dropped below) - nothing to cut",
@@ -231,15 +231,6 @@
     ],
     "default": "trim"
   },
-  "darkSlots": {
-    "$comment": "scripts/car-model/stl-dark-slots.py: the walls of the model's own door / lid gaps in the paint's shadow shade ('recess')",
-    "of": "body",
-    "into": "recess",
-    "reach": 0.013,
-    "tilt": 20,
-    "floor": 0.006,
-    "minIsland": 500
-  },
   "parts": {
     "materials": [
       "body",
@@ -253,13 +244,11 @@
       "interior:2s",
       "logo",
       "reverselamp",
-      "brakestrip",
-      "recess"
+      "brakestrip"
     ],
     "drop": ["logo"],
     "exact": [
       "body",
-      "recess",
       "satin",
       "glass",
       "carbon",

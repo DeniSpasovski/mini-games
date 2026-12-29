@@ -367,8 +367,8 @@ re-route the faces with a `chartBoxes` entry (rebuild the GLB, verify the geomet
   (`cars/audi-rs6/`).
 - **Simplifying dents panels**: when the car shows wavy flanks or torn edges, compare a build with a huge `targetTriangles`
   first; keep the painted and glazed parts with `parts.exact` and let the trim and cockpit take the budget (`cars/audi-rs6/`).
-- **Gaps modelled as separate panels** (bright hairlines between doors): `stl-dark-slots.py <model.source.json> <parts.stl>`
-  before `stl-to-glb.mjs` gives their insides the paint's shadow shade (`recess`; near-black reads as drawn lines) (`darkSlots` block, `cars/audi-rs6/`).
+- **Gaps modelled as separate panels** (bright hairlines between doors): on a smooth road car leave them in the paint; dark
+  lines looked drawn on (`cars/audi-rs6/`).
 - **Holes where the source is double-sided**: Sketchfab exports mark materials `doubleSided`; our part materials are single-sided,
   so a cockpit / cowl shell seen from behind shows the ground through it. Name the part `<part>:2s` (`trim:2s`, `interior:2s`)
   in `parts.materials` / the rules: `partMaterial` draws it double-sided.

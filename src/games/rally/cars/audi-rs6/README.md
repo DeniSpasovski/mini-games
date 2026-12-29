@@ -7,8 +7,7 @@ material (a few box rules where one material holds two parts). In game it is **A
 - **Kept from the model:** the body (painted and glazed parts triangle for triangle), the cockpit (flat colours) behind
   see-through glass, the head / tail lamps with the model's own lamp texture, the honeycomb grilles with their own textures and the
   five double-spoke rim (de-cambered, centred on the hub, lip outside the tyre).
-- **Panel gaps:** the model's own, their insides in the paint's shadow shade (`scripts/car-model/stl-dark-slots.py`, `darkSlots` in
-  `model.source.json`).
+- **Panel gaps:** the model's own, in the body paint (no dark lines: they looked drawn on).
 - **Dropped:** tyres, brake discs, calipers and the engine bay, the four rings (front and rear), the RS lettering, the badges and the plate.
 - **Paint (ours):** factory colours, a white and red livery with a black and a grey band, and a white one with yellow sills and rear quarters and black, grey and red bars (own shapes, no logos); window frames in brushed aluminium (`satin` part).
 
@@ -24,7 +23,7 @@ npm run dev     # /games/rally/car-viewer.html?car=audi_rs6
 # rebuild from the downloaded GLB (in sources/cars/audi-rs6/; a Sketchfab export needs glb-set-root-scale.py <in> <out> 0 100)
 C=src/games/rally/cars/audi-rs6/model.source.json; G=sources/cars/audi-rs6/model-01-audi-rs6-avant-c8-m.glb
 S=sources/cars/audi-rs6/audi-rs6-parts.stl
-python3 scripts/car-model/glb-to-parts-stl.py $C $G $S && python3 scripts/car-model/stl-dark-slots.py $C $S
+python3 scripts/car-model/glb-to-parts-stl.py $C $G $S
 node scripts/car-model/stl-to-glb.mjs $C $S && python3 -I scripts/car-model/glb-src-parts.py $C $G
 ```
 
