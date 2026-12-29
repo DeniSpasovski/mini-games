@@ -78,9 +78,13 @@ import {
 const RUN = 64;
 /** Runs a frame, and pieces listed for each leaf style / for each bark and ring size (4K lists the most rings). */
 const RUNS = 48 * 1024;
-const LEAF_ROOM = 160 * 1024;
+const LEAF_ROOM = 200 * 1024;
 const STRIP_ROOM = 128 * 1024;
 const TUBE_ROOM = 16 * 1024;
+/** A view that asks for more leaf cards than there is room for thins them (`pieceKeep`) to this share of it. */
+const FILL = 0.92;
+/** How much of the way back they come a frame. */
+const REFILL = 0.05;
 const CARD_ROWS = 5;
 const WOOD_FLOATS = 15;
 /** Sides a ring is drawn with: 2 = a flat strip turned to the camera, the rest a tube's own (trees/mesh.ts) or fewer. */
@@ -315,7 +319,11 @@ export class TreeShapes {
   }
 
   /** The cards of a style, one a draw: `at` = which one, and which of its corners. */
-  card(style: LeafStyle, at: () => [unit: N, corner: N], pieces = true): Shape {
+  card(
+    style: LeafStyle,
+    at: () => [unit: N, corner: N],
+    room?: () => N,
+  ): Shape {
     const cardsB = storage(this.cards, 'vec4').toReadOnly() as N;
     const boxes: N = uniformArray(
       this.corners[this.styles.indexOf(style)],
@@ -341,7 +349,7 @@ export class TreeShapes {
           h.y,
         ),
         uv: uvOf(k.z, k.w),
-        pieces,
+        room: room?.(),
       };
     };
   }
@@ -349,20 +357,16 @@ export class TreeShapes {
   /** The crown of each tree `b` lists, from its first card on (index: 6 a card). */
   crown(b: ForestBuffers, style: LeafStyle): Shape {
     const ofB = storage(this.of, 'uvec4').toReadOnly() as N;
-    return this.card(
-      style,
-      () => {
-        const id: N = b.visibleIn.element(instanceIndex).bitAnd(uint(0xffffff));
-        const w: N = b.treesIn.element(id.mul(TREE_ROWS).add(2)).w;
-        const variant: N = uint(w).shiftRight(uint(2));
-        const vertex: N = uint(vertexIndex);
-        return [
-          ofB.element(variant.mul(2)).z.add(vertex.div(uint(4))),
-          vertex.mod(uint(4)),
-        ];
-      },
-      false,
-    );
+    return this.card(style, () => {
+      const id: N = b.visibleIn.element(instanceIndex).bitAnd(uint(0xffffff));
+      const w: N = b.treesIn.element(id.mul(TREE_ROWS).add(2)).w;
+      const variant: N = uint(w).shiftRight(uint(2));
+      const vertex: N = uint(vertexIndex);
+      return [
+        ofB.element(variant.mul(2)).z.add(vertex.div(uint(4))),
+        vertex.mod(uint(4)),
+      ];
+    });
   }
 
   private get buffers(): StorageBufferAttribute[] {
@@ -460,9 +464,34 @@ export class TreePieces {
     );
     const runArgs = dispatch.map((a) => storage(a, 'uint').toAtomic() as N);
 
+    // Of each leaf style: the share of its cards there is room for, and how many the last frame asked for at that share.
+    const roomA = keep(
+      new StorageBufferAttribute(
+        new Float32Array(styles.length * 2).map((_, i) => 1 - (i % 2)),
+        2,
+      ),
+    );
+    const roomB = storage(roomA, 'vec2') as N;
+    const roomIn = storage(roomA, 'vec2').toReadOnly() as N;
+
     const reset = Fn(() => {
       const o: N = instanceIndex.mul(5).toVar();
       const d: N = infoB.element(instanceIndex).toVar();
+      If(instanceIndex.lessThan(uint(styles.length)), () => {
+        const was: N = roomB.element(instanceIndex).toVar();
+        const fits: N = was.x
+          .mul(FILL * LEAF_ROOM)
+          .div(max(was.y, 1))
+          .min(1)
+          .toVar();
+        // (too many: at once; fewer again: over some frames, so that nothing pops)
+        was.x.assign(
+          was.y
+            .greaterThan(LEAF_ROOM * 0.98)
+            .select(fits, was.x.add(fits.sub(was.x).mul(REFILL))),
+        );
+        roomB.element(instanceIndex).assign(was);
+      });
       atomicStore(args.element(o), d.x);
       atomicStore(args.element(o.add(1)), uint(0));
       atomicStore(args.element(o.add(2)), d.y);
@@ -482,10 +511,17 @@ export class TreePieces {
       for (const a of runArgs) atomicMin(a.element(uint(0)), uint(RUNS));
     })().compute(1);
     const last = Fn(() => {
-      atomicMin(
-        args.element(instanceIndex.mul(5).add(1)),
-        infoB.element(instanceIndex).w,
-      );
+      const asked: N = (
+        atomicMin(
+          args.element(instanceIndex.mul(5).add(1)),
+          infoB.element(instanceIndex).w,
+        ) as N
+      ).toVar();
+      If(instanceIndex.lessThan(uint(styles.length)), () => {
+        roomB
+          .element(instanceIndex)
+          .assign(vec2(roomB.element(instanceIndex).x, float(asked)));
+      });
     })().compute(slots);
 
     const cam: N = uniform(treeUniforms.tlCam.value);
@@ -622,9 +658,11 @@ export class TreePieces {
       const rank: N = cardsB.element(unit.mul(CARD_ROWS).add(1)).w;
       const p: N = t0.xyz.add(turn(q, a.xyz.mul(t0.w))).toVar();
       const dist: N = p.sub(cam).length().max(0.3).toVar();
+      const style: N = ofB.element(r.w.mul(2).add(1)).x.toVar();
       const keep: N = pieceKeep(
         b.stateIn.element(r.x.bitAnd(uint(0xffffff))).z,
         dist,
+        roomIn.element(style).x,
       ).toVar();
       const reach: N = a.w
         .mul(t0.w)
@@ -632,7 +670,7 @@ export class TreePieces {
         .mul(0.75)
         .add(0.3);
       If(main.inside(p, reach).and(rank.lessThan(keep.mul(1.08))), () => {
-        put(ofB.element(r.w.mul(2).add(1)).x.toVar(), r, unit);
+        put(style, r, unit);
       });
     });
     this.passes = [
@@ -732,7 +770,6 @@ export class TreePieces {
         uv: uvOf(f(6), f(7)),
         color: vec3(f(8), f(9), f(10)).toVar(),
         wind: vec4(f(11), f(12), f(13), f(14)).toVar(),
-        pieces: true,
       };
     };
     styles.forEach((style, s) => {
@@ -741,7 +778,11 @@ export class TreePieces {
         leaf: true,
         triangles: 2,
       });
-      const shape = shapes.card(style, () => [entry().y, uint(vertexIndex)]);
+      const shape = shapes.card(
+        style,
+        () => [entry().y, uint(vertexIndex)],
+        () => roomIn.element(uint(s)).x.toVar(),
+      );
       const leaves = (name: string, m: Material, depth: boolean) =>
         add(name, [s], blank(4, [0, 1, 2, 0, 2, 3]), m, 'near', depth);
       leaves(`${style} depth`, leafDepthNode(source, style, shape), true);

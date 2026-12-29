@@ -75,6 +75,11 @@ export class WorkerPool<R extends Answer> {
     for (const j of jobs) j.done(null);
   }
 
+  /** Ends the workers; jobs still with them get null. For good. */
+  close(): void {
+    this.fail();
+  }
+
   /** Jobs handed over and not answered yet. */
   get busy(): number {
     return this.jobs.size;

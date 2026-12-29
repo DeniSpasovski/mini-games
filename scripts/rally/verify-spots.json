@@ -25,5 +25,14 @@
     "tod": 18.5,
     "spawn": 1100,
     "note": "Dusk with the lamps on: the far hills fade into the evening haze"
+  },
+  {
+    "id": "rattler-plantation",
+    "stage": "rattler",
+    "car": "subie_22b",
+    "season": "summer",
+    "tod": 14,
+    "spawn": 3440,
+    "note": "The planted pines on both sides, the most leaf cards in one view: every pine has its needles"
   }
 ]

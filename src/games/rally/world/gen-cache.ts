@@ -233,6 +233,13 @@ export class GenCache {
     if (late && !this.stats.off) this.stats.off = 'read slow';
   }
 
+  /** Whether there are entries of a kind (`s`: scatter) left. */
+  holds(kind: string): boolean {
+    for (const k of this.entries.keys())
+      if (k.startsWith(`${kind}:`)) return true;
+    return false;
+  }
+
   /** An entry read at the start (`kind:id`), handed out once. */
   take<T>(key: string): T | undefined {
     const v = this.entries.get(key);
