@@ -203,7 +203,7 @@ export const zastava101: CarDef = {
       { name: 'Dark brown', base: '#4a2d20' },
     ],
     rim: { color: '#7c8084', spokes: 10, style: 'steel' },
-    custom: { atlas: zastavaAtlas, build: buildZastavaBody },
+    custom: { atlas: zastavaAtlas, build: () => buildZastavaBody() },
     // Rally plate: middle of the front door, just under the beltline.
     doorBadge: { z: 0.1, y: 0.606 },
     // The body's own wipers (body.ts), measured on it: they sweep (cars/shared/wipers.ts).
