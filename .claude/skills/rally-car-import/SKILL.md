@@ -359,7 +359,7 @@ re-route the faces with a `chartBoxes` entry (rebuild the GLB, verify the geomet
   `python3 -I scripts/car-model/glb-src-parts.py <model.source.json> <source.glb>` after every `stl-to-glb.mjs`: it appends them with
   their own UVs as `src:lamp:<png>` / `src:tail:<png>` primitives and writes the sheet next to the GLB (`srcPart` in
   `part-materials.ts`: the sheet's bright pixels glow; `tail` = brake lamp, red pixels for the brake, neutral white for reversing;
-  `src:tail:<png>:<x>,<y>` limits the reversing glow to the lens around that sheet pixel, so clear ribbed trim behind a red cover stays dark, `cars/subie-wrx-sti/`).
+  `src:tail:<png>:<x>,<y>` limits the reversing glow to the lens around that sheet pixel, so clear ribbed trim behind a red cover stays dark, `cars/subie-wrx-sti/`); `src:reverse:<png>` = a reversing lamp behind red glass, lit white through it (`cars/audi-rs6/`).
   Modelled reflector bowls with a plain sheet: `src:lamp:<png>:mirror` (polished metal), then `bake-lamp-ao.py` (`lampAo` block) shades
   the inside of the bowls into the sheet, or they wash out (`cars/citroen-c4/`).
   `src:int:<png>` keeps a cockpit part's own texture (seat fabric; matt, double-sided, back faces dark). Check each sheet for logos

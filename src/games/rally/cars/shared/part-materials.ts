@@ -609,6 +609,8 @@ const ONE_BULB_NIGHT: LampNight = {
 const SHEET_TINT: Record<string, number> = {
   'skoda_rally_lamps.png': 0xbcbcbc,
 };
+/** Tail sheets with no reversing lens: their pale pixels are light guides behind the red glass (RS6: its reversing lamp is a part of its own). */
+const NO_REVERSE = new Set(['audi_rs6_lamps.png']);
 const srcSheets = new Map<string, Promise<HTMLImageElement>>();
 
 function sheetFor(file: string): Promise<HTMLImageElement> {
@@ -693,6 +695,7 @@ function srcTile(colorFile: string, normalFile?: string): Material {
  * sheet of polished reflectors: metal where it is neutral, coloured pixels such as an amber indicator stay plastic); `tail` = brake lamp (setBrake): the red pixels glow, the bright neutral ones light in reverse
  * (`src:tail:<file>:<x>,<y>` = only the lens around that sheet pixel, when the clear ribbed trim behind the red cover must stay dark). The maps
  * stay dark until the sheet has loaded. Alpha comes from the sheet (clear lens areas show the reflector behind them).
+ * `reverse` = a reversing lamp of its own behind red glass: the whole sheet area lights white in reverse, through the glass (`CarModel`).
  * `src:tile:<colour>:<normal>` = a repeating texture with its normal map (`srcTile`).
  */
 function srcPart(name: string): Material {
@@ -742,7 +745,10 @@ function srcPart(name: string): Material {
   // `mirror`: the metalness of each sheet pixel (the metalness map's blue channel).
   const metal = mirror ? blank('#000') : undefined;
   if (metal) metal.colorSpace = NoColorSpace; // data, not colour
-  const reverseGlow = kind === 'tail' ? blank('#000') : undefined;
+  const reverseGlow =
+    kind === 'reverse' || (kind === 'tail' && !NO_REVERSE.has(file))
+      ? blank('#000')
+      : undefined;
   const running = kind === 'tail' && RUNNING_BODY.has(file);
   const clear = kind === 'tail' && CLEAR_INTERIOR.has(file);
   // Any other tail sheet: the deep red lens glows, its bulb / LED hot spots (the pale pink parts of the photo
@@ -857,18 +863,22 @@ function srcPart(name: string): Material {
                   : 0,
             true,
           );
-        paint(reverseGlow!, (r, gr, b, n) => {
-          if (REVERSE_LENS[file])
-            return inReverseLens(n) ? lum(r, gr, b) ** 0.4 : 0;
-          return (!lens || lens[n]) &&
-            Math.max(r, gr, b) - Math.min(r, gr, b) < 40 &&
-            lum(r, gr, b) > 0.6
-            ? 1
-            : 0;
-        });
+        if (reverseGlow)
+          paint(reverseGlow, (r, gr, b, n) => {
+            if (REVERSE_LENS[file])
+              return inReverseLens(n) ? lum(r, gr, b) ** 0.4 : 0;
+            return (!lens || lens[n]) &&
+              Math.max(r, gr, b) - Math.min(r, gr, b) < 40 &&
+              lum(r, gr, b) > 0.6
+              ? 1
+              : 0;
+          });
         paintReverseRunning(m);
         if (reverseBrake) paintReverseWith(reverseBrake, reverseGlow!, glow, 1);
       }
+      // Reversing lamp: the whole panel, shaded by its own texture.
+      else if (kind === 'reverse')
+        paint(reverseGlow!, (r, gr, b) => lum(r, gr, b) ** 0.35);
       // Head lamp: the neutral pixels (bulb, reflector, clear lens) light up, the amber indicator stays dark. A lit lamp fills
       // its whole lens, so the darker reflector / projector greys glow too (`** 0.4`), the black housing hardly.
       else {
@@ -908,6 +918,10 @@ function srcPart(name: string): Material {
   });
   // The glow map is painted once the sheet has loaded: `CarModel` builds the lamp halos after that.
   m.userData.lampLoaded = loaded;
+  if (kind === 'reverse') {
+    m.userData.reverseHalo = m.userData.srcUv = true;
+    return lamp(m, 2.2, reverseGlow);
+  }
   // A polished reflector's shading would burn out at a painted lamp's level.
   if (kind !== 'tail') return headLamp(m, mirror ? 3 : 6);
   m.userData.reverseHalo = REVERSE_HALO.has(file);
