@@ -1,12 +1,12 @@
 import { Rng } from '../../../../shared/rng';
 import { atlasKit, type Pt } from '../shared/atlas-painter';
-import { plainCrew, type LiveryInfo } from '../shared/livery';
+import { colorGap, plainCrew, type LiveryInfo } from '../shared/livery';
 import type { CarAtlas } from '../shared/types';
 import { ATLAS } from '../zastava-101/paint';
 
 /**
- * Paint of the Rally Edition, on the road car's atlas layout (cars/zastava-101/paint.ts): the three-colour stripes and
- * the dust of a stage. The atlas's unused bottom chart holds the windscreen sun strip, the mud flaps' rubber, a red
+ * Paint of the Rally Edition, on the road car's atlas layout (cars/zastava-101/paint.ts): the liveries (three-colour
+ * stripes on white or dark blue, blue and teal shards) and the dust of a stage. The atlas's unused bottom chart holds the windscreen sun strip, the mud flaps' rubber, a red
  * patch (harness) and a steel one (rivets). The start numbers are not painted: door plates and `bonnetNumber`.
  */
 const { K, sidePx, topPx, frontPx, rearPx } = atlasKit(ATLAS);
@@ -39,6 +39,7 @@ export const uvSteel = uv([
   (STEEL[1] + STEEL[3] / 2) * K,
 ]);
 const NAVY = '#1b2455';
+const WHITE = '#f1efe9';
 const YELLOW = '#f0b323';
 const RED = '#c5161d';
 
@@ -57,9 +58,16 @@ function offset(pts: Pt[], d: number): Pt[] {
 }
 
 /** Stripe parts across the band: offsets from its middle line (m) and colour. */
-const BAND: [number, number, string][] = [
+type Band = [number, number, string][];
+const BAND: Band = [
   [-0.062, -0.006, NAVY],
   [-0.006, 0.008, YELLOW],
+  [0.008, 0.066, RED],
+];
+/** The same on dark blue: a broad white one in place of the navy. */
+const BAND_ON_NAVY: Band = [
+  [-0.098, -0.006, WHITE],
+  [-0.006, 0.008, '#c79a43'],
   [0.008, 0.066, RED],
 ];
 
@@ -79,8 +87,90 @@ const BONNET: Pt[] = [
   [1.66, 0.365],
 ];
 
+/** 'shards' (z, y): a teal and a navy wedge along the doors, then chevrons into a blue tail. */
+const SHARDS = {
+  blue: '#213b80',
+  navy: '#17295f',
+  teal: '#2596ae',
+  black: '#15171f',
+  lime: '#b9d629',
+  side: [
+    // The tail: from the chevrons back to a slanting edge above the lamps, up to the rear window.
+    [
+      'blue',
+      [
+        [-1.048, 0.9],
+        [-0.927, 0.609],
+        [-1.2, 0.448],
+        [-1.2, 0.2],
+        [-1.6, 0.2],
+        [-1.686, 0.545],
+        [-1.716, 0.609],
+        [-2.06, 0.81],
+        [-2.3, 0.81],
+        [-2.3, 1.1],
+        [-1.51, 1.1],
+        [-1.424, 0.911],
+        [-1.3, 0.9],
+      ],
+    ],
+    [
+      'teal',
+      [
+        [-1.304, 0.9],
+        [-1.45, 1.18],
+        [-1.54, 1.18],
+        [-1.374, 0.9],
+      ],
+    ],
+    [
+      'teal',
+      [
+        [0.594, 0.245],
+        [-0.817, 0.754],
+        [-0.735, 0.572],
+        [0.5, 0.26],
+      ],
+    ],
+    [
+      'navy',
+      [
+        [0.447, 0.241],
+        [-0.725, 0.541],
+        [-1.2, 0.27],
+        [-1.2, 0.241],
+      ],
+    ],
+    [
+      'teal',
+      [
+        [-0.915, 0.9],
+        [-0.771, 0.565],
+        [-1.2, 0.315],
+        [-1.2, 0.35],
+        [-0.8, 0.579],
+        [-0.947, 0.9],
+      ],
+    ],
+    [
+      'black',
+      [
+        [-0.947, 0.9],
+        [-0.8, 0.579],
+        [-1.2, 0.35],
+        [-1.2, 0.408],
+        [-0.871, 0.593],
+        [-1.002, 0.9],
+      ],
+    ],
+  ] as ['blue' | 'navy' | 'teal' | 'black', Pt[]][],
+};
+
 function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
   const stripes = info.design === 'own';
+  const shards = info.design === 'shards';
+  const onNavy = stripes && colorGap(info.base, NAVY) < 0.4;
+  const BANDS = onNavy ? BAND_ON_NAVY : BAND;
   ctx.fillStyle = info.base;
   ctx.fillRect(0, 0, W, H);
 
@@ -112,7 +202,7 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
     ctx.fill();
   };
   const band = (line: Pt[], px: (a: number, b: number) => Pt) => {
-    for (const [d0, d1, color] of BAND)
+    for (const [d0, d1, color] of BANDS)
       fill([...offset(line, d0), ...offset(line, d1).reverse()], px, color);
   };
   const rect = (a0: number, b0: number, a1: number, b1: number): Pt[] => [
@@ -146,7 +236,7 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
       );
       // ... and down the bonnet's lip to the grille.
       on('front', () => {
-        for (const [d0, d1, color] of BAND)
+        for (const [d0, d1, color] of BANDS)
           fill(
             rect(s * (0.365 - d0), 0.7, s * (0.365 - d1), 0.8),
             frontPx,
@@ -156,8 +246,8 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
     }
     // The same pair over the tail, clear of the lamps: hatch and tail panel.
     for (const s of [1, -1])
-      for (const [d0, d1, color] of BAND) {
-        const [x0, x1] = [s * (0.33 - d0), s * (0.33 - d1)];
+      for (const [d0, d1, color] of BANDS) {
+        const [x0, x1] = [s * Math.min(0.33 - d0, 0.392), s * (0.33 - d1)];
         on('rear', () => fill(rect(x0, 0.15, x1, 0.8), rearPx, color));
         on('top', () => {
           fill(rect(-2.2, x0, -1.66, x1), topPx, color);
@@ -165,16 +255,57 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
       }
   }
 
+  if (shards) {
+    const { blue, teal, lime } = SHARDS;
+    for (const chart of ['left', 'right'] as const)
+      on(chart, () => {
+        for (const [color, pts] of SHARDS.side)
+          fill(pts, (z, y) => sidePx(chart, z, y), SHARDS[color]);
+      });
+    for (const s of [1, -1]) {
+      const top = (pts: Pt[], color: string) =>
+        fill(pts, (z, x) => topPx(z, s * x), color);
+      on('top', () => {
+        // Bonnet: a teal and a blue line, the blue one widening into a block at the windscreen.
+        top(rect(0.6, 0.325, 1.66, 0.365), teal);
+        top(rect(0.6, 0.392, 1.66, 0.425), blue);
+        top(
+          [
+            [0.879, 0.42],
+            [0.779, 0.66],
+            [0.547, 0.66],
+            [0.58, 0.392],
+          ],
+          blue,
+        );
+        // Tail: white down the middle between teal lines, blue outside.
+        top(rect(-2.3, 0.4, -1.575, 0.82), blue);
+        // The pillar's teal band, on over its edge to the rear window.
+        top(rect(-1.54, 0.45, -1.45, 0.82), teal);
+        top(rect(-2.3, 0.33, -1.66, 0.375), teal);
+      });
+      on('front', () => {
+        fill(rect(s * 0.325, 0.7, s * 0.365, 0.8), frontPx, teal);
+        fill(rect(s * 0.392, 0.7, s * 0.425, 0.8), frontPx, blue);
+        fill(rect(0, 0.15, s * 0.29, 0.36), frontPx, lime);
+      });
+      on('rear', () => {
+        fill(rect(s * 0.33, 0.15, s * 0.392, 0.8), rearPx, blue);
+        fill(rect(s * 0.33, 0.15, s * 0.348, 0.8), rearPx, teal);
+      });
+    }
+  }
+
   // Windscreen sun strip.
   const [sx, sy] = [(BX + 0.02) * K, (BY + 0.02) * K];
-  ctx.fillStyle = NAVY;
+  ctx.fillStyle = onNavy ? RED : shards ? WHITE : NAVY;
   ctx.fillRect(sx - 4, sy - 4, STRIP.w * K + 8, STRIP.h * K + 8);
   text(
     'GRAVEL RALLY',
     [sx + (STRIP.w / 2) * K, sy + (STRIP.h / 2) * K],
     0.085,
     STRIP.w * 0.86,
-    '#ffffff',
+    shards ? SHARDS.navy : '#ffffff',
     'italic bold',
   );
   ctx.fillStyle = '#b4151b';
@@ -248,7 +379,7 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
     const [, y1] = frontPx(0, 0.22);
     const g = ctx.createLinearGradient(0, y0, 0, y1);
     g.addColorStop(0, 'rgba(116,96,70,0)');
-    g.addColorStop(1, 'rgba(116,96,70,0.32)');
+    g.addColorStop(1, `rgba(116,96,70,${onNavy ? 0.2 : 0.32})`);
     ctx.fillStyle = g;
     ctx.fillRect(frontPx(-0.82, 0)[0], y0, 1.64 * K, y1 - y0);
     ctx.fillStyle = 'rgba(70,66,60,0.55)';
@@ -274,8 +405,16 @@ export const zastavaRallyAtlas: CarAtlas = {
     FLAP[3] * K,
   ],
   paint,
-  crew: (info) =>
-    info.design === 'own'
-      ? { main: info.base, second: NAVY, third: RED, motif: 'stripes' }
-      : plainCrew(info.base),
+  crew: (info) => {
+    if (info.design === 'shards')
+      return {
+        main: info.base,
+        second: SHARDS.blue,
+        third: SHARDS.teal,
+        motif: 'slant',
+      };
+    if (info.design !== 'own') return plainCrew(info.base);
+    const second = colorGap(info.base, NAVY) < 0.4 ? WHITE : NAVY;
+    return { main: info.base, second, third: RED, motif: 'stripes' };
+  },
 };
