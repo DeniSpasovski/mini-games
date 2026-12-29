@@ -1,4 +1,12 @@
-import { BatchedMesh, Mesh, type Material, type Object3D } from 'three';
+import {
+  BatchedMesh,
+  Box3,
+  BufferAttribute,
+  Mesh,
+  Sphere,
+  type Material,
+  type Object3D,
+} from 'three';
 
 /** Road sub-groups whose meshes never change after the build: batched (world/static-batch.ts). */
 const STATIC_ROAD_GROUPS = [
@@ -43,6 +51,44 @@ export function batchRoad(road: Object3D): void {
     if (o.name === 'markings') marks.push(o);
   });
   for (const g of marks) batchStatic(g, { transparent: true });
+}
+
+/**
+ * Lets the page's copy of the static road's vertices go once the graphics card has them: hundreds of MB on a town
+ * stage, too much for a phone. Call after `batchRoad`, before the first frame draws them; only for a page that reloads
+ * when its context is lost, and only with `WebGLRenderer`. Nothing may read or write these arrays afterwards.
+ */
+export function releaseStaticRoad(road: Object3D): void {
+  const box = new Box3();
+  const sphere = new Sphere();
+  const groups = STATIC_ROAD_GROUPS.map((n) => road.getObjectByName(n));
+  for (const g of [road, ...groups]) {
+    for (const o of g?.children ?? []) {
+      const m = o as Mesh;
+      if (!m.isMesh || 'isInstancedMesh' in m) continue;
+      // Bounds are worked out from the vertices when first asked for: ask now.
+      const b = m as unknown as BatchedMesh;
+      if (b.isBatchedMesh) {
+        for (let i = 0; i < b.instanceCount; i++) {
+          b.getBoundingBoxAt(i, box);
+          b.getBoundingSphereAt(i, sphere);
+        }
+        b.computeBoundingBox();
+        b.computeBoundingSphere();
+      } else {
+        m.geometry.computeBoundingBox();
+        m.geometry.computeBoundingSphere();
+      }
+      const { attributes, index } = m.geometry;
+      for (const a of [...Object.values(attributes), index])
+        if (a instanceof BufferAttribute) a.onUpload(release);
+    }
+  }
+}
+
+/** An empty array of the same kind (three still asks a released one for its element size). */
+function release(this: BufferAttribute): void {
+  this.array = new (this.array.constructor as Float32ArrayConstructor)(0);
 }
 
 /**

@@ -70,7 +70,7 @@ import { moveBoard } from '../world/stage-sign-mesh';
 import { PeopleAnimator } from '../world/people-anim';
 import { FarRoads } from '../world/far-roads';
 import { DistanceCull } from '../world/distance-cull';
-import { batchRoad } from '../world/static-batch';
+import { batchRoad, releaseStaticRoad } from '../world/static-batch';
 import { prefetchTextures, rememberTextures } from '../engine/texture-prefetch';
 import { isTouchDevice } from './touch-controls';
 import { warmLevels } from '../world/people-warm';
@@ -714,6 +714,7 @@ export class RallyGame {
     // material instead of a draw per tile (world/static-batch.ts). Not the gantries / signs / cable cars (own
     // textures or moving parts).
     batchRoad(road);
+    if (!gpuBackend() && isTouchDevice()) releaseStaticRoad(road);
     // Whole-map meshes: nothing past the streamed terrain (no ground under them there).
     this.roadCull = new DistanceCull(road, q.viewDistance);
     // The roads a race does not come to are built when the car is near one (free drive: well before it gets there).
