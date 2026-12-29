@@ -720,7 +720,13 @@ function house(
         wallKey: 'render',
         wall: m.walls,
       })
-    : hipRoof(l, b, h, pitch, over, m.roof, m.painted ?? 'tiles', m.ridge);
+    : m.gable
+      ? gableRoof(l, b, h, pitch, over, m.roof, {
+          tiles: true,
+          wallKey: 'brick',
+          wall: '#ffffff',
+        })
+      : hipRoof(l, b, h, pitch, over, m.roof, m.painted ?? 'tiles', m.ridge);
   const ridge = h + (b.d / 2) * Math.tan(pitch);
   // Chimney through the back slope.
   const cx = b.w / 4;

@@ -304,6 +304,8 @@ export interface FenceRun {
   base?: boolean | number;
   /** Mesh only: the colour of its posts and rails. */
   paint?: string;
+  /** Mesh only: stout piers of this colour instead of posts. */
+  piers?: string;
   /** Mesh only: a tube-framed gate, the whole run. */
   gate?: boolean;
   /**
@@ -353,6 +355,12 @@ export function turnTest(
  */
 export const START_YARD = 45;
 
+/** Old paint on mesh frames and gates. */
+export const RED_BROWN = '#6b3c2f';
+export const DARK_GREEN = '#234236';
+const BLUE = '#2f5a88';
+const OLIVE = '#77764f';
+
 export const FENCES: FenceRun[] = [
   // (the corners run back into the walls of the houses behind - a panel's length at least - or along the side of the plot)
   {
@@ -366,7 +374,16 @@ export const FENCES: FenceRun[] = [
       [0, 10.1],
     ],
   },
-  { side: 1, from: 43, to: 52, kind: 'block', turn: [[0, 4.5], null] },
+  {
+    side: 1,
+    from: 43,
+    to: 46.5,
+    kind: 'mesh',
+    gate: true,
+    paint: RED_BROWN,
+    turn: [[0, 4.5], null],
+  },
+  { side: 1, from: 46.5, to: 52, kind: 'mesh', paint: RED_BROWN },
   {
     side: 1,
     from: 52,
@@ -375,8 +392,8 @@ export const FENCES: FenceRun[] = [
     gates: [59.5],
     turn: [null, [0, 3]],
   },
-  { side: 1, from: 80, to: 101, kind: 'mesh', turn: [[0, 12], null] },
-  { side: 1, from: 101, to: 110, kind: 'iron' },
+  // (open grass under the walnut before this)
+  { side: 1, from: 101, to: 110, kind: 'iron', turn: [[0, 5.2], null] },
   { side: 1, from: 110, to: 125, kind: 'stone', gates: [115, 118] },
   { side: 1, from: 125, to: 149, kind: 'greenIron', gates: [139] },
   { side: 1, from: 149, to: 167, kind: 'block', gates: [158] },
@@ -386,38 +403,80 @@ export const FENCES: FenceRun[] = [
     side: -1,
     from: START_YARD,
     to: 57,
-    kind: 'block',
-    gates: [50],
+    kind: 'rose',
     turn: [[0, 4.2], null],
   },
   {
     side: -1,
     from: 57,
     to: 69,
-    kind: 'greenIron',
-    gates: [66],
+    kind: 'mesh',
+    base: 0.15,
+    paint: '#5a4038',
     turn: [null, [0, 3]],
   },
-  { side: -1, from: 94, to: 106, kind: 'block', turn: [[0, 3], null] },
-  { side: -1, from: 106, to: 115, kind: 'stone', gates: [110] },
   {
     side: -1,
-    from: 115,
+    from: 74,
+    to: 78,
+    kind: 'mesh',
+    gate: true,
+    paint: BLUE,
+    turn: [[0, 3], null],
+  },
+  // (open at the long house's steps)
+  {
+    side: -1,
+    from: 78,
+    to: 85.2,
+    kind: 'mesh',
+    paint: BLUE,
+    turn: [null, [0, 1.3]],
+  },
+  {
+    side: -1,
+    from: 88.4,
+    to: 95,
+    kind: 'mesh',
+    paint: BLUE,
+    turn: [[0, 1.3], null],
+  },
+  { side: -1, from: 95, to: 107, kind: 'mesh', paint: RED_BROWN },
+  {
+    side: -1,
+    from: 107,
+    to: 111,
+    kind: 'mesh',
+    gate: true,
+    paint: RED_BROWN,
+  },
+  { side: -1, from: 111, to: 116, kind: 'mesh', paint: RED_BROWN },
+  {
+    side: -1,
+    from: 116,
+    to: 121,
+    kind: 'mesh',
+    gate: true,
+    paint: '#1f2123',
+    piers: OLIVE,
+  },
+  {
+    side: -1,
+    from: 121,
     to: 127,
-    kind: 'white',
-    gates: [124],
+    kind: 'mesh',
+    paint: DARK_GREEN,
+    piers: OLIVE,
     turn: [null, [0, 3]],
   },
+  // (a mown field before the track at 210 m)
   {
     side: -1,
-    from: 203,
-    to: 227,
-    kind: 'iron',
-    gates: [216],
-    turn: [
-      [0, 12],
-      [0, 3],
-    ],
+    from: 213,
+    to: 231,
+    kind: 'mesh',
+    paint: DARK_GREEN,
+    turn: [[0, 12], null],
   },
 ];
 

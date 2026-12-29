@@ -1,8 +1,11 @@
 import type { BarrierRule, PadDef } from '../../shared/types';
 import data from '../data.json';
+import { villageHouses } from '../village';
 import {
+  DARK_GREEN,
   FENCE_T,
   nearPolygon,
+  RED_BROWN,
   STREET_END,
   turnTest,
   type FenceRun,
@@ -124,27 +127,53 @@ export const DRIVE: P[] = (
     [684.7, 5.2],
   ] as P[]
 ).map(([s, t]) => beside(s, -t));
-const RED_BROWN = '#6b3c2f';
-const DARK_GREEN = '#234236';
+
+/** The two houses on it, one floor and white: the front one with bare brick gables, its door to the drive. */
+export const DRIVE_HOUSES = [
+  {
+    b: villageHouses[154],
+    m: { kind: 'house', walls: '#efece4', roof: '#a6dcf5', gable: true },
+  },
+  {
+    b: villageHouses[607],
+    m: { kind: 'barn', walls: '#f1efe9', roof: '#a6dcf5' },
+  },
+] as const;
 
 /**
  * Fence runs, clear of the lanes that open onto the street: where one ends with no other to meet it turns back, along the
  * lane to the fences there, to a house or along the side of the plot.
  */
 export const FENCES: FenceRun[] = [
-  { side: 1, from: 231, to: 264, kind: 'mesh', turn: [null, [6.6, 8.6]] },
+  {
+    side: 1,
+    from: 231,
+    to: 264,
+    kind: 'mesh',
+    base: 0.3,
+    paint: '#3b3f3d',
+    turn: [null, [6.6, 8.6]],
+  },
   { side: 1, from: 281, to: 341, kind: 'mesh', turn: [[0, 12], null] },
   { side: 1, from: 341, to: 377, kind: 'iron', gates: [359] },
   { side: 1, from: 377, to: 404, kind: 'stone', gates: [394] },
   {
     side: 1,
     from: 404,
-    to: 434,
+    to: 425,
     kind: 'greenIron',
     gates: [420],
-    turn: [null, [1.8, 7.5]],
   },
-  { side: 1, from: 452, to: 479, kind: 'mesh', turn: [[0, 12], null] },
+  { side: 1, from: 425, to: 434, kind: 'mesh', turn: [null, [1.8, 7.5]] },
+  {
+    side: 1,
+    from: 452,
+    to: 479,
+    kind: 'mesh',
+    base: 0.3,
+    paint: RED_BROWN,
+    turn: [[0, 12], null],
+  },
   { side: 1, from: 479, to: 509, kind: 'block', gates: [502] },
   { side: 1, from: 509, to: 539.1, kind: 'iron', gates: [520] },
   { side: 1, from: 545, to: 566, kind: 'block' },
@@ -152,48 +181,53 @@ export const FENCES: FenceRun[] = [
   {
     side: 1,
     from: 584,
-    to: 620,
+    to: 605,
     kind: 'iron',
     gates: [597],
+  },
+  {
+    side: 1,
+    from: 605,
+    to: 620,
+    kind: 'mesh',
+    base: 0.45,
+    paint: RED_BROWN,
     turn: [null, [5.4, 12]],
   },
   {
     side: 1,
     from: 638,
-    to: 668,
-    kind: 'white',
-    gates: [652],
+    to: 650,
+    kind: 'parkStone',
     turn: [[-5.7, 11.1], null],
   },
-  { side: 1, from: 668, to: 704, kind: 'mesh', turn: [null, [0, 12]] },
-  { side: 1, from: 800, to: 824, kind: 'mesh', turn: [[0, 8.6], null] },
-  { side: 1, from: 824, to: 848, kind: 'stone', gates: [838] },
+  { side: 1, from: 650, to: 668, kind: 'white', gates: [660] },
+  { side: 1, from: 668, to: 692, kind: 'mesh' },
+  // The little park with the cobble piers.
+  { side: 1, from: 692, to: 704, kind: 'parkStone', turn: [null, [0, 12]] },
+  // Old wire on rusty posts, most of it overgrown.
   {
     side: 1,
-    from: 848,
+    from: 800,
     to: 878,
-    kind: 'iron',
-    gates: [866],
-    turn: [null, [0, 12]],
-  },
-  {
-    side: -1,
-    from: 237,
-    to: 261,
     kind: 'mesh',
+    paint: RED_BROWN,
     turn: [
-      [0, 12],
+      [0, 8.6],
       [0, 12],
     ],
   },
+  { side: -1, from: 231, to: 241, kind: 'mesh', paint: DARK_GREEN },
+  // A vegetable plot behind netting on wooden posts.
   {
     side: -1,
-    from: 279,
-    to: 319,
+    from: 241,
+    to: 261,
     kind: 'mesh',
-    base: true,
-    turn: [[0, 4.5], null],
+    paint: '#7d6e58',
+    turn: [null, [0, 12]],
   },
+  { side: -1, from: 280, to: 319, kind: 'iron', turn: [[-1, 4.5], null] },
   { side: -1, from: 319, to: 352, kind: 'stone', gates: [327, 346] },
   { side: -1, from: 352, to: 376, kind: 'mesh' },
   { side: -1, from: 376, to: 403, kind: 'white', gates: [388] },
@@ -207,11 +241,13 @@ export const FENCES: FenceRun[] = [
   {
     side: -1,
     from: 633,
-    to: 657,
-    kind: 'iron',
-    gates: [647],
+    to: 645,
+    kind: 'mesh',
+    base: 0.8,
+    paint: '#6f5a4a',
     turn: [[-8, 11.9], null],
   },
+  { side: -1, from: 645, to: 657, kind: 'iron', gates: [647] },
   {
     side: -1,
     from: 657,
@@ -245,7 +281,7 @@ export const FENCES: FenceRun[] = [
     kind: 'mesh',
     base: 0.6,
     paint: DARK_GREEN,
-    turn: [null, [-0.1, 5.9]],
+    turn: [null, [-5.6, 12.6]],
   },
   // Past the lane: a low old wall with red-brown mesh frames, the gate to the house in it.
   {
@@ -279,8 +315,9 @@ export const FENCES: FenceRun[] = [
     side: -1,
     from: 812,
     to: 842,
-    kind: 'iron',
-    gates: [823],
+    kind: 'mesh',
+    base: 0.2,
+    paint: RED_BROWN,
     turn: [
       [0, 12],
       [0, 12],
@@ -298,13 +335,15 @@ export const HEDGES: [
   number,
   'bush' | 'cypress' | 'clipped',
 ][] = [
-  [1, 232, 262, 'bush'],
+  [1, 232, 250, 'bush'],
   [1, 282, 309, 'clipped'],
   [1, 312, 340, 'bush'],
   [1, 453, 478, 'clipped'],
   [1, 550, 583, 'cypress'],
-  [1, 669, 703, 'clipped'],
-  [1, 801, 823, 'bush'],
+  [1, 607, 618, 'cypress'],
+  [1, 640, 649, 'bush'],
+  [1, 669, 691, 'clipped'],
+  [1, 836, 876, 'bush'],
   [-1, 303, 318, 'bush'],
   [-1, 353, 375, 'cypress'],
   [-1, 497, 515, 'bush'],

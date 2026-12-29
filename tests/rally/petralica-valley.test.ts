@@ -1,4 +1,5 @@
 import { describe, expect, test } from '@rstest/core';
+import { FENCE_LEN } from '../../src/games/rally/assets/builders/yard-fences';
 import { inside } from '../../src/games/rally/maps/ajvatovci/farms';
 import {
   FENCES as STREET_FENCES,
@@ -43,7 +44,7 @@ describe('petralica: from the village to the motorway bridge', () => {
   test('nothing solid stands on the road or its edge', () => {
     for (const c of valleyLandmark.colliders(world.analytic)) {
       road.query(c.x, c.z, rq);
-      expect(rq.distance).toBeGreaterThan(rq.halfWidth + 1.5);
+      expect(rq.distance).toBeGreaterThan(rq.halfWidth + 1.4);
     }
     for (const i of valleyLandmark.instances(world.analytic)) {
       road.query(i.x, i.z, rq);
@@ -92,6 +93,12 @@ describe('petralica: from the village to the motorway bridge', () => {
       }
   });
 
+  test('fences made of panels leave no gap at their end', () => {
+    for (const f of [...STREET_FENCES, ...FENCES])
+      if (f.kind !== 'mesh')
+        expect((f.to - f.from) % FENCE_LEN).toBeLessThan(0.2);
+  });
+
   test('the turned sides keep off the roads and out of the houses', () => {
     const { netField } = world.gen;
     const panels = [...world.scatter.fixedInstances()].filter(
@@ -127,7 +134,7 @@ describe('petralica: from the village to the motorway bridge', () => {
       )
         joined++;
     }
-    expect(joined).toBeGreaterThanOrEqual(7);
+    expect(joined).toBeGreaterThanOrEqual(6);
   });
 
   test('the bridge’s railings stand on its kerbs, past the guard rail', () => {

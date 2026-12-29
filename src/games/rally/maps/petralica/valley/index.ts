@@ -5,6 +5,7 @@ import type { TerrainSampler } from '../../../world/heightfield';
 import type { Landmark } from '../../../world/landmarks';
 import type { ScatterInstance } from '../../../world/scatter';
 import { inside } from '../../ajvatovci/farms';
+import { roofRise } from '../../ajvatovci/farms/models';
 import { fencePanels, meshColliders } from '../ginovci/fences';
 import {
   FENCE_T,
@@ -14,7 +15,7 @@ import {
   wellInside,
 } from '../ginovci/layout';
 import { villageHouses } from '../village';
-import { buildValley } from './build';
+import { buildValley, driveHouseFit } from './build';
 import {
   APRON,
   BED,
@@ -23,6 +24,7 @@ import {
   BRIDGE,
   built,
   DRIVE,
+  DRIVE_HOUSES,
   FENCES,
   GARDENS,
   GATE,
@@ -118,9 +120,10 @@ export const valleyLandmark: Landmark = {
 
   occupies: (x, z, m) =>
     built(x, z, m) ||
+    DRIVE_HOUSES.some(({ b }) => inside(b, x, z, m + 0.5)) ||
     (m > 0.4 && TREES.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < m + 0.8)),
 
-  replaces: () => false,
+  replaces: (b) => DRIVE_HOUSES.some((h) => h.b.id === b.id),
 
   surfaceAt: (x, z) => (nearPolygon(NEW_APRON, x, z, 0) ? 'tarmac' : undefined),
 
@@ -137,6 +140,18 @@ export const valleyLandmark: Landmark = {
 
   colliders: (ground) => {
     const out = meshColliders(FENCES, ground);
+    for (const { b, m } of DRIVE_HOUSES)
+      out.push({
+        kind: 'box',
+        x: b.x,
+        z: b.z,
+        y: driveHouseFit(b, ground).base - 0.5,
+        h: b.h + roofRise(b, m) + 0.5,
+        hx: b.w / 2,
+        hz: b.d / 2,
+        rot: -b.angle,
+        r: Math.hypot(b.w / 2, b.d / 2),
+      });
     /** A box on the ground, `yaw` as the stage runs at `s` plus `turn`. */
     const box = (
       s: number,

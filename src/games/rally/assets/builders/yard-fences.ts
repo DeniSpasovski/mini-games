@@ -8,8 +8,9 @@ import type { AssetBuilder } from '../types';
  * Street fronts of the house plots in a North Macedonian town (`yard_fence`): 3 m panels along local X, the street on
  * +Z, set end to end by world/v2/yards.ts. A concrete plinth under a steel railing is the usual one; rendered walls,
  * bare hollow block, boards, and the double gate of the drive. Ginovci's street (maps/petralica/ginovci) adds iron
- * railings on a kerb, stone-faced plinths, blue sheet gates and a low block wall with firewood behind its slats. The
- * foot runs 0.6 m into the ground, so panels step down a slope without a gap.
+ * railings on a kerb, stone-faced plinths, blue sheet gates, a low block wall with firewood behind its slats, a
+ * park's cobble piers with rusty bars and a wall of pink block with flowers on it. The foot runs 0.6 m into the
+ * ground, so panels step down a slope without a gap.
  */
 
 /** Length of a panel (m). */
@@ -30,6 +31,8 @@ export const STREET_FENCE = {
   stone: 11,
   blueGate: 12,
   firewood: 13,
+  parkStone: 14,
+  rose: 15,
 } as const;
 /** The gate of each kind of fence. */
 export const FENCE_GATE = {
@@ -171,6 +174,43 @@ function woodWall(rng: Rng, near: boolean, far: boolean): BufferGeometry[] {
   return p;
 }
 
+const RUST = '#6b3c2f';
+const ROSE = '#84625c';
+
+/** A wall of pink split block between low piers, boxes of flowers along its top. */
+function roseWall(rng: Rng, near: boolean): BufferGeometry[] {
+  const L = FENCE_LEN;
+  const p = [
+    box(L, 0.8 + FOOT, 0.2, 0, -FOOT, 0, ROSE, rng),
+    box(L, 0.05, 0.26, 0, 0.8, 0, '#6e534e'),
+    box(0.4, 1.3 + FOOT, 0.4, -L / 2, -FOOT, 0, ROSE, rng),
+    box(0.46, 0.06, 0.46, -L / 2, 1.3, 0, '#6e534e'),
+  ];
+  if (near)
+    for (let y = 0.2; y < 0.8; y += 0.2)
+      p.push(box(L, 0.012, 0.206, 0, y, 0, '#9c7c75'));
+  for (const x of [-0.75, 0, 0.75]) {
+    p.push(
+      box(0.6, 0.14, 0.18, x, 0.85, 0, '#6f4a35'),
+      box(0.56, 0.12, 0.2, x, 0.98, 0, '#4c6b34', rng),
+    );
+    if (near)
+      for (let i = 0; i < 9; i++)
+        p.push(
+          box(
+            0.07,
+            0.06,
+            0.07,
+            x + rng.range(-0.26, 0.26),
+            1.02 + rng.range(0, 0.1),
+            rng.range(-0.1, 0.1),
+            rng.pick(['#b3202c', '#c43a4a', '#e8e3dc']),
+          ),
+        );
+  }
+  return p;
+}
+
 /** The fences of `STREET_FENCE`. */
 function streetFence(
   variant: number,
@@ -197,6 +237,18 @@ function streetFence(
     );
   };
   if (variant === STREET_FENCE.firewood) return woodWall(rng, near, far);
+  if (variant === STREET_FENCE.rose) return roseWall(rng, near);
+  if (variant === STREET_FENCE.parkStone) {
+    p.push(
+      box(L, FOOT + 0.05, 0.3, 0, -FOOT, 0, PLINTH),
+      ...stones(-L / 2, L, 0.05, 0.36, 0.3, near, rng),
+      box(L, 0.05, 0.34, 0, 0.41, 0, '#a8a297'),
+      box(0.42, FOOT + 0.05, 0.42, -L / 2, -FOOT, 0, PLINTH),
+      ...stones(-L / 2 - 0.2, 0.4, 0.05, 1.15, 0.4, near, rng),
+    );
+    railing(0.44, 1.1, RUST, -L / 2 + 0.22);
+    return p;
+  }
   if (variant === STREET_FENCE.stone) {
     p.push(
       box(L, FOOT + 0.05, 0.24, 0, -FOOT, 0, PLINTH),
@@ -249,6 +301,8 @@ export const FENCE_CORNER = {
   greenIron: 4,
   /** (the gate post beside it) */
   firewood: 5,
+  parkStone: 6,
+  rose: 7,
 } as const;
 
 /**
@@ -264,6 +318,16 @@ export const fenceCorner: AssetBuilder = ({ variant, seed, lod }) => {
     p.push(box(0.27, 1.64 + deep, 0.27, 0, -deep, 0, '#a19e97', rng));
   else if (variant === FENCE_CORNER.firewood)
     p.push(box(0.3, 1.95 + deep, 0.3, 0, -deep, 0, '#a7a196', rng));
+  else if (variant === FENCE_CORNER.rose)
+    p.push(
+      box(0.44, 1.32 + deep, 0.44, 0, -deep, 0, ROSE, rng),
+      box(0.5, 0.06, 0.5, 0, 1.32, 0, '#6e534e'),
+    );
+  else if (variant === FENCE_CORNER.parkStone)
+    p.push(
+      box(0.44, deep + 0.05, 0.44, 0, -deep, 0, PLINTH),
+      ...stones(-0.21, 0.42, 0.05, 1.18, 0.42, near, rng),
+    );
   else if (variant === FENCE_CORNER.white)
     p.push(
       box(0.32, 1.5 + deep, 0.32, 0, -deep, 0, PLINTH, rng),

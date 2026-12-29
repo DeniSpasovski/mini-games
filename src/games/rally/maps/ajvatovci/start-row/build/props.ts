@@ -59,6 +59,8 @@ export interface FenceOptions {
   /** Post paint (default galvanised grey). */
   post?: string;
   postTop?: number;
+  /** Half a square post's width (m, default 0.035). */
+  half?: number;
   /** Square posts instead of round. */
   square?: boolean;
   /** Posts spread evenly over the run (ends included) instead of every 2.5 m. */
@@ -138,11 +140,12 @@ export function meshFence(
   const color = o.post ?? '#8d9296';
   for (const at of spots) {
     const y = lift ? lift(at.x, at.y) : 0;
+    const half = o.half ?? 0.035;
     if (o.square)
       f.box(
         'paint',
-        [at.x - 0.035, y, at.y - 0.035],
-        [at.x + 0.035, y + postTop, at.y + 0.035],
+        [at.x - half, y, at.y - half],
+        [at.x + half, y + postTop, at.y + half],
         color,
         {
           bottom: false,

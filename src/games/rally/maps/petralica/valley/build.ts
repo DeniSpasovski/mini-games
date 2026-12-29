@@ -1,6 +1,8 @@
 import { Color, type Group } from 'three';
+import type { TerrainSampler } from '../../../world/heightfield';
 import type { World } from '../../../world/world';
 import { mapSeason } from '../../shared/climate';
+import type { BuildingDef } from '../../shared/types';
 import { fitOf } from '../../ajvatovci/farms';
 import { buildFarm } from '../../ajvatovci/farms/build';
 import { Local } from '../../ajvatovci/hilltop/build/shapes';
@@ -13,6 +15,7 @@ import { bridge, deckOf } from './bridge';
 import { looseGround } from './ground';
 import {
   beside,
+  DRIVE_HOUSES,
   FENCES,
   GATE,
   HEAP,
@@ -33,6 +36,16 @@ const WHITE = new Color().setRGB(1.25, 1.24, 1.18);
 
 const tile = (x: number, z: number) =>
   `${Math.floor(x / 128)},${Math.floor(z / 128)}`;
+
+/** The floor of a house on the drive and the foot of its plinth (y): dug into the slope behind, so that no tall plinth stands to the drive. */
+export function driveHouseFit(
+  b: BuildingDef,
+  ground: TerrainSampler,
+): { base: number; foot: number } {
+  const { base, foot } = fitOf(b, ground);
+  const low = Math.min(base, ground.height(b.x, b.z) - 0.4);
+  return { base: low, foot: foot + base - low };
+}
 
 export function* buildValley(world: World): Generator<void, Group> {
   const ground = world.analytic;
@@ -101,6 +114,21 @@ export function* buildValley(world: World): Generator<void, Group> {
       b,
       { kind: 'barn', walls: '#a9a7a0', roof: '#a6dcf5' },
       { front: 1, foot, ground: () => 0, free: () => true },
+    );
+  }
+  for (const { b, m } of DRIVE_HOUSES) {
+    const { base, foot } = driveHouseFit(b, ground);
+    const [c, s] = [Math.cos(b.angle), Math.sin(b.angle)];
+    buildFarm(
+      new Local(bucket, tile(b.x, b.z), { x: b.x, z: b.z, yaw: b.angle }, base),
+      b,
+      m,
+      {
+        front: 1,
+        foot,
+        ground: (x, z) => lift(b.x + x * c - z * s, b.z + x * s + z * c) - base,
+        free: () => true,
+      },
     );
   }
   heap(at(HEAP.s, HEAP.t), HEAP.r, HEAP.h, '#a5714f');

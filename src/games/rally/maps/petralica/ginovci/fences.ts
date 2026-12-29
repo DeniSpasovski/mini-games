@@ -32,6 +32,8 @@ const PANEL: Record<
   block: [FENCE.block[0], STREET_FENCE.blueGate],
   white: [FENCE.railing[2], FENCE_GATE.railing],
   firewood: [STREET_FENCE.firewood, FENCE_GATE.railing],
+  parkStone: [STREET_FENCE.parkStone, FENCE_GATE.railing],
+  rose: [STREET_FENCE.rose, FENCE_GATE.railing],
 };
 
 /** A panel every 3 m, its front to the road. */
@@ -198,6 +200,7 @@ export function meshFences(
         baseColor: old ? '#a89f92' : undefined,
         post: run.paint ?? (run.base ? '#2f5f45' : '#c6c1b6'),
         rail: run.paint,
+        ...(run.piers && { post: run.piers, half: 0.14, postTop: 1.5 }),
         square: true,
         even: true,
         lift,
