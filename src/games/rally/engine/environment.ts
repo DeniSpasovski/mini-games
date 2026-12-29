@@ -776,6 +776,8 @@ export class Environment {
     s.shadow.bias = -0.0004;
     s.shadow.normalBias = 0.04;
     s.shadow.radius = quality.shadowRadius;
+    // (here, before any shader is built: three's shader keys hold the filter, so a later one builds every lit shader again)
+    s.shadow.filterNode = (gpuBackend()?.sunFilter ?? null) as never;
     s.target = this.target;
     scene.add(s, this.target);
 
