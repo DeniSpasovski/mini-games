@@ -4,6 +4,7 @@ import {
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   RepeatWrapping,
+  NoColorSpace,
   SRGBColorSpace,
   type Material,
   type Matrix4,
@@ -556,12 +557,14 @@ function lensRegion(
 /**
  * A part that keeps the source model's own texture and UVs (scripts/car-model/glb-src-parts.py): material name
  * `src:<kind>:<file in public/models/cars/>`. `int` = the sheet as it is (seat fabric, cockpit), matt, back faces dark; `shell` (no file) = dark plastic;
- * `lamp` = head lamp: the sheet, its bright neutral pixels glow with the lights on (`headLamp`); `tail` = brake lamp (setBrake): the red pixels glow, the bright neutral ones light in reverse
+ * `lamp` = head lamp: the sheet, its bright neutral pixels glow with the lights on (`headLamp`; `src:lamp:<file>:mirror` = a
+ * sheet of polished reflectors: metal where it is neutral, coloured pixels such as an amber indicator stay plastic); `tail` = brake lamp (setBrake): the red pixels glow, the bright neutral ones light in reverse
  * (`src:tail:<file>:<x>,<y>` = only the lens around that sheet pixel, when the clear ribbed trim behind the red cover must stay dark). The maps
  * stay dark until the sheet has loaded. Alpha comes from the sheet (clear lens areas show the reflector behind them).
  */
 function srcPart(name: string): Material {
   const [, kind, file, seedText] = name.split(':');
+  // Tail lamps only; a head lamp's fourth field is `mirror`.
   const seed = seedText?.split(',').map(Number) as [number, number] | undefined;
   // Closed back of an open source shell (glb-src-parts.py `shells`): dark plastic.
   if (kind === 'shell')
@@ -601,6 +604,10 @@ function srcPart(name: string): Material {
     return mat;
   }
   const glow = blank('#000');
+  const mirror = kind === 'lamp' && seedText === 'mirror';
+  // `mirror`: the metalness of each sheet pixel (the metalness map's blue channel).
+  const metal = mirror ? blank('#000') : undefined;
+  if (metal) metal.colorSpace = NoColorSpace; // data, not colour
   const reverseGlow = kind === 'tail' ? blank('#000') : undefined;
   const running = kind === 'tail' && RUNNING_BODY.has(file);
   const clear = kind === 'tail' && CLEAR_INTERIOR.has(file);
@@ -614,6 +621,18 @@ function srcPart(name: string): Material {
       g.clearRect(0, 0, SRC_SIZE, SRC_SIZE);
       g.drawImage(img, 0, 0, SRC_SIZE, SRC_SIZE);
       const px = g.getImageData(0, 0, SRC_SIZE, SRC_SIZE).data;
+      if (metal) {
+        const gm = (metal.image as HTMLCanvasElement).getContext('2d')!;
+        const out = gm.createImageData(SRC_SIZE, SRC_SIZE);
+        for (let n = 0; n < SRC_SIZE * SRC_SIZE; n++) {
+          const [r, gr, b] = [px[n * 4], px[n * 4 + 1], px[n * 4 + 2]];
+          const coloured = Math.max(r, gr, b) - Math.min(r, gr, b) >= 60;
+          out.data.fill(coloured ? 40 : 235, n * 4, n * 4 + 3);
+          out.data[n * 4 + 3] = 255;
+        }
+        gm.putImageData(out, 0, 0);
+        metal.needsUpdate = true;
+      }
       const skip = HOT_SKIP[file] ?? [];
       // A bulb / LED hot spot: a pale pink pixel of the photo the sheet was made from.
       const hotSpot = (n: number): boolean => {
@@ -730,14 +749,16 @@ function srcPart(name: string): Material {
     emissiveIntensity: clear ? 0.02 : kind === 'tail' ? 0.35 : 0.5,
     transparent: true,
     side: DoubleSide,
-    roughness: 0.16,
-    metalness: 0.1,
+    roughness: mirror ? 0.12 : 0.16,
+    metalness: mirror ? 1 : 0.1,
+    metalnessMap: metal ?? null,
     clearcoat: 1,
     clearcoatRoughness: 0.05,
   });
   // The glow map is painted once the sheet has loaded: `CarModel` builds the lamp halos after that.
   m.userData.lampLoaded = loaded;
-  if (kind !== 'tail') return headLamp(m, 6);
+  // A polished reflector's shading would burn out at a painted lamp's level.
+  if (kind !== 'tail') return headLamp(m, mirror ? 3 : 6);
   m.userData.reverseHalo = REVERSE_HALO.has(file);
   m.userData.srcUv = REVERSE_HALO.has(file);
   lamp(
