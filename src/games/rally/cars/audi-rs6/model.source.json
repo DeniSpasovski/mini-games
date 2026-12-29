@@ -6,7 +6,7 @@
   "scale": 1.0,
   "offset": [0, 0.0025, -0.277],
   "groundAtMin": false,
-  "targetTriangles": 98500,
+  "targetTriangles": 96950,
   "creaseDeg": 40,
   "wheels": {
     "$comment": "the wheels are separate nodes (dropped below) - nothing to cut",
@@ -106,20 +106,6 @@
         "y": [0, 0.6],
         "z": [-3, -2.0],
         "material": "brakestrip"
-      },
-      {
-        "node": "Object_2244",
-        "x": [0.4, 0.62],
-        "y": [0.82, 0.865],
-        "z": [-3, -2.0],
-        "material": "reverselamp"
-      },
-      {
-        "node": "Object_2244",
-        "x": [-0.62, -0.4],
-        "y": [0.82, 0.865],
-        "z": [-3, -2.0],
-        "material": "reverselamp"
       },
       {
         "node": "Object_2244",
@@ -243,7 +229,6 @@
       "brakecover",
       "interior:2s",
       "logo",
-      "reverselamp",
       "brakestrip"
     ],
     "drop": ["logo"],
@@ -255,7 +240,6 @@
       "trim",
       "lenscover",
       "brakecover",
-      "reverselamp",
       "brakestrip"
     ],
     "maxTriangles": {
@@ -292,6 +276,38 @@
         "node": "Object_2244",
         "z": [0, 3],
         "material": "src:lamp:audi_rs6_lamps.png"
+      },
+      {
+        "$comment": "reversing lamp: the ribbed panel with ten modules in the tailgate's lower lamp half",
+        "node": "Object_2244",
+        "x": [0.4, 0.612],
+        "y": [0.815, 0.858],
+        "z": [-3, -2.0],
+        "whole": true,
+        "material": "src:reverse:audi_rs6_lamps.png"
+      },
+      {
+        "$comment": "reversing lamp: the ribbed panel with ten modules in the tailgate's lower lamp half",
+        "node": "Object_2244",
+        "x": [-0.612, -0.4],
+        "y": [0.815, 0.858],
+        "z": [-3, -2.0],
+        "whole": true,
+        "material": "src:reverse:audi_rs6_lamps.png"
+      },
+      {
+        "node": "Object_2244",
+        "z": [-3, -2.0],
+        "x": [0.3, 0.62],
+        "y": [0.82, 0.865],
+        "material": "src:tail:audi_rs6_lamps.png"
+      },
+      {
+        "node": "Object_2244",
+        "z": [-3, -2.0],
+        "x": [-0.62, -0.3],
+        "y": [0.82, 0.865],
+        "material": "src:tail:audi_rs6_lamps.png"
       },
       {
         "node": "Object_2244",
