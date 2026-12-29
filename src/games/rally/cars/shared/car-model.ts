@@ -1091,8 +1091,7 @@ export class CarModel {
         const mat = bonnetNumberMaterial(
           bonnet,
           badge.number,
-          // A pearl coat's sky glare would wash the digits out.
-          this.livery.finish === 'matte' || this.livery.finish === 'pearl',
+          this.livery.finish === 'matte',
         );
         if (this.dirtyBody) dirtyCar(mat); // see-through, so `setDirtyBody` leaves it out
         const g = buildBonnetNumberGeometry(targets, bonnet);

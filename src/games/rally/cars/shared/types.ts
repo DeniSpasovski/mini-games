@@ -155,8 +155,8 @@ export interface CarModelDef {
   glass?: { color: number; opacity: number };
   /** The cockpit as modelled: with it (and see-through glass) the car gets its crew (game/car-crew.ts). */
   cockpit?: Cockpit;
-  /** Paint finish: 'satin' = old weathered paint (rough, thin clearcoat), 'pearl' = pearl coat. Default 'gloss'. */
-  paintFinish?: 'gloss' | 'satin' | 'pearl';
+  /** Paint finish: 'satin' = old weathered paint (rough, thin clearcoat). Default 'gloss'. */
+  paintFinish?: 'gloss' | 'satin';
   /**
    * Car-specific rim + caliper geometry (axis X, outer face +X, see buildWheelGeometries). The returned `tire` is
    * ignored: every tyre comes from cars/shared/tyre-mesh.ts (size + tread per compound).

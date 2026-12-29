@@ -10,7 +10,7 @@ import { zastavaRallyAtlas } from './paint';
 
 const FRONT: AxleDef = {
   z: 0.98,
-  track: 1.42,
+  track: 1.455,
   spring: 34000,
   bump: 2500,
   rebound: 3900,
@@ -24,7 +24,7 @@ const FRONT: AxleDef = {
 
 const REAR: AxleDef = {
   z: -1.37,
-  track: 1.42,
+  track: 1.47,
   spring: 27000,
   bump: 2100,
   rebound: 3300,
@@ -194,27 +194,29 @@ export const zastavaRally: CarDef = {
       {
         name: 'Rally stripes',
         base: '#eeebe4',
-        finish: 'pearl',
+        finish: 'metallic',
         design: 'own',
         bonnetNumber: BONNET_NUMBER,
       },
       {
         name: 'Pearl white',
         base: '#eeebe4',
-        finish: 'pearl',
+        finish: 'metallic',
       },
       { name: 'Signal red', base: '#b01c1c' },
       { name: 'English green', base: '#004225' },
-      { name: 'Dark blue', base: '#1b2b4f' },
+      { name: 'Dark blue', base: '#1b2b4f', finish: 'metallic' },
       {
         name: 'Rally stripes on blue',
         base: '#151e45',
+        finish: 'metallic',
         design: 'own',
         bonnetNumber: BONNET_NUMBER,
       },
       {
         name: 'Blue and teal shards',
         base: '#f0efeb',
+        finish: 'metallic',
         design: 'shards',
         rim: '#e4e5e7',
         bonnetNumber: BONNET_NUMBER,

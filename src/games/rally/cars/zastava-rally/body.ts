@@ -49,7 +49,7 @@ import { uvFlap, uvRed, uvSteel, uvStrip } from './paint';
 /**
  * Zastava 101 Rally Edition: the road car's shell (cars/zastava-101/body.ts, so its fixes carry over) with the rally
  * kit on it - wide bolt-on arches, air dam, splitter and canards, side skirts, diffuser and twin exhaust, rear wing,
- * the round-lamp nose with four covered driving lamps, vents, roof scoop, roll cage, bucket seats and mud flaps.
+ * the round-lamp nose with four driving lamps, vents, roof scoop, roll cage, bucket seats and mud flaps.
  * Model space as the road car: +X left, +Y up from the ground, +Z forward.
  */
 
@@ -235,8 +235,6 @@ interface Kit {
   lining: Soup;
   carbon: Soup;
   chromeSoup: Soup;
-  /** White, unpainted: the driving lamps' covers. */
-  white: Soup;
   lens: Soup;
   trimParts: BufferGeometry[];
   cage: BufferGeometry[];
@@ -1038,9 +1036,10 @@ function nosePlane(): Plane {
 }
 const noseZ = (y: number) => B.Z_TIP - B.noseSetback(y);
 
-/** A driving lamp under its white cover, facing forward with its rim at z. */
+/** A driving lamp facing forward with its rim at z: black bowl, chrome ring, reflector, shielded bulb, clear glass. */
 function spotLamp(k: Kit, x: number, y: number, z: number): void {
   const pl = plane([x, y, z], [1, 0, 0], [0, 1, 0], [0, 0, 1]);
+  const R = 0.078;
   const bowl = Array.from({ length: 7 }, (_, i): P2 => {
     const t = (i / 6) * (Math.PI / 2);
     return [0.03 + 0.056 * Math.sin(t), -0.095 + 0.06 * (1 - Math.cos(t))];
@@ -1051,20 +1050,90 @@ function spotLamp(k: Kit, x: number, y: number, z: number): void {
     [0.086, -0.012],
     [0.089, -0.01],
     [0.089, -0.002],
-    [0.085, 0],
+    [0.086, 0],
   ]);
-  lathe(k.white, pl, 0, 0, [
-    [0.0865, -0.006],
-    [0.0875, 0.004],
-    [0.0855, 0.0105],
-    [0.08, 0.0145],
-    [0.072, 0.0155],
-    [0.068, 0.0135],
-    [0.064, 0.0145],
-    [0.045, 0.0185],
-    [0.022, 0.021],
-    [0, 0.0215],
+  lathe(k.chromeSoup, pl, 0, 0, [
+    [0.087, -0.002],
+    [0.0868, 0.005],
+    [0.0845, 0.009],
+    [0.0815, 0.009],
+    [0.079, 0.006],
+    [R, 0.001],
   ]);
+  reflector(k, pl, 0, 0, R, 0.062);
+  lampGlass(k, pl, 0, 0, R, 0.014, 14);
+}
+
+/** A lamp's inside at (a, b) of a plane: a parabola `deep` m deep with a dark socket, the bulb and its chrome shield. */
+function reflector(
+  k: Kit,
+  n: Plane,
+  a: number,
+  b: number,
+  R: number,
+  deep: number,
+): void {
+  lathe(
+    k.headDish,
+    n,
+    a,
+    b,
+    Array.from({ length: 11 }, (_, i): P2 => {
+      const r = lerp(R, 0.013, i / 10);
+      return [r, 0.003 - deep * (1 - (r / R) ** 2)];
+    }),
+  );
+  const back = 0.004 - deep;
+  lathe(k.trim, n, a, b, [
+    [0.014, back],
+    [0, back],
+  ]);
+  k.lights.push(bulb(n, a, b, back + 0.018, 0.009));
+  lathe(
+    k.chromeSoup,
+    n,
+    a,
+    b,
+    [
+      [0.0125, back + 0.02],
+      [0.0125, back + 0.029],
+      [0.009, back + 0.034],
+      [0, back + 0.0355],
+    ],
+    20,
+  );
+}
+
+/** A lamp's glass at (a, b) of a plane: domed `rise` m, with vertical flutes moulded in. */
+function lampGlass(
+  k: Kit,
+  n: Plane,
+  a: number,
+  b: number,
+  R: number,
+  rise: number,
+  flutes: number,
+): void {
+  const dome = (x: number, y: number, i: number) =>
+    0.004 +
+    rise * (1 - Math.min(1, (x * x + y * y) / (R * R))) -
+    (i % 2 ? 0.0011 : 0);
+  k.lens.grid(
+    Array.from({ length: flutes + 1 }, (_, i) => {
+      const x = lerp(-R, R, i / flutes) * 0.9995;
+      const h = Math.sqrt(R * R - x * x);
+      return Array.from({ length: 11 }, (_, j) => {
+        const y = lerp(-h, h, j / 10);
+        const d = dome(x, y, i);
+        return vtx(
+          ...(n.o.map(
+            (o, c) => o + n.a[c] * (a + x) + n.b[c] * (b + y) + n.n[c] * d,
+          ) as V3),
+        );
+      });
+    }),
+    n.n,
+  );
 }
 
 /** Round headlamp at (a, b) of the nose: bucket, chrome ring, reflector, shielded bulb, fluted glass. */
@@ -1084,57 +1153,8 @@ function headlamp(k: Kit, n: Plane, a: number, b: number): void {
     [0.0755, 0.009],
     [R, 0.002],
   ]);
-  // A deep parabola with a dark socket in the middle.
-  lathe(
-    k.headDish,
-    n,
-    a,
-    b,
-    Array.from({ length: 11 }, (_, i): P2 => {
-      const r = lerp(R, 0.013, i / 10);
-      return [r, 0.003 - 0.05 * (1 - (r / R) ** 2)];
-    }),
-  );
-  lathe(k.trim, n, a, b, [
-    [0.014, -0.046],
-    [0, -0.046],
-  ]);
-  k.lights.push(bulb(n, a, b, -0.028, 0.009));
-  lathe(
-    k.chromeSoup,
-    n,
-    a,
-    b,
-    [
-      [0.0125, -0.026],
-      [0.0125, -0.017],
-      [0.009, -0.012],
-      [0, -0.0105],
-    ],
-    20,
-  );
-  // The glass: domed, with vertical flutes moulded in.
-  const flutes = 26;
-  const dome = (x: number, y: number, i: number) =>
-    0.004 +
-    0.012 * (1 - Math.min(1, (x * x + y * y) / (R * R))) -
-    (i % 2 ? 0.0011 : 0);
-  k.lens.grid(
-    Array.from({ length: flutes + 1 }, (_, i) => {
-      const x = lerp(-R, R, i / flutes) * 0.9995;
-      const h = Math.sqrt(R * R - x * x);
-      return Array.from({ length: 11 }, (_, j) => {
-        const y = lerp(-h, h, j / 10);
-        const d = dome(x, y, i);
-        return vtx(
-          ...(n.o.map(
-            (o, c) => o + n.a[c] * (a + x) + n.b[c] * (b + y) + n.n[c] * d,
-          ) as V3),
-        );
-      });
-    }),
-    n.n,
-  );
+  reflector(k, n, a, b, R, 0.05);
+  lampGlass(k, n, a, b, R, 0.012, 26);
 }
 
 function nose(k: Kit): void {
@@ -1528,7 +1548,6 @@ export function buildZastavaRallyBody(): {
     lining: new Soup(),
     carbon: new Soup(),
     chromeSoup: new Soup(),
-    white: new Soup(),
     lens: new Soup(),
     trimParts: [],
     cage: [],
@@ -1562,7 +1581,7 @@ export function buildZastavaRallyBody(): {
     carbon: add(p.carbon, k.carbon.geometry(30)),
     lights: add(p.lights, ...k.lights),
     interior: add(p.interior, k.lining.geometry(40), ...k.interiorParts),
-    cage: add(p.cage, k.white.geometry(40), ...k.cage),
+    cage: add(p.cage, ...k.cage),
     chrome: add(p.chrome, k.chromeSoup.geometry(40), ...k.chrome),
     headReflector: add(p.headReflector, k.headDish.geometry(35)),
     lens: add(p.lens, k.lens.geometry(12)),
