@@ -6,6 +6,7 @@
  */
 import { BufferAttribute, BufferGeometry } from 'three';
 import type { Rng } from '../../../shared/rng';
+import { keptRoad } from '../engine/paving';
 import type { RoadMarking } from '../maps/shared/types';
 
 /** The atlas cells (4 x 3), in the bakes' order. A city's atlas has manholes and hatches in 2 and 3. */
@@ -53,6 +54,19 @@ export const COUNTRY_WEAR: readonly Wear[] = [
   { kind: 'pothole', size: box([0.35, 0.8], [0.4, 0.9]), every: 110 },
 ];
 
+/** A kept road's (`keptRoad`, a German state road on a race course): sealed cracks, and now and then a fill. */
+const KEPT_WEAR: readonly Wear[] = [
+  { kind: 'patch', size: box([0.6, 1.3], [1.5, 4]), every: 55 },
+  { kind: 'seal', size: box([0.6, 1], [5, 11]), every: 16, crack: true },
+  { kind: 'cross', size: box([2, 4], [0.5, 1]), every: 24, crack: true },
+  { kind: 'wander', size: box([1.2, 2.2], [3.5, 8]), every: 50, crack: true },
+];
+
+/** The wear a map's country roads get. */
+export function wearMix(): readonly Wear[] {
+  return keptRoad() ? KEPT_WEAR : COUNTRY_WEAR;
+}
+
 export interface WearSpot {
   kind: WearKind;
   s0: number;
@@ -80,7 +94,7 @@ export function countrySpots(
   climb: (s: number) => number = () => 1,
 ): WearSpot[] {
   const out: WearSpot[] = [];
-  for (const wear of COUNTRY_WEAR) {
+  for (const wear of wearMix()) {
     const times = (s: number) => (wear.crack ? climb(s) : 1);
     const every = (s: number) => wear.every / (density * times(s));
     for (

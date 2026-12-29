@@ -1,6 +1,11 @@
 import { expect, test } from '@rstest/core';
 import type { GameManifest } from '../src/portal/manifest';
-import { robotsTxt, sitemapUrls, sitemapXml } from '../src/portal/sitemap';
+import {
+  llmsTxt,
+  robotsTxt,
+  sitemapUrls,
+  sitemapXml,
+} from '../src/portal/sitemap';
 
 const BASE = 'https://games.deni.io/';
 const page = (id: string) => ({ id, entry: `${id}.ts`, title: id, label: id });
@@ -37,4 +42,17 @@ test('sitemap.xml and robots.txt point at the production site', () => {
   expect(robotsTxt(BASE)).toContain(
     'Sitemap: https://games.deni.io/sitemap.xml',
   );
+  expect(robotsTxt(BASE)).toContain('Content-Signal: search=yes, ai-train=no');
+});
+
+test('llms.txt names the author and lists released games only', () => {
+  const txt = llmsTxt(
+    [game('rally'), game('wip')],
+    [{ id: 'rally' }, { id: 'wip', hideInProd: true }],
+    BASE,
+    'Browser games',
+  );
+  expect(txt).toContain('Made by [Deni S.](https://deni.io/).');
+  expect(txt).toContain('- [rally](https://games.deni.io/games/rally/)');
+  expect(txt).not.toContain('wip');
 });
