@@ -46,7 +46,7 @@ function setUp() {
       b.geometry,
       b.material as MeshBasicMaterial,
       b,
-      null,
+      null!,
     );
   };
   return { draws, look };

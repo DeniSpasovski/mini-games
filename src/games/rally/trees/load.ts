@@ -239,6 +239,8 @@ export function warmTreeWorkers(): void {
 
 /** Ends the workers until the next load: idle ones never clean up, half a GB of the stage load's peak. */
 function endTreeWorkers(): void {
+  // (another load's jobs: it ends them itself)
+  if (pool?.busy) return;
   pool?.close();
   pool = null;
 }
