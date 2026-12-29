@@ -1,44 +1,99 @@
-// The quick part of the regular tests, for use while working: every test file that scripts/ci-shard-weights.json does not
-// list (under ~4 s of tests each). CI runs all of them.
-//   npm run test:fast                     -> every game and shared
-//   npm run test:fast -- tests/rally      -> one folder
-// Run a slow file you need by name:
+// The regular tests to run while working; CI runs all of them.
+//   npm run test:changed                  -> tests that reach a file this branch changed (since it left origin/main,
+//                                            uncommitted and new files too), plus the shared repo checks (tests/*.test.ts)
+//   npm run test:changed -- HEAD          -> the same for the uncommitted changes only (any commit or branch works)
+//   npm run test:fast                     -> every quick test
+//   npm run test:fast -- tests/rally      -> one folder's quick tests
+// Quick = not listed in scripts/ci-shard-weights.json. A slow test file runs only when it was changed itself; the others
+// the change reaches are printed, run one by name:
 //   npx rstest run --exclude 'integration-tests/**' --exclude '.claude/**' tests/rally/<file>.test.ts
 // A new slow test file joins the weights (steps in the header of scripts/ci-shards.mjs).
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { closure, RUN_ALL } from './ci-affected.mjs';
 import { testFiles, weightsFile } from './ci-shards.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
-// resolved like any import, so a worktree without its own node_modules uses the parent folder's
-const rstest = dirname(
-  createRequire(import.meta.url).resolve('@rstest/core/package.json'),
-);
-const folders = process.argv.slice(2);
-const slow = weightsFile();
-const files = testFiles(folders.length ? folders : ['tests']).filter(
-  (f) => !(f in slow),
-);
-// (no file filters would run every test)
-if (!files.length) {
-  console.error(
-    'test-fast: no quick test files there; run a slow one by name (header)',
+
+/** Files changed since `base` (a branch: since we left it), uncommitted and new ones too; repo-relative. */
+const changedSince = (base) => {
+  const git = (...args) =>
+    execFileSync('git', args, { cwd: root, encoding: 'utf8' })
+      .split('\n')
+      .filter(Boolean);
+  return [
+    ...git('diff', '--name-only', git('merge-base', base, 'HEAD')[0]),
+    ...git('ls-files', '--others', '--exclude-standard'),
+  ];
+};
+
+/**
+ * The regular test files a list of changed files can break: the ones that import a changed file (directly or not) or name
+ * it, and the shared repo checks. A config file can break every test.
+ */
+export const testsFor = (changed) => {
+  const all = testFiles(['tests']);
+  if (changed.some((f) => RUN_ALL.some((re) => re.test(f)))) return all;
+  const abs = new Set(changed.map((f) => resolve(root, f)));
+  // what a test reads from disk instead: the changed file by its path, a model by its folder in public/
+  const named = changed.flatMap((f) =>
+    f.startsWith('public/') ? [f, dirname(f)] : [f],
   );
-  process.exit(1);
-}
-const run = spawnSync(
-  process.execPath,
-  [
-    resolve(rstest, 'bin/rstest.js'),
-    'run',
-    '--exclude',
-    'integration-tests/**',
-    '--exclude',
-    '.claude/**',
-    ...files,
-  ],
-  { cwd: root, stdio: 'inherit' },
-);
-process.exit(run.status ?? 1);
+  return all.filter((t) => {
+    if (dirname(t) === 'tests') return true;
+    const file = resolve(root, t);
+    const text = readFileSync(file, 'utf8');
+    return (
+      named.some((f) => text.includes(f)) ||
+      [...closure(file)].some((f) => abs.has(f))
+    );
+  });
+};
+
+const main = (args) => {
+  const slow = weightsFile();
+  let files;
+  if (args[0] === '--changed') {
+    const changed = changedSince(args[1] ?? 'origin/main');
+    const reached = testsFor(changed);
+    files = reached.filter((f) => !(f in slow) || changed.includes(f));
+    const left = reached.filter((f) => !files.includes(f));
+    console.log(
+      `${changed.length} changed files, ${files.length} test files to run`,
+    );
+    if (left.length)
+      console.log(`Slow ones left to CI:\n  ${left.join('\n  ')}`);
+  } else
+    files = testFiles(args.length ? args : ['tests']).filter(
+      (f) => !(f in slow),
+    );
+  // (no file filters would run every test)
+  if (!files.length) {
+    console.error('No quick test files there; run a slow one by name (header)');
+    return 1;
+  }
+  // resolved like any import, so a worktree without its own node_modules uses the parent folder's
+  const rstest = dirname(
+    createRequire(import.meta.url).resolve('@rstest/core/package.json'),
+  );
+  const run = spawnSync(
+    process.execPath,
+    [
+      resolve(rstest, 'bin/rstest.js'),
+      'run',
+      '--exclude',
+      'integration-tests/**',
+      '--exclude',
+      '.claude/**',
+      ...files,
+    ],
+    { cwd: root, stdio: 'inherit' },
+  );
+  return run.status ?? 1;
+};
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
+  process.exit(main(process.argv.slice(2)));

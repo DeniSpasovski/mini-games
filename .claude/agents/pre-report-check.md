@@ -20,9 +20,8 @@ server URL.
    should be a one-line diff.
 2. **Format, lint, types.** `npm run check` (type check of `src`, `tests/` and `integration-tests/`, lint, Prettier on the
    whole repo: the same gate CI runs).
-3. **Tests.** In a cloud container (`CLAUDE_CODE_REMOTE=true`): `npm run test:fast` plus the test files for the code touched.
-   Leave the full `test:rally`, the integration playtests and the smoke test to CI on the PR; run one only to reproduce a CI
-   failure, or when it tests the thing that changed (physics: that stage's playtest).
+3. **Tests.** In a cloud container (`CLAUDE_CODE_REMOTE=true`): `npm run test:changed`, and nothing longer than AGENTS.md
+   "Checking a change" allows (CI on the PR runs the rest). A run the orchestrator reports on the same files counts: do not repeat it.
    Elsewhere: the script for each game touched (`npm run test:rally` / `test:hole` / `test:kaboom`, `test:shared` for portal /
    shared code), `npm run test:integration:rally` after physics or map changes (long), and, when rendering, shaders, loading, a
    map or a viewer changed and a dev server URL was given, `npm run test:smoke -- --base <url>`.

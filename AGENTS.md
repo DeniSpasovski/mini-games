@@ -9,15 +9,17 @@
   `npm run build -- --environment <id>` rebuilds one game (`portal` = portal files only)
 - `npm run build:test` - same, but the TEST cars / maps (`release.ts`) ship too (the Pages workflow's default)
 - `npm run preview` - preview the build
-- `npm run test:fast` - the quick test files only (`-- tests/rally` for one folder): use while working
+- `npm run test:changed` - the quick tests that reach what this branch changed (`-- HEAD` = uncommitted only): use while working
+- `npm run test:fast` - every quick test (`-- tests/rally` for one folder)
 - `npm run test` (rstest, `tests/` only; per game: `test:rally` / `test:hole` / `test:kaboom` / `test:click-click-connect`) · `npm run test:integration` (slow playtests in `integration-tests/<game>/`) · `npm run test:watch` · `npm run lint` (rslint) · `npm run format` (Prettier)
 - `npm run test:smoke -- --base http://localhost:<port>` - headless Chrome loads a rally stage + map / car viewer, fails on any console / WebGL error (`testing` skill)
-- `npm run check` - type check (`src`, `tests/`, `integration-tests/`; the build does not), lint and Prettier check: what the CI `shared` job gates on (a repeat run is cached)
+- `npm run check` - type check (`src`, `tests/`, `integration-tests/`; the build does not), lint and Prettier check: what the CI `shared` job gates on (side by side, a repeat run is cached; `-- types` = one part)
 - `npm run verify:rally -- --spot <id> [--vs <url of main's dev server>]` - evidence for a visual rally change: the spot's picture, console errors and frame cost, before | after (`--list` shows the spots; rally `DETAILS.md` -> Screenshots)
 
 ## Checking a change
 
-- While working: `npm run test:fast` plus the test files for the code you touched. `npm run check` before a push.
+- While working: `npm run test:changed`; it names the slow tests it leaves to CI, run one by name if it covers your change.
+  `npm run check` before a push.
 - In a cloud container (`CLAUDE_CODE_REMOTE=true`): leave the full `test:rally`, the integration playtests and the smoke test
   to CI on the draft PR, and say so in the report. Run one here only to reproduce a CI failure, or when it tests the thing you
   changed (physics: that stage's playtest).

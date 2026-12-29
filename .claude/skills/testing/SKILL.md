@@ -6,8 +6,12 @@ description: Where a test goes (tests/ vs integration-tests/<game>), which npm s
 # Testing layout
 
 Regular tests (`tests/`) are unit and content checks, integration tests are slow playtests. A few regular files are slow too
-(rally's whole folder takes about 11 minutes on 4 cores): `npm run test:fast` skips every file listed in
-`scripts/ci-shard-weights.json`, CI runs them all.
+(rally's whole folder takes about 11 minutes on 4 cores); those are listed in `scripts/ci-shard-weights.json`. The two
+commands for while you work skip them, CI runs them all:
+
+- `npm run test:changed`: the quick tests that import a file this branch changed (or name it), the shared repo checks, and
+  every test file you changed. It prints the slow ones it left out. `-- HEAD` = uncommitted changes only.
+- `npm run test:fast`: every quick test (`-- tests/<game>` for one folder).
 
 | Kind                                                       | Folder                       | Script                             |
 | ---------------------------------------------------------- | ---------------------------- | ---------------------------------- |
@@ -21,7 +25,7 @@ Regular tests (`tests/`) are unit and content checks, integration tests are slow
 | Kaboom bot playtests                                       | `integration-tests/kaboom/`  | `npm run test:integration:kaboom`  |
 | Browser smoke (each game's pages, console + WebGL)         | `scripts/smoke.mjs`          | `npm run test:smoke`               |
 
-`npm run test:fast` = the quick regular files (`-- tests/<game>` for one folder); `npm run test` = every regular test (no integration); `npm run test:integration` = every playtest.
+`npm run test` = every regular test (no integration); `npm run test:integration` = every playtest.
 
 ## Which folder?
 
@@ -41,7 +45,7 @@ Chrome on the SwiftShader GPU). A new script or folder needs a CI step in the sa
 **Shards**: the slow jobs are matrix jobs (rally tests 2 shards, rally integration 3, smoke 3 parts: stage drive, map viewer, the rest), so a run
 takes the longest slice. `scripts/ci-shards.mjs <i>/<n> <folder or files>` prints one shard's test files, balanced by the seconds in
 `scripts/ci-shard-weights.json` (a file it does not list counts 5 s, and still runs in exactly one shard; `tests/ci-shards.test.ts` checks
-that). A new slow test file: refresh the weights (steps in the script header), which also takes it out of `test:fast`. Locally `npm run test:rally` still runs everything.
+that). A new slow test file: refresh the weights (steps in the script header), which also takes it out of `test:changed` and `test:fast`. Locally `npm run test:rally` still runs everything.
 
 **Browser smoke** (`npm run test:smoke`, against `npm run dev:noreload`: HMR reloads from other sessions cause false failures;
 `--base <url>`, `--stage`, `--car`, `--games rally,hole`, `--renderer webgl|webgpu`, `--dist dist` for a build): drives a rally stage on autopilot, then loads
