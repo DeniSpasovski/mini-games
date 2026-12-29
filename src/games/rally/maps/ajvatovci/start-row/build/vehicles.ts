@@ -815,12 +815,15 @@ export function buildFleet(b: Build): Group {
     // The sphere the whole batch is distance-culled by (world/distance-cull.ts).
     mesh.computeBoundingSphere();
     group.add(mesh);
-    return { mesh, copies: lot.copies };
+    // (not the geometries: the batch has its own copy)
+    const copies = lot.copies.map(({ vehicle, tier }) => ({ vehicle, tier }));
+    return { mesh, copies };
   });
   for (const g of new Set(
     [...lots.values()].flatMap((l) => l.copies.map((c) => c.geometry)),
   ))
     g.dispose();
+  lots.clear();
 
   let lastX = Infinity;
   let lastZ = Infinity;

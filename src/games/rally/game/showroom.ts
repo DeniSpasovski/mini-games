@@ -27,6 +27,7 @@ import { ContactShadow } from './contact-shadow';
 import { Environment } from '../engine/environment';
 import type { TyreId } from '../physics/tyres';
 import { SetupBench } from './setup-bench';
+import { FrameLimit } from '../engine/frame-limit';
 import type { QualitySettings } from '../engine/quality';
 import { isGpu, maxAnisotropy } from '../engine/gpu/switch';
 import {
@@ -222,6 +223,8 @@ export class Showroom {
   private running = true;
   private target = new Vector3(0, 0.75, 0);
   private pad = new Group();
+  /** The menu's own limit follows the option too. */
+  readonly frameLimit = new FrameLimit();
   private uploadTarget = new WebGLRenderTarget(64, 64);
   private uploadCam = new PerspectiveCamera(30, 1, 2, 3000);
   private bakeCam = new OrthographicCamera();
@@ -283,6 +286,8 @@ export class Showroom {
     const loop = (now: number) => {
       if (!this.running) return;
       requestAnimationFrame(loop);
+      // (the graphics preset is picked by what the device can do, not by the limit)
+      if (!this.probe && !this.frameLimit.due(now)) return;
       this.probe?.(now - last);
       this.frame(Math.min(0.1, (now - last) / 1000));
       last = now;

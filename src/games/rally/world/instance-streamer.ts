@@ -35,6 +35,7 @@ import {
   shapedDepthMaterial,
   variantDepthMaterial,
 } from '../engine/materials';
+import { freeOnUpload } from '../engine/free-arrays';
 import { worldUniforms } from '../engine/world-shading';
 import { hash3 } from '../../../shared/rng';
 import { mapSeason } from '../maps/shared/climate';
@@ -189,6 +190,8 @@ interface Bucket {
   /** A `lazy` level (people close up): built on demand, dropped when unused (`evict`); `used` = `commits` at its last use. */
   lazy: boolean;
   used: number;
+  /** What its shapes take, on the graphics card and (`freeArrays` off) in memory. */
+  bytes: number;
   // Staging (filled by the job, copied on commit).
   sMat: Float32Array;
   sCol: Float32Array;
@@ -250,6 +253,8 @@ export interface StreamerOptions {
   prefetch?: boolean;
   /** Dither between levels for the catalog's `fade` assets (world/lod-fade.ts; the game). Off: levels swap. */
   fade?: boolean;
+  /** The shapes' arrays go once drawn (engine/free-arrays.ts). */
+  freeArrays?: boolean;
 }
 
 /** Longest last-LOD distance of any asset (power pylons, buildings): the widest chunk sweep needed. */
@@ -531,7 +536,7 @@ export class InstanceStreamer {
       if (b.lazy)
         held.push({
           key,
-          bytes: b.meshes.reduce((n, m) => n + geometryBytes(m.geometry), 0),
+          bytes: b.bytes,
           used: b.used,
           idle: !b.count && !b.sCount,
         });
@@ -1359,6 +1364,15 @@ export class InstanceStreamer {
     bucket.geometries = [];
     const set = bucket.variants ? getVariantSet(inst.asset, lod) : null;
     const asset = set ?? getAsset(inst.asset, inst.variant, lod);
+    if (!bucket.bytes)
+      for (const { geometry } of asset.parts)
+        bucket.bytes += geometryBytes(geometry);
+    // (a plant's shape is still read for its shade: aerial-trees.ts `canopyOf`)
+    if (
+      this.opts.freeArrays &&
+      getAssetMeta(inst.asset).category !== 'vegetation'
+    )
+      for (const { geometry } of asset.parts) freeOnUpload(geometry);
     bucket.meshes = asset.parts.map((part, pi) => {
       let geometry = part.geometry;
       if (set || bucket.fades) {
@@ -1684,6 +1698,7 @@ function newBucket(
     sphere: new Sphere(),
     since: -1,
     lazy: !!meta.lods[lod].lazy,
+    bytes: 0,
     used: 0,
     sMat: new Float32Array(16 * 64),
     sCol: new Float32Array(tinted ? 3 * 64 : 0),
