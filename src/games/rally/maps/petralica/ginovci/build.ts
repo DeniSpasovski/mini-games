@@ -735,21 +735,17 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   yield;
   const group = bucket.build('ginovci', { own: true });
   // (the street's own scanned asphalt: one surface with the roads they open onto)
-  const flat = rolled(lift);
-  group.add(
-    lotAsphalt(
-      'ginovci asphalt',
-      [LAYBY, LOT, APRON],
-      world,
-      ASPHALT_LIFT,
-      'road_tarmac_junction',
-      flat,
-    ),
+  const lots = [LAYBY, LOT, APRON];
+  const asphalt = lotAsphalt(
+    'ginovci asphalt',
+    lots,
+    world,
+    ASPHALT_LIFT,
+    'road_tarmac_junction',
+    rolled(lift),
   );
-  const wear = lotWear(
-    [LAYBY, LOT, APRON],
-    (x, z) => flat(x, z) + ASPHALT_LIFT,
-  );
+  group.add(asphalt);
+  const wear = lotWear(lots, asphalt);
   if (wear) group.add(wear);
   return group;
 }

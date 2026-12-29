@@ -1,4 +1,4 @@
-import { ASPHALT_04_SOURCE, type MapInfo } from '../shared/types';
+import type { MapInfo } from '../shared/types';
 import data from './route.json';
 import { petralicaStages } from './stages';
 
@@ -56,7 +56,6 @@ export const petralicaInfo: MapInfo = {
       url: 'https://registry.opendata.aws/dataforgood-fb-forests/',
       note: 'where the woods are closed or open, how tall they stand and every tree outside them - Meta and World Resources Institute, imagery (c) Maxar 2018-2020, CC BY 4.0',
     },
-    ASPHALT_04_SOURCE,
   ],
   stageNumber: 2,
   bounds: { minX: -2400, maxX: 2400, minZ: -4800, maxZ: 4800 },

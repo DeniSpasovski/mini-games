@@ -15,20 +15,42 @@ const AREA = 9;
 /** Kept inside the lot's edge (m), and laid over its asphalt (m). */
 const EDGE = 0.4;
 const LIFT = 0.012;
-/** Longest side of a piece (m): it follows the ground under it. */
+/** Steps of the check that a piece lies wholly on its lot (m). */
 const STEP = 1;
 
-/** The roads' scanned patches and cracks (world/stage-wear.ts) on paved lots, turned any way. `top` = the asphalt's height. */
-export function lotWear(
-  lots: P[][],
-  top: (x: number, z: number) => number,
-): Mesh | undefined {
+/** Place along a piece (0..1) and across it, height, normal. */
+type V = [number, number, number, number, number, number];
+
+/** Convex `poly` cut to 0..1 along `axis`. */
+function clip(poly: V[], axis: 0 | 1): V[] {
+  for (const side of [0, 1]) {
+    const inside = (v: V) => (side ? 1 - v[axis] : v[axis]);
+    poly = poly.flatMap((p, i) => {
+      const q = poly[(i + 1) % poly.length];
+      const [dp, dq] = [inside(p), inside(q)];
+      const out = dp >= 0 ? [p] : [];
+      if (dp > 0 !== dq > 0 && dp !== 0 && dq !== 0) {
+        const t = dp / (dp - dq);
+        out.push(p.map((a, k) => a + (q[k] - a) * t) as V);
+      }
+      return out;
+    });
+  }
+  return poly;
+}
+
+/**
+ * The roads' scanned patches and cracks (world/stage-wear.ts) on paved lots, turned any way. Cut out of the `asphalt`
+ * mesh's own triangles, so it lies on them exactly.
+ */
+export function lotWear(lots: P[][], asphalt: Mesh): Mesh | undefined {
   const material = netMaterial('wear');
   if (!material) return undefined;
+  const land = asphalt.geometry.attributes;
   const pos: number[] = [];
+  const nor: number[] = [];
   const uv: number[] = [];
   const col: number[] = [];
-  const idx: number[] = [];
   const rng = new Rng(0x107);
   for (const lot of lots) {
     const xs = lot.map((p) => p[0]);
@@ -72,31 +94,47 @@ export function lotWear(
             Math.floor(q / (nx + 1)) / nz,
           ]);
           if (!grid.every(([i, k]) => on(...at(i, k)))) continue;
-          const base = pos.length / 3;
-          for (const [i, k] of grid) {
-            const [px, pz] = at(i, k);
-            pos.push(px, top(px, pz) + LIFT, pz);
-            uv.push(u[0] + (u[1] - u[0]) * i, v[0] + (v[1] - v[0]) * k);
-            col.push(tone, tone, tone);
+          const reach = Math.hypot(w, l) / 2;
+          for (let t = 0; t < land.position.count; t += 3) {
+            // (a lot's triangles are under 2 m: the far ones are none of this piece's)
+            if (
+              Math.hypot(land.position.getX(t) - x, land.position.getZ(t) - z) >
+              reach + 2
+            )
+              continue;
+            const tri = [t, t + 1, t + 2].map((q): V => {
+              const dx = land.position.getX(q) - x;
+              const dz = land.position.getZ(q) - z;
+              return [
+                (dx * c + dz * s) / w + 0.5,
+                (dz * c - dx * s) / l + 0.5,
+                land.position.getY(q),
+                land.normal.getX(q),
+                land.normal.getY(q),
+                land.normal.getZ(q),
+              ];
+            });
+            const p = clip(clip(tri, 0), 1);
+            for (let q = 1; q + 1 < p.length; q++)
+              for (const [i, k, y, ...n] of [p[0], p[q], p[q + 1]]) {
+                const [px, pz] = at(i, k);
+                pos.push(px, y + LIFT, pz);
+                nor.push(...n);
+                uv.push(u[0] + (u[1] - u[0]) * i, v[0] + (v[1] - v[0]) * k);
+                col.push(tone, tone, tone);
+              }
           }
-          for (let k = 0; k < nz; k++)
-            for (let i = 0; i < nx; i++) {
-              const p = base + k * (nx + 1) + i;
-              const q = p + nx + 1;
-              idx.push(p, q, q + 1, p, q + 1, p + 1);
-            }
           break;
         }
       }
     }
   }
-  if (!idx.length) return undefined;
+  if (!pos.length) return undefined;
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
   g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
   g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
   g.computeBoundingSphere();
   const mesh = new Mesh(g, material);
   mesh.name = 'ginovci wear';

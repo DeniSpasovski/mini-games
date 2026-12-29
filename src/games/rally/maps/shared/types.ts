@@ -19,7 +19,7 @@ import type { NetworkDef } from '../../world/v2/types';
 /** An external resource used by a map or car: data set, model, reference (shared with the other games' About screens). */
 export type { SourceLink };
 
-/** The scanned asphalt under the `road_tarmac` texture (Ajvatovci, Galichica, Petralica). */
+/** The scanned asphalt under the shared `road_tarmac` texture. */
 export const ASPHALT_04_SOURCE: SourceLink = {
   label: 'Asphalt 04 (Poly Haven)',
   url: 'https://polyhaven.com/a/asphalt_04',
