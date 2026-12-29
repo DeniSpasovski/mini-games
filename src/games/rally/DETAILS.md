@@ -1192,7 +1192,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Never clone geometry or materials per instance: `getAsset(id, variant, lod)` -> `InstancedMesh`. Variant sets draw
   every variant of an LOD in one mesh (`getVariantSet`, `?variantsets=0`).
 - Whole-map static meshes are merged per material into a `BatchedMesh` at load (`world/static-batch.ts`,
-  `STATIC_ROAD_GROUPS`; the Ajvatovci fleet's own by `buildFleet`); anything that changes later stays a plain mesh. No `BatchedMesh` for streamed meshes (terrain
+  `STATIC_ROAD_GROUPS`; the Ajvatovci fleet's own by `buildFleet`); what changes later stays a plain mesh. No `BatchedMesh` for streamed meshes (terrain
   tiles): writes into its shared buffers stall ANGLE / D3D11.
 - Tree batches: one `multiDrawElementsInstancedWEBGL` per material and part (`trees/multi-draw.ts`), per-tree data in a
   float texture (`TreePool`); `?multidraw=0` draws one call per batch.
@@ -1208,18 +1208,18 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   light that lights nothing skips `RE_Direct`. Keep both exits ahead of any new lamp maths.
 - Scatter LOD1+ buckets draw only the camera's view (`InstanceStreamer.setView`); a shadow-casting one (people close up)
   is culled whole by the sphere round its instances (`bound`), in the main and the shadow pass.
-- Empty InstancedMeshes are hidden (each still costs a draw setup). A split by camera distance runs before the render
+- Empty InstancedMeshes are hidden (each costs a draw setup). A split by camera distance runs before the render
   (the road `DistanceCull` calls `userData.beforeRender`), not in `onBeforeRender`, which needs a visible mesh; the
-  cull hides an empty InstancedMesh only under such a hook (nothing else would show it again once filled).
+  cull hides an empty InstancedMesh only under such a hook (nothing else would show it again).
 - Level fades (`world/lod-fade.ts`, catalog `fade`: grass, weeds, crops, vines, people): a level change at a rebuild draws
-  the instance in both buckets for 0.3 s with a per-instance `instFade` (start, role); the fade copy of the material
-  (`lodFadeMaterial`) dithers the two with the trees' 8 x 8 pattern, only while a fade runs (its `discard` costs early
-  depth). One copy casts the shadow; when the fades end, a bucket without outgoing copies draws plain again (`endFades`), one
+  the instance in both buckets for 0.3 s with a per-instance `instFade` (start, role); the material's fade copy
+  (`lodFadeMaterial`) dithers the two only while a fade runs (its `discard` costs early
+  depth). One copy casts the shadow; after the fades a bucket without outgoing copies draws plain again (`endFades`), one
   with them at the next rebuild. The far end of the last level fades too (grass: plant by plant, `thin`),
   and while driving an instance new to the stream fades in.
 - Wheat depth prepass (`engine/crops.ts` `setCropPrepass`, streamer `prepassChild`): every wheat mesh has a child drawing
   the same instances first, depth only (the lit program itself, stopping after the alpha test), and the lit cards then test
-  LESS-OR-EQUAL without writing depth, so each pixel of a field is lit once instead of once per card layer. Instances are
+  LESS-OR-EQUAL without writing depth, so each pixel of a field is lit once. Instances are
   committed nearest first. It follows the trees' sprite prepass and its load check (off on touch devices); `?cropprepass=0|1`
   forces it, the perf panel switches it. Wheat stops swaying past 40 m (`RALLY_WIND_FAR`).
 - Meshes that never move set `matrixAutoUpdate = false`; transparent `DoubleSide` materials set `forceSinglePass`.
@@ -1228,8 +1228,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 
 - The ground draws after all that stands on it (`GROUND_ORDER`), the sky last, at the far plane: covered pixels skip them. Nothing
   opaque may count on either being under it (the horizon backdrop's `depthPush` in world/horizon.ts).
-- Trees: how they are drawn, their levels,
-  fades and shadows: the tree spec ([ProceduralTrees](../../../.claude/reference/trees/ProceduralTrees.md),
+- Trees (drawing, levels, fades, shadows): the tree spec ([ProceduralTrees](../../../.claude/reference/trees/ProceduralTrees.md),
   [Drawing](../../../.claude/reference/trees/Drawing.md), [Performance](../../../.claude/reference/trees/Performance.md)).
   Measure with the tree overlay (`F6`) and `?treebench=1`.
 - Past `forestDistance` the far forest takes over (`world/far-forest.ts`: far tree impostors to `FAR_REACH`, WebGPU `FAR_REACH_COMPUTE`, then the
@@ -1237,15 +1236,15 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   with a real canopy raster (`landcover.canopy`) raises it to the real canopy share and stand height (`realCanopy`), as
   the scatter's woods are thinner than the real ones. The far trees ramp from the scatter's cover to it (`FAR_RAMP`).
 - A map can end its trees sooner (`MapDef.forestDistance`, under the quality's): a flat closed forest (Rattler, 250 m),
-  where the trees past the first rows are hidden and cost only GPU time. Never on a map with views over the woods.
+  where the trees past the first rows are hidden. Never where a view goes over the woods.
 - Such a forest also thins its depth (`ScatterRule.deep`): past `from` m from the road and from every cell outside its
-  woods covers (`Landcover.depthAt`), only a hashed share of the trees stays, so every tree line facing the road, a
-  meadow or water stays whole. Each kept tree counts for the dropped ones in the far forest and canopy shadow maps
+  woods covers (`Landcover.depthAt`), only a hashed share of the trees stays, so tree lines facing the road, a
+  meadow or water stay whole. Each kept tree counts for the dropped ones in the far forest and canopy shadow maps
   (`ScatterInstance.weight`), and is always an impostor past 92 m (trees/draw.ts `hidden`); the first rows take their
-  level by size on screen; `rows` makes the trees behind a tree line's first rows impostors too (not thinned). Stage
-  only: free drive keeps every tree (`World` `thinDeep`; its scatter skips the stage cache). Rattler keeps 30 % past
+  level by size on screen; `rows` makes the trees behind a tree line's first rows impostors too (not thinned). Free
+  drive keeps every tree (`World` `thinDeep`; its scatter skips the stage cache). Rattler keeps 30 % past
   40 m, the stage's reset distance, and 15 m of rows.
-- **Frame rate limit** option (`engine/frame-limit.ts`; the menu too): 60 on phones and tablets unless picked, else off.
+- **Frame rate limit** option (`engine/frame-limit.ts`; menu too): 60 on phones and tablets unless picked, else off.
 - Render scale option (`RENDER_SCALE`). Auto (`game/auto-scale.ts`, down to 50 %) takes the most
   that holds 60 fps, in one step, and starts from the last one that did. A lower scale draws a smaller part of the post
   target (`setRenderScale`), which `engine/gpu/upscale.ts` brings to the screen with sharp edges. WebGL without an effect
@@ -1254,7 +1253,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 **Streaming and distances**
 
 - Streaming is time-sliced within the frame budget: terrain, the 1 m heightfield, grass chunks
-  (`ScatterField.detailSteps`), instance re-bucketing. Whole-map work uses `world.analytic` and spatial grids.
+  (`ScatterField.detailSteps`), instance re-bucketing. Whole-map: `world.analytic`, spatial grids.
 - Scatter chunks past 1.25 x the view distance are dropped (`ScatterField.pruneChunks`).
 - **Page memory:** WebGL on Low or a touch device keeps no copy of what the graphics card has (`engine/free-arrays.ts`): road, trees,
   ground, plant pictures, streamed shapes but plants; nothing may read them. WebGL on Low halves big pictures
@@ -1270,12 +1269,12 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 **Loading**
 
 - Loading ends with a warm-up (`RallyGame.init`): compile, then one render with culling off, so shaders (shadow pass
-  included) and uploads happen behind the loading screen. A material first used mid-stage compiles then (a hitch): it
+  included) and uploads happen behind the loading screen. A material first used mid-stage is a hitch: it
   must be in the scene at load (`assetIds` adds the world-placed assets).
-  The warm-up also redraws the ground occlusion once, and draws a bucket caught mid-fade with its plain materials too.
-  Compile only there, not after each load phase: with a cold driver cache the first frames would stall.
+  It also redraws the ground occlusion, and a bucket caught mid-fade with its plain materials.
+  Compile only there, not after each load phase: the first frames would stall.
 - **Disk cache of generated data** (`world/gen-cache.ts`, IndexedDB `rally-gen` via `gen-cache-worker.ts`): what a load
-  generates (scatter chunks, heightfield chunks, coarse terrain tiles, crop cards) is written in idle time after it; the stage's next load reads it back in the worker. Keys start with the build id (`__BUILD_ID__`, new on every production build)
+  generates (scatter and heightfield chunks, coarse terrain tiles, crop cards) is written in idle time after it, read back by the next. Keys start with the build id (`__BUILD_ID__`, new on every production build)
   and the scope `<map>|<stage>|<season>`; other builds' entries are deleted on the next write, 4 stages kept.
   Off unless Options -> Stage cache is on (`settings.stageCache`; switching it off deletes the database) or `?gencache=1` (on a
   dev server the only way, keyed by its start). Stats: `__rally.genCacheStats`.
