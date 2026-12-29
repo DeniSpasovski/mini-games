@@ -18,6 +18,9 @@ normals and TEXCOORD_0) and writes the source images they use next to the GLB. C
       "shells": [{"nodes": [...], "x": [..], "y": [..], "z": [..], "mirror": true, "material": "src:shell"}]  # optional
     }
 
+`src:tile:<colour>.png:<normal>.png` keeps a repeating texture (a grille's honeycomb) with the model's own tiled UVs: list
+the material in `textures` with `out` and `normalOut`.
+
 `from`: parts taken from OTHER source files (an interior from a second model of the same car), appended the same way:
 
     "from": [{"source": "sources/cars/<car>/<other>.glb", "yawDeg": 0.62, "scale": [0.94, 0.97, 1], "offset": [0, -0.01, 0.03],
@@ -198,6 +201,9 @@ for name, parts in groups.items():
     N = np.concatenate(N).astype(np.float32)
     UV = np.concatenate(UV).astype(np.float32)
     T = np.concatenate(T).astype(np.uint32).ravel()
+    if name.startswith('src:tile'):
+        # large tiled UVs: snapped to 1/512 of a tile they pass the build's meshopt filter unchanged (glb-meshopt.mjs)
+        UV = np.round(UV * 512) / 512
     j['materials'].append({'name': name, 'pbrMetallicRoughness': {'baseColorFactor': [1, 1, 1, 1], 'roughnessFactor': 0.5}})
     mesh['primitives'].append({
         'attributes': {
@@ -243,3 +249,10 @@ for (g, bins), txs in [(main, sp['textures'])] + [(gb, fr.get('textures', [])) f
             png = out.getvalue()
         open(tx['out'], 'wb').write(png)
         print(f'wrote {tx["out"]} ({len(png) / 1e3:.0f} kB)')
+        if tx.get('normalOut'):  # the material's normal map, as it is (`src:tile` parts)
+            n = g['images'][g['textures'][mat['normalTexture']['index']]['source']]
+            v = g['bufferViews'][n['bufferView']]
+            start = v.get('byteOffset', 0)
+            data = bins[v.get('buffer', 0)][start:start + v['byteLength']]
+            open(tx['normalOut'], 'wb').write(data)
+            print(f'wrote {tx["normalOut"]} ({len(data) / 1e3:.0f} kB)')

@@ -364,9 +364,19 @@ re-route the faces with a `chartBoxes` entry (rebuild the GLB, verify the geomet
   `src:int:<png>` keeps a cockpit part's own texture (seat fabric; matt, double-sided, back faces dark). Check each sheet for logos
   before shipping it (a dash sheet with wordmarks stays out), and credit it like the GLB. Seats that are one open sheet (no back
   panel: look at them from the rear seats) get a closed back from `srcParts.shells` (dark hull, `cars/lancer-evo-6/`).
-- **Panel gaps** only where the user asks for them: `glb-cut-gaps.mjs` (`shutLines` block, the last step on the GLB) cuts them into the
-  body along seams traced from photos of the real car, walls in `recess` (the paint in shadow; black reads as drawn on). Keep them thin and
-  check every line end up close, both sides, white and race paint (`cars/citroen-c4/`). Run `park-lods.mjs` just before the cut: it cannot simplify a cut body.
+- **Panel gaps** only where the user asks for them: `glb-cut-gaps.mjs` (`shutLines` block, the last step on the GLB) splits the body along
+  seams traced from photos of the real car. What makes a gap look split instead of drawn on: rounded edges that catch the light, a slot
+  that darkens with depth, and grey, not black, on light paint (`CarModel.recessMaterial`). Check every line end up close, both sides,
+  white and race paint (`cars/citroen-c4/`). Run `park-lods.mjs` just before the cut: it cannot simplify a cut body.
+- **A grille with its own repeating texture** (honeycomb): keep it, not the generic `mesh` - drop it in `gltf.drop`, list it in
+  `srcParts.parts` as `src:tile:<colour>.png:<normal>.png` and the material in `srcParts.textures` with `out` + `normalOut`
+  (`cars/audi-rs6/`).
+- **Simplifying dents panels**: when the car shows wavy flanks or torn edges, compare a build with a huge `targetTriangles`
+  first; keep the painted and glazed parts with `parts.exact` and let the trim and cockpit take the budget (`cars/audi-rs6/`).
+- **Too many triangles?** `glb-drop-hidden.py <model.source.json>` as the last step removes the ones no outside view reaches, with no
+  visible change (RS6: 121k to 111k). Do that before thinning a cockpit: a tighter cap tore the steering wheel and rear shelf there.
+- **Gaps modelled as separate panels** (bright hairlines between doors): on a smooth road car leave them in the paint; dark
+  lines looked drawn on (`cars/audi-rs6/`).
 - **Holes where the source is double-sided**: Sketchfab exports mark materials `doubleSided`; our part materials are single-sided,
   so a cockpit / cowl shell seen from behind shows the ground through it. Name the part `<part>:2s` (`trim:2s`, `interior:2s`)
   in `parts.materials` / the rules: `partMaterial` draws it double-sided.
