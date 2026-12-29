@@ -7,8 +7,7 @@ Specs follow the M3 GT2 (ALMS) race car (357 kW / 485 hp, 1,150 kg; [BMW M](http
 RWD V8, faster than the Bimmer M3 on every surface. Wheels, staggered like the race car: tarmac slicks (300/34 R18 front,
 310/41 R18 rear = 30/66-18 / 31/71-18) wear the model's own BBS mesh wheel (`bimmer_gt2_wheel.glb`); mixed (245/42 / 265/48 R18)
 and gravel (235/50 / 235/60 R17) wear the Bimmer M3 rim painted black. Liveries shared with the M3 (`shared/designs/`): diagonal white / blue / red pixel blocks (default, our own artwork), the flag and the tricolour stripes; plain classic colours.
-Body: 50k triangles (`targetTriangles`) before the panel gaps, simplified error under 1 mm; glass and lamps do not cast shadows.
-The shut lines are real gaps, built where the model splits its panels (`shutLines` in `model.source.json`).
+Body: 50k triangles (`targetTriangles`), simplified error under 1 mm; glass and lamps do not cast shadows.
 Released (no `hideInProd` in `CARS_LIST`).
 
 ![Front three-quarter](screenshots/front-34.jpg)
@@ -31,7 +30,6 @@ npm run dev     # /games/rally/car-viewer.html?car=bimmer_gt2
 | `model.source.json` | GLB material -> part mapping, scale / offset, atlas layout (read at runtime) |
 
 The models live in `public/models/cars/bimmer_gt2.glb` (+ `bimmer_gt2_wheel.glb`, cut from the same model by `scripts/car-model/glb-wheel-extract.py`); the raw download stays out of git (`sources/`, local only).
-After `stl-to-glb.mjs`, cut the gaps: `node scripts/car-model/glb-cut-gaps.mjs src/games/rally/cars/bimmer-gt2/model.source.json`.
 
 ## Credits and licence
 
