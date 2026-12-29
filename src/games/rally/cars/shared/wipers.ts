@@ -234,6 +234,7 @@ export function cutWipers(
     if (!pieces[w].length) return;
     const pivot = new Object3D();
     pivot.name = `wiper ${w}`;
+    pivot.userData.moves = true;
     pivot.matrixAutoUpdate = false;
     const base = toBody.clone().invert();
     pivot.matrix.copy(base);
