@@ -217,7 +217,7 @@ function registered(def: SpeciesDef, season: Season): boolean {
 type TreeAnswer =
   (Timed & { id: number }) | AtlasResult | CachedResult | ChainsResult;
 
-/** The tree workers, shared by every load (a page loads its trees once; the debuggers again on a change). */
+/** The tree workers, shared by loads at the same time (a page loads its trees once; the debuggers again on a change). */
 let pool: WorkerPool<TreeAnswer> | null = null;
 const treeWorkers = (): WorkerPool<TreeAnswer> =>
   (pool ??= new WorkerPool<TreeAnswer>(
@@ -235,6 +235,12 @@ export function warmTreeWorkers(): void {
   const p = treeWorkers();
   const ping: Omit<PingRequest, 'id'> = { ping: true };
   for (let i = 0; i < workerCount(); i++) p.post(ping, [], () => {});
+}
+
+/** Ends the workers until the next load: idle ones never clean up, half a GB of the stage load's peak. */
+function endTreeWorkers(): void {
+  pool?.close();
+  pool = null;
 }
 
 class Generator {
@@ -506,6 +512,7 @@ export class TreeLibrary {
     endBake();
     TreeLibrary.loading--;
     await Promise.all(baked);
+    if (!TreeLibrary.loading) endTreeWorkers();
     if (allPixels.length) {
       const atlas = impostorArray(renderer, allPixels, chains);
       lib.impostors = {
