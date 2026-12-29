@@ -73,6 +73,15 @@ const CANOPY_GAIN = 1.6;
 /** Yield to the browser now and then while a long job runs (keeps the page responsive). */
 const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 
+/** A deep copy of a map's plain data: objects and arrays copied, functions (data loaders) and typed arrays shared. */
+function copyData<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(copyData) as T;
+  if (!v || Object.getPrototypeOf(v) !== Object.prototype) return v;
+  return Object.fromEntries(
+    Object.entries(v).map(([k, x]) => [k, copyData(x)]),
+  ) as T;
+}
+
 /**
  * DEV ONLY (dynamically imported by the menu with `?bakecards=1` / `?bakecard=<id>`): bake a large map's stage card
  * (stage-card.ts) and save it through the dev server (`/__dev/stage-card`, rsbuild.config.ts) into
@@ -97,7 +106,9 @@ export async function bakeStageCard(
   const t0 = performance.now();
   log(`${mapId} ${season}: world`);
   await breathe();
-  const world = new World(map, stage);
+  // (the World fills in fields of the road network in place: it gets a copy, so `stageCardHash` below sees the map as
+  // loaded and matches the dev check's)
+  const world = new World({ ...map, network: copyData(map.network) }, stage);
   // (`previewCard.turned`: the trees still green take their summer colour, measured before the season's are registered)
   const turned = map.previewCard?.turned;
   const still =
