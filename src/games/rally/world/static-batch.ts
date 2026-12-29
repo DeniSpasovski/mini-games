@@ -4,7 +4,9 @@ import {
   Mesh,
   Sphere,
   type Material,
+  type DataTexture,
   type Object3D,
+  type WebGLRenderer,
 } from 'three';
 import { freeOnUpload } from '../engine/free-arrays';
 
@@ -76,6 +78,38 @@ export function releaseStaticRoad(road: Object3D): void {
     freeOnUpload(m.geometry);
   }
   for (const c of road.children) releaseStaticRoad(c);
+}
+
+/**
+ * three sets a `BatchedMesh` up and sends its list of visible tiles for every pass, also with no tile in view or the same
+ * ones as before: dozens of texture writes a frame, slow on a phone. From here on it does neither (WebGL; call once the
+ * shaders are warm: a batch out of view at the start compiles its own in that set-up).
+ */
+export function skipIdleBatches(renderer: WebGLRenderer): void {
+  const sent = new WeakMap<
+    DataTexture,
+    { version: number; list: Uint32Array }
+  >();
+  const draw = renderer.renderBufferDirect;
+  renderer.renderBufferDirect = function (...args) {
+    const b = args[4] as unknown as {
+      isBatchedMesh?: boolean;
+      _multiDrawCount: number;
+      _indirectTexture: DataTexture;
+    };
+    if (b.isBatchedMesh) {
+      const n = b._multiDrawCount;
+      if (!n) return;
+      const t = b._indirectTexture;
+      const list = t.image.data as Uint32Array;
+      const last = sent.get(t);
+      let same = last?.list.length === n;
+      for (let i = 0; same && i < n; i++) same = last!.list[i] === list[i];
+      if (same) (t as { version: number }).version = last!.version;
+      else sent.set(t, { version: t.version, list: list.slice(0, n) });
+    }
+    draw.apply(this, args);
+  };
 }
 
 /**

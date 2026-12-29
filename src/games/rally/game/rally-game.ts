@@ -72,7 +72,11 @@ import { FarRoads } from '../world/far-roads';
 import { DistanceCull } from '../world/distance-cull';
 import { uploadShapes } from '../engine/free-arrays';
 import { FrameLimit } from '../engine/frame-limit';
-import { batchRoad, releaseStaticRoad } from '../world/static-batch';
+import {
+  batchRoad,
+  releaseStaticRoad,
+  skipIdleBatches,
+} from '../world/static-batch';
 import { prefetchTextures, rememberTextures } from '../engine/texture-prefetch';
 import { isTouchDevice } from './touch-controls';
 import { warmLevels } from '../world/people-warm';
@@ -1212,6 +1216,7 @@ export class RallyGame {
       this.terrain.update(spawn.position, 40);
     }
     sliceBudget.ms = DRIVE_SLICE_MS;
+    if (!gpuBackend()) skipIdleBatches(this.renderer);
     // One real frame behind the loading screen: the settled batches' full instance buffers upload now, not in the
     // first frame of the stage, and the canvas shows the real scene (not the warm-up render) when the screen goes.
     this.frame(0);
