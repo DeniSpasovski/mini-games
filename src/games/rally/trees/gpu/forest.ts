@@ -526,13 +526,15 @@ export class GpuTrees implements Trees {
         }),
       );
     const crowns = this.shapesOf && (this.crowns ??= this.crownDraws());
+    // (one for all styles: they share their shaders)
+    const shape = this.shapesOf?.crown(b);
     for (const [style, list] of grouped(leafy, (v) => v.def.foliage.leaf)) {
       const leaf = style as LeafStyle;
       // (their cards are in the pieces' buffer already)
       const quads =
         crowns ??
         this.merge(`quads ${style}`, LEAF, () => list.map((v) => v.quads));
-      const shape = this.shapesOf?.crown(b, leaf);
+      const at = this.shapesOf?.styles.indexOf(leaf);
       const far = list.flatMap((v, i) => {
         const { first } = quads.ranges[i];
         const count = prefix(v.quadEnds, v.spriteCount, midShare(v));
@@ -567,12 +569,17 @@ export class GpuTrees implements Trees {
         add(
           `leaves ${style} far depth`,
           draws,
-          leafDepthNode(source, leaf, shape),
+          leafDepthNode(source, leaf, shape, at),
           { order: FAR_DEPTH_ORDER, receive: false },
         );
-      add(`leaves ${style} far`, draws, leafNode(source, leaf, first, shape), {
-        order: FAR_ORDER,
-      });
+      add(
+        `leaves ${style} far`,
+        draws,
+        leafNode(source, leaf, first, shape, at),
+        {
+          order: FAR_ORDER,
+        },
+      );
     }
 
     const { crowned } = this;

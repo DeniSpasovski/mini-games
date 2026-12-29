@@ -1,6 +1,7 @@
 import { DoubleSide, Mesh, MeshBasicMaterial, type Object3D } from 'three';
 import { SHADOW_ONLY_LAYER } from '../../engine/layers';
 import { worldUniforms } from '../../engine/world-shading';
+import { fixedMeshes, joinGeometry } from './join-parts';
 
 /**
  * How a car's body casts its shadow. The sun's shadow map lets light through under anything closer to the road than its
@@ -10,7 +11,8 @@ import { worldUniforms } from '../../engine/world-shading';
 /** How far along the sun's rays the windows cast from (m): past the crew and their seats, well before the road. */
 const GLASS_REACH = 0.6;
 
-const glassShadow = new MeshBasicMaterial({ shadowSide: DoubleSide });
+/** (the panels' and the windows') */
+const shadowOnly = new MeshBasicMaterial({ shadowSide: DoubleSide });
 
 /**
  * A window for the shadow maps only. Drawn where the glass is it would leave the crew in the dark; moved along the sun's
@@ -18,7 +20,7 @@ const glassShadow = new MeshBasicMaterial({ shadowSide: DoubleSide });
  */
 class GlassShadow extends Mesh {
   constructor(private readonly glass: Mesh) {
-    super(glass.geometry, glassShadow);
+    super(glass.geometry, shadowOnly);
     this.name = 'glass shadow';
     this.castShadow = true;
     this.layers.set(SHADOW_ONLY_LAYER);
@@ -36,7 +38,10 @@ class GlassShadow extends Mesh {
   }
 }
 
-/** Makes `body` cast as one solid: its panels with both their faces (three casts with the far one only), and its windows. */
+/**
+ * Makes `body` cast as one solid: its panels with both their faces (three casts with the far one only), and its windows.
+ * What stands still on it casts as one mesh of its own (one draw per shadow map instead of one per material).
+ */
 export function castSolid(body: Object3D): void {
   const windows: Mesh[] = [];
   body.traverse((o) => {
@@ -53,4 +58,14 @@ export function castSolid(body: Object3D): void {
       for (const m of mats) m.shadowSide ??= DoubleSide;
   });
   for (const w of windows) w.add(new GlassShadow(w));
+  const casters = fixedMeshes(body).filter(
+    (m) => m.castShadow && m.layers.mask === 1,
+  );
+  if (casters.length < 2) return;
+  const solid = new Mesh(joinGeometry(body, casters), shadowOnly);
+  solid.name = 'body shadow';
+  solid.castShadow = true;
+  solid.layers.set(SHADOW_ONLY_LAYER);
+  for (const m of casters) m.castShadow = false;
+  body.add(solid);
 }
