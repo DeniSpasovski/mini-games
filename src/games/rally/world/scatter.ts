@@ -300,6 +300,8 @@ export interface ScatterInstance {
    * every streamed instance (300k+) made 30-50 ms GC pauses while driving.
    */
   streamed?: unknown;
+  /** A breakable drawn by its own mesh, not an asset of the catalog (a split board): its hit test (breakables.ts). */
+  hit?: { r: number; h: number; pivot?: number; slow?: number };
 }
 
 export interface ScatterChunk {
