@@ -32,12 +32,12 @@ npm run dev     # /games/rally/car-viewer.html?car=citroen_c4
 
 ## Files
 
-| File                | What                                                                                       |
-| ------------------- | ------------------------------------------------------------------------------------------ |
-| `citroen-c4.ts`     | `CarDef`: physics, hull fitted to the model, rim, glass tint, glTF                         |
-| `livery.ts`         | body atlas painter: its liveries                                                           |
-| `profile.ts`        | baked boxy side profile: fallback body and street car of the city maps                     |
-| `model.source.json` | converter settings (offset, atlas) and `gltf` rules (material / node -> part, region cuts) |
+| File                | What                                                                                                              |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `citroen-c4.ts`     | `CarDef`: physics, hull fitted to the model, rim, glass tint, glTF                                                |
+| `livery.ts`         | body atlas painter: its liveries                                                                                  |
+| `profile.ts`        | baked boxy side profile: fallback body and street car of the city maps                                            |
+| `model.source.json` | converter settings (offset, atlas), `gltf` rules (material / node -> part, region cuts), panel gaps (`shutLines`) |
 
 ## Credits and licence
 

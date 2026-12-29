@@ -364,6 +364,9 @@ re-route the faces with a `chartBoxes` entry (rebuild the GLB, verify the geomet
   `src:int:<png>` keeps a cockpit part's own texture (seat fabric; matt, double-sided, back faces dark). Check each sheet for logos
   before shipping it (a dash sheet with wordmarks stays out), and credit it like the GLB. Seats that are one open sheet (no back
   panel: look at them from the rear seats) get a closed back from `srcParts.shells` (dark hull, `cars/lancer-evo-6/`).
+- **Panel gaps** only where the user asks for them: `glb-cut-gaps.mjs` (`shutLines` block, right after `stl-to-glb.mjs`) cuts them into the
+  body along seams traced from photos of the real car, walls in `recess` (the paint in shadow; black reads as drawn on). Keep them thin and
+  check every line end up close, both sides, white and race paint (`cars/citroen-c4/`). Run `park-lods.mjs` on the body before the cut.
 - **Holes where the source is double-sided**: Sketchfab exports mark materials `doubleSided`; our part materials are single-sided,
   so a cockpit / cowl shell seen from behind shows the ground through it. Name the part `<part>:2s` (`trim:2s`, `interior:2s`)
   in `parts.materials` / the rules: `partMaterial` draws it double-sided.
