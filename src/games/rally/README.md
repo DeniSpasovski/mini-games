@@ -56,25 +56,26 @@ The stages run at any time of day, night included:
 
 ## Cars
 
-| Car                                        | Drive | Notes                                                                          |
-| ------------------------------------------ | ----- | ------------------------------------------------------------------------------ |
-| [Skoda Rally](cars/skoda-rally/)           | AWD   | Fabia R5 from a CC BY Sketchfab model, own livery                              |
-| [Bimmer M3](cars/bimmer-m3/)               | RWD   | E46 coupe from a CC BY print STL                                               |
-| [Bimmer GT2](cars/bimmer-gt2/)             | RWD   | E92 GT2 racer from a CC BY Sketchfab GLB                                       |
-| [Subaru WRX STI 22B](cars/subie-22b/)      | AWD   | 1998 22B coupe from a CC BY Sketchfab GLB, yellow side swoosh                  |
-| [Zastava 101](cars/zastava-101/)           | FWD   | hand-built from a blueprint                                                    |
-| [Fiesta WRC](cars/fiesta/)                 | AWD   | WRC Fiesta with a visible cockpit                                              |
-| [Citroen C4 WRC](cars/citroen-c4/)         | AWD   | 2007 WRC C4 with a visible cockpit                                             |
-| [Lancer EVO VI](cars/lancer-evo-6/)        | AWD   | 1999-style Lancer with a visible cockpit                                       |
-| [Ford Mustang GT3](cars/ford-gt3/)         | RWD   | 2024 GT3 racer from a CC BY Sketchfab GLB, kept as is                          |
-| [Mercedes 190E](cars/merc-190/)            | RWD   | 2.5-16 Evolution saloon from a CC BY Sketchfab GLB, kept as is, badges removed |
-| [Peugeot 206](cars/peugeot-206/)           | FWD   | tuned 206 hot hatch from a CC BY Sketchfab GLB, kept as is                     |
-| [Audi RS6](cars/audi-rs6/)                 | AWD   | C8 RS6 Avant from a CC BY Sketchfab GLB, kept as is                            |
-| [Porsche 911 (930)](cars/porsche-911-930/) | RWD   | 1975 911 Turbo from a CC BY Sketchfab GLB, kept as is                          |
-| [Subaru WRX STI](cars/subie-wrx-sti/)      | AWD   | 2019 STI saloon from a CC BY Sketchfab GLB, kept as is                         |
-| [Fiat 126p](cars/pezetka/)                 | RWD   | 1970s rear-engined "Maluch" from a CC BY Sketchfab GLB, kept as is             |
-| [Audi Quattro GTO](cars/audi-quatro-gto/)  | AWD   | 1989 IMSA GTO racer, five-cylinder turbo, our own model built in code (test)   |
-| [Norma M20 FC](cars/norma-m20-fc/)         | RWD   | open hill-climb prototype, V8, our own model built in code (test)              |
+| Car                                              | Drive | Notes                                                                          |
+| ------------------------------------------------ | ----- | ------------------------------------------------------------------------------ |
+| [Skoda Rally](cars/skoda-rally/)                 | AWD   | Fabia R5 from a CC BY Sketchfab model, own livery                              |
+| [Bimmer M3](cars/bimmer-m3/)                     | RWD   | E46 coupe from a CC BY print STL                                               |
+| [Bimmer GT2](cars/bimmer-gt2/)                   | RWD   | E92 GT2 racer from a CC BY Sketchfab GLB                                       |
+| [Subaru WRX STI 22B](cars/subie-22b/)            | AWD   | 1998 22B coupe from a CC BY Sketchfab GLB, yellow side swoosh                  |
+| [Zastava 101](cars/zastava-101/)                 | FWD   | hand-built from a blueprint                                                    |
+| [Zastava 101 Rally Edition](cars/zastava-rally/) | FWD   | the Zastava as a two-door wide-arch rally car (test)                           |
+| [Fiesta WRC](cars/fiesta/)                       | AWD   | WRC Fiesta with a visible cockpit                                              |
+| [Citroen C4 WRC](cars/citroen-c4/)               | AWD   | 2007 WRC C4 with a visible cockpit                                             |
+| [Lancer EVO VI](cars/lancer-evo-6/)              | AWD   | 1999-style Lancer with a visible cockpit                                       |
+| [Ford Mustang GT3](cars/ford-gt3/)               | RWD   | 2024 GT3 racer from a CC BY Sketchfab GLB, kept as is                          |
+| [Mercedes 190E](cars/merc-190/)                  | RWD   | 2.5-16 Evolution saloon from a CC BY Sketchfab GLB, kept as is, badges removed |
+| [Peugeot 206](cars/peugeot-206/)                 | FWD   | tuned 206 hot hatch from a CC BY Sketchfab GLB, kept as is                     |
+| [Audi RS6](cars/audi-rs6/)                       | AWD   | C8 RS6 Avant from a CC BY Sketchfab GLB, kept as is                            |
+| [Porsche 911 (930)](cars/porsche-911-930/)       | RWD   | 1975 911 Turbo from a CC BY Sketchfab GLB, kept as is                          |
+| [Subaru WRX STI](cars/subie-wrx-sti/)            | AWD   | 2019 STI saloon from a CC BY Sketchfab GLB, kept as is                         |
+| [Fiat 126p](cars/pezetka/)                       | RWD   | 1970s rear-engined "Maluch" from a CC BY Sketchfab GLB, kept as is             |
+| [Audi Quattro GTO](cars/audi-quatro-gto/)        | AWD   | 1989 IMSA GTO racer, five-cylinder turbo, our own model built in code (test)   |
+| [Norma M20 FC](cars/norma-m20-fc/)               | RWD   | open hill-climb prototype, V8, our own model built in code (test)              |
 
 [![Skoda Rally](cars/skoda-rally/screenshots/front-34.jpg)](cars/skoda-rally/) [![Zastava](cars/zastava-101/screenshots/front-34.jpg)](cars/zastava-101/)
 
