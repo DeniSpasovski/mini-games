@@ -96,6 +96,8 @@ render in random colours), then write the boxes.
   colour, raycast the pixel in the viewer and read the mesh's material name before blaming a rule.
 - **Openings that look through to nothing** (ducts, lip slots, wheel wells that are one tunnel, a bumper open from below): `parts.fills` with mesh
   at the back of a duct, a radiator behind the grille, inner walls in the wells, an undertray.
+- **Fill plates are one-sided**: a mirrored plate needs its points in reverse order, or it is never drawn. Cast a ray through the hole: it
+  names the part and the side it hits.
 - **A new part material** goes in `part-materials.ts`, in `NO_UV` (`glb-meshopt.mjs`) if it is a plain colour, and in `NO_SHADOW_PARTS`
   (`car-model.ts`) if it sits inside the car or is a lens.
 - **Calipers inside a big black primitive** that also holds the liners: look into the empty arches of the converted GLB, then a rule with
