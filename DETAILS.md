@@ -54,7 +54,7 @@ picks one, `?renderer=webgl2` (not rally) the first one's WebGL 2 fallback. The 
 
 - **Rally without WebGPU** gets `WebGLRenderer` (`prepareRenderer` in `engine/gpu/switch.ts`; the console says why): no WebGPU in the
   browser (or a page over plain `http` that is not localhost), only a software adapter, a device that does not start, or one lost before
-  in this tab. The trees need compute passes, so three's own WebGL 2 fallback is never used there. `gpuBackend()` = what a page draws with.
+  in this tab. Phones and tablets too, for now: the WebGPU stages are too heavy for them (`?renderer=webgpu` still tries it). The trees need compute passes, so three's own WebGL 2 fallback is never used there. `gpuBackend()` = what a page draws with.
 - **The other games** get the WebGL 2 fallback by themselves when `?renderer=webgpu` finds no WebGPU.
 - **Leaving a page**: one the browser keeps for Back gives its device back (`leaving.ts`), or a few stages fill the graphics memory.
 

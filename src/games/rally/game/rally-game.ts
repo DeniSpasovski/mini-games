@@ -70,7 +70,7 @@ import { moveBoard } from '../world/stage-sign-mesh';
 import { PeopleAnimator } from '../world/people-anim';
 import { FarRoads } from '../world/far-roads';
 import { DistanceCull } from '../world/distance-cull';
-import { batchRoad } from '../world/static-batch';
+import { batchRoad, releaseStaticRoad } from '../world/static-batch';
 import { prefetchTextures, rememberTextures } from '../engine/texture-prefetch';
 import { isTouchDevice } from './touch-controls';
 import { warmLevels } from '../world/people-warm';
@@ -241,8 +241,7 @@ const NEAR_FADE = 30;
 const SHADOW_OVERLAP = 35;
 /** Trees farther than this from the stage road (m) are only ever impostors (trees/draw.ts `fakeFrom`). */
 const FAKE_TREES_FROM = 250;
-/** Side roads that did not load with the stage are built when the camera is this close (m): in a race, in free drive. */
-const FAR_ROADS_RACE = 250;
+/** Free drive builds the side roads that did not load with the stage when the camera is this close (m). */
 const FAR_ROADS_FREE = 1200;
 /** A gantry clock is redrawn only while the camera is this close to it (m): each redraw uploads a texture. */
 const CLOCK_NEAR = 400;
@@ -565,6 +564,7 @@ export class RallyGame {
       season: this.season,
       gpuGrass,
       shaderGrass: shaderGrass(),
+      roadsWithin: this.freeDrive ? undefined : opts.quality.roadsWithin,
     };
     this.terrainJobs = new TerrainJobs(scope);
     if (opts.map.network) this.roadNetwork = this.terrainJobs.network();
@@ -584,6 +584,7 @@ export class RallyGame {
         season: this.season,
       },
     );
+    if (this.world.gen.net) this.world.gen.net.loadWithin = scope.roadsWithin;
     // (once the network is there: before, a second worker takes the processor from what the page waits for)
     void Promise.resolve(this.roadNetwork).then(() => {
       if (isTouchDevice()) return;
@@ -668,6 +669,7 @@ export class RallyGame {
       this.opts.quality.treePictureLayers,
       this.opts.quality.fineTrees,
       this.world.map.country,
+      this.opts.quality.treePictureSkip,
     );
 
     const spawn = this.world.spawn(this.opts.spawn);
@@ -714,12 +716,14 @@ export class RallyGame {
     // material instead of a draw per tile (world/static-batch.ts). Not the gantries / signs / cable cars (own
     // textures or moving parts).
     batchRoad(road);
+    if (!gpuBackend() && (q.name === 'low' || isTouchDevice()))
+      releaseStaticRoad(road);
     // Whole-map meshes: nothing past the streamed terrain (no ground under them there).
     this.roadCull = new DistanceCull(road, q.viewDistance);
-    // The roads a race does not come to are built when the car is near one (free drive: well before it gets there).
+    // The roads a race does not come to are built in free drive alone, well before the car gets there.
     this.farRoads = new FarRoads(
       this.world,
-      this.freeDrive ? FAR_ROADS_FREE : FAR_ROADS_RACE,
+      this.freeDrive ? FAR_ROADS_FREE : 0,
       this.roadCull,
       this.terrainJobs,
     );
