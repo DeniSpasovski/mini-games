@@ -336,8 +336,13 @@
         "material": "interiorgrey"
       },
       {
-        "node": ["Object_252", "Object_264"],
+        "$comment": "the LED cells light; the red shell round them does not",
+        "node": ["Object_252"],
         "material": "runningled"
+      },
+      {
+        "node": ["Object_264"],
+        "material": "reflector"
       },
       {
         "node": ["Object_256", "Object_259"],
@@ -371,6 +376,7 @@
       "lenscover",
       "lensclear",
       "runningled",
+      "reflector",
       "brakered",
       "reverselamp",
       "interior",
