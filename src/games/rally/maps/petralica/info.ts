@@ -147,5 +147,5 @@ export const petralicaInfo: MapInfo = {
     },
   },
   route: data.route,
-  surfaces: ['tarmac', 'gravel'],
+  surfaces: ['tarmac', 'tarmac', 'tarmac', 'gravel'],
 };
