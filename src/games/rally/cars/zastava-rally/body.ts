@@ -44,7 +44,7 @@ import {
   type Plane,
 } from '../zastava-101/lamps';
 import { uvFront, uvRear, uvSide } from '../zastava-101/paint';
-import { uvFlap, uvRed, uvStrip } from './paint';
+import { uvFlap, uvRed, uvSteel, uvStrip } from './paint';
 
 /**
  * Zastava 101 Rally Edition: the road car's shell (cars/zastava-101/body.ts, so its fixes carry over) with the rally
@@ -247,10 +247,10 @@ interface Kit {
   amberLens: Soup;
 }
 
-/** A part whose every vertex takes one atlas texel (the harness). */
-function red(g: BufferGeometry): BufferGeometry {
+/** A part whose every vertex takes one atlas texel (harness, rivets). */
+function oneColour(g: BufferGeometry, [u, v]: P2): BufferGeometry {
   const at = g.getAttribute('uv');
-  for (let i = 0; i < at.count; i++) at.setXY(i, uvRed[0], uvRed[1]);
+  for (let i = 0; i < at.count; i++) at.setXY(i, u, v);
   return g;
 }
 
@@ -392,8 +392,8 @@ function arches(k: Kit): void {
         );
       }
       // The two lower ends.
-      const flat = all.flat();
-      for (const e of [flat[0], flat[flat.length - 1]])
+      const ends = all.flat();
+      for (const e of [ends[0], ends[ends.length - 1]])
         for (let j = 0; j + 1 < e.pts.length; j++)
           k.trim.tri(vtx(...e.back), vtx(...e.pts[j]), vtx(...e.pts[j + 1]));
       // Rivets along the flange.
@@ -406,17 +406,24 @@ function arches(k: Kit): void {
       for (let i = 2; i < line.length; i += 4) {
         const { pts } = section(line[i]);
         const [a, b] = [pts[0], pts[1]];
-        k.chrome.push(
-          cyl(
-            0.0055,
-            0.006,
-            8,
-            (a[0] + b[0]) / 2 + s * 0.001,
-            (a[1] + b[1]) / 2,
-            (a[2] + b[2]) / 2,
-            'x',
-          ),
+        // A domed head.
+        const head = new SphereGeometry(
+          0.0062,
+          8,
+          3,
+          0,
+          Math.PI * 2,
+          0,
+          Math.PI / 2,
         );
+        head.scale(1, 0.6, 1);
+        head.rotateZ(-s * (Math.PI / 2));
+        head.translate(
+          (a[0] + b[0]) / 2 - s * 0.0005,
+          (a[1] + b[1]) / 2,
+          (a[2] + b[2]) / 2,
+        );
+        k.paintParts.push(oneColour(flat(head), uvSteel));
       }
     }
   }
@@ -1361,7 +1368,10 @@ function cabin(k: Kit): void {
       );
     for (const e of [0.075, -0.075])
       k.paintParts.push(
-        red(box(0.045, 0.46, 0.006, x + e, 0.86 - d, -0.415, -0.2)),
+        oneColour(
+          box(0.045, 0.46, 0.006, x + e, 0.86 - d, -0.415, -0.2),
+          uvRed,
+        ),
       );
   }
   // Rear wheel housings, closed over the coil-overs (seen through the rear windows).

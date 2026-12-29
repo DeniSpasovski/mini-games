@@ -6,8 +6,8 @@ import { ATLAS } from '../zastava-101/paint';
 
 /**
  * Paint of the Rally Edition, on the road car's atlas layout (cars/zastava-101/paint.ts): the three-colour stripes and
- * the dust of a stage. The atlas's unused bottom chart holds the windscreen sun strip, the mud flaps' rubber and a red
- * patch (harness). The start numbers are not painted: door plates and `bonnetNumber`.
+ * the dust of a stage. The atlas's unused bottom chart holds the windscreen sun strip, the mud flaps' rubber, a red
+ * patch (harness) and a steel one (rivets). The start numbers are not painted: door plates and `bonnetNumber`.
  */
 const { K, sidePx, topPx, frontPx, rearPx } = atlasKit(ATLAS);
 const W = Math.ceil(ATLAS.width * K);
@@ -31,6 +31,13 @@ export const uvRed = uv([
 const FLAP = [BX + 0.3, BY + 0.3, 0.44, 0.5] as const;
 export const uvFlap = (u: number, v: number): Pt =>
   uv([(FLAP[0] + u * FLAP[2]) * K, (FLAP[1] + v * FLAP[3]) * K]);
+
+/** Bare steel of the rivets, matt too: one grey on every side of the car, where chrome mirrors sky or ground. */
+const STEEL = [FLAP[0] + FLAP[2] + 0.03, FLAP[1], 0.06, 0.06] as const;
+export const uvSteel = uv([
+  (STEEL[0] + STEEL[2] / 2) * K,
+  (STEEL[1] + STEEL[3] / 2) * K,
+]);
 
 const NAVY = '#1b2455';
 const YELLOW = '#f0b323';
@@ -179,6 +186,11 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
     RED_PATCH[2] * K,
   );
 
+  ctx.fillStyle = '#7f8286';
+  ctx.fillRect(
+    ...(STEEL.map((v) => v * K) as [number, number, number, number]),
+  );
+
   // Mud flaps: red rubber, the grooves between its ribs darker, scuffed, caked with dust at the bottom.
   {
     const rng = new Rng(77);
@@ -257,7 +269,13 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
 export const zastavaRallyAtlas: CarAtlas = {
   width: W,
   height: H,
-  matteRect: FLAP.map((v) => v * K) as [number, number, number, number],
+  // The rubber and the steel beside it.
+  matteRect: [
+    FLAP[0] * K,
+    FLAP[1] * K,
+    (STEEL[0] + STEEL[2] - FLAP[0]) * K,
+    FLAP[3] * K,
+  ],
   paint,
   crew: (info) =>
     info.design === 'own'
