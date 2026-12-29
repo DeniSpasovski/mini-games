@@ -349,7 +349,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   gear R (in R the throttle key is the brake pedal). Red glows stay low and pure red because AgX turns a bright red salmon pink. Special cases: a centre-line
   piece (the third brake light) is split off at load (`lamp-islands.ts`) and lights with the brake only; `gltf.bootLamps` does the same for a boot-lid half
   (Bimmer GT2); `lamp()` `idleGlow` / `chamberGlow` and `gltf.tailHalo` / `reverseHalo` cover sheet lamps and lamps with one glow map; `ONE_BULB` sheets keep the red lit in reverse (Skoda). At night `game/headlights.ts`
-  `TailLight` adds two dim red spots under the model's own tail lamps (`CarModel.onTaillamps`; none on a rain / fog day) that follow the brake and tint the
+  `TailLight` adds two dim red spots at the model's own tail lamps, never ahead of the bumper (`CarModel.onTaillamps`; none on a rain / fog day) that follow the brake and tint the
   dust behind (`ParticleSystem.setTaillight`); a wet road shows each lit lamp as a streak (`game/lamp-reflections.ts`). Check lamps in the car viewer: `tod=1`
   (night; `tod=17.5` = evening) with `lamps=off|on|brake|reverse`, `beam=0` hides the beam, `quality=high` adds the bloom.
 
@@ -1006,7 +1006,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
 | id                | name               | drive | notes                                                                                              |
 | ----------------- | ------------------ | ----- | -------------------------------------------------------------------------------------------------- |
 | `skoda_rally`     | Skoda Rally        | AWD   | Rally2-class hatch from a CC BY Fabia R5 model, own livery                                         |
-| `bimmer_m3`       | Bimmer M3          | RWD   | lowered E46 coupe from a CC BY print model, own livery                                             |
+| `bimmer_m3`       | Bimmer M3          | RWD   | E46 coupe from a CC BY model, own livery                                                           |
 | `bimmer_gt2`      | Bimmer GT2         | RWD   | wide-body E92 GT2 racer from a CC BY Sketchfab model, clean livery                                 |
 | `subie_22b`       | Subaru WRX STI 22B | AWD   | 1998 22B coupe from a CC BY Sketchfab model, side swoosh                                           |
 | `zastava_101`     | Zastava 101        | FWD   | stock "Stojadin", body hand-built from dimensions and a blueprint                                  |
