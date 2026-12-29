@@ -36,6 +36,16 @@ describe('ajvatovci loads the roads of its race first', () => {
     }
   });
 
+  test('a race on Low loads the roads by its stage alone', () => {
+    const low = new World(ajvatovciMap, ajvatovciMap.stages[0]).gen.net!;
+    low.loadWithin = 250;
+    const part = netChunks(low)!.first;
+    const km = (of: typeof part, ways: typeof low.ways) =>
+      ways.reduce((a, w) => a + (of.has(w) ? w.al.length : 0), 0);
+    expect(km(part, low.ways)).toBeLessThan(0.5 * km(first, net.ways));
+    for (const w of low.ways) if (w.stage) expect(part.has(w)).toBe(true);
+  });
+
   test('a far piece is built as plain arrays, on the ground', () => {
     const job = chunkArrays(world, 0);
     let r = job.next();
