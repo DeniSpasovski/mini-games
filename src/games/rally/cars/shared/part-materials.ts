@@ -236,7 +236,8 @@ export interface LampNight {
  * `night` = the emissive intensities with the lights fully on (default: the idle glow rises by `TAIL_NIGHT_GLOW`, the
  * brake stays `on`). Night tone mapping (AgX) washes a bright red out to salmon pink, so red lamps keep both low there.
  * `idleGlow` = the emissive map while the brake is up (the running lamp's part of the glow map: the rest lights with the brake).
- * A sheet lamp can add `reverseRunning` / `reverseBrake`: the maps in reverse gear with the lights on / the brake down (`ONE_BULB`).
+ * A lamp with both a `reverseGlow` and a running light gets a `reverseRunning` map, for reverse gear with the lights on: the white
+ * section plus the running light (`paintReverseRunning`). `reverseBrake` (`ONE_BULB` sheets) = the white section plus the brake light.
  */
 function lamp(
   m: MeshPhysicalMaterial,
@@ -251,8 +252,52 @@ function lamp(
     reverseGlow,
     night,
     idleGlow,
+    reverseRunning:
+      reverseGlow && night?.idle ? emptyLike(reverseGlow) : undefined,
   };
   return m;
+}
+
+/** An unlit map of the size and UV set of `t`. */
+function emptyLike(t: CanvasTexture): CanvasTexture {
+  const { width, height } = t.image as HTMLCanvasElement;
+  const map = lampSheet(width, height, () => {});
+  map.channel = t.channel;
+  return map;
+}
+
+/** Paints `to` = the white reversing section with `red` (a glow map) over it at `level` (0..1, linear) of its brightness. */
+function paintReverseWith(
+  to: CanvasTexture,
+  white: CanvasTexture,
+  red: CanvasTexture,
+  level: number,
+): void {
+  const c = to.image as HTMLCanvasElement;
+  const g = c.getContext('2d')!;
+  g.globalCompositeOperation = 'copy';
+  g.globalAlpha = 1;
+  g.drawImage(white.image as HTMLCanvasElement, 0, 0);
+  g.globalCompositeOperation = 'lighter';
+  g.globalAlpha = Math.min(1, level) ** (1 / 2.2); // the maps are sRGB
+  g.drawImage(red.image as HTMLCanvasElement, 0, 0);
+  to.needsUpdate = true;
+}
+
+/**
+ * Paints a lamp's `reverseRunning` map. It is drawn at the lamp's full level (as the white section is), so the red is painted at
+ * `level` = the running light's share of that (night and rain differ). Only when the level has changed; without one (a lamp
+ * sheet has loaded) again at the last.
+ */
+export function paintReverseRunning(m: Material, level?: number): void {
+  const { reverseGlow, reverseRunning, idleGlow } = m.userData.brakeLamp;
+  const red =
+    idleGlow ?? m.userData.brakeGlow ?? (m as MeshPhysicalMaterial).emissiveMap;
+  if (!reverseRunning || !red) return;
+  const last: number = reverseRunning.userData.level ?? 0;
+  if (level !== undefined && Math.abs(level - last) <= 0.1 * last) return;
+  reverseRunning.userData.level = level ?? last;
+  paintReverseWith(reverseRunning, reverseGlow, red, level ?? last);
 }
 
 /**
@@ -557,8 +602,6 @@ const ONE_BULB_NIGHT: LampNight = {
   on: 0.6,
   day: { idle: 0.3, on: 1.15 },
 };
-/** Share of the brake map's red in the `ONE_BULB` running light under a lit reversing lens (drawn at the lamp's full level). */
-const REVERSE_RUNNING = (ONE_BULB_NIGHT.idle / 1.2) ** (1 / 2.2);
 /**
  * Tint of a sheet that is a bright photo of the lamp: it carries its own daylight, so lit again by the sun it looks milky (Skoda).
  * The glow is not tinted.
@@ -707,8 +750,7 @@ function srcPart(name: string): Material {
   const oneBulb = kind === 'tail' && ONE_BULB.has(file);
   const split = kind === 'tail' && !running && !clear && !oneBulb;
   const idleGlow = running || split ? blank('#000') : undefined;
-  // The white reversing lens together with the dim running light / the brake light.
-  const reverseRunning = oneBulb ? blank('#000') : undefined;
+  // The white reversing lens together with the brake light.
   const reverseBrake = oneBulb ? blank('#000') : undefined;
   const loaded = sheetFor(file)
     .then((img) => {
@@ -824,18 +866,8 @@ function srcPart(name: string): Material {
             ? 1
             : 0;
         });
-        for (const [t, red] of [
-          [reverseRunning, REVERSE_RUNNING],
-          [reverseBrake, 1],
-        ] as const) {
-          if (!t) continue;
-          const c = (t.image as HTMLCanvasElement).getContext('2d')!;
-          c.drawImage(reverseGlow!.image as HTMLCanvasElement, 0, 0);
-          c.globalCompositeOperation = 'lighter';
-          c.globalAlpha = red;
-          c.drawImage(glow.image as HTMLCanvasElement, 0, 0);
-          t.needsUpdate = true;
-        }
+        paintReverseRunning(m);
+        if (reverseBrake) paintReverseWith(reverseBrake, reverseGlow!, glow, 1);
       }
       // Head lamp: the neutral pixels (bulb, reflector, clear lens) light up, the amber indicator stays dark. A lit lamp fills
       // its whole lens, so the darker reflector / projector greys glow too (`** 0.4`), the black housing hardly.
@@ -893,7 +925,7 @@ function srcPart(name: string): Material {
           : LENS_NIGHT,
     idleGlow,
   );
-  Object.assign(m.userData.brakeLamp, { reverseRunning, reverseBrake });
+  m.userData.brakeLamp.reverseBrake = reverseBrake;
   if (SOLID_CENTRE.has(file)) m.userData.brakeLamp.solidCentre = true;
   return m;
 }

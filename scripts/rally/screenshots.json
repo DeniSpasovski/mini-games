@@ -421,5 +421,12 @@
     "car": "zastava_rally",
     "file": "src/games/rally/cars/zastava-rally/screenshots",
     "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-yugo_rally",
+    "kind": "car",
+    "car": "yugo_rally",
+    "file": "src/games/rally/cars/yugo-rally/screenshots",
+    "views": ["front-34", "rear-34", "side"]
   }
 ]
