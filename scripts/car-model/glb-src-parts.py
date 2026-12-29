@@ -18,6 +18,9 @@ normals and TEXCOORD_0) and writes the source images they use next to the GLB. C
       "shells": [{"nodes": [...], "x": [..], "y": [..], "z": [..], "mirror": true, "material": "src:shell"}]  # optional
     }
 
+`src:tile:<colour>.png:<normal>.png` keeps a repeating texture (a grille's honeycomb) with the model's own tiled UVs: list
+the material in `textures` with `out` and `normalOut`.
+
 `from`: parts taken from OTHER source files (an interior from a second model of the same car), appended the same way:
 
     "from": [{"source": "sources/cars/<car>/<other>.glb", "yawDeg": 0.62, "scale": [0.94, 0.97, 1], "offset": [0, -0.01, 0.03],
@@ -243,3 +246,10 @@ for (g, bins), txs in [(main, sp['textures'])] + [(gb, fr.get('textures', [])) f
             png = out.getvalue()
         open(tx['out'], 'wb').write(png)
         print(f'wrote {tx["out"]} ({len(png) / 1e3:.0f} kB)')
+        if tx.get('normalOut'):  # the material's normal map, as it is (`src:tile` parts)
+            n = g['images'][g['textures'][mat['normalTexture']['index']]['source']]
+            v = g['bufferViews'][n['bufferView']]
+            start = v.get('byteOffset', 0)
+            data = bins[v.get('buffer', 0)][start:start + v['byteLength']]
+            open(tx['normalOut'], 'wb').write(data)
+            print(f'wrote {tx["normalOut"]} ({len(data) / 1e3:.0f} kB)')

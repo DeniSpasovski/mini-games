@@ -1,6 +1,7 @@
 import {
   CanvasTexture,
   DoubleSide,
+  MeshLambertMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   RepeatWrapping,
@@ -28,6 +29,7 @@ import { addWorldUniforms } from '../../engine/world-shading';
 export type PartName =
   | 'trim'
   | 'gloss'
+  | 'gap'
   | 'mesh'
   | 'carbon'
   | 'carbonmatte'
@@ -554,6 +556,46 @@ function lensRegion(
   return inside;
 }
 
+/** Size a tiled source texture is drawn at (the files are 64 - 256 px). */
+const TILE_SIZE = 256;
+
+/**
+ * A grille that keeps the source model's own repeating colour and normal maps on its own tiled UVs: gloss black plastic,
+ * the cells standing out by the normal map. Flat black until the files have loaded.
+ */
+function srcTile(colorFile: string, normalFile?: string): Material {
+  const tile = (file: string | undefined, fill: string, color: boolean) => {
+    const t = canvas(
+      TILE_SIZE,
+      TILE_SIZE,
+      (g) => {
+        g.fillStyle = fill;
+        g.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+      },
+      color,
+    );
+    t.wrapS = t.wrapT = RepeatWrapping;
+    if (file)
+      sheetFor(file)
+        .then((img) => {
+          const g = (t.image as HTMLCanvasElement).getContext('2d')!;
+          g.drawImage(img, 0, 0, TILE_SIZE, TILE_SIZE);
+          t.needsUpdate = true;
+        })
+        .catch(() => {});
+    return t;
+  };
+  const mat = new MeshStandardMaterial({
+    map: tile(colorFile, '#0a0a0b', true),
+    normalMap: tile(normalFile, '#8080ff', false),
+    roughness: 0.42,
+    metalness: 0.15,
+  });
+  // glTF's normal maps without stored tangents: green runs the other way (as GLTFLoader sets it).
+  mat.normalScale.set(1, -1);
+  return mat;
+}
+
 /**
  * A part that keeps the source model's own texture and UVs (scripts/car-model/glb-src-parts.py): material name
  * `src:<kind>:<file in public/models/cars/>`. `int` = the sheet as it is (seat fabric, cockpit), matt, back faces dark; `shell` (no file) = dark plastic;
@@ -561,6 +603,7 @@ function lensRegion(
  * sheet of polished reflectors: metal where it is neutral, coloured pixels such as an amber indicator stay plastic); `tail` = brake lamp (setBrake): the red pixels glow, the bright neutral ones light in reverse
  * (`src:tail:<file>:<x>,<y>` = only the lens around that sheet pixel, when the clear ribbed trim behind the red cover must stay dark). The maps
  * stay dark until the sheet has loaded. Alpha comes from the sheet (clear lens areas show the reflector behind them).
+ * `src:tile:<colour>:<normal>` = a repeating texture with its normal map (`srcTile`).
  */
 function srcPart(name: string): Material {
   const [, kind, file, seedText] = name.split(':');
@@ -569,6 +612,7 @@ function srcPart(name: string): Material {
   // Closed back of an open source shell (glb-src-parts.py `shells`): dark plastic.
   if (kind === 'shell')
     return new MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.6 });
+  if (kind === 'tile') return srcTile(file, seedText);
   const blank = (fill: string) =>
     tiling(
       lampSheet(SRC_SIZE, SRC_SIZE, (g) => {
@@ -2058,6 +2102,8 @@ function lampDepth(m: MeshPhysicalMaterial, cfg: LampBowls): void {
 const BUILDERS: Record<PartName, () => Material> = {
   /** Unpainted plastic: arch liners, intake ducts, window frames, diffuser. */
   trim: () => new MeshStandardMaterial({ color: 0x141516, roughness: 0.78 }),
+  /** Inside a panel gap: black with no shine, or its walls show grey at a grazing angle. */
+  gap: () => new MeshLambertMaterial({ color: 0x0a0a0a, side: DoubleSide }),
   /** Piano-black grille. */
   gloss: () =>
     new MeshPhysicalMaterial({
