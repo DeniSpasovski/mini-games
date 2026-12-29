@@ -360,21 +360,26 @@ export function maxLayers(renderer: WebGLRenderer): number {
   return backend.device?.limits.maxTextureArrayLayers ?? 256;
 }
 
-/** `ready`: chains made ahead (`impostorChains`) by impostor; the rest are made here. */
+/**
+ * `ready`: chains made ahead (`impostorChains`) by impostor; the rest are made here. `skip`: that many of the sharpest
+ * levels are left out (`QualitySettings.treePictureSkip`).
+ */
 export function impostorArray(
   renderer: WebGLRenderer,
   pixels: ImpostorPixels[],
   ready?: Map<ImpostorPixels, MipLevel[][]>,
+  skip = 0,
 ): DataArrayTexture {
-  const size = pixels[0].size;
+  const size = pixels[0].size >> skip;
   const layer = size * size * 4;
   const L = IMPOSTOR_LAYERS;
   const data = new Uint8Array(layer * pixels.length * L);
   const chains = pixels.map((px, i) => {
-    data.set(px.albedo, layer * (L * i));
-    data.set(px.normal, layer * (L * i + 1));
-    data.set(px.thickness, layer * (L * i + 2));
-    return ready?.get(px) ?? impostorChains(px);
+    const chain = (ready?.get(px) ?? impostorChains(px)).map((c) =>
+      c.slice(skip),
+    );
+    chain.forEach((c, k) => data.set(c[0].data, layer * (L * i + k)));
+    return chain;
   });
   const t = new DataArrayTexture(data, size, size, pixels.length * L);
   t.magFilter = LinearFilter;
