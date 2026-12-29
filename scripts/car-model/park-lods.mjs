@@ -76,6 +76,7 @@ const PART_COLORS = {
   mirror: '#8d97a1',
   lens: '#d5dae0',
   lenscover: '#6f7f90',
+  lensclear: '#d9dde0',
   chrome: '#b9bec5',
   amber: '#ff9a1a',
   headlight22: '#d5dbe0',
