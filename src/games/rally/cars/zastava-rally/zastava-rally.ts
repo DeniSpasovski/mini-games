@@ -14,7 +14,7 @@ const FRONT: AxleDef = {
   spring: 34000,
   bump: 2500,
   rebound: 3900,
-  travel: 0.22,
+  travel: 0.15,
   antiRoll: 9000,
   handbrakeTorque: 0,
   steer: 1,
@@ -28,7 +28,7 @@ const REAR: AxleDef = {
   spring: 27000,
   bump: 2100,
   rebound: 3300,
-  travel: 0.22,
+  travel: 0.15,
   antiRoll: 6500,
   handbrakeTorque: 1900,
   steer: 0,
@@ -130,9 +130,10 @@ export const zastavaRally: CarDef = {
     setups: deriveSetups(
       { front: FRONT, rear: REAR },
       {
-        soft: { front: 27000, rear: 21000, travel: 0.24, ride: 0.03 },
-        medium: { front: 34000, rear: 27000, travel: 0.22, ride: 0 },
-        stiff: { front: 46000, rear: 37000, travel: 0.17, ride: -0.025 },
+        // Travel ends just before the tyres reach the arches (tests/rally/zastava-rally-body.test.ts).
+        soft: { front: 27000, rear: 21000, travel: 0.2, ride: 0.03 },
+        medium: { front: 34000, rear: 27000, travel: 0.15, ride: 0 },
+        stiff: { front: 46000, rear: 37000, travel: 0.11, ride: -0.025 },
       },
     ),
     engine: {
