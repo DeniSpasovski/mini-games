@@ -30,7 +30,43 @@
       "front": [0, 5.25],
       "rear": [2.2, 5.25],
       "bottom": [0, 6.8]
-    }
+    },
+    "chartBoxes": [
+      {
+        "$comment": "wing: its blade top shares the top chart's texels with the boot lid under it, so no design could colour one without the other -> the whole wing reads the side chart, where nothing else is that high that far back",
+        "chart": "side",
+        "maxNy": 1.01,
+        "minNy": -1.01,
+        "x": [0, 1.05],
+        "y": [1.03, 1.5],
+        "z": [-2.6, -1.9]
+      },
+      {
+        "$comment": "front bumper and chin, faces turned up: on the top chart they showed the bonnet's colour, as white or dark wedges in a band painted by height -> front chart",
+        "chart": "front",
+        "minNy": 0.35,
+        "x": [0, 0.74],
+        "y": [0, 0.5],
+        "z": [1.55, 2.2]
+      },
+      {
+        "$comment": "rear bumper ledge, same as the front -> rear chart",
+        "chart": "rear",
+        "minNy": 0.35,
+        "x": [0, 0.74],
+        "y": [0, 0.72],
+        "z": [-2.6, -2.05]
+      },
+      {
+        "$comment": "arch flares, fender tops and sill ledges: their up-facing faces took the top chart's colour, as slivers of the bonnet / boot colour across the side graphics -> the side chart of their own side",
+        "chart": "side",
+        "maxNy": 1.01,
+        "minNy": -0.3,
+        "x": [0.74, 1.1],
+        "y": [0, 0.85],
+        "z": [-2.6, 2.2]
+      }
+    ]
   },
   "gltf": {
     "drop": [
