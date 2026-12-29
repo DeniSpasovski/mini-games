@@ -1448,6 +1448,7 @@ export class Network {
   private readonly medianBeds: NonNullable<NetworkDef['medianBeds']>;
   /** The map's ground fences, solid lane stretches, gore hatching and lane bars (`NetworkDef`). */
   readonly roadFences: NonNullable<NetworkDef['roadFences']>;
+  readonly fenceBeside: NonNullable<NetworkDef['fenceBeside']>;
   readonly solidLanes: NonNullable<NetworkDef['solidLanes']>;
   /** `NetworkDef.rampLineDots`. */
   readonly rampLineDots: NetworkDef['rampLineDots'];
@@ -1597,6 +1598,7 @@ export class Network {
     this.delineators = def.medianDelineators ?? [];
     this.medianBeds = def.medianBeds ?? [];
     this.roadFences = def.roadFences ?? [];
+    this.fenceBeside = def.fenceBeside ?? [];
     this.solidLanes = def.solidLanes ?? [];
     this.rampLineDots = def.rampLineDots;
     this.goreHatch = def.goreHatch ?? false;

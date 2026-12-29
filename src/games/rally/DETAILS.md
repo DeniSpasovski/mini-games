@@ -565,18 +565,18 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   camera can see (Vodno: nothing south of the ridge). A way merging into another at a shallow angle sets `PathDef.mergeTaper` (its end
   narrows to a point) and `joinsUnder` (its ribbon lies under the other's).
 - **Road textures** (`RoadDef.texture`, per stretch in `sections`): gravel `road`; the tarmacs `road_tarmac` (Poly Haven Asphalt 04 scan, CC0, with hairline
-  cracks and faint tyre / oil marks: Ajvatovci, Galichica, Petralica; scan in `sources/textures/asphalt_04/`, see `PHOTOS` in
+  cracks and faint tyre / oil marks: Petralica; scan in `sources/textures/asphalt_04/`, see `PHOTOS` in
   `scripts/asphalt/bake.mjs`), `road_tarmac_kerbed` (no edge grit: Ajvatovci's kerbed start street), `road_tarmac_lines` (white edge and centre lines) and
   `road_tarmac_plain` (no lines: Vodno's crossroad, where the road paint lies over it), `road_tarmac_new` (fresh dark asphalt: Vodno's re-laid road), `road_tarmac_new_plain` (the same without lines or edge grit: the big hairpin's junction, where every line is the landmark's paint); `RoadDef.tone` darkens a map's baked tarmac and `sections[].tone` one stretch of it (`setRoadTone`, `engine/road-surface.ts`); `road_parkway` and the city asphalts (`road_city`, `road_street`,
-  `road_street4`, `junction_asphalt`). Jackie's paving: `engine/paving.ts`.
+  `road_street4`, `junction_asphalt`). `road.paving` maps: own tiles and wear, `engine/paving.ts`.
   - The asphalts (near, WebGPU: plus a scan's stones, `grain`) are baked images: `engine/asphalt/<id>.<size>.{color,normal,rough}.webp` from `scripts/asphalt/bake.mjs` (`gen.js` tiles in headless
     Chromium; committed, rerun after changing it). High loads the 1024 px set, Medium / Low their own 512 px set.
     `engine/road-surface.ts` loads them (the play page preloads the map's sets) and `getRoadMaterial` puts them on the road: colour + a normal map with the
-    roughness packed in its alpha + a tone shader (blotches and streaks that never repeat; Vodno's tiles get pale repair patches, most on the old lower road, none on the fresh stretch). A
+    roughness packed in its alpha + a tone shader (blotches and streaks that never repeat). A
     new asphalt id = a `gen.js` preset, `ROAD_SURFACE_LEN` (same `len` as `texLength`; a test checks) and a rebake.
   - Rally-worn tarmac (`world/road-wear.ts`, the stage road's `WEAR_TEX` tarmacs): per-sample masks in the `rwA` / `rwB` vertex attributes,
     drawn by the asphalt shader - a light film of earth on the inside of some hairpins (under ~40 m radius, not on decks, kerbed
-    streets or behind barriers), rubber on the braking line, mud out of dirt tracks, sealed cracks on `PATCHES` roads. Visual only.
+    streets or behind barriers), rubber on the braking line, mud out of dirt tracks; scanned patches and cracks: `stage-wear.ts`, `v2/mesh-wear.ts`, `crackClimb`. Visual only.
   - The gravel road (`road`) is not baked: it is the terrain's own gravel layer in world space (`world/gravel-road.ts`: the same taps, brightness variation
     and relief rule as `world/terrain-material.ts`, so road and verge are one surface) with two wheel tracks along the line cars drive (`drivenLine` in
     `world/road-mesh.ts`), the loose gravel pushed aside (a ridge between the tracks, a berm along each edge), water standing in the tracks when wet, and an
@@ -620,7 +620,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   footprints (`world/building-mesh.ts`). Box houses take wall / roof scans from one texture array (`engine/house-walls.ts`, UVs from the
   instance scale in the shader, which also keeps eaves, chimney and windows at their real size on any footprint; tiles in `engine/facades/`, `scripts/facades/bake.py`). A house is three instances (`world/buildings.ts` `buildingInstances`): the box, `house_windows` repeated along its walls and `house_door` on the ground at the front wall (downhill, else facing the nearest road). On Galichica / Petralica the share of rubble-stone houses
   grows with height (`buildingInstance`). New York houses: `world/period-building.ts`.
-- **Stage signs:** start / finish gantries and split boards from the stage's `timing`, along the stage road (`world/stage-signs.ts`); each inflatable gantry is rigged like a real one (sandbags, guy lines, a blower on a `generator`).
+- **Stage signs:** gantries (sandbags, guy lines, a `generator` blower) and split boards from the stage's `timing` (`world/stage-signs.ts`); boards 25 cm off asphalt, 50 cm off gravel (`StageDef.boardGap`), knocked over by a car.
 - **Terrain by hand:** `terrain.pads` level the land round a lot (along the road: `frontage` + `lift`) or a house on a slope (a terrace: `PadDef.level`); the
   road's carve wins near the road, except under a `hold` pad (applied again over the road's embankment: a lot under the road behind a wall).
   A numeric `level` is a fixed height; a `ramp` slopes a pad (eased, or `linear`), also on top of a fixed level. `terrain.meshSink` moves only the

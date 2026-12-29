@@ -1584,6 +1584,8 @@ export interface StageDef {
    * flying finish of a forest stage, only a low chequered-flag board on a stake in each verge (finish_board).
    */
   finishSign?: 'arch' | 'boards';
+  /** The split boards' gap from the road edge (m) where the stage needs its own (world/stage-signs.ts). */
+  boardGap?: number;
   /** Real-world maps: where another road / track meets the stage road, close its mouth (world/world.ts closures). */
   closures?: ClosureRule;
   /** Fan groups (tape, spectators, flags) on the inside of tight corners along the stage: world/corner-fans.ts. */
