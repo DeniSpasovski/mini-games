@@ -26,8 +26,10 @@ import {
 import {
   APRON,
   BUS_SIGN,
+  CANAL,
   CANOPY,
   CONTAINERS,
+  DRIVE,
   FENCES,
   FENCE_T,
   GREEN,
@@ -46,6 +48,7 @@ import {
   nearPolygon,
   HEAP,
   TRAILER,
+  VERGE,
   type House,
   type P,
   type Pole,
@@ -508,26 +511,36 @@ const rolled =
     return y + Math.max(-0.02, Math.min(0.05, mean / 8 - y));
   };
 
-/** The land's height over the lot and the lay-by: in the park beside them, that of the nearest point of theirs. */
-const besidePark =
+/** The outline's nearest point to x, z, moved `off` m off it (out of the park, into the yard: they run opposite ways). */
+function nearestOn(outline: P[], x: number, z: number, off: number): P {
+  let best = Infinity;
+  let at: P = [x, z];
+  outline.forEach((b, i) => {
+    const a = outline[(i || outline.length) - 1];
+    const [ex, ez] = [b[0] - a[0], b[1] - a[1]];
+    const l = Math.hypot(ex, ez);
+    const k = ((x - a[0]) * ex + (z - a[1]) * ez) / (l * l);
+    const u = Math.max(0, Math.min(1, k));
+    const p: P = [a[0] + ex * u, a[1] + ez * u];
+    const d = Math.hypot(p[0] - x, p[1] - z);
+    if (d < best)
+      [best, at] = [d, [p[0] + (ez / l) * off, p[1] - (ex / l) * off]];
+  });
+  return at;
+}
+
+/**
+ * The land's height under the paving, carried on past its edges where the ground steps there: from the lot over the park,
+ * from the yard over the canal and the main road's verge.
+ */
+const underPaving =
   (lift: Lift): Lift =>
   (x, z) => {
-    if (!nearPolygon(GREEN, x, z, 0.05)) return lift(x, z);
-    let best = Infinity;
-    let at: P = [x, z];
-    GREEN.forEach((b, i) => {
-      const a = GREEN[(i || GREEN.length) - 1];
-      const [ex, ez] = [b[0] - a[0], b[1] - a[1]];
-      const l = Math.hypot(ex, ez);
-      const k = ((x - a[0]) * ex + (z - a[1]) * ez) / (l * l);
-      const u = Math.max(0, Math.min(1, k));
-      const p: P = [a[0] + ex * u, a[1] + ez * u];
-      const d = Math.hypot(p[0] - x, p[1] - z);
-      // (0.15 m out of it: the outline runs clockwise seen from above)
-      if (d < best)
-        [best, at] = [d, [p[0] + (ez / l) * 0.15, p[1] - (ex / l) * 0.15]];
-    });
-    return lift(...at);
+    if (nearPolygon(GREEN, x, z, 0.05))
+      return lift(...nearestOn(GREEN, x, z, 0.15));
+    if (nearPolygon(CANAL, x, z, 0.4) || nearPolygon(VERGE, x, z, 0.1))
+      return lift(...nearestOn(DRIVE, x, z, 0.15));
+    return lift(x, z);
   };
 
 /** The strips of trodden gravel between the road's edge and the fences. */
@@ -683,7 +696,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
 
   const put = (x: number, z: number, yaw = MAIN_YAW, y = lift(x, z)) =>
     place(bucket, x, z, yaw, y);
-  const lotLand = besidePark(lift);
+  const lotLand = underPaving(lift);
   // (the scan's grass, brought to the land's own colour)
   const grass =
     mapSeason(world.map.environment) === 'autumn'
@@ -692,7 +705,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   park(j, put, lotLand, grass);
   const c = frame(-1300, 3870);
   canal(c, put, lift, grass);
-  yardGround(c, lift, grass);
+  yardGround(c, grass);
   trailer(put(TRAILER.x, TRAILER.z, TRAILER.yaw));
   woodHeap(put(...HEAP, 0.4));
   yield;
@@ -710,7 +723,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   yield;
   const group = bucket.build('ginovci', { own: true });
   // (the street's own scanned asphalt: one surface with the roads they open onto)
-  const lots = [LAYBY, LOT, APRON];
+  const lots = [LAYBY, LOT, APRON, DRIVE];
   const asphalt = lotAsphalt(
     'ginovci asphalt',
     lots,

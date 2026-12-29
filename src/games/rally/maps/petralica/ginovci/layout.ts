@@ -515,7 +515,7 @@ export const VERGE: P[] = [...VERGE_WALL, south(-1279.2, 3.9)];
 export const vergeLevel = (x: number): number =>
   0.69 + 0.15 * Math.max(0, Math.min(1, (x + 1294) / 14));
 
-/** The old concrete before the yard, down from the main road and across to the street. */
+/** The plain asphalt before the yard, down from the main road and across to the street. */
 export const DRIVE: P[] = [
   beside(MARKET_FROM, 0.1 - STREET_HALF),
   beside(14, 0.1 - STREET_HALF),

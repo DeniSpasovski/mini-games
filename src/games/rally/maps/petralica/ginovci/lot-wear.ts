@@ -6,9 +6,14 @@ import {
   Vector2,
 } from 'three';
 import { Rng } from '../../../../../shared/rng';
-import { COUNTRY_WEAR, WEAR_CELL, wearUv } from '../../../world/stage-wear';
+import {
+  COUNTRY_WEAR,
+  WEAR_CELL,
+  type Wear,
+  wearUv,
+} from '../../../world/stage-wear';
 import { netMaterial } from '../../../world/v2/net-material';
-import { nearPolygon, type P } from './layout';
+import { LOT, nearPolygon, type P } from './layout';
 
 /** Square metres of lot for each metre between two of a kind on a road (`COUNTRY_WEAR` `every`), at the lot's own wear. */
 const AREA = 9;
@@ -17,6 +22,16 @@ const EDGE = 0.4;
 const LIFT = 0.012;
 /** Steps of the check that a piece lies wholly on its lot (m). */
 const STEP = 1;
+
+/** The lot before the post office, never mended: fields of broken asphalt, crumbled spots and holes. */
+const BROKEN: Partial<Record<Wear['kind'], number>> = {
+  alligator: 1.2,
+  spall: 9,
+  pothole: 7,
+  wander: 9,
+  seal: 6,
+  cross: 9,
+};
 
 /** Place along a piece (0..1) and across it, height, normal. */
 type V = [number, number, number, number, number, number];
@@ -71,7 +86,8 @@ export function lotWear(lots: P[][], asphalt: Mesh): Mesh | undefined {
     for (const wear of COUNTRY_WEAR) {
       // (nobody mends a lot: no neat patches cut into it)
       if (wear.kind === 'patch') continue;
-      const mean = area / (wear.every * AREA);
+      const every = (lot === LOT && BROKEN[wear.kind]) || wear.every;
+      const mean = area / (every * AREA);
       const count = Math.floor(mean) + (rng.chance(mean % 1) ? 1 : 0);
       for (let n = 0; n < count; n++) {
         const [w, l] = wear.size(rng);

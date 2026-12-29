@@ -3,7 +3,6 @@ import {
   Euler,
   Matrix4,
   Quaternion,
-  Vector2,
   Vector3,
   type Color,
 } from 'three';
@@ -11,12 +10,12 @@ import { Rng } from '../../../../../shared/rng';
 import type { Site } from '../../ajvatovci/farms/build';
 import type { Local } from '../../ajvatovci/hilltop/build/shapes';
 import type { Frame } from '../../ajvatovci/start-row/build/kit';
-import { DRIVE, VERGE_WALL, vergeLevel, type House } from './layout';
+import { VERGE_WALL, vergeLevel, type House } from './layout';
 import { run, softEdge, type Lift } from './runs';
 
 /**
- * The market's yard, 75 cm under the main road: the stone wall that holds the road's verge, the old concrete, the kiosk,
- * the trailer behind the tractor, the heap of firewood.
+ * The market's yard, 75 cm under the main road: the stone wall that holds the road's verge, the kiosk, the
+ * trailer behind the tractor, the heap of firewood.
  */
 
 /** The kiosk: its front (window, door, awning) to the yard at -x, orange sheet to the road at +z. */
@@ -201,8 +200,8 @@ export function woodHeap(l: Local): void {
   }
 }
 
-/** The verge's wall and the old concrete. */
-export function yardGround(f: Frame, ground: Lift, grass: Color): void {
+/** The verge's wall and its grass. */
+export function yardGround(f: Frame, grass: Color): void {
   const verge: Lift = (x) => vergeLevel(x);
   run(f, 'drystone', VERGE_WALL, {
     off: [-0.38, 0],
@@ -224,11 +223,4 @@ export function yardGround(f: Frame, ground: Lift, grass: Color): void {
     lift: verge,
     y: 0.02,
   });
-  f.polygon(
-    'patchConcrete',
-    DRIVE.map(([x, z]) => new Vector2(x, z)),
-    0.035,
-    '#c4bcac',
-    { lift: ground, step: 0.8 },
-  );
 }

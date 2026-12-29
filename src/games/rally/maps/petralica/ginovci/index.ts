@@ -90,8 +90,8 @@ const PANEL: Record<
 };
 
 /** Asphalt the car drives on. */
-const ASPHALT = [LAYBY, LOT, APRON];
-const PAVED = [...ASPHALT, SHOP_WALK, YARD];
+const ASPHALT = [LAYBY, LOT, APRON, DRIVE];
+const PAVED = [LAYBY, LOT, APRON, SHOP_WALK, YARD];
 /**
  * How far the drawn ground is lowered beside a drop (m): its 1 m grid makes a slope of a step, which goes behind the wall
  * there, under the ground laid along it (runs.ts `softEdge`).
@@ -171,8 +171,7 @@ export const ginovciLandmark: Landmark = {
   replaces: (b) => REPLACED.has(b.id),
 
   surfaceAt: (x, z) =>
-    nearJunction(x, z) &&
-    [...ASPHALT, DRIVE].some((p) => nearPolygon(p, x, z, 0))
+    nearJunction(x, z) && ASPHALT.some((p) => nearPolygon(p, x, z, 0))
       ? 'tarmac'
       : undefined,
 
@@ -180,7 +179,7 @@ export const ginovciLandmark: Landmark = {
   meshSink: () => (x, z) =>
     behindWalls(x, z) ||
     (nearJunction(x, z) &&
-    [...ASPHALT, DRIVE].some(
+    ASPHALT.some(
       (p) => nearPolygon(p, x, z, 0) && (wellInside(p, x, z) || byRoad(x, z)),
     )
       ? UNDER
