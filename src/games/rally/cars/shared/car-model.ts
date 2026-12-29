@@ -1053,24 +1053,27 @@ export class CarModel {
         order = 0,
       ) => {
         carEnv(mat);
-        let used = false;
-        for (const g of geometries) {
-          if (!g.getAttribute('position')?.count) {
-            g.dispose();
-            continue;
-          }
-          const mesh = new Mesh(g, mat);
-          mesh.receiveShadow = true;
-          mesh.name = name;
-          mesh.renderOrder = order;
-          this.body.add(mesh);
-          this.badgeMeshes.push(mesh);
-          used = true;
-        }
-        if (!used) {
+        const some = geometries.filter((g) => {
+          const drawn = !!g.getAttribute('position')?.count;
+          if (!drawn) g.dispose();
+          return drawn;
+        });
+        if (!some.length) {
           mat.map?.dispose();
           mat.dispose();
+          return;
         }
+        // (both doors' plates are one draw)
+        const mesh = new Mesh(some[0], mat);
+        if (some.length > 1) {
+          mesh.geometry = mergeGeometries(some)!;
+          for (const g of some) g.dispose();
+        }
+        mesh.receiveShadow = true;
+        mesh.name = name;
+        mesh.renderOrder = order;
+        this.body.add(mesh);
+        this.badgeMeshes.push(mesh);
       };
       add(
         badgeMaterial(badge),
