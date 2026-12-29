@@ -1011,7 +1011,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
 | `subie_22b`       | Subaru WRX STI 22B | AWD   | 1998 22B coupe from a CC BY Sketchfab model, side swoosh                              |
 | `zastava_101`     | Zastava 101        | FWD   | stock "Stojadin", body hand-built from dimensions and a blueprint                     |
 | `zastava_rally`   | Zastava 101 Rally  | FWD   | two-door 101, 10 cm shorter, rally kit built in code, 1.4 turbo, test car             |
-| `yugo_rally`      | Zastava Yugo Rally | FWD   | wide-arch Yugo: CC BY shell, rally kit built by script, 1.4 turbo, test car           |
+| `yugo_rally`      | Zastava Yugo Rally | FWD   | wide-arch Yugo: CC BY shell, rally kit built by script, 143 hp, test car              |
 | `fiesta`          | Fiesta WRC         | AWD   | World Rally Car from a CC BY model with its cockpit, own rim and livery               |
 | `citroen_c4`      | Citroen C4 WRC     | AWD   | 2007 World Rally Car from a CC BY model with its cockpit, own rim and livery          |
 | `lancer_evo_6`    | Lancer EVO VI      | AWD   | 1999-style Lancer from a CC BY model with its cockpit, own rim and livery             |

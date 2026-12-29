@@ -161,17 +161,27 @@ def vent(k, quad, back, frame=0.013, deep=0.014, r=0.014, pitch=0.0095, two=True
         s, t = q[:, :1] / w, q[:, 1:] / h
         return (a * (1 - s) + b * s) * (1 - t) + (d * (1 - s) + c * s) * t + V(back) * off
 
-    out = -V(back, float)
     ring = [(0, 0), (w, 0), (w, h), (0, h)]
     hole = round_poly(inset(ring, frame), min(r, (min(w, h) - 2 * frame) * 0.3))
+    opening(k, ring, hole, place, -V(back, float), deep, pitch, two, material)
+
+
+def flat_vent(k, ring, z, frame=0.009, r=0.01, deep=0.014, pitch=0.0095):
+    """The same in the plane z = const, seen from behind, with any outline (x, y)."""
+    hole = max(getattr(Polygon(ring).buffer(-frame - r), 'geoms', [Polygon(ring).buffer(-frame - r)]), key=lambda p: p.area).buffer(r)
+    opening(k, ring, V(hole.exterior.coords)[:-1], lambda q, off=0.0: np.column_stack([q, np.full(len(q), z + off)]), V([0, 0, -1.0]), deep, pitch, True, 'body')
+
+
+def opening(k, ring, hole, place, out, deep, pitch, two, material):
     k.add(material, sheet(ring, place, out, 0.02, [hole]), two)
     h3 = dense(hole, 0.01, True)
     mid = place(h3).mean(0)
     k.add(material, strip([place(h3), place(h3, 0.002), place(h3, deep)], lambda q: mid - q, True), two)
     k.add('trim', strip([place(h3, deep), place(h3, deep + 0.03)], lambda q: mid - q, True), two)
     poly = Polygon(hole)
-    for axis, size in ((0, w), (1, h)):
-        for i, at in enumerate(np.arange(frame + pitch / 2, size - frame, pitch)):
+    lo, hi = V(hole).min(0), V(hole).max(0)
+    for axis in (0, 1):
+        for at in np.arange(lo[axis] + pitch / 2, hi[axis], pitch):
             line = LineString([(at, -1), (at, 9)] if axis == 0 else [(-1, at), (9, at)]).intersection(poly)
             for seg in getattr(line, 'geoms', [line]):
                 if seg.is_empty or seg.length < 0.004:
@@ -184,6 +194,7 @@ def vent(k, quad, back, frame=0.013, deep=0.014, r=0.014, pitch=0.0095, two=True
 
 EDGE_F = smooth([(0.535, 0.632), (0.46, 0.664), (0.28, 0.708), (0.04, 0.738), (-0.18, 0.736), (FENDER_END, 0.72)])
 OUT_F = spline([(0.56, 0.68), (0.535, 0.69), (0.48, 0.722), (0.42, 0.757), (0.33, 0.8), (0.22, 0.828), (0.1, 0.84), (-0.3, 0.84), (FENDER_END, 0.838)])
+FLARE_FRONT = 0.535
 JOIN_Y = 0.375  # where the front flare stands on the apron
 
 TIP = (-1.5, 0.683)
@@ -216,7 +227,13 @@ def flare_x(k, z, y, rear):
     full = full - 0.012 * np.clip((0.4 - y) / 0.2, 0, 1) ** 2
     root = k.skin.x(z, ye - 0.004) + 0.0035
     d = np.maximum(ye - y, 0)
-    return np.maximum(smin(full, root + 1.55 * d, 0.05), np.minimum(root, full))
+    x = np.maximum(smin(full, root + 1.55 * d, 0.05), np.minimum(root, full))
+    if rear:
+        return x
+    # its front end grows out of the corner beside the lamp
+    t = np.clip((FLARE_FRONT - z) / 0.17, 0, 1)
+    t = np.maximum(t * t * (3 - 2 * t), np.clip((0.47 - y) / 0.07, 0, 1))  # behind the bumper it stands on the apron
+    return (k.skin.x(z, np.maximum(y, 0.5)) + 0.0015) * (1 - t) + x * t
 
 
 def flare_outline(rear):
@@ -376,11 +393,10 @@ def tail_vents(k):
     def outer(y):
         return V([float(flare_x(k, z, y, True)), y, z])
 
-    ys = [0.345, 0.5, 0.7]
-    for y0, y1 in zip(ys[:-1], ys[1:]):
-        vent(k, [body_line(k, z, y0), outer(y0), outer(y1), body_line(k, z, y1)], (0, 0, 1), frame=0.009, r=0.01)
-    y = np.linspace(ys[-1], 0.735, 5)
-    k.add('body', strip([[body_line(k, z, v) for v in y], [outer(v) for v in y]], (0, 0, -1)), True)
+    # each opening follows the body on one side and the flare on the other; the upper one runs up to where they meet
+    for y0, y1 in ((0.345, 0.5), (0.5, 0.735)):
+        y = np.linspace(y0, y1, 24)
+        flat_vent(k, np.concatenate([[body_line(k, z, v)[:2] for v in y], [outer(v)[:2] for v in y[::-1]]]), z)
     zz = np.linspace(z, AXLE_R - R_ARCH - 0.02, 8)
     a = np.column_stack([flare_x(k, zz, 0.345, True), np.full(8, 0.345), zz])
     k.add('body', strip([a, a - (0.12, 0, 0)], (0, -1, 0)), True)
@@ -570,6 +586,7 @@ def canards(k):
 # --- lamps ----------------------------------------------------------------------------------------------------
 
 LAMP = (0.4455, 0.6225, 0.5005, 0.6265, 0.541)  # x0, x1, y0, y1, face z
+LENS_X = 0.0395  # the projector lenses beside the lamp's middle
 
 
 def headlamps(k):
@@ -586,26 +603,52 @@ def headlamps(k):
         q = (q * (1 - w) + circle * w) * f
         return np.column_stack([q + c, np.full(len(q), z)])
 
-    # rubber seal, chrome-edged reflector bowl
-    k.add('trim', strip([at(1.045, zf - 0.012), at(1.045, zf + 0.003), at(1.035, zf + 0.0048), at(1.012, zf + 0.0048), at(0.995, zf + 0.002), at(0.995, zf - 0.006)], lambda q: np.column_stack([np.zeros((len(q), 2)), np.ones(len(q))]) * 0.3 + np.column_stack([q[:, :2] - c, np.zeros(len(q))]) * np.where(np.linalg.norm((q[:, :2] - c) / ((x1 - x0) / 2, (y1 - y0) / 2), axis=1) > 1.05, 8, -4)[:, None], True), True)
-    deep = 0.062
-    fs = np.linspace(0.995, 0.17, 12)
-    k.add('headchrome', strip([at(f, zf - 0.004 - deep * (1 - (f / 0.995) ** 2)) for f in fs], (0, 0, 1), True), True)
-    back = zf - 0.004 - deep
-    k.add('trim', lathe((*c, back + 0.001), (0, 0, 1), [(-0.01, 0.011), (0.002, 0.011), (0.004, 0.009)], sides=20), True)
-    k.add('headbulb', ellipsoid((*c, back + 0.02), (0.0085, 0.0085, 0.015), rings=8, sides=14), True)
-    k.add('chrome', lathe((*c, back + 0.03), (0, 0, 1), [(0, 0.0115), (0.007, 0.0115), (0.011, 0.008), (0.0125, 0.002)], sides=20), True)
-    # fluted glass, slightly domed
-    n = 30
-    xs = np.linspace(x0, x1, n + 1)
-    poly = Polygon(ring)
-    rows = []
-    for i, x in enumerate(xs):
-        line = LineString([(np.clip(x, x0 + 3e-4, x1 - 3e-4), 0), (np.clip(x, x0 + 3e-4, x1 - 3e-4), 2)]).intersection(poly)
-        a, b = sorted(v[1] for v in line.coords)
-        y = np.linspace(a, b, 9)
-        u, v = (x - c[0]) / ((x1 - x0) / 2), (y - c[1]) / ((y1 - y0) / 2)
-        rows.append(np.column_stack([np.full(9, x), y, zf + 0.0015 + 0.007 * (1 - np.maximum(np.abs(u) ** 4, np.abs(v) ** 4)) - (0.0012 if i % 2 else 0)]))
+    # rubber seal
+    k.add('trim', strip([at(1.045, zf - 0.012), at(1.045, zf + 0.003), at(1.035, zf + 0.0048)], lambda q: np.column_stack([q[:, :2] - c, np.full(len(q), 0.02)]), True), True)
+    k.add('trim', strip([at(1.035, zf + 0.0048), at(1.012, zf + 0.0048), at(0.995, zf + 0.002), at(0.995, zf - 0.006)], lambda q: np.column_stack([c - q[:, :2], np.full(len(q), 0.02)]), True), True)
+    # LED unit: a black housing, a light guide round its edge and two projector lenses
+    half = V([(x1 - x0) / 2, (y1 - y0) / 2])
+
+    def edge(d, z):
+        """The outline drawn in by d."""
+        q = V(round_rect(-half[0] + d, half[0] - d, -half[1] + d, half[1] - d, max(0.024 - d, 0.008), 8)) + c
+        return np.column_stack([q, np.full(len(q), z)])
+
+    def inward(q):
+        return np.column_stack([c - q[:, :2], np.full(len(q), 0.02)])
+
+    floor = zf - 0.026
+    k.add('gloss', strip([edge(0.0006, zf - 0.003), edge(0.0035, zf - 0.012), edge(0.004, zf - 0.016)], inward, True), True)
+    k.add('headled', strip([edge(0.004, zf - 0.016), edge(0.005, zf - 0.0125), edge(0.0085, zf - 0.0125), edge(0.0095, zf - 0.016)], (0, 0, 1), True), True)
+    k.add('gloss', strip([edge(0.0095, zf - 0.016), edge(0.0105, floor)], inward, True), True)
+    eyes = [V([c[0] + d, c[1]]) for d in (LENS_X, -LENS_X)]
+    k.add('gloss', sheet(edge(0.0105, 0)[:, :2], lambda q: np.column_stack([q, np.full(len(q), floor)]), (0, 0, 1), 0.012, [arc(e, 0.0345, 0, 360, 0.004)[:-1] for e in eyes]), True)
+    for e in eyes:
+        def turn(rows, ref, mat, e=e):
+            a = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+            k.add(mat, strip([np.column_stack([e[0] + r * np.cos(a), e[1] + r * np.sin(a), np.full(40, z)]) for r, z in rows], ref, True), True)
+
+        # shroud, its bright ring, the glass
+        turn([(0.0345, floor), (0.0345, zf - 0.013), (0.033, zf - 0.0115)], lambda q, e=e: np.column_stack([q[:, :2] - e, np.full(len(q), 0.01)]), 'gloss')
+        turn([(0.033, zf - 0.0115), (0.0318, zf - 0.0115), (0.0296, zf - 0.019)], (0, 0, 1), 'headchrome')
+        away = lambda q, e=e: np.column_stack([q[:, :2] - e, np.full(len(q), 0.03)])  # noqa: E731
+        turn([(0.0296, zf - 0.019), (0.0225, zf - 0.0235), (0.014, zf - 0.0245)], (0, 0, 1), 'gloss')
+        t = np.linspace(0, 1, 7)[:-1] * np.pi / 2
+        turn([(0.0145 * np.cos(v), zf - 0.0245 + 0.005 * np.sin(v)) for v in t] + [(0.00004, zf - 0.0195)], away, 'headbulb')
+        t = np.linspace(0, 1, 9)[:-1] * np.pi / 2
+        turn([(0.0296 * np.cos(v), zf - 0.019 + 0.013 * np.sin(v)) for v in t] + [(0.00004, zf - 0.006)], away, 'lensclear')
+    # cooling fins between the lenses and the light guide
+    for y in np.linspace(-0.044, 0.044, 9):
+        w = 0.007 if abs(y) < 0.03 else 0.0135
+        k.add('satin' if abs(y) > 0.04 else 'gloss', box((c[0] - w, c[1] + y - 0.0011, floor), (c[0] + w, c[1] + y + 0.0011, floor + 0.007)), True)
+    # clear cover, slightly domed
+    xs = np.linspace(x0 + 3e-4, x1 - 3e-4, 19)
+    poly, rows = Polygon(ring), []
+    for x in xs:
+        a, b = sorted(v[1] for v in LineString([(x, 0), (x, 2)]).intersection(poly).coords)
+        y = np.linspace(a, b, 11)
+        u, v = (x - c[0]) / half[0], (y - c[1]) / half[1]
+        rows.append(np.column_stack([np.full(11, x), y, zf + 0.0015 + 0.006 * (1 - np.maximum(np.abs(u) ** 4, np.abs(v) ** 4))]))
     k.add('lensclear', strip(rows, (0, 0, 1)), True)
 
 
@@ -763,10 +806,23 @@ def diffuser(k):
     for x in (0.15, 0.335, DIFF):
         k.add('carbonmatte', prism(side, x - 0.0025, x + 0.0025, 'x'), True)
     k.add('trim', box((-0.6, LOW, -2.36), (0.6, LOW + 0.006, -1.9)))
-    pipe = V([0, 0.243, -2.45])
-    k.add('steel', lathe(pipe, (0, 0.03, -1), [(0, 0.04), (0.315, 0.04), (0.322, 0.0432), (0.33, 0.0432), (0.332, 0.0415), (0.33, 0.0385), (0.32, 0.0375)], sides=36))
-    k.add('interior', facing(lathe(pipe, (0, 0.03, -1), [(0.1, 0.0372), (0.3205, 0.0376)], sides=36), lambda c: np.column_stack([-c[:, 0], 0.247 - c[:, 1], np.zeros(len(c))])))
-    k.add('steel', lathe((0, 0.243, -2.3), (0, 0, -1), [(0, 0.03), (0.02, 0.075), (0.2, 0.075), (0.225, 0.04)], sides=28))
+    k.add('interior', box((-0.147, 0.18, -2.56), (0.147, 0.236, -2.5)))  # the wall the pipe comes out of
+    # an open pipe one looks into, on a silencer above the floor
+    a = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+
+    def ring(d, r):
+        return np.column_stack([r * np.cos(a), 0.243 + 0.03 * d + r * np.sin(a), np.full(40, -2.45 - d)])
+
+    def out(c):
+        return np.column_stack([c[:, 0], c[:, 1] - 0.243 + 0.03 * (c[:, 2] + 2.45), np.zeros(len(c))])
+
+    k.add('steel', strip([ring(0, 0.04), ring(0.315, 0.04), ring(0.322, 0.0432), ring(0.33, 0.0432)], out, True))
+    k.add('steel', strip([ring(0.33, 0.0432), ring(0.332, 0.0415), ring(0.33, 0.0385)], (0, 0, -1), True))
+    k.add('steel', strip([ring(0.33, 0.0385), ring(0.3, 0.037)], lambda c: -out(c), True))
+    k.add('interior', strip([ring(0.3, 0.037), ring(0.08, 0.037)], lambda c: -out(c), True))
+    end = ring(0.08, 0.037)
+    k.add('interior', facing(np.stack([end, np.roll(end, -1, 0), np.broadcast_to(end.mean(0), end.shape)], 1), (0, 0, -1)))
+    k.add('steel', lathe((0, 0.256, -2.2), (0, 0, -1), [(0, 0.03), (0.02, 0.05), (0.2, 0.05), (0.255, 0.035)], sides=28))
     # rain lamp on the car's right
     k.add('trim', box((-0.452, 0.279, -2.688), (-0.35, 0.334, -2.64)))
     k.add('tailweave', box((-0.447, 0.284, -2.693), (-0.355, 0.329, -2.687)))
@@ -882,7 +938,7 @@ def seats(k):
             return dirs[i]
 
         k.add('interior', strip(inner, up))
-        k.add('interior', strip(outer, lambda c: -up(c)))
+        k.add('carbonmatte', strip(outer, lambda c: -up(c)))
         for e in (0, -1):
             k.add('interior', strip([inner[:, e], outer[:, e]], up))
             k.add('interior', strip([inner[e], outer[e]], (0, 1, 0.5) if e else (0, 0.2, 1)))
@@ -895,10 +951,10 @@ def seats(k):
 
 def dash(k):
     sec = [(-0.46, 0.86), (-0.56, 0.872), (-0.68, 0.862), (-0.715, 0.84), (-0.7, 0.72), (-0.66, 0.66), (-0.46, 0.64)]
-    k.add('interior', prism(round_poly(sec, 0.015), -0.61, 0.61, 'x'))
+    k.add('carbonmatte', prism(round_poly(sec, 0.015), -0.61, 0.61, 'x'))
     # hood over the driver's display, switch panel in the middle
     hood = [(-0.6, 0.86), (-0.715, 0.86), (-0.745, 0.925), (-0.735, 0.93), (-0.62, 0.9)]
-    k.add('interior', prism(hood, SEAT_X - 0.13, SEAT_X + 0.13, 'x'))
+    k.add('carbonmatte', prism(hood, SEAT_X - 0.13, SEAT_X + 0.13, 'x'))
     k.add('gloss', box((SEAT_X - 0.09, 0.868, -0.742), (SEAT_X + 0.09, 0.915, -0.735)))
     k.add('satin', box((-0.1, 0.71, -0.722), (0.1, 0.82, -0.712)))
     for x in np.linspace(-0.075, 0.075, 6):

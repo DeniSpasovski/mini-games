@@ -47,18 +47,18 @@ const REAR: AxleDef = {
   forceHeight: 0.32,
 };
 
-/** The size of a 1990s hot hatch's, with sport pads and ABS: a little behind the Lancer (as on the Zastava Rally). */
+/** The Uno Turbo's (front 240 x 20 mm vented; the rear size is an estimate), with sport pads and ABS. */
 const BRAKES: BrakeSet = {
   front: {
     type: 'vented',
-    diameter: 0.257,
-    thickness: 0.022,
+    diameter: 0.24,
+    thickness: 0.02,
     pad: 'sport',
     clamp: 10200,
   },
   rear: {
     type: 'solid',
-    diameter: 0.24,
+    diameter: 0.227,
     thickness: 0.011,
     pad: 'sport',
     clamp: 3900,
@@ -74,8 +74,8 @@ const BONNET_NUMBER: BonnetNumber = {
 };
 
 /**
- * Zastava Yugo Rally (`yugo_rally`) - the Yugo Koral 45 built up into a wide-arch rally car: a boosted 1.4 turbo,
- * close gears, a plated diff, 15" wheels and a big wing. The body is a CC BY model with our rally kit on it
+ * Zastava Yugo Rally (`yugo_rally`) - the Yugo Koral 45 built up into a wide-arch rally car: engine, final drive and
+ * brakes follow a real rally Yugo's sale sheet (1.4, 143 hp, 153 Nm, 12/53, Uno Turbo brakes, LSD), with a big wing. The body is a CC BY model with our rally kit on it
  * (scripts/car-model/yugo-rally/build.py -> model.source.json).
  */
 export const yugoRally: CarDef = {
@@ -84,11 +84,11 @@ export const yugoRally: CarDef = {
   className: 'Historic rally · FWD',
   pictureRoad: 'gravel',
   description:
-    'The little Yugo Koral with everything on it: wide arches full of mesh vents, a big wing, a roll cage and a 1.4 turbo in a 770 kg car.',
+    'The little Yugo Koral with everything on it: wide arches full of mesh vents, a big wing, a roll cage and a 143 hp 1.4 that wants to be revved.',
   sources: [],
   headlights: {
     power: 1,
-    color: 0xffe2b0,
+    color: 0xf3f5ff,
     angle: 0.55,
     penumbra: 0.7,
     spill: 0.34,
@@ -97,13 +97,12 @@ export const yugoRally: CarDef = {
   sound: {
     layout: 'i4',
     displacement: 1.4,
-    turbo: { antiLag: false, bov: 'flutter' },
     exhaust: 0.9,
-    intake: 0.75,
-    pops: 0.7,
+    intake: 0.9,
+    pops: 0.6,
     gearWhine: 0.6,
     gearbox: 'manual',
-    cam: 0.25,
+    cam: 0.45,
     roughness: 0.12,
     pipes: {
       header: 0.35,
@@ -141,32 +140,33 @@ export const yugoRally: CarDef = {
       },
     ),
     engine: {
-      // The Fiat 1.4 turbo of the Zastava Rally (~170 hp at 6000 rpm): it bolts into the Yugo too.
+      // A forged, naturally aspirated 1.4: 153 Nm and 143 hp (at 7000 rpm). The shape of the curve is an estimate.
       torqueCurve: [
-        [1500, 95],
-        [2500, 155],
-        [3000, 210],
-        [3500, 235],
-        [4500, 231],
-        [5500, 215],
-        [6000, 202],
-        [6500, 181],
-        [7000, 150],
+        [1500, 92],
+        [2500, 114],
+        [3500, 131],
+        [4500, 145],
+        [5500, 153],
+        [6500, 149],
+        [7000, 143.5],
+        [7500, 133],
+        [8000, 115],
       ],
-      idleRpm: 950,
-      redlineRpm: 6900,
-      inertia: 0.11,
-      engineBrake: 42,
-      launchRpm: 4200,
+      idleRpm: 1100,
+      redlineRpm: 7800,
+      inertia: 0.09,
+      engineBrake: 38,
+      launchRpm: 5400,
     },
     gearbox: {
-      ratios: [2.92, 1.95, 1.43, 1.13, 0.93],
+      // 12/53 final drive; the close ratios are an estimate of the "sport short" set.
+      ratios: [2.75, 1.86, 1.42, 1.17, 1],
       reverse: 3.2,
-      finalDrive: 3.9,
+      finalDrive: 53 / 12,
       shiftTime: 0.12,
       efficiency: 0.9,
-      upshiftRpm: 6500,
-      downshiftRpm: 3900,
+      upshiftRpm: 7500,
+      downshiftRpm: 5000,
     },
     drivetrain: {
       frontSplit: 1,
@@ -181,7 +181,7 @@ export const yugoRally: CarDef = {
     hull: bodyHull(BODY, -0.11, [
       { x: [0, 0.5], z: 1.42, r: 0.22, bottom: 0.16 },
       { x: [0, 0.6], z: -0.1, r: 0.22, bottom: 0.155 },
-      { x: [0, 0.5], z: -1.6, r: 0.22, bottom: 0.16 },
+      { x: [0, 0.5], z: -1.6, r: 0.22, bottom: 0.175 },
     ]),
   },
   model: {
@@ -260,7 +260,11 @@ export const yugoRally: CarDef = {
       autoFit: false,
       atlas: yugoRallyLivery,
       headBowls: [0.42, 0.66, 0.48, 0.65],
-      headBulbs: [[0.534, 0.5635, 1.395]],
+      headBulbs: [
+        [0.5735, 0.5635, 1.428, 0.03],
+        [0.4945, 0.5635, 1.428, 0.03],
+      ],
+      bulbGlares: true,
       headScatter: ['headchrome'],
       scatterLevel: 0.6,
     },

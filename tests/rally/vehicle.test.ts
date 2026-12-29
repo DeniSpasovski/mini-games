@@ -78,7 +78,7 @@ const BANDS: Record<
 > = {
   skoda_rally: { zeroTo100: [3, 10], brake100: [25, 75], top: [130, 230] },
   zastava_101: { zeroTo100: [6, 16], brake100: [25, 80], top: [130, 200] },
-  // Both Zastava rally cars, 170 hp through the front wheels: they spin long enough to pull it 2 m aside with the wheel held straight.
+  // Both Zastava rally cars, 143 and 170 hp through the front wheels: they spin long enough to pull it 2 m aside with the wheel held straight.
   zastava_rally: {
     zeroTo100: [4, 10],
     brake100: [20, 75],

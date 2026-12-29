@@ -57,6 +57,7 @@ const LAMPS = new Set([
   'headlight',
   'twinlamp',
   'lens',
+  'lensclear',
   'lenscover',
   'lamphousing',
   'headled',

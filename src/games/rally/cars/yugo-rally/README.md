@@ -2,10 +2,11 @@
 
 A Yugo as a wide-arch rally car, a test car for now. The shell, glass and lamps come from a CC BY model of the road car;
 the rally kit is **built by a script** on top of it: riveted flares with open mesh vents that show the tyres, louvres
-over the front wheels, a deep apron with an intercooler, splitter and canards, side skirts, bonnet vents, a big
-swan-neck rear wing, a diffuser with a single pipe, a roll cage, bucket seats and a bare dashboard. White with red, blue
-and gold bands on bronze wheels, or blue and teal shards on white ones, and five plain colours. The Zastava Rally's 1.4
-turbo in a 770 kg car on a 2.15 m wheelbase.
+over the front wheels, LED headlights, a deep apron with an intercooler, splitter and canards, side skirts, bonnet vents, a big
+swan-neck rear wing, a diffuser with a single pipe, a roll cage, and bucket seats and a dashboard in carbon fiber. White with red, blue
+and gold bands on bronze wheels, or blue and teal shards on white ones, and five plain colours. Engine,
+final drive and front brakes follow a real rally Yugo: a tuned 1.4 without a turbo, 12/53 gears and Uno Turbo discs, in a
+770 kg car on a 2.15 m wheelbase.
 
 ![Front three-quarter](screenshots/front-34.jpg)
 
@@ -21,20 +22,22 @@ npm run dev     # /games/rally/car-viewer.html?car=yugo_rally
 
 | Stat       | Value                                                               |
 | ---------- | ------------------------------------------------------------------- |
-| Drivetrain | FWD, close 5-speed, final drive 3.9, plated differential            |
-| Engine     | 1.4 turbo, ~170 hp at 6000 rpm, 235 Nm at 3500 rpm                  |
+| Drivetrain | FWD, close 5-speed, final drive 4.42 (12/53), plated differential   |
+| Engine     | 1.4, 143 hp at 7000 rpm, 153 Nm at 5500 rpm                         |
 | Mass       | 770 kg                                                              |
 | Wheels     | 15"; tarmac 200/50, mixed 185/55, gravel 165/65 R15                 |
-| Brakes     | vented 257 mm front discs, solid 240 mm rear discs, sport pads, ABS |
+| Brakes     | vented 240 mm front discs, solid 227 mm rear discs, sport pads, ABS |
 | Aids       | traction control and ABS                                            |
-| Top speed  | 197 km/h                                                            |
+| Top speed  | 186 km/h                                                            |
 
 | 0-100 km/h / 100-0 km/h | Tarmac | Dusty tarmac | Gravel | Loose gravel |
 | ----------------------- | ------ | ------------ | ------ | ------------ |
-| 0-100 km/h              | 5.4 s  | 6.8 s        | 7.3 s  | 8.4 s        |
-| 100-0 km/h, full brake  | 36 m   | 41 m         | 45 m   | 51 m         |
+| 0-100 km/h              | 5.9 s  | 7.0 s        | 7.6 s  | 8.7 s        |
+| 100-0 km/h, full brake  | 38 m   | 41 m         | 45 m   | 50 m         |
 
 Flat ground, each surface on its own tyre and set-up (`straight()` in `integration-tests/rally/handling-harness.ts`).
+
+Gear ratios, the shape of the torque curve and the rear discs are estimates.
 
 ## Credits and licence
 

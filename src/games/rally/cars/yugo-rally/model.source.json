@@ -93,6 +93,7 @@
       "lensclear",
       "headchrome",
       "headbulb",
+      "headled",
       "chrome",
       "mirror",
       "tailweave",
@@ -107,7 +108,14 @@
       "cage",
       "flagred"
     ],
-    "exact": ["headbulb", "lensclear", "headchrome", "glass", "satin"],
+    "exact": [
+      "headbulb",
+      "headled",
+      "lensclear",
+      "headchrome",
+      "glass",
+      "satin"
+    ],
     "freeBorders": true,
     "blocks": {
       "size": 0.4,
