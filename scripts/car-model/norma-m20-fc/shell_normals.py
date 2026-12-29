@@ -1,7 +1,7 @@
 """
 Smooth shading for the painted body: every vertex of the converted GLB's `body` part that lies on the signed-distance
 body gets the exact normal of the skin (the gradient of the field before its openings are cut, so the paint stays
-crisp right up to an arch, the cockpit rim or a louvre tray) instead of the one computed from the simplified triangles,
+crisp right up to an arch, the cockpit rim or a louvre opening) instead of the one computed from the simplified triangles,
 which shows as blotchy paint. With body.py's CUTS the walls of an opening are
 shaded from the finished body too. Edges the simplifier left across a bend are turned along it first. Other parts keep
 theirs, unless body.py names more in SMOOTH. Run after stl-to-glb.mjs:
