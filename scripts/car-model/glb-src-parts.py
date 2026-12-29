@@ -227,7 +227,7 @@ for (g, bins), txs in [(main, sp['textures'])] + [(gb, fr.get('textures', [])) f
         img = g['images'][g['textures'][mat['pbrMetallicRoughness']['baseColorTexture']['index']]['source']]
         bv = g['bufferViews'][img['bufferView']]
         png = bins[bv.get('buffer', 0)][bv.get('byteOffset', 0):bv.get('byteOffset', 0) + bv['byteLength']]
-        if img.get('mimeType') != 'image/png':
+        if img.get('mimeType') != 'image/png' and not tx.get('size'):
             raise SystemExit(f'texture is {img.get("mimeType")}, expected image/png')
         if tx.get('size'):
             import io
