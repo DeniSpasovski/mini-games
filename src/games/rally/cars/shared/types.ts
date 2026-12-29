@@ -283,6 +283,8 @@ export interface CarGltfDef {
   bootLamps?: number;
   /** Scales the tail lamps' halo (a big flat lamp, such as the 190E's, needs more than the default 1 to read as lit by day). */
   tailHalo?: number;
+  /** Strength of the white glow round the reversing lens (default 1). */
+  reverseHalo?: number;
   /** The centre lamp (`splitCentreLamp`) has red and white LEDs: red with the brake, white in reverse gear (Mustang GT3, in its diffuser). */
   centreReverse?: boolean;
   /**

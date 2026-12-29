@@ -13,6 +13,7 @@ normals and TEXCOORD_0) and writes the source images they use next to the GLB. C
       "parts": [                                                                      # in draw order: what sits behind first
         {"node": "<primitive name>", "material": "src:lamp:<car>_lamps.png"},
         {"node": "<primitive name>", "z": [-3, 0], "material": "src:tail:<car>_lamps.png"}   # optional x / y / z box on triangle centres;
+                                                                                              # "facing": {"x": [-0.5, 1]} = only triangles whose normal lies in the range (as in glb-to-parts-stl.py);
                                                                                               # "...png:<x>,<y>" = reverse light only in the lens around that sheet pixel
       ],
       "shells": [{"nodes": [...], "x": [..], "y": [..], "z": [..], "mirror": true, "material": "src:shell"}]  # optional
@@ -103,6 +104,8 @@ def collect(src_path, block, place):
         for ax, k in (('x', 0), ('y', 1), ('z', 2)):
             if ax in r:
                 keep &= (c[:, k] >= r[ax][0]) & (c[:, k] <= r[ax][1])
+        if 'facing' in r:
+            keep &= g2s.facing_mask(P[T], r['facing'])
         T = T[keep]
         used = np.unique(T)
         remap = np.full(len(P), -1)
