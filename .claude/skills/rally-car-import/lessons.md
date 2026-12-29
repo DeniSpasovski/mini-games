@@ -101,7 +101,7 @@ render in random colours), then write the boxes.
 - **Calipers inside a big black primitive** that also holds the liners: look into the empty arches of the converted GLB, then a rule with
   `whole` + `islandTris` to a dropped material.
 - **Badges** go to `logo` (dropped). One badge can be three things: a chrome piece, painted geometry under it and an outline moulded into the
-  grille frame. Look at the spot on white paint after the drop; the rest goes with a `whole` box or a `region`.
+  grille frame, and it can sit in an unrelated material (underbody). Look at the spot on white paint after the drop; the rest goes with a `whole` box or a `region`.
 - **A part exported beside the car** (a loose bonnet): `move` on its rules. A `region` cut ignores `move`, so pick with boxes there.
 - **Triangle budget** (`stl-to-glb.mjs`): `parts.maxTriangles` (`{"interior": 24000}`) thins one part on its own; raise `targetTriangles`
   by the same amount, or the body pays. `parts.exact` keeps small modelled parts untouched, since thinning dents lamp lenses.
@@ -123,7 +123,7 @@ Get a photo of the lamp, and of its inside, first.
 | Modelled bowls                                       | keep them: `chrome` bowls, `amber` indicator, `lenscover` in front; a flat lamp gets real cups and bulbs from `gltf.lampCups`                                                          |
 | Tail lamp with its red painted on the dish           | `tailLamp` (`glb-tail-lamp.py`): frame, bowls and bulbs between dish and cover, the cover becomes the red filter (`cars/citroen-c4/`)                                                  |
 | Photo on solid glass over a backwards reflector      | `headlamps` (`glb-headlamps.py`): turns the bowl and bulb round, gives the lens sheet an alpha channel; then `gltf.headBowls`, `headBulbs`, `headScatter` (`cars/porsche-911-930/`)    |
-| Amber top and red bottom in one primitive            | split with a `y` box rule                                                                                                                                                              |
+| Amber top and red bottom in one primitive            | split with a `y` box rule; a slanted border needs a clean cut (`region`), whole triangles leave a saw edge                                                                             |
 
 `srcParts` names (`srcPart` in `part-materials.ts`):
 
