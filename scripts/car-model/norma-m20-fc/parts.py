@@ -427,7 +427,7 @@ def parts():
         ('steel', levers),
         ('tailled', tail_lamps),
         ('brakestripred', rain),
-        ('steel', pipe),
+        ('hotsteel', pipe),
         ('interior', bore),
         ('carbonmatte', vent_vanes()),
         ('carbon', seat()),

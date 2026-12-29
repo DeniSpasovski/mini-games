@@ -26,7 +26,7 @@ AXLE_F = round(0.58 * body.WHEELBASE, 3)
 
 MATERIALS = [
     'body', 'trim', 'interior', 'mesh', 'carbon', 'carbonmatte', 'gloss', 'heatshield', 'tailled', 'bodyline', 'steel',
-    'brakestripred', 'bodyaccent', 'lamphousing', 'headchrome', 'headbulb', 'lenscover',
+    'brakestripred', 'bodyaccent', 'lamphousing', 'headchrome', 'headbulb', 'lenscover', 'hotsteel',
 ]  # fmt: skip
 # body.py labels -> part. 'bodyaccent' and 'bodyline' are painted too: model.source.json `atlas.flatParts` gives them
 # the livery's second colour, and its line colour (pinstripe, air box base).

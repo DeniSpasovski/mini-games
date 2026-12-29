@@ -28,7 +28,7 @@ import { CABIN_SWATCHES, SWATCH_SLOTS } from './cabin-swatches';
  * parts are 0..1 over the part, v from the top down, and their textures below are drawn in
  * that space - lamps ('headlight', 'tail'): u from the car's centre outwards round the
  * corner; 'ventglass' (rear side windows): u from the rear end forwards; 'heatshield': seen from above, u from the car's
- * right, v from its front edge back.
+ * right, v from its front edge back; 'hotsteel' (an exhaust that opens up and back): u from its rear end forwards.
  */
 export type PartName =
   | 'trim'
@@ -57,6 +57,7 @@ export type PartName =
   | 'satin'
   | 'heatshield'
   | 'steel'
+  | 'hotsteel'
   | 'amber'
   | 'tail'
   | 'tailc'
@@ -2416,6 +2417,23 @@ const BUILDERS: Record<PartName, () => Material> = {
       metalness: 0.65,
       emissive: 0x2a2d32,
       envMapIntensity: 1.2,
+    }),
+  /** Polished stainless steel of an open exhaust, coloured by the heat toward its mouth (the Norma's pipe). */
+  hotsteel: () =>
+    new MeshStandardMaterial({
+      map: canvas(128, 128, (g) => {
+        const heat = g.createLinearGradient(0, 0, 128, 128);
+        heat.addColorStop(0, '#2b2724');
+        heat.addColorStop(0.1, '#3b3743');
+        heat.addColorStop(0.22, '#5c463c');
+        heat.addColorStop(0.42, '#86754f');
+        heat.addColorStop(0.7, '#8b8c8e');
+        g.fillStyle = heat;
+        g.fillRect(0, 0, 128, 128);
+      }),
+      roughness: 0.12,
+      metalness: 1,
+      envMapIntensity: 1.1,
     }),
   /** Amber indicator lens: orange plastic, only a faint glow (no indicator lamp is ever lit, so it must not shine at night). */
   amber: () =>

@@ -53,10 +53,18 @@
       "lamphousing",
       "headchrome",
       "headbulb",
-      "lenscover"
+      "lenscover",
+      "hotsteel"
     ],
-    "exact": ["lamphousing", "headchrome", "headbulb", "lenscover", "steel"],
-    "wrap": { "heatshield": "top" },
+    "exact": [
+      "lamphousing",
+      "headchrome",
+      "headbulb",
+      "lenscover",
+      "steel",
+      "hotsteel"
+    ],
+    "wrap": { "heatshield": "top", "hotsteel": "side" },
     "freeBorders": true,
     "blocks": {
       "size": 0.4,
