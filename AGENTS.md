@@ -15,6 +15,7 @@
 - `npm run test:smoke -- --base http://localhost:<port>` - headless Chrome loads a rally stage + map / car viewer, fails on any console / WebGL error (`testing` skill)
 - `npm run check` - type check (`src`, `tests/`, `integration-tests/`; the build does not), lint and Prettier check: what the CI `shared` job gates on (side by side, a repeat run is cached; `-- types` = one part)
 - `npm run verify:rally -- --spot <id> [--vs <url of main's dev server>]` - evidence for a visual rally change: the spot's picture, console errors and frame cost, before | after (`--list` shows the spots; rally `DETAILS.md` -> Screenshots)
+- `node scripts/rally/lamp-sheet.mjs --car <id>` - every lamp state of a car in one row, off / lit / braking / reversing (no `--car` = all cars): after any change to a car's model or lamps
 
 ## Checking a change
 
