@@ -105,6 +105,179 @@
       }
     ]
   },
+  "shutLines": {
+    "$comment": "scripts/car-model/glb-cut-gaps.mjs (run after stl-to-glb.mjs). The source model splits its panels along every shut line, a hairline wide: each split is joined, then cut as a real gap. Paths follow the splits",
+    "into": "trim",
+    "seams": [
+      {
+        "$comment": "door front edge, from the window's corner down to the sill",
+        "view": "side",
+        "mirror": true,
+        "path": [
+          [0.622, 0.87],
+          [0.654, 0.833],
+          [0.669, 0.817],
+          [0.696, 0.76],
+          [0.727, 0.69],
+          [0.742, 0.6],
+          [0.746, 0.558],
+          [0.744, 0.517],
+          [0.74, 0.408],
+          [0.733, 0.3],
+          [0.727, 0.21]
+        ],
+        "split": true,
+        "wide": 0.001,
+        "box": {
+          "x": [0.7, 1.1],
+          "y": [0.18, 0.93],
+          "z": [0.55, 0.82]
+        },
+        "facing": 0.35
+      },
+      {
+        "$comment": "door rear edge, under the arch vent's prongs, curving forward into the sill",
+        "view": "side",
+        "mirror": true,
+        "path": [
+          [-0.553, 0.897],
+          [-0.5725, 0.882],
+          [-0.592, 0.846],
+          [-0.6125, 0.796],
+          [-0.62, 0.758],
+          [-0.617, 0.721],
+          [-0.594, 0.604],
+          [-0.532, 0.433],
+          [-0.485, 0.325],
+          [-0.458, 0.304],
+          [-0.417, 0.283],
+          [-0.37, 0.275]
+        ],
+        "split": true,
+        "wide": 0.001,
+        "box": {
+          "x": [0.7, 1.1],
+          "y": [0.2, 0.93],
+          "z": [-0.7, -0.3]
+        },
+        "facing": 0.35
+      },
+      {
+        "$comment": "bonnet, along the tops of the front wings into the head lamps",
+        "view": "top",
+        "mirror": true,
+        "path": [
+          [0.69, 0.755],
+          [1.017, 0.742],
+          [1.267, 0.728],
+          [1.433, 0.714],
+          [1.6, 0.692],
+          [1.767, 0.6625],
+          [1.867, 0.642],
+          [1.917, 0.575],
+          [1.99, 0.482]
+        ],
+        "split": true,
+        "wide": 0.0008,
+        "box": {
+          "x": [0.35, 0.85],
+          "y": [0.45, 1.0],
+          "z": [0.65, 2.0]
+        },
+        "facing": 0.25
+      },
+      {
+        "$comment": "boot lid sides",
+        "view": "top",
+        "mirror": true,
+        "path": [
+          [-1.66, 0.612],
+          [-1.75, 0.609],
+          [-1.87, 0.603],
+          [-1.99, 0.595],
+          [-2.11, 0.587],
+          [-2.21, 0.581],
+          [-2.235, 0.575]
+        ],
+        "split": true,
+        "wide": 0.0008,
+        "box": {
+          "x": [0.45, 0.72],
+          "y": [0.75, 1.1],
+          "z": [-2.4, -1.62]
+        },
+        "facing": 0.25
+      },
+      {
+        "view": "rear",
+        "mirror": true,
+        "path": [
+          [0.462, 0.63],
+          [0.478, 0.648],
+          [0.491, 0.669],
+          [0.508, 0.72]
+        ],
+        "split": true,
+        "wide": 0.0008,
+        "facing": 0.2,
+        "box": { "x": [0.43, 0.56], "y": [0.6, 0.74], "z": [-2.45, -1.95] }
+      },
+      {
+        "view": "top",
+        "path": [
+          [-2.297, -0.468],
+          [-2.304, -0.45],
+          [-2.311, -0.4],
+          [-2.322, -0.3],
+          [-2.3305, -0.2],
+          [-2.3395, 0],
+          [-2.3305, 0.2],
+          [-2.322, 0.3],
+          [-2.311, 0.4],
+          [-2.304, 0.45],
+          [-2.297, 0.468]
+        ],
+        "facing": 0.6,
+        "box": { "y": [0.57, 0.645], "z": [-2.38, -2.27] }
+      },
+      {
+        "$comment": "rear bumper, under each tail lamp",
+        "view": "rear",
+        "path": [
+          [0.488, 0.666],
+          [0.8, 0.666]
+        ],
+        "split": true,
+        "wide": 0.0008,
+        "box": {
+          "x": [0.44, 0.9],
+          "y": [0.6, 0.73],
+          "z": [-2.45, -1.95]
+        },
+        "facing": 0.3,
+        "mirror": true
+      },
+      {
+        "$comment": "rear bumper side, from the tail lamp's corner to the wheel arch",
+        "view": "side",
+        "mirror": true,
+        "path": [
+          [-2.19, 0.667],
+          [-2.14, 0.665],
+          [-1.9, 0.648],
+          [-1.6, 0.624]
+        ],
+        "split": true,
+        "wide": 0.0008,
+        "box": {
+          "x": [0.68, 1.1],
+          "y": [0.58, 0.73],
+          "z": [-2.4, -1.55]
+        },
+        "facing": 0.35
+      }
+    ]
+  },
   "gltf": {
     "$comment": "primitive -> material (first matching rule wins), by the GLB's material names. Wheels (tyre, rim, spokes, nuts, nut covers), brake discs and calipers are replaced by the game's own wheels; Logo = BMW roundels, material_30 = rear plate, Glass_Smoked = a second glass layer inside Material_806. Lamps keep their 3D geometry (housing, projector bodies, LED rings, red tail strip, covers) with shared lamp materials.",
     "drop": [
