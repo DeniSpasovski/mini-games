@@ -1006,7 +1006,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
 | id                | name               | drive | notes                                                                                                       |
 | ----------------- | ------------------ | ----- | ----------------------------------------------------------------------------------------------------------- |
 | `skoda_rally`     | Skoda Rally        | AWD   | Rally2-class hatch from a CC BY Fabia R5 model, own livery                                                  |
-| `bimmer_m3`       | Bimmer M3          | RWD   | lowered E46 coupe from a CC BY model, own livery                                                            |
+| `bimmer_m3`       | Bimmer M3          | RWD   | E46 coupe from a CC BY model, own livery                                                                    |
 | `bimmer_gt2`      | Bimmer GT2         | RWD   | wide-body E92 GT2 racer from a CC BY Sketchfab model, clean livery                                          |
 | `subie_22b`       | Subaru WRX STI 22B | AWD   | 1998 22B coupe from a CC BY Sketchfab model, side swoosh                                                    |
 | `zastava_101`     | Zastava 101        | FWD   | stock "Stojadin", body hand-built from dimensions and a blueprint                                           |

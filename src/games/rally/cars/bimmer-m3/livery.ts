@@ -32,19 +32,18 @@ const HOOD: Pt[] = [
   [1.0, 0.64],
   [0.9, 0.668], // rear end
   // Outer edge: the gap between bonnet and wing
-  [0.9, 0.749],
-  [0.95, 0.759],
-  [1.0, 0.768],
-  [1.1, 0.79],
-  [1.2, 0.8],
-  [1.35, 0.797],
-  [1.45, 0.787],
-  [1.55, 0.775],
-  [1.65, 0.756],
-  [1.72, 0.736],
-  [1.8, 0.712],
+  [0.9, 0.745],
+  [1.0, 0.747],
+  [1.1, 0.748],
+  [1.2, 0.745],
+  [1.35, 0.737],
+  [1.45, 0.732],
+  [1.55, 0.723],
+  [1.65, 0.71],
+  [1.72, 0.7],
+  [1.8, 0.688],
   // Front edge: the lip above the lamp
-  [1.862, 0.689],
+  [1.862, 0.675],
   [1.88, 0.62],
   [1.912, 0.56],
   [1.933, 0.5],
@@ -54,27 +53,27 @@ const HOOD: Pt[] = [
 const { paintSteps, crew } = bimmerLivery(kit, {
   girth,
   team: 'flag',
-  blocks: { rearX: 0.5, lidX: 0.44, lidSideY: 0.7, lidY: 0.84, lidArch: 0.05 },
-  tricolour: { y: 0.44, h: 0.07, z: [-2.08, 1.4], w: 0.08, x: 0.05 },
+  blocks: { rearX: 0.5, lidX: 0.44, lidSideY: 0.75, lidY: 0.89, lidArch: 0.05 },
+  tricolour: { y: 0.49, h: 0.07, z: [-2.08, 1.4], w: 0.08, x: 0.05 },
   flag: {
-    // door shut lines z 0.83 / -0.33, belt y 0.95
-    split: (y) => 0.3 - 0.79 * (y - 0.15),
+    // door shut lines z 0.83 / -0.33, belt y 1.0
+    split: (y) => 0.3 - 0.79 * (y - 0.2),
     // The side / rear seam (the side chart ends at z -2.22 .. -2.39 beside the lamps) stays inside the last column.
     tail: { z: -1.42, cell: 0.11, cols: 8 },
     // Moved 2 cm back from the grid's -2.08: that put it on the curved lip under the tail lamp's lower-front corner (the
     // lamp starts at z -2.075), where it showed as a blue tooth. At -2.10 the light-blue cell meets the lamp's front edge.
     edge: { col: 6, z: -2.1 },
-    // Tail lamps y 0.662 - 0.841; the bumper ledge (y ~0.5, row 3) is on the top chart's outer cell too, so rows 3 and 7
+    // Tail lamps y 0.71 - 0.89; the bumper ledge (y ~0.55, row 3) is on the top chart's outer cell too, so rows 3 and 7
     // have the same parity and colour.
-    rows: [0, 0.2, 0.31, 0.42, 0.53, 0.662, 0.75, 0.841],
+    rows: [0, 0.25, 0.36, 0.47, 0.58, 0.712, 0.8, 0.891],
     firstCol: [3, 4, 3, 4, 3, 2, 1, 2],
     // Column 7 is behind the lamp except a sliver at its top front corner (groove at z -2.17 .. -2.19).
     lampLast: 6,
     colsX: [0.62, 0.51, 0.4],
-    crestSeal: 0.82,
+    crestSeal: 0.87,
     roofX: 0.42,
     // The disc on the boot lid: its side facets read the side chart just behind the flanks.
-    bare: rect(-2.3, 0.9, -2.45, 0.96),
+    bare: rect(-2.3, 0.95, -2.45, 1.01),
     hood: { shape: HOOD, flagZ: 1.35 },
   },
 });

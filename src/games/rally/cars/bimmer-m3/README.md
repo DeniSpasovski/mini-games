@@ -1,7 +1,7 @@
 # Bimmer M3 (`bimmer_m3`)
 
-An E46 coupe converted from a **CC BY model by MMC Works**, with its own cabin, lamps, wipers and mesh wheels. The road body
-is lowered 5 cm over the wheels and its arches are flared to the game's 1.66 m track. In game it is **Bimmer M3**; the id stays
+An E46 coupe converted from a **CC BY model by MMC Works**, with its own cabin, lamps, wipers and mesh wheels. It stands
+at the road car's ride height on the road car's track, and its arches are raised to the real M3's flares. In game it is **Bimmer M3**; the id stays
 `bimmer_m3`. RWD V8, staggered street wheels (245/40 R18 front, 265/40 R18 rear like the V8 M3; gravel 205/65 R16). Wears the
 **M3 ALMS livery** by default; shares its liveries with the GT2 (`shared/designs/`) and has plain factory colours.
 Released (no `hideInProd` in `CARS_LIST`).
@@ -22,7 +22,7 @@ npm run dev     # /games/rally/car-viewer.html?car=bimmer_m3
 | ---------- | -------------------------------------------------------------------------------------- |
 | Drivetrain | RWD, 6-speed, final drive 4.2 (short / medium / long set-ups on the setup screen)      |
 | Engine     | V8, ~420 hp at 7600 rpm, 450 Nm peak, redline 8000 rpm                                 |
-| Mass       | 1180 kg                                                                                |
+| Mass       | 1680 kg                                                                                |
 | Wheels     | tarmac / dusty tarmac 245/40 R18 front, 265/40 R18 rear; gravel 205/65 R16             |
 | Top speed  | 256 km/h (6th at the redline)                                                          |
 | 0-200 km/h | 10.6 s tarmac, 11.8 s dusty tarmac, 12.8 s gravel (does not reach 200 on loose gravel) |
@@ -50,7 +50,7 @@ home tyre + set-up, 2026-10-04): `straight()` in `integration-tests/rally/handli
 ```bash
 S=sources/cars/bimmer-m3; C=src/games/rally/cars/bimmer-m3; M=$S/model-01-bmw-m3-e46-mmc-works.glb
 python3 scripts/car-model/glb-to-parts-stl.py $C/model.source.json $M $S/bimmer-m3-parts.stl
-python3 scripts/car-model/bimmer-m3/body.py $C/model.source.json $S/bimmer-m3-parts.stl      # arch flare, dark tail pipes
+python3 scripts/car-model/bimmer-m3/body.py $C/model.source.json $S/bimmer-m3-parts.stl      # arch flares, dark tail pipes
 node scripts/car-model/stl-to-glb.mjs $C/model.source.json $S/bimmer-m3-parts.stl
 python3 scripts/car-model/bimmer-m3/rim.py $M $S/bimmer-m3-rim.stl $S/bimmer-m3-tyre.stl
 node scripts/car-model/wheel-stl-to-glb.mjs $S/bimmer-m3-rim.stl $S/bimmer-m3-tyre.stl public/models/cars/bimmer_m3_wheel.glb --keep --rim 14000 --barrel 0.282

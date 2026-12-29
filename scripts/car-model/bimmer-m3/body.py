@@ -1,20 +1,21 @@
-"""The M3's own fixes to the labelled STL: flared arches and dark exhaust tips.
+"""The M3's own fixes to the labelled STL: arch flares and dark exhaust tips.
 
     python scripts/car-model/bimmer-m3/body.py <car>/model.source.json <parts.stl>
 
 Run between glb-to-parts-stl.py and stl-to-glb.mjs: rewrites the STL in place. Nothing is added or rebuilt.
 
-Flare: the source is a road E46 M3 (body about 1.79 m wide) and the game's wheels sit on a 1.66 m track, so the tyres
-would stand proud of the arches. Every vertex near a hub (side view) is pushed outward, fading out with the distance
-from the hub and towards the centre line: the model's own surfaces bend. The cabin stays: its large floor faces would come
-out through the sills.
+Flare: the source's arches are flatter than the real M3's. A band round each wheel opening is pushed outward: full height
+near the lip, then a short drop back to the panel, so the flare has an edge. Towards the bumpers it runs out over a longer
+way instead. The model's own surfaces bend (faces there are split first, finely enough to carry the edge). The cabin stays:
+its large floor faces would come out through the sills.
 
 Tips: the exhaust tips are single-walled tubes of one material, so their insides shine like the outside. Faces of each
 tube that look towards its own axis get the dark material.
 
 Config, car space in metres:
-`flare`: `axles` [{z, by}] (the hub's z and the push there), `y` (hub height), `r` [full push inside, none outside] and
-`x` [no push inside |x|, full push outside].
+`flare`: `axles` [{z, by, bumper}] (the hub's z, the push there, and the angles between which the band turns into the long
+run-out: 0 = nose, 90 = up, 180 = tail), `y` (hub height), `band` [distances from the lip, share of the push], `runout`
+(its length), `edge` (longest edge left in the flare) and `x` [no push inside |x|, full push outside].
 `tips`: `of` the pipes' material, `into` the dark one, `behind` (only pipes further back than this z).
 """
 import json
@@ -24,20 +25,73 @@ import numpy as np
 
 
 def smooth(lo, hi, v):
+    """0 at lo, 1 at hi (hi may be the lower one)."""
     t = np.clip((v - lo) / (hi - lo), 0, 1)
     return t * t * (3 - 2 * t)
 
 
-def flare_arches(car, cfg, keep):
-    x, y, z = car[..., 0], car[..., 1], car[..., 2]
-    push = np.zeros_like(x)
-    for axle in cfg['axles']:
-        d = np.hypot(z - axle['z'], y - cfg['y'])
-        push = np.maximum(push, axle['by'] * (1 - smooth(*cfg['r'], d)))
-    push *= smooth(*cfg['x'], np.abs(x))
-    push[keep] = 0
-    car[..., 0] = x + np.sign(x) * push
+def split_long(tris, tag, near, longest):
+    """Halves every edge longer than `longest` whose middle is `near` an arch; both faces of an edge agree, so no cracks."""
+    for _ in range(8):  # slivers would go on for ever
+        nxt = np.roll(tris, -1, axis=1)
+        mid = (tris + nxt) / 2
+        cut = (np.linalg.norm(nxt - tris, axis=2) > longest) & near(mid)
+        out, tags = [tris[~cut.any(1)]], [tag[~cut.any(1)]]
+        for k in range(3):  # one cut edge (k), or two (k and k + 1)
+            a, b, c = tris[:, k], tris[:, (k + 1) % 3], tris[:, (k + 2) % 3]
+            m, n = mid[:, k], mid[:, (k + 1) % 3]
+            one = cut[:, k] & ~cut[:, (k + 1) % 3] & ~cut[:, (k + 2) % 3]
+            two = cut[:, k] & cut[:, (k + 1) % 3] & ~cut[:, (k + 2) % 3]
+            for of, faces in ((one, [(a, m, c), (m, b, c)]), (two, [(m, b, n), (a, m, n), (a, n, c)])):
+                for f in faces:
+                    out.append(np.stack(f, 1)[of])
+                    tags.append(tag[of])
+        full = cut.all(1)
+        (a, b, c), (m, n, o) = (tris[full].transpose(1, 0, 2), mid[full].transpose(1, 0, 2))
+        for f in ((a, m, o), (m, b, n), (o, n, c), (m, n, o)):
+            out.append(np.stack(f, 1))
+            tags.append(tag[full])
+        tris, tag = np.concatenate(out), np.concatenate(tags)
+    return tris, tag
+
+
+def lip_radius(skin, axle, hub_y):
+    """The arch opening's radius around the hub, per angle (0 = nose, 90 = up), read off the outer skin."""
+    n = np.cross(skin[:, 1] - skin[:, 0], skin[:, 2] - skin[:, 0])
+    side = (np.abs(skin[..., 0]).mean(1) > 0.6) & (np.abs(n[:, 0]) > 0.3 * (np.linalg.norm(n, axis=1) + 1e-20))
+    p = skin[side].reshape(-1, 3)
+    dz, dy = p[:, 2] - axle['z'], p[:, 1] - hub_y
+    r, angle = np.hypot(dz, dy), np.degrees(np.arctan2(dy, dz)) % 360
+    at = np.arange(-15, 200, 5.0)
+    lip = np.array([r[np.abs((angle - a + 180) % 360 - 180) < 3].min() for a in at])
+    lip = np.convolve(np.pad(lip, 2, 'edge'), [0.1, 0.2, 0.4, 0.2, 0.1], 'valid')
+    return lambda a: np.interp((a + 90) % 360 - 90, at, lip)
+
+
+def flare_arches(car, tag, cfg, skin, cabin):
+    lips = [lip_radius(car[tag == skin], a, cfg['y']) for a in cfg['axles']]
+
+    def push_at(p):
+        x, y, z = p[..., 0], p[..., 1], p[..., 2]
+        push = np.zeros_like(x)
+        for axle, lip in zip(cfg['axles'], lips):
+            dz, dy = z - axle['z'], y - cfg['y']
+            angle = np.degrees(np.arctan2(dy, dz))
+            out = np.hypot(dz, dy) - lip(angle)
+            # 0 over the arch, 1 where it runs out into the bumper
+            angle = (angle + 90) % 360 - 90
+            soft = smooth(*axle['bumper'], angle)
+            band = np.interp(out, cfg['band'][0], np.array(cfg['band'][1]))
+            wide = 1 - smooth(0, cfg['runout'], out)
+            push = np.maximum(push, axle['by'] * (band * (1 - soft) + wide * soft))
+        return push * smooth(*cfg['x'], np.abs(x))
+
+    car, tag = split_long(car, tag, lambda p: push_at(p) > 0.001, cfg['edge'])
+    push = push_at(car)
+    push[np.isin(tag, cabin)] = 0
+    car[..., 0] += np.sign(car[..., 0]) * push
     print(f'flare: {int((push > 0.001).any(axis=1).sum())} triangles moved, at most {push.max() * 1000:.0f} mm')
+    return car, tag
 
 
 def pieces(tris):
@@ -91,11 +145,12 @@ def main(config, stl):
     tris['attr'][inside] = materials.index(tips['into'])
     print(f'tips: {len(inside)} of {len(pipes)} pipe triangles dark')
     cabin = [i for i, name in enumerate(materials) if name.startswith('interior')]
-    flare_arches(car, cfg['flare'], np.isin(tris['attr'], cabin))
-    tris['v'] = (car - offset) / scale
+    car, tag = flare_arches(car, tris['attr'], cfg['flare'], materials.index('body'), cabin)
+    tris = np.zeros(len(car), record)
+    tris['v'], tris['attr'] = (car - offset) / scale, tag
     with open(stl, 'wb') as f:
         f.write(head)
-        f.write(np.uint32(count).tobytes())
+        f.write(np.uint32(len(tris)).tobytes())
         f.write(tris.tobytes())
 
 
