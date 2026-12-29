@@ -24,7 +24,11 @@ import { AerialTerrain } from '../world/aerial-terrain';
 import { AerialTrees, resetCanopies } from '../world/aerial-trees';
 import { InstanceStreamer } from '../world/instance-streamer';
 import { roadMeshJob } from '../world/road-mesh';
-import { setGroundMoisture, setGroundTint } from '../world/terrain-material';
+import {
+  setGroundFarPatch,
+  setGroundMoisture,
+  setGroundTint,
+} from '../world/terrain-material';
 import { TerrainGrid } from '../world/terrain-renderer';
 import { RENDER_MARGIN, World } from '../world/world';
 import {
@@ -163,9 +167,14 @@ export async function bakeStageCard(
   worldUniforms.wsWind.value.z = 0;
   scene.fog = null;
   env.sky.visible = false;
-  // No meadow colour patches: their noise repeats every ~50 m, a grid from this high up.
+  // No meadow patches, ground depth (with its bare stone) or far patchwork: their noise repeats every 12-50 m, a grid
+  // of dots from this high up.
   const tint = map.environment.groundTint;
-  setGroundTint(tint && { ...tint, variety: 0 }, mapSeason(map.environment));
+  setGroundTint(
+    tint && { ...tint, variety: 0, depth: 0 },
+    mapSeason(map.environment),
+  );
+  setGroundFarPatch(false);
   setGroundMoisture(world.moisture);
 
   const content = new Group();
@@ -324,6 +333,7 @@ export async function bakeStageCard(
   worldUniforms.wsCloud.value.x = saved.cloud;
   worldUniforms.wsFog.value.w = saved.fog;
   worldUniforms.wsWind.value.z = saved.wind;
+  setGroundFarPatch(true);
   terrain.dispose();
   trees.dispose();
   streamer.dispose();
