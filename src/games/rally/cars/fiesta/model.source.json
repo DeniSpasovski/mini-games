@@ -286,8 +286,26 @@
             [0.402, 0.867],
             [0.39, 0.856]
           ],
-          "depth": [-2, -1.4],
-          "mirror": true
+          "depth": [-2, -1.4]
+        },
+        "material": "reverseribs"
+      },
+      {
+        "$comment": "the source's right lamp sits 14 mm further in and up to 9 mm higher, so it has its own outlines",
+        "node": "fiesta17_body_sub03_FIESTA17_DYNAMIC_0",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [-0.3735, 0.8509],
+            [-0.4855, 0.8523],
+            [-0.5865, 0.8566],
+            [-0.5915, 0.8902],
+            [-0.4855, 0.8863],
+            [-0.4155, 0.8815],
+            [-0.3875, 0.8721],
+            [-0.3755, 0.861]
+          ],
+          "depth": [-2, -1.4]
         },
         "material": "reverseribs"
       },
@@ -302,8 +320,22 @@
             [0.655, 0.883],
             [0.606, 0.8825]
           ],
-          "depth": [-2, -1.4],
-          "mirror": true
+          "depth": [-2, -1.4]
+        },
+        "material": "clearribs"
+      },
+      {
+        "node": "fiesta17_body_sub03_FIESTA17_DYNAMIC_0",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [-0.5865, 0.8566],
+            [-0.6405, 0.8603],
+            [-0.6535, 0.8765],
+            [-0.6405, 0.8913],
+            [-0.5915, 0.8902]
+          ],
+          "depth": [-2, -1.4]
         },
         "material": "clearribs"
       },
@@ -313,16 +345,30 @@
         "region": {
           "view": "rear",
           "poly": [
-            [0.72, 0.8],
+            [0.714, 0.8],
             [0.8, 0.8],
             [0.8, 0.877],
             [0.739, 0.877],
-            [0.72, 0.8615]
+            [0.714, 0.866]
           ],
-          "depth": [-2, -1.4],
-          "mirror": true
+          "depth": [-2, -1.4]
         },
-        "material": "tailled"
+        "material": "brakeled"
+      },
+      {
+        "node": "fiesta17_body_sub03_FIESTA17_DYNAMIC_0",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [-0.6995, 0.8091],
+            [-0.7855, 0.8102],
+            [-0.7855, 0.8872],
+            [-0.7245, 0.8864],
+            [-0.6995, 0.8751]
+          ],
+          "depth": [-2, -1.4]
+        },
+        "material": "brakeled"
       },
       {
         "node": "fiesta17_body_sub03_FIESTA17_DYNAMIC_0",
@@ -339,10 +385,28 @@
             [0.43, 0.882],
             [0.3, 0.86]
           ],
-          "depth": [-2, -1.4],
-          "mirror": true
+          "depth": [-2, -1.4]
         },
-        "material": "tailled"
+        "material": "runningled"
+      },
+      {
+        "node": "fiesta17_body_sub03_FIESTA17_DYNAMIC_0",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [-0.2855, 0.8158],
+            [-0.6455, 0.8324],
+            [-0.6805, 0.8448],
+            [-0.6985, 0.8741],
+            [-0.6855, 0.8949],
+            [-0.6455, 0.9104],
+            [-0.5855, 0.9096],
+            [-0.4155, 0.8875],
+            [-0.2855, 0.8638]
+          ],
+          "depth": [-2, -1.4]
+        },
+        "material": "runningled"
       },
       {
         "node": "fiesta17_body_sub03_FIESTA17_DYNAMIC_0",
@@ -355,16 +419,16 @@
       },
       {
         "node": "STOPFRENI_FIESTA17_DYNAMIC_0",
-        "material": "tailled"
+        "material": "brakeled"
       },
       {
         "$comment": "the third brake light too",
         "node": "STOPFRENI2_FIESTA17_DYNAMIC_0",
-        "material": "tailled"
+        "material": "brakeled"
       },
       {
         "node": "POSIZIONI POST_FIESTA17_DYNAMIC_0",
-        "material": "tailled"
+        "material": "runningled"
       },
       {
         "node": [
@@ -384,8 +448,29 @@
             [0.398, 0.8695],
             [0.386, 0.857]
           ],
-          "depth": [-2, -1.4],
-          "mirror": true
+          "depth": [-2, -1.4]
+        },
+        "material": "lenscover"
+      },
+      {
+        "node": [
+          "e_lightglass_lb_SUB0_WCWINDOW_0",
+          "e_lightglass_rb_WCWINDOW_0"
+        ],
+        "region": {
+          "view": "rear",
+          "poly": [
+            [-0.3695, 0.8479],
+            [-0.4855, 0.8493],
+            [-0.6405, 0.8563],
+            [-0.6585, 0.8765],
+            [-0.6435, 0.8954],
+            [-0.4855, 0.8903],
+            [-0.4135, 0.8844],
+            [-0.3835, 0.8746],
+            [-0.3715, 0.8619]
+          ],
+          "depth": [-2, -1.4]
         },
         "material": "lenscover"
       },
@@ -1225,7 +1310,8 @@
       "trim",
       "glass",
       "headlight",
-      "tailled",
+      "runningled",
+      "brakeled",
       "reverseribs",
       "clearribs",
       "redcover",
