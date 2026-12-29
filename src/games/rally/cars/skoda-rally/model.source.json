@@ -8,10 +8,6 @@
   "groundAtMin": false,
   "targetTriangles": 85100,
   "creaseDeg": 40,
-  "normalSmooth": {
-    "iterations": 2,
-    "creaseDeg": 30
-  },
   "wheels": {
     "$comment": "the wheels are separate meshes (dropped below) - nothing to cut",
     "radius": 0,
@@ -36,6 +32,15 @@
       "bottom": [0, 7.45]
     },
     "chartBoxes": [
+      {
+        "$comment": "front bumper corner, the fold round the painted recess: its downward faces took the dark bottom chart and showed as black slivers along the fold - they read the front chart like the paint round them",
+        "chart": "front",
+        "minNy": -1.01,
+        "maxNy": -0.4,
+        "x": [0.3, 0.95],
+        "y": [0.24, 0.47],
+        "z": [1.5, 1.95]
+      },
       {
         "$comment": "bevel along the bottom of the sill (normal y -0.6 to -0.85): half its triangles took the dark bottom chart and half the side chart, a row of black bow ties - all of it reads the side chart",
         "chart": "side",
@@ -85,141 +90,6 @@
         "x": [0, 0.55],
         "y": [0.28, 0.34],
         "z": [-2.0, -1.85]
-      }
-    ]
-  },
-  "shutLines": {
-    "$comment": "panel gaps cut into the built GLB after stl-to-glb (node scripts/car-model/glb-cut-gaps.mjs <this file>), kept thinner than the tool's default (wide < 0). Run scripts/car-model/park-lods.mjs skoda_rally before this step: the service-park cars need no gaps, and the cuts stop them simplifying. Traced from the model's own grooves and panel splits (the source only shows them as hairlines); split: the model already splits its panels there",
-    "into": "trim",
-    "seams": [
-      {
-        "$comment": "front door, front edge: the model's groove from the sill up into the A-pillar black",
-        "view": "side",
-        "wide": -0.0012,
-        "path": [
-          [0.7225, 0.237],
-          [0.725, 0.255],
-          [0.738, 0.321],
-          [0.752, 0.42],
-          [0.763, 0.571],
-          [0.767, 0.74],
-          [0.765, 0.8],
-          [0.76, 0.852],
-          [0.753, 0.908],
-          [0.745, 0.965]
-        ],
-        "mirror": true,
-        "box": { "x": [0.7, 0.9] }
-      },
-      {
-        "$comment": "between the front and rear doors",
-        "view": "side",
-        "wide": -0.0012,
-        "path": [
-          [-0.2893, 0.257],
-          [-0.2868, 0.364],
-          [-0.285, 0.48],
-          [-0.287, 0.606],
-          [-0.295, 0.706],
-          [-0.304, 0.772],
-          [-0.316, 0.851],
-          [-0.323, 0.895],
-          [-0.335, 0.965]
-        ],
-        "mirror": true,
-        "box": { "x": [0.7, 0.9] }
-      },
-      {
-        "$comment": "rear door, rear edge: down into the rear arch flare",
-        "view": "side",
-        "wide": -0.0012,
-        "path": [
-          [-1.306, 1.065],
-          [-1.331, 1.022],
-          [-1.331, 0.993],
-          [-1.324, 0.97],
-          [-1.307, 0.94],
-          [-1.284, 0.908],
-          [-1.254, 0.868],
-          [-1.224, 0.822],
-          [-1.197, 0.783],
-          [-1.164, 0.737]
-        ],
-        "mirror": true,
-        "box": { "x": [0.62, 0.95] },
-        "facing": 0.2
-      },
-      {
-        "$comment": "bottom of both doors, on the sill",
-        "view": "side",
-        "wide": -0.0012,
-        "path": [
-          [0.742, 0.2385],
-          [0.67, 0.242],
-          [0.475, 0.245],
-          [0.3, 0.249],
-          [0.055, 0.253],
-          [-0.126, 0.257],
-          [-0.292, 0.262],
-          [-0.458, 0.266],
-          [-0.624, 0.2715],
-          [-0.743, 0.2743],
-          [-0.848, 0.2773],
-          [-0.892, 0.278],
-          [-0.928, 0.2753]
-        ],
-        "mirror": true,
-        "box": { "x": [0.75, 0.86], "y": [0.2, 0.32] },
-        "split": true
-      },
-      {
-        "$comment": "bonnet: side split, round the rear corner and across the scuttle to the middle",
-        "view": "top",
-        "wide": -0.0012,
-        "path": [
-          [1.543, 0.643],
-          [1.449, 0.674],
-          [1.37, 0.69],
-          [1.275, 0.701],
-          [1.163, 0.711],
-          [1.096, 0.714],
-          [1.052, 0.701],
-          [0.96, 0.688],
-          [0.878, 0.673],
-          [0.919, 0.662],
-          [0.968, 0.605],
-          [1.008, 0.551],
-          [1.026, 0.502],
-          [1.058, 0.414],
-          [1.082, 0.302],
-          [1.082, 0.169],
-          [1.085, 0.1],
-          [1.087, -0.004]
-        ],
-        "mirror": true,
-        "box": { "y": [0.7, 1.0], "z": [0.82, 1.6] },
-        "round": 0.015,
-        "split": true
-      },
-      {
-        "$comment": "tailgate: from the foot of the black seal beside each tail lamp (which is its upper edge) down and along the model's own split across the bottom",
-        "view": "rear",
-        "wide": -0.0012,
-        "path": [
-          [0.506, 0.674],
-          [0.488, 0.667],
-          [0.474, 0.653],
-          [0.457, 0.628],
-          [0.439, 0.601],
-          [0.42, 0.588],
-          [0.39, 0.582],
-          [0.203, 0.58],
-          [-0.004, 0.58]
-        ],
-        "round": 0.02,
-        "mirror": true,
-        "box": { "y": [0.55, 0.97], "z": [-2.0, -1.7] },
-        "split": true
       }
     ]
   },
@@ -392,22 +262,6 @@
             [0.8, 0.41]
           ],
           "depth": [-2.1, -1.68],
-          "mirror": true
-        },
-        "material": "trim"
-      },
-      {
-        "$comment": "tail lamp inner side: between the tailgate's edge and the lens one straight black seal, as on the real car. The opening's wall faces alternated body and black there (ragged white shards)",
-        "mat": "Car_body",
-        "region": {
-          "view": "rear",
-          "poly": [
-            [0.505, 0.665],
-            [0.548, 0.665],
-            [0.607, 0.918],
-            [0.599, 0.93]
-          ],
-          "depth": [-2.1, -1.6],
           "mirror": true
         },
         "material": "trim"
