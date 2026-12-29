@@ -1500,6 +1500,8 @@ export class Network {
   readonly throughJunctions: boolean;
   /** `NetworkDef.sweepingCorners`. */
   private readonly sweepingCorners: [number, number, number][];
+  /** `NetworkDef.squareMouths`. */
+  private readonly squareMouths: [number, number, number][];
   /** `NetworkDef.wornJunctions`. */
   readonly wornJunctions: boolean;
   /** `NetworkDef.seamMouths`. */
@@ -1618,6 +1620,7 @@ export class Network {
     this.throughJunctions = def.throughJunctions ?? false;
     this.wornJunctions = def.wornJunctions ?? false;
     this.sweepingCorners = def.sweepingCorners ?? [];
+    this.squareMouths = def.squareMouths ?? [];
     this.seamMouths = new Set(def.seamMouths);
     this.wornLines = def.wornLines ?? { bare: [], lines: [] };
     this.paintEdits = def.paintEdits ?? {};
@@ -5851,7 +5854,10 @@ export class Network {
       : this.stageLine(node, arm);
     const { edge, onStage, paveAt, tx0, tz0 } = host;
     const width = arm.hwL + arm.hwR;
-    const r = Math.min(8, Math.max(4, width * 1.4));
+    const r =
+      this.squareMouths.find(
+        ([x, z]) => Math.hypot(node.x - x, node.z - z) < 3,
+      )?.[2] ?? Math.min(8, Math.max(4, width * 1.4));
     // each side (+1 = the arm's left): where its edge leaves the stage edge (c along the arm), the corner there and
     // the stage station `r` back from it, away from the way
     const lx = arm.dz;

@@ -239,6 +239,15 @@ export const MATS = {
     decal: 1,
     shadow: false,
   },
+  /** Grass that fades out (alpha in the vertex colour) into the land's own. */
+  lawnSoft: {
+    map: 'grass',
+    tile: [3, 3],
+    roughness: 1,
+    decal: 1,
+    shadow: false,
+    blend: true,
+  },
   /** Painted road markings / parking bays: vertex colour on a decal. */
   marking: { tile: [1, 1], roughness: 0.7, decal: 3, shadow: false },
   /** A worn left-or-right lane arrow (u across, v along; one 1.8 x 4 m repeat). */

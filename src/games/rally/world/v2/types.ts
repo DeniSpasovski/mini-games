@@ -481,6 +481,11 @@ export interface NetworkDef {
   /** Junctions with wide sweeping corners (aerial photos): a point at each one's node (x, z) and the radius (m). */
   sweepingCorners?: [number, number, number][];
   /**
+   * Side ways that meet the stage road with hardly any curve in their corners (a wall or a ditch right there): a point at
+   * each one's node (x, z) and the radius (m) instead of the 4-8 m of the others.
+   */
+  squareMouths?: [number, number, number][];
+  /**
    * Older side roads the stage road was re-laid past (way ids): each keeps its own asphalt through its mouth right to
    * the stage road's edge, a straight seam there. Without it a side road fades into the stage road's asphalt in its
    * mouth.

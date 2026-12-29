@@ -27,8 +27,9 @@ last 1.1 km) were traced from a route screenshot and are up to 80 m off the real
   photos: position, size, heading, floors and roof colour. Sizes are approximate. Their plots are gardens: green
   ground, fruit trees, maize in summer.
 - **Ginovci's start** (`ginovci/`) is laid out by hand from what is there: the old main road with its lay-by and bus
-  stop, the market right of the start (beer crates, terrace, an old tractor), the post office left of it behind a paved
-  lot, power poles and wires, walls, railings and gates along the street, poplars, plastic tunnels, and strips of
+  stop, the market right of the start (beer crates, terrace), its yard 75 cm under the main road behind a stone wall (an
+  old tractor, a kiosk), the open canal in the corner before it, the post office left of the start behind a lot of old
+  asphalt under trodden gravel, a small park with a fountain, power poles and wires, walls, railings and gates along the street, poplars, plastic tunnels, and strips of
   plough, grain and maize behind the houses. The signs are generic words. The main road stays open during the stage:
   the barriers close the street.
 - **Trees** (`canopy.json`) stand where a 1 m canopy height map has them, at its heights; Sentinel-2 summer and winter

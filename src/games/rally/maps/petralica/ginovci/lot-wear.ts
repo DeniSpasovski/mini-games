@@ -69,6 +69,8 @@ export function lotWear(lots: P[][], asphalt: Mesh): Mesh | undefined {
       });
     };
     for (const wear of COUNTRY_WEAR) {
+      // (nobody mends a lot: no neat patches cut into it)
+      if (wear.kind === 'patch') continue;
       const mean = area / (wear.every * AREA);
       const count = Math.floor(mean) + (rng.chance(mean % 1) ? 1 : 0);
       for (let n = 0; n < count; n++) {

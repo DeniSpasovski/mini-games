@@ -1,4 +1,4 @@
-import type { BuildingDef } from '../../shared/types';
+import type { BuildingDef, PadDef } from '../../shared/types';
 import type { FarmModel } from '../../ajvatovci/farms/models';
 import { STREET_FENCE } from '../../../assets/builders/yard-fences';
 import data from '../data.json';
@@ -64,7 +64,7 @@ export interface House {
   /** Outside stairs up to the first floor along the front wall, from this end of it. */
   stairs?: 1 | -1;
   /** One of the buildings of shops.ts instead of a farm house. */
-  as?: 'market' | 'postOffice' | 'porchHouse';
+  as?: 'market' | 'postOffice' | 'porchHouse' | 'kiosk';
 }
 
 /** x, z, roof length and depth, angle, floors. */
@@ -105,18 +105,18 @@ const E = 0.12;
  * The market on the right of the start: its front stands `MARKET_T` m off the street's middle line, from its glazed
  * terrace at `MARKET_FROM` m along to `MARKET_END`.
  */
-const MARKET_FROM = 17.5;
-export const MARKET_END = 36;
+const MARKET_FROM = 20.2;
+export const MARKET_END = 36.7;
 const MARKET_T = 7.6;
 const MARKET_DEEP = 7;
 const MARKET_W = MARKET_END - MARKET_FROM;
 /** Its three gables, first to last coming back down the street (x0, x1, ridge height), then the terrace from here (x). */
 export const BAYS: [number, number, number][] = [
-  [-MARKET_W / 2, -5.75, 3.75],
-  [-5.75, -1.25, 4.05],
-  [-1.25, 4.25, 4.7],
+  [-MARKET_W / 2, 3.5 - MARKET_W / 2, 3.75],
+  [3.5 - MARKET_W / 2, 8 - MARKET_W / 2, 4.05],
+  [8 - MARKET_W / 2, 13.5 - MARKET_W / 2, 4.7],
 ];
-export const TERRACE = 4.25;
+export const TERRACE = 13.5 - MARKET_W / 2;
 
 function marketHouse(): House {
   const p = streetAt(
@@ -156,11 +156,12 @@ export const APRON: P[] = [
   return [p.x, p.z];
 });
 
-/** The old tractor parked on the grass past the terrace, behind the timekeepers' tent, its nose to the street. */
-export const TRACTOR = ((): { x: number; z: number; yaw: number } => {
-  const p = streetAt(15.2, -12);
-  return { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz) - 0.2 };
-})();
+/** The old tractor before the kiosk, behind the timekeepers' tent, its nose to the street; its trailer still hitched. */
+export const TRACTOR = { x: -1295.6, z: 3869.3, yaw: Math.PI - 0.1 };
+export const TRAILER = { x: -1291.3, z: 3868.9, yaw: Math.PI - 0.08 };
+
+/** The heap of split logs at the end of the canal's railing. */
+export const HEAP: P = [-1304.1, 3868.4];
 
 /** The post office's porch: from x0 to x1 along its front, `out` m deep; its wall stands `POST_WALL` m before that. */
 export const POST_PORCH = { x0: -0.6, x1: 5.9, out: 1.8 };
@@ -233,16 +234,18 @@ export const HOUSES: House[] = [
   ),
   house([-1245, 3769.3, 23.5, 7.6, 0.27, 1], { roof: OLD }, 1, { h: 3.2 }),
   house([-1232.6, 3670.6, 14.6, 9, 0.12, 2], { roof: CLAY }, 1),
-  // The sheds: beside the kiosk on the main road, the long store behind the tunnels.
+  // The kiosk on the main road with a shed behind it, the long store behind the tunnels.
+  house([-1286, 3868.7, 6.2, 4.4, -MAIN_YAW, 1], { kind: 'barn' }, 1, {
+    as: 'kiosk',
+    h: 2.5,
+  }),
   house(
-    [-1284, 3868.9, 8.6, 4.4, MAIN_YAW * -1, 1],
-    {
-      kind: 'barn',
-      roof: NEW,
-      walls: '#d98a4a',
-    },
+    [-1279.4, 3868.4, 5.6, 4.2, -MAIN_YAW, 1],
+    { kind: 'barn', roof: NEW },
     1,
-    { h: 2.5 },
+    {
+      h: 2,
+    },
   ),
   house([-1238, 3847.5, 24, 6.8, 0, 1], { kind: 'barn', roof: OLD }, 1, {
     h: 2.8,
@@ -341,9 +344,9 @@ export interface Pole {
 }
 
 /** Along the street, on its left past the corner pole on its right; concrete with a lamp and older wooden ones between. */
-const STREET_POLES = [11.4, 47, 78, 107, 138, 170, 202, 234, 268, 302, 336].map(
+const STREET_POLES = [13.9, 47, 78, 107, 138, 170, 202, 234, 268, 302, 336].map(
   (s, i): Pole => {
-    const p = streetAt(s, i ? POLE_T : -4.5);
+    const p = streetAt(s, i ? POLE_T : -3.5);
     const wood = i % 3 === 2;
     return { ...p, kind: wood ? 'wood' : 'concrete', lamp: !wood };
   },
@@ -371,12 +374,15 @@ export const CORNER_POLE = STREET_POLES[0];
 
 // ----- The junction -----
 
+/** The south-east corner of the park, where the lay-by and the lot meet. */
+const PARK_CORNER: P = [-1317.4, mainRoadZ(-1317.4) - 7.2];
+const MOUTH: P = [-1318.6, mainRoadZ(-1318.6) - MAIN_HALF + 0.2];
 /** The lay-by along the main road, worn asphalt too. */
 export const LAYBY: P[] = [
   [-1376, mainRoadZ(-1376) - MAIN_HALF + 0.2],
   [-1370, mainRoadZ(-1370) - 7.6],
-  [-1320.4, mainRoadZ(-1320.4) - 7.2],
-  [-1319.5, mainRoadZ(-1319.5) - MAIN_HALF + 0.2],
+  PARK_CORNER,
+  MOUTH,
 ];
 /** The walk along the front of the long house. */
 export const SHOP_WALK: P[] = [
@@ -385,32 +391,39 @@ export const SHOP_WALK: P[] = [
   [-1325.6, 3860.9],
   [-1346.2, 3858.5],
 ];
-/** The two little greens between the lot and the lay-by: the railed one with its paths, the one behind the bus stop. */
+/** The little park between the lot and the lay-by (its lot side rounds into the street), the green behind the bus stop. */
 export const GREEN: P[] = [
   [-1340, 3863.4],
-  [-1325, 3864.8],
-  [-1320.8, 3867.8],
-  [-1320.4, mainRoadZ(-1320.4) - 7.2],
+  [-1327, 3864.6],
+  [-1323.4, 3865.1],
+  [-1320.6, 3866.3],
+  [-1318.6, 3868.1],
+  [-1317.6, 3870.2],
+  PARK_CORNER,
   [-1339.8, mainRoadZ(-1339.8) - 7.4],
 ];
+/** Its sides: along the lot and the street, along the main road. */
+export const LOT_SIDE = GREEN.slice(0, 7);
+export const ROAD_SIDE: P[] = [GREEN[6], GREEN[7]];
 const STOP_GREEN: P[] = [
   [-1353, 3865.6],
   [-1341.6, 3866.4],
   [-1341.7, mainRoadZ(-1341.7) - 7.4],
   [-1352.8, mainRoadZ(-1352.8) - 7.5],
 ];
-export const GREEN_PATHS: P[][] = [
-  [
-    [-1331.6, 3864.2],
-    [-1331.4, 3868.6],
-    [-1331.3, 3873.1],
-  ],
-  [
-    [-1331.4, 3868.6],
-    [-1326, 3868.8],
-    [-1320.7, 3869.4],
-  ],
-];
+/** The park's fountain and the paved ring round it. */
+export const FOUNTAIN: P = [-1325.4, 3869.2];
+export const RING = 2.5;
+/** Its ground: level with the main road, which climbs to the junction. */
+const PARK_RAMP: NonNullable<PadDef['ramp']> = {
+  from: [-1340, 3870],
+  to: [-1321.5, 3870],
+  lift: [-0.85, 0.36],
+  linear: true,
+};
+export const parkLevel = (x: number): number =>
+  -0.85 + 1.21 * Math.max(0, Math.min(1, (x + 1340) / 18.5));
+
 /**
  * The lot between the post office, the long house and the greens: one stretch of worn asphalt from the main road to their
  * walls, open to the street.
@@ -425,11 +438,8 @@ export const LOT: P[] = [
     const p = streetAt(s, STREET_HALF - 0.1);
     return [p.x, p.z];
   }),
-  [-1319.5, mainRoadZ(-1319.5) - MAIN_HALF + 0.2],
-  GREEN[3],
-  GREEN[2],
-  GREEN[1],
-  GREEN[0],
+  MOUTH,
+  ...[...LOT_SIDE].reverse(),
   STOP_GREEN[1],
   STOP_GREEN[0],
   [-1354.4, 3865.5],
@@ -437,11 +447,156 @@ export const LOT: P[] = [
 
 /** Barriers across the mouth of the street and the lot (the main road stays open): from this x, one every 2.2 m. */
 const CLOSED_FROM = -1319.4;
-export const CLOSED_COUNT = 5;
+export const CLOSED_COUNT = 4;
 export const closedAt = (i: number): P => {
   const x = CLOSED_FROM + (i + 0.5) * 2.2;
   return [x, mainRoadZ(x) - MAIN_HALF - 2.1];
 };
+
+// ----- The canal and the market's yard -----
+
+const beside = (s: number, t: number): P => {
+  const p = streetAt(s, t);
+  return [p.x, p.z];
+};
+
+/** The open bed of the canal at the corner: along the street, under the main road at one end, under the yard's at the other. */
+export const CANAL: P[] = [
+  [-1308.9, mainRoadZ(-1308.9) - MAIN_HALF - 0.55],
+  [-1304.7, mainRoadZ(-1304.7) - MAIN_HALF - 0.55],
+  [-1304, 3873.2],
+  [-1304.1, 3872.2],
+  [-1304.8, 3871.2],
+  beside(13.1, -5.1),
+  beside(13.1, -2.95),
+  beside(8.7, -2.95),
+];
+/** Its walls: under the main road, on the yard's side, at the far end, along the street, at the corner (bed on the left). */
+export const CANAL_ROAD: P[] = [CANAL[0], CANAL[1]];
+export const CANAL_YARD: P[] = CANAL.slice(1, 6);
+export const CANAL_END: P[] = [CANAL[5], CANAL[6]];
+export const CANAL_STREET: P[] = [CANAL[6], CANAL[7]];
+export const CANAL_CORNER: P[] = [CANAL[7], CANAL[0]];
+export const CANAL_BED = -0.78;
+/** The bit of ground left between the canal's corner and the two roads. */
+export const CORNER_GROUND: P[] = [
+  CANAL[7],
+  CANAL[0],
+  [-1308.9, mainRoadZ(-1308.9) - MAIN_HALF + 0.05],
+  [-1311.4, mainRoadZ(-1311.4) - MAIN_HALF + 0.05],
+  beside(8.7, -2.6),
+];
+
+/** The yard falls from the street to 75 cm under the main road where the walnut stands. */
+const YARD_FALL: NonNullable<PadDef['ramp']> = {
+  from: beside(17, -3),
+  to: [-1293, 3871],
+  lift: [0.42, -0.04],
+  linear: true,
+};
+export const yardLevel = (x: number, z: number): number => {
+  const { from, to, lift } = YARD_FALL;
+  const [ex, ez] = [to[0] - from[0], to[1] - from[1]];
+  const k = ((x - from[0]) * ex + (z - from[1]) * ez) / (ex * ex + ez * ez);
+  return lift[0] + (lift[1] - lift[0]) * Math.max(0, Math.min(1, k));
+};
+const south = (x: number, d: number): P => [x, mainRoadZ(x) - d];
+/** The stone wall that holds the main road's verge over the yard: its line, the yard on its left. */
+export const VERGE_WALL: P[] = [
+  south(-1294, 4),
+  south(-1294, 4.6),
+  south(-1293.6, 5.35),
+  south(-1292.6, 5.6),
+  south(-1286, 5.6),
+  south(-1279.2, 5.6),
+];
+/** The verge behind it, at the main road's height. */
+export const VERGE: P[] = [...VERGE_WALL, south(-1279.2, 3.9)];
+export const vergeLevel = (x: number): number =>
+  0.69 + 0.15 * Math.max(0, Math.min(1, (x + 1294) / 14));
+
+/** The old concrete before the yard, down from the main road and across to the street. */
+export const DRIVE: P[] = [
+  beside(MARKET_FROM, 0.1 - STREET_HALF),
+  beside(14, 0.1 - STREET_HALF),
+  beside(14, -5.3),
+  [-1303.2, 3870.6],
+  [-1300.4, 3871.6],
+  south(-1299.3, MAIN_HALF - 0.1),
+  south(-1294.4, MAIN_HALF - 0.1),
+  [-1294.2, 3871.2],
+  [-1297, 3870.5],
+  [-1298.6, 3869.7],
+  [-1299.9, 3868.6],
+  [-1300.9, 3867.3],
+  [-1301.5, 3866],
+  beside(MARKET_FROM, -5.9),
+];
+
+/** The timekeepers' tent (`controlTent`, stages.ts) stands on it. */
+export const TENT: P = [-1300.6, 3869.4];
+
+/** The levelled ground here (`terrain.pads`): the yard, the verge over it, the canal's bed, the park. */
+export function ginovciPads(): PadDef[] {
+  const pad = (
+    name: string,
+    outline: P[],
+    blend: number,
+    ramp: PadDef['ramp'],
+    level = 0,
+  ): PadDef => ({
+    name,
+    polygon: outline.flat(),
+    blend,
+    level,
+    lift: 0,
+    ramp,
+    hold: true,
+  });
+  return [
+    pad(
+      'ginovci yard',
+      [
+        beside(13.5, -3.3),
+        beside(20.5, -3.3),
+        [-1299.8, 3864.8],
+        [-1293.7, 3867.4],
+        [-1290, 3864.4],
+        [-1279, 3864.4],
+        [-1276.4, 3868],
+        south(-1277, 7),
+        south(-1294, 6.9),
+        south(-1303, 6.6),
+        [-1304.6, 3871],
+      ],
+      3,
+      YARD_FALL,
+    ),
+    // (the strip along the wall's foot, and the verge over it)
+    pad(
+      'ginovci wall foot',
+      [
+        south(-1279.2, 5.6),
+        south(-1292.6, 5.6),
+        south(-1293.6, 5.35),
+        south(-1294, 4.6),
+        south(-1294.6, 5.6),
+        south(-1294.6, 7.5),
+        south(-1279.2, 7.5),
+      ],
+      0.05,
+      YARD_FALL,
+    ),
+    pad('ginovci verge', VERGE, 0.05, {
+      from: [-1294, 3870],
+      to: [-1280, 3870],
+      lift: [0.69, 0.84],
+      linear: true,
+    }),
+    pad('ginovci canal', CANAL, 0.05, undefined, CANAL_BED),
+    pad('ginovci park', GREEN, 0.05, PARK_RAMP),
+  ];
+}
 
 /** The concrete yard before the long red-roofed house. */
 export const YARD: P[] = [
@@ -511,7 +666,7 @@ export const POPLARS: P[] = [
 
 /** Walnuts and other old trees over the walls of the street and at the corner. */
 export const OLD_TREES: { at: P; asset: string; scale: number }[] = [
-  { at: [-1291.8, 3870.2], asset: 'walnut_tree', scale: 1.15 },
+  { at: [-1292.5, 3870.8], asset: 'walnut_tree', scale: 1.15 },
   { at: [-1279.6, 3830.4], asset: 'walnut_tree', scale: 1.05 },
   { at: [-1291.6, 3799.4], asset: 'walnut_tree', scale: 0.9 },
   { at: [-1274, 3758.6], asset: 'walnut_tree', scale: 0.95 },
@@ -546,3 +701,24 @@ export function nearPolygon(poly: P[], x: number, z: number, m: number) {
   }
   return inside || d < m;
 }
+
+/** Metres from the line. */
+export const offLine = (line: P[], x: number, z: number): number =>
+  Math.min(
+    ...line.slice(1).map((b, i) => {
+      const a = line[i];
+      const [ex, ez] = [b[0] - a[0], b[1] - a[1]];
+      const k = ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez);
+      const u = Math.max(0, Math.min(1, k));
+      return Math.hypot(a[0] + ex * u - x, a[1] + ez * u - z);
+    }),
+  );
+/** More than 0.6 m inside the outline `p` (for a point in it). */
+export const wellInside = (p: P[], x: number, z: number): boolean =>
+  p.every((b, i) => {
+    const a = p[(i || p.length) - 1];
+    const [ex, ez] = [b[0] - a[0], b[1] - a[1]];
+    const k = ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez);
+    const u = Math.max(0, Math.min(1, k));
+    return Math.hypot(a[0] + ex * u - x, a[1] + ez * u - z) > 0.6;
+  });

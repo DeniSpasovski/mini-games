@@ -21,7 +21,21 @@ import {
   closedAt,
   FENCES,
   FENCE_T,
+  CANAL,
+  CANAL_BED,
+  CANAL_YARD,
+  DRIVE,
+  FOUNTAIN,
   GREEN,
+  HEAP,
+  LOT_SIDE,
+  parkLevel,
+  ROAD_SIDE,
+  TRAILER,
+  VERGE,
+  VERGE_WALL,
+  vergeLevel,
+  yardLevel,
   HEDGES,
   HOUSES,
   LAYBY,
@@ -30,6 +44,8 @@ import {
   MAIN_YAW,
   mainRoadZ,
   nearPolygon,
+  offLine,
+  wellInside,
   OLD_TREES,
   CORNER_POLE,
   POLE_LINES,
@@ -44,6 +60,7 @@ import {
   START_YARD,
   STREET_END,
   streetAt,
+  TENT,
   TRACTOR,
   TUNNELS,
   YARD,
@@ -51,7 +68,10 @@ import {
   type P,
   type House,
 } from './layout';
+import { BENCHES } from './park';
 import { poleFoot, STUB } from './poles';
+import { SIGNS } from './canal';
+import { WEEDS } from './weeds';
 
 /**
  * Ginovci where the stage starts (layout.ts): the houses and walls of the village street, the market, the post office
@@ -72,6 +92,23 @@ const PANEL: Record<
 /** Asphalt the car drives on. */
 const ASPHALT = [LAYBY, LOT, APRON];
 const PAVED = [...ASPHALT, SHOP_WALK, YARD];
+/**
+ * How far the drawn ground is lowered beside a drop (m): its 1 m grid makes a slope of a step, which goes behind the wall
+ * there, under the ground laid along it (runs.ts `softEdge`).
+ */
+const CELL = 1.02;
+function behindWalls(x: number, z: number): number {
+  if (x < -1342 || x > -1278 || z < 3860 || z > 3877) return 0;
+  if (nearPolygon(CANAL, x, z, 0)) return 0.12;
+  // (under the main road the culvert's mouth goes in a little further)
+  const under = z > CANAL[0][1] - 0.3 && x > -1309 && x < -1304.8;
+  if (nearPolygon(CANAL, x, z, under ? 1.6 : CELL)) return 1.4;
+  if (nearPolygon(VERGE, x, z, 0) && offLine(VERGE_WALL, x, z) < CELL)
+    return 0.95;
+  if (nearPolygon(GREEN, x, z, 0) && offLine(LOT_SIDE, x, z) < CELL)
+    return 0.65;
+  return 0;
+}
 /** How far the drawn ground is cut under the asphalt (m): the worn verge of the roads would stand through it. */
 const UNDER = 0.14;
 const deg = Math.PI / 180;
@@ -86,16 +123,6 @@ const byRoad = (x: number, z: number): boolean => {
   const o = streetAt(0);
   return Math.abs((x - o.x) * o.tz - (z - o.z) * o.tx) < 4.2;
 };
-/** More than 0.6 m inside the outline `p` (for a point in it). */
-const wellInside = (p: P[], x: number, z: number): boolean =>
-  p.every((b, i) => {
-    const a = p[(i || p.length) - 1];
-    const [ex, ez] = [b[0] - a[0], b[1] - a[1]];
-    const k = ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez);
-    const u = Math.max(0, Math.min(1, k));
-    return Math.hypot(a[0] + ex * u - x, a[1] + ez * u - z) > 0.6;
-  });
-
 /** Nearest approach to the street's fences: inside its verge? */
 function onVerge(x: number, z: number, m: number): boolean {
   for (let s = 4; s < STREET_END; s += 4) {
@@ -129,6 +156,9 @@ export const ginovciLandmark: Landmark = {
       (m > 0.3 && inside(POST_OFFICE.b, x, z, m + 2.9)) ||
       PAVED.some((p) => nearPolygon(p, x, z, m)) ||
       (m > 0.5 && nearPolygon(GREEN, x, z, 0)) ||
+      nearPolygon(CANAL, x, z, m) ||
+      (nearPolygon(DRIVE, x, z, m) &&
+        Math.hypot(x - TENT[0], z - TENT[1]) > 0.6) ||
       TUNNELS.some((t) => Math.hypot(x - t.x, (z - t.z) * 2.2) < 8 + m) ||
       (m > 0.5 &&
         OLD_TREES.some(
@@ -147,12 +177,13 @@ export const ginovciLandmark: Landmark = {
 
   // (right up to the roads, whose own paving covers the cut; short of the asphalt's edge on open ground)
   meshSink: () => (x, z) =>
-    nearJunction(x, z) &&
-    ASPHALT.some(
+    behindWalls(x, z) ||
+    (nearJunction(x, z) &&
+    [...ASPHALT, DRIVE].some(
       (p) => nearPolygon(p, x, z, 0) && (wellInside(p, x, z) || byRoad(x, z)),
     )
       ? UNDER
-      : 0,
+      : 0),
 
   // The main road stays open: the barriers stand across the street (`instances`).
   keepsClear: (x, z) =>
@@ -226,6 +257,38 @@ export const ginovciLandmark: Landmark = {
       before(POST_OFFICE, solid, i < 2 ? 3 : 1.05);
     before(MARKET, MARKET_STACKS, 1.6);
     box(SHELTER.x, SHELTER.z, 2.2, 0.9, MAIN_YAW, 2.5);
+    // The canal's railing, the verge's wall, the park's wall and railing.
+    const wall = (
+      line: P[],
+      level: (x: number, z: number) => number,
+      h: number,
+    ) => {
+      for (let i = 1; i < line.length; i++) {
+        const [a, b] = [line[i - 1], line[i]];
+        const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const hx = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
+        out.push({
+          kind: 'box',
+          x,
+          z,
+          y: Math.min(level(...a), level(...b)) - 1,
+          h: h + 1 + Math.abs(level(...a) - level(...b)) / 2,
+          hx,
+          hz: 0.15,
+          rot: -Math.atan2(b[1] - a[1], b[0] - a[0]),
+          r: Math.hypot(hx, 0.15),
+        });
+      }
+    };
+    wall(CANAL_YARD, yardLevel, 1.05);
+    wall(VERGE_WALL, vergeLevel, 0.12);
+    wall(LOT_SIDE.slice(0, 6), parkLevel, 0.1);
+    wall(ROAD_SIDE, parkLevel, 0.8);
+    post(...FOUNTAIN, 0.45, 1.4);
+    for (const b of BENCHES) box(b.x, b.z, 0.95, 0.25, b.yaw, 0.85);
+    post(...HEAP, 1, 0.75);
+    box(TRAILER.x, TRAILER.z, 1.6, 0.85, TRAILER.yaw, 1.2);
+    post(SIGNS.x, SIGNS.z, 0.04, 2.4);
     post(...BUS_SIGN, 0.05, 2.8);
     for (const c of CONTAINERS) box(c.x, c.z, 0.75, 0.6, MAIN_YAW, 1.4);
     for (const [x, z] of canopyPosts()) post(x, z, 0.08, CANOPY.h);
@@ -305,10 +368,8 @@ export const ginovciLandmark: Landmark = {
         put('marker_post_mk', x, z, MAIN_YAW - (side * Math.PI) / 2);
       }
 
-    // The green and what stands round it.
-    put('bench', -1326.6, 3866.4, 0.2);
-    put('bench', -1326, 3871, Math.PI + 0.1);
-    put('street_bin', -1323.6, 3868, 0);
+    // The park's bin, the shelter's.
+    put('street_bin', -1322.3, 3866.4, 0, { scale: 0.7 });
     put('street_bin', SHELTER.x + 2.9, SHELTER.z, 0);
     const bin = streetAt(35, FENCE_T - 0.7);
     put('wheelie_bin', bin.x, bin.z, 1);
@@ -318,20 +379,36 @@ export const ginovciLandmark: Landmark = {
     // The street and the lot are closed to the main road.
     for (let i = 0; i < CLOSED_COUNT; i++)
       put('road_barrier', ...closedAt(i), MAIN_YAW);
-    // The corner on the right: guard rail and railing along the main road, a bush grown round the pole.
-    for (const x of [-1303.6, -1299.6])
-      put('guard_rail', x, mainRoadZ(x) - MAIN_HALF - 0.6, MAIN_YAW);
-    put('yard_fence', -1304.8, mainRoadZ(-1304.8) - MAIN_HALF - 1.7, MAIN_YAW, {
-      variant: STREET_FENCE.iron,
-    });
-    for (const [s, t, scale, variant] of [
-      [10.4, -4.9, 1.25, 0],
-      [9.6, -5.9, 1, 1],
-      [11.6, -5.5, 1.05, 2],
+    // The corner on the right: guard rail over the culvert, bushes grown round the pole and along the canal.
+    for (const x of [-1307.9, -1303.9])
+      put('guard_rail', x, mainRoadZ(x) - MAIN_HALF - 0.42, MAIN_YAW, {
+        y: ground.height(x, mainRoadZ(x) - MAIN_HALF),
+      });
+    for (const [s, t, scale, variant, up] of [
+      [12.7, -3.8, 1.2, 0, 0.5],
+      [11.6, -3.6, 0.95, 1, 0.4],
+      [12.5, -4.9, 1.05, 2, 0.5],
+      [10.6, -3.5, 0.7, 0, 0.3],
     ]) {
       const p = streetAt(s, t);
-      put('pack_bush', p.x, p.z, s * 2, { scale, variant });
+      put('pack_bush', p.x, p.z, s * 2, {
+        scale,
+        variant,
+        y: CANAL_BED + up,
+      });
     }
+    // Clipped cypresses along the terrace.
+    for (let i = 0; i < 5; i++) {
+      const p = streetAt(20.2, -8.9 - i * 1.25);
+      put('hedge_cypress', p.x, p.z, i * 2, { scale: 0.26 + (i % 2) * 0.05 });
+    }
+    // What nobody mows: in the canal, over the verge's wall, along the park's edges.
+    for (const { x, z, y, asset, scale } of WEEDS)
+      put(asset, x, z, (x * 7 + z * 3) % 6.28, {
+        variant: Math.floor(Math.abs(x * 13 + z * 7)) % 2,
+        scale,
+        y: y ?? ground.height(x, z),
+      });
     // Parked: on the lot, in the yard; the rally's rescue in the lay-by.
     put('fire_truck_mk', -1364, mainRoadZ(-1364) - 6.6, MAIN_YAW);
     put('ambulance', -1355.5, mainRoadZ(-1355.5) - 6.4, MAIN_YAW);
@@ -358,7 +435,7 @@ export const ginovciLandmark: Landmark = {
     });
     put('street_car', -1350.6, 3861.6, 1.5, { variant: 4 });
     put('street_car', -1347.4, 3861.7, 1.62, { variant: 7 });
-    put('street_car', -1333.5, 3861.9, -0.1, { variant: 10 });
+    put('street_car', -1333.5, 3861.3, -0.1, { variant: 10 });
     put('street_car', -1272.4, 3769.6, 0.2, { variant: 2 });
 
     for (const t of TUNNELS)

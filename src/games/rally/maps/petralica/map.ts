@@ -24,6 +24,7 @@ import { LOAD_FIRST } from './load-first';
 import network from './network.json';
 import { GRAVEL, pavedNetwork, trackPaths } from './tracks';
 import { villageBuildings, villageLawns } from './village';
+import { ginovciPads } from './ginovci/layout';
 import { withProfile } from '../../world/v2/profiles';
 import type { NetworkData, NetworkPatch } from '../../world/v2/types';
 import { forestEdge } from '../shared/forest-edge';
@@ -178,6 +179,8 @@ export const petralicaMap: MapDef = {
     islands: false,
     // (a village road: a little of the verge is washed away, more than in flat town streets)
     wornEdges: 0.22,
+    // (the canal lies right in the corner of the village street and the main road: no wide curve there)
+    squareMouths: [[-1316.71, 3879.41, 0.6]],
   }),
   country: 'mk',
   // Box houses (the newer bake's building kinds would switch them to mesh buildings); the villages are hand-placed.
@@ -200,6 +203,7 @@ export const petralicaMap: MapDef = {
       { scale: 18, amplitude: 0.22, octaves: 2 },
     ],
     edgeRise: 0,
+    pads: ginovciPads(),
     flatAreas: [],
     lawns: villageLawns.map((l) => ({ ...l, holes: STRIPS })),
   },

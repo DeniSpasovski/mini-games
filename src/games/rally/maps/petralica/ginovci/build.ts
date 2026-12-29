@@ -1,4 +1,5 @@
-import { CylinderGeometry, Matrix4, Vector2, type Group } from 'three';
+import { Color, CylinderGeometry, Matrix4, Vector2, type Group } from 'three';
+import { mapSeason } from '../../shared/climate';
 import type { World } from '../../../world/world';
 import type { TerrainSampler } from '../../../world/heightfield';
 import {
@@ -11,7 +12,12 @@ import { fitOf, inside } from '../../ajvatovci/farms';
 import { Local, type V3 } from '../../ajvatovci/hilltop/build/shapes';
 import { Bucket, Frame } from '../../ajvatovci/start-row/build/kit';
 import { lotAsphalt } from '../../vodno/landmarks/gap-asphalt';
+import { canal } from './canal';
+import { lotDirt } from './lot-dirt';
 import { lotWear } from './lot-wear';
+import { kiosk, trailer, woodHeap, yardGround } from './market-yard';
+import { park } from './park';
+import type { Lift } from './runs';
 import {
   meshFence,
   powerPole,
@@ -25,7 +31,6 @@ import {
   FENCES,
   FENCE_T,
   GREEN,
-  GREEN_PATHS,
   HOUSES,
   LAYBY,
   LOT,
@@ -38,6 +43,9 @@ import {
   STREET_END,
   streetAt,
   YARD,
+  nearPolygon,
+  HEAP,
+  TRAILER,
   type House,
   type P,
   type Pole,
@@ -50,8 +58,6 @@ import { market, porchHouse, postOffice } from './shops';
  * the poles with their wires, the bus stop, the containers, the yards. The panels of the street's fences, the trees and
  * the tunnels are rally assets (index.ts).
  */
-
-type Lift = (x: number, z: number) => number;
 
 /** The wires' arm on the wooden asset (assets/builders/power.ts) is this much higher than on a concrete pole (m). */
 const WOOD_LIFT = 9.7 - 0.2 - 8.85;
@@ -444,7 +450,7 @@ function cornCrib(l: Local): void {
   }
 }
 
-/** The seesaw and the low rail round the green. */
+/** The park's seesaw. */
 function seesaw(l: Local): void {
   l.box('metal', [-0.06, 0, -0.25], [0.06, 0.55, 0.25], '#2f6aa8');
   const tilt = new Matrix4().makeRotationZ(0.17).setPosition(0, 0.55, 0);
@@ -502,56 +508,27 @@ const rolled =
     return y + Math.max(-0.02, Math.min(0.05, mean / 8 - y));
   };
 
-/** The iron railing round the green, open at its corners and where a path comes in. */
-function greenRail(j: Frame, lift: Lift): void {
-  const corners = v2([...GREEN, GREEN[0]]);
-  const doors = GREEN_PATHS.flatMap((path) =>
-    v2([path[0], path[path.length - 1]]),
-  );
-  for (let i = 1; i < corners.length; i++) {
-    const [a, b] = [corners[i - 1], corners[i]];
-    const len = a.distanceTo(b);
-    const at = (d: number) => a.clone().lerp(b, d / len);
-    const open = doors
-      .map((p) => p.clone().sub(a).dot(b.clone().sub(a)) / len)
-      .filter((d, k) => d > 0 && d < len && at(d).distanceTo(doors[k]) < 0.8)
-      .sort((p, q) => p - q);
-    // (from, to) of each stretch along this side
-    const ends = [1.1, ...open.flatMap((d) => [d - 1, d + 1]), len - 1.1];
-    for (let e = 0; e < ends.length; e += 2)
-      if (ends[e + 1] - ends[e] > 0.8)
-        railing(j, at(ends[e]), at(ends[e + 1]), lift);
-  }
-}
-
-function railing(j: Frame, from: Vector2, to: Vector2, lift: Lift): void {
-  const mid = from.clone().lerp(to, 0.5);
-  for (const y of [0.35, 0.7])
-    j.sweep(
-      'metal',
-      [from, mid, to],
-      [
-        [-0.02, y],
-        [-0.02, y + 0.04],
-        [0.02, y + 0.04],
-        [0.02, y],
-        [-0.02, y],
-      ],
-      '#2f3331',
-      { lift },
-    );
-  const n = Math.max(1, Math.round(from.distanceTo(to) / 1.8));
-  for (let k = 0; k <= n; k++) {
-    const p = from.clone().lerp(to, k / n);
-    const y = lift(p.x, p.y);
-    j.box(
-      'metal',
-      [p.x - 0.025, y - 0.1, p.y - 0.025],
-      [p.x + 0.025, y + 0.76, p.y + 0.025],
-      '#2f3331',
-    );
-  }
-}
+/** The land's height over the lot and the lay-by: in the park beside them, that of the nearest point of theirs. */
+const besidePark =
+  (lift: Lift): Lift =>
+  (x, z) => {
+    if (!nearPolygon(GREEN, x, z, 0.05)) return lift(x, z);
+    let best = Infinity;
+    let at: P = [x, z];
+    GREEN.forEach((b, i) => {
+      const a = GREEN[(i || GREEN.length) - 1];
+      const [ex, ez] = [b[0] - a[0], b[1] - a[1]];
+      const l = Math.hypot(ex, ez);
+      const k = ((x - a[0]) * ex + (z - a[1]) * ez) / (l * l);
+      const u = Math.max(0, Math.min(1, k));
+      const p: P = [a[0] + ex * u, a[1] + ez * u];
+      const d = Math.hypot(p[0] - x, p[1] - z);
+      // (0.15 m out of it: the outline runs clockwise seen from above)
+      if (d < best)
+        [best, at] = [d, [p[0] + (ez / l) * 0.15, p[1] - (ex / l) * 0.15]];
+    });
+    return lift(...at);
+  };
 
 /** The strips of trodden gravel between the road's edge and the fences. */
 function verges(f: (x: number, z: number) => Frame, lift: Lift): void {
@@ -634,7 +611,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
       free: (x, z) =>
         !HOUSES.some((o) => o.b !== b && inside(o.b, wx(x, z), wz(x, z), 0.2)),
     };
-    if (h.as) ({ market, postOffice, porchHouse })[h.as](l, h, site);
+    if (h.as) ({ market, postOffice, porchHouse, kiosk })[h.as](l, h, site);
     else buildFarm(l, b, m, site);
     if (h.stairs) outsideStairs(l, h, site);
     yield;
@@ -696,19 +673,6 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   // The junction: lay-by, the lot, the market's front, the long house's walk, the green with its rail and paths, the yard.
   const j = frame(-1340, 3868);
   j.polygon('patchConcrete', v2(SHOP_WALK), 0.05, '#d6d2c8', { lift, step: 2 });
-  for (const path of GREEN_PATHS)
-    j.sweep(
-      'patchPavers',
-      v2(path).flatMap((p, i, a) =>
-        i ? [a[i - 1].clone().lerp(p, 0.5), p] : [p],
-      ),
-      [
-        [0.6, 0.04],
-        [-0.6, 0.04],
-      ],
-      '#cdc6b8',
-      { lift, drape: true },
-    );
   frame(YARD[0][0], YARD[0][1]).polygon('concrete', v2(YARD), 0.04, '#d8d4ca', {
     lift,
     step: 2,
@@ -717,13 +681,24 @@ export function* buildGinovci(world: World): Generator<void, Group> {
 
   yield;
 
-  greenRail(j, lift);
-
-  const put = (x: number, z: number, yaw = MAIN_YAW) =>
-    place(bucket, x, z, yaw, lift(x, z));
+  const put = (x: number, z: number, yaw = MAIN_YAW, y = lift(x, z)) =>
+    place(bucket, x, z, yaw, y);
+  const lotLand = besidePark(lift);
+  // (the scan's grass, brought to the land's own colour)
+  const grass =
+    mapSeason(world.map.environment) === 'autumn'
+      ? new Color().setRGB(1.6, 1.02, 1.05)
+      : new Color().setRGB(1.5, 1.2, 1.45);
+  park(j, put, lotLand, grass);
+  const c = frame(-1300, 3870);
+  canal(c, put, lift, grass);
+  yardGround(c, lift, grass);
+  trailer(put(TRAILER.x, TRAILER.z, TRAILER.yaw));
+  woodHeap(put(...HEAP, 0.4));
+  yield;
   shelter(put(SHELTER.x, SHELTER.z));
   busSign(put(...BUS_SIGN, MAIN_YAW + Math.PI / 2));
-  for (const c of CONTAINERS) container(put(c.x, c.z), c.color);
+  for (const o of CONTAINERS) container(put(o.x, o.z), o.color);
   seesaw(put(-1336, 3868.6, 0.6));
   const { x, z, w, d, h, yaw } = CANOPY;
   canopy(put(x, z, yaw), w, d, h);
@@ -742,10 +717,11 @@ export function* buildGinovci(world: World): Generator<void, Group> {
     world,
     ASPHALT_LIFT,
     'road_tarmac_junction',
-    rolled(lift),
+    rolled(lotLand),
   );
   group.add(asphalt);
   const wear = lotWear(lots, asphalt);
   if (wear) group.add(wear);
+  group.add(lotDirt(world, ASPHALT_LIFT, rolled(lotLand)));
   return group;
 }
