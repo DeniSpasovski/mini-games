@@ -206,6 +206,8 @@ a `$comment` saying which glitch it fixed):
 | teeth along the edge of a stripe                      | cell edge on a crest, or two colours across one strip -> 5                         |
 | a long thin line past the paint's end                 | edge wall on a side chart -> 4.2 + chartBoxes `top`                                |
 | one square of the wrong colour among a row            | ledge/lip on another chart -> chartBoxes `rear`/`side`                             |
+| see-through slot between roof and windscreen banner   | the banner starts at a fixed z: start it at the glass's own top edge, per x        |
+| mirror cap partly in the wrong colour                 | paint it on all four charts                                                        |
 | hairline down the middle of a tailgate or bonnet      | mirrored rects that start at x 0 leave a gap: start them at -0.02                  |
 | paint on the wrong side of the car                    | the shape is on the `top`/`left` chart only; or non-mirrored loop -> `[1, -1]`     |
 | bumper corner pattern breaks                          | seam not inside one cell -> `--seam rear`, 5                                       |

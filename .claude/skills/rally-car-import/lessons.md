@@ -158,6 +158,8 @@ Worked example: `cars/fiesta/`.
   `glb-cut-gaps.mjs` (`shutLines`, seams traced from photos) is the last step on the GLB; run `park-lods.mjs` just before it, since a
   cut body cannot be simplified. A gap reads as real when its edges are rounded, it darkens with depth, and it is grey on light paint
   (`CarModel.recessMaterial`). Check every line's ends up close, both sides, on white and on race paint (`cars/citroen-c4/`).
+- **Cabin borrowed from another model**: clip it to the shell by every corner of a triangle, not its middle, with extra margin at the hatch
+  pillars and round the wheel wells. Source seats may lack a cushion.
 - **Too many draw calls**: each material is a draw, plus one per shadow pass. Give cabin pieces of the same look one part name (`cabin` with
   `swatchUv` colours, `cars/bimmer-gt2/`); a new interior or lens part goes into `NO_SHADOW_PARTS` (`car-model.ts`).
 - **Too many triangles**: `glb-drop-hidden.py <model.source.json>` as the last step removes what no outside view reaches. Do that before
