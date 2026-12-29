@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { Noise2D, smoothstep } from '../../../../../shared/noise';
 import type { Frame } from '../../ajvatovci/start-row/build/kit';
 import { tileOf } from '../../ajvatovci/start-row/build/materials';
-import { nearPolygon, type P } from '../ginovci/layout';
+import { nearPolygon, offLine, type P } from '../ginovci/layout';
 import type { Lift } from '../ginovci/runs';
 import {
   APRON,
@@ -10,6 +10,7 @@ import {
   BED_HALF,
   beside,
   BRIDGE,
+  DRIVE,
   HALF,
   NEW_ROAD,
   stageOf,
@@ -182,6 +183,24 @@ export function* looseGround(
       return [
         tone(PALE, x, z, 0.12),
         0.93 * (1 - smoothstep(0.82, 1.02, r + n)),
+      ];
+    },
+  );
+  yield;
+  // The drive by the lane, thinner towards its edges.
+  layer(
+    frame(...beside(683, -12)),
+    beside,
+    [671, 690, 0.5],
+    range(-26, -2.5, 0.5),
+    lift,
+    (x, z) => {
+      const edge = offLine([...DRIVE, DRIVE[0]], x, z);
+      const d =
+        (nearPolygon(DRIVE, x, z, 0) ? edge : -edge) + 0.25 * fine.noise2(x, z);
+      return [
+        tone(PALE, x, z, 0.1),
+        0.95 * offRoad(x, z) * smoothstep(-0.35, 0.35, d),
       ];
     },
   );

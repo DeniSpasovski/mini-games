@@ -300,8 +300,12 @@ export interface FenceRun {
   to: number;
   kind: FenceKind;
   gates?: number[];
-  /** Mesh only: green, on a low concrete base. */
-  base?: boolean;
+  /** Mesh only: green, on a low concrete base; a number = an old, weathered one this high (m). */
+  base?: boolean | number;
+  /** Mesh only: the colour of its posts and rails. */
+  paint?: string;
+  /** Mesh only: a tube-framed gate, the whole run. */
+  gate?: boolean;
   /**
    * Where it turns the corner at its start / its end and runs on back from the street, to here: metres along from the
    * corner, metres back.

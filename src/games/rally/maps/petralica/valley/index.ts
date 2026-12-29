@@ -22,6 +22,7 @@ import {
   beside,
   BRIDGE,
   built,
+  DRIVE,
   FENCES,
   GARDENS,
   GATE,
@@ -64,6 +65,7 @@ function underLoose(x: number, z: number): boolean {
     return true;
   if (t > 0 && nearPolygon(YARD, x, z, 0) && wellInside(YARD, x, z))
     return true;
+  if (nearPolygon(DRIVE, x, z, 0) && wellInside(DRIVE, x, z)) return true;
   return (
     off < 4.4 &&
     s > NEW_ROAD.from + 4 &&
@@ -102,6 +104,12 @@ const TREES = ((): [number, number, string, number][] => {
       out.push([x, z, asset, scale * (0.85 + 0.35 * r(4))]);
     }
   });
+  // Over the stacked wood by the drive, and in the garden beside it.
+  out.push(
+    [...beside(681, -11.3), 'walnut_tree', 0.72],
+    [...beside(691.3, -9), 'fruit_tree', 1.1],
+    [...beside(695.6, -9.6), 'fruit_tree', 0.9],
+  );
   return out;
 })();
 
@@ -280,6 +288,9 @@ export const valleyLandmark: Landmark = {
       [292, 9.5, 3, 1.5],
       [487, 9.6, 5, 1.6],
       [648, -9.8, 8, 1.5],
+      // (on the drive, their backs to the street)
+      [682.2, -16.6, 4, -2.04],
+      [679.2, -18, 10, -2.1],
     ]) {
       const p = streetAt(s, t);
       put('street_car', p.x, p.z, turn - Math.atan2(p.tz, p.tx), { variant });

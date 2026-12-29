@@ -57,7 +57,8 @@ export function* buildValley(world: World): Generator<void, Group> {
     mapSeason(world.map.environment) === 'autumn'
       ? new Color().setRGB(1.6, 1.02, 1.05)
       : new Color().setRGB(1.5, 1.2, 1.45);
-  for (const { side, from, to } of FENCES) {
+  for (const { side, from, to, gate } of FENCES) {
+    if (gate || to - from < 4) continue;
     const line = [];
     // (not before the wide gate: bare earth there)
     const end = side > 0 && to < GATE.s ? Math.min(to, GATE.s - 6) : to;

@@ -10,7 +10,7 @@
     "mudTracks": "45 meshes 23764 tris eeac381708bedaae",
     "net": "1218 meshes 882787 tris 0e4b71001e662648",
     "paths": "45 meshes 2326 tris 7b389dddc1116fb7",
-    "petralica valley": "35 meshes 67754 tris 7c2f2186b79a9e7d",
+    "petralica valley": "36 meshes 70246 tris 84cff3336f53848d",
     "properties": "2 meshes 7188 tris 5971bac85cbf62ae",
     "stage-signs": "11 meshes 25400 tris 8cd9e38c2e4e0785",
     "stage:wear": "5 meshes 2214 tris 2c36ae1bd4f77bd8",
@@ -20,5 +20,5 @@
   },
   "ground": "562faa48db08f6c9",
   "tiles": "5299702a5fe6450e",
-  "scatter": "f35e9455cacc3355"
+  "scatter": "b77eef2fc7133da6"
 }

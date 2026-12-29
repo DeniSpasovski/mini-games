@@ -31,6 +31,7 @@ const PANEL: Record<
   stone: [STREET_FENCE.stone, STREET_FENCE.blueGate],
   block: [FENCE.block[0], STREET_FENCE.blueGate],
   white: [FENCE.railing[2], FENCE_GATE.railing],
+  firewood: [STREET_FENCE.firewood, FENCE_GATE.railing],
 };
 
 /** A panel every 3 m, its front to the road. */
@@ -182,13 +183,21 @@ export function meshFences(
       street.push(new Vector2(p.x, p.z));
     }
     const lines = [street, ...turnsOf(run).map(({ a, b }) => steps(a, b))];
+    const old = typeof run.base === 'number' ? run.base : undefined;
+    const bottom = old ?? (run.base ? 0.35 : 0.05);
     for (const line of lines)
       meshFence(frame(line[0].x, line[0].y), line, {
-        bottom: run.base ? 0.35 : 0.05,
-        top: 1.4,
-        base: run.base,
-        post: run.base ? '#2f5f45' : '#c6c1b6',
-        postTop: 1.55,
+        ...(run.gate
+          ? { bottom: 0.1, top: 1.2, postTop: 1.22, midRail: 0.8 }
+          : {
+              bottom,
+              top: (old ?? 0.35) + 1.05,
+              postTop: old ? old + 1.2 : 1.55,
+            }),
+        base: !!run.base,
+        baseColor: old ? '#a89f92' : undefined,
+        post: run.paint ?? (run.base ? '#2f5f45' : '#c6c1b6'),
+        rail: run.paint,
         square: true,
         even: true,
         lift,

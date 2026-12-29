@@ -107,6 +107,26 @@ export const beside = (s: number, t: number): P => {
 
 // ----- The village street, on to the crossing -----
 
+/** The gate of the gravelled drive on the right: from, to (m along). */
+const DRIVE_GATE = [684.5, 689];
+/** The drive, from the road back to the small white house behind. */
+export const DRIVE: P[] = (
+  [
+    [684.7, 2.7],
+    [688.8, 2.7],
+    [688.8, 5.2],
+    [685.4, 12],
+    [681, 21.5],
+    [678.6, 24.5],
+    [673, 24.5],
+    [675.4, 18.5],
+    [682.2, 10],
+    [684.7, 5.2],
+  ] as P[]
+).map(([s, t]) => beside(s, -t));
+const RED_BROWN = '#6b3c2f';
+const DARK_GREEN = '#234236';
+
 /**
  * Fence runs, clear of the lanes that open onto the street: where one ends with no other to meet it turns back, along the
  * lane to the fences there, to a house or along the side of the plot.
@@ -187,35 +207,73 @@ export const FENCES: FenceRun[] = [
   {
     side: -1,
     from: 633,
-    to: 669,
+    to: 657,
     kind: 'iron',
     gates: [647],
-    turn: [
-      [-8, 11.9],
-      [0, 7.8],
-    ],
+    turn: [[-8, 11.9], null],
   },
   {
     side: -1,
-    from: 687,
-    to: 699,
-    kind: 'block',
-    gates: [690],
-    turn: [
-      [0, 9],
-      [-0.1, 5.9],
-    ],
+    from: 657,
+    to: 669,
+    kind: 'mesh',
+    base: 0.3,
+    paint: '#8d8378',
+    turn: [null, [0, 7.8]],
+  },
+  // The low block wall with the winter's wood behind it, back along the lane from the drive's gate post; the drive's wide
+  // gate; the garden held up by an old concrete wall.
+  {
+    side: -1,
+    from: DRIVE_GATE[0],
+    to: DRIVE_GATE[0],
+    kind: 'firewood',
+    turn: [[-5.9, 6.8], null],
   },
   {
     side: -1,
-    from: 717,
+    from: DRIVE_GATE[0],
+    to: DRIVE_GATE[1],
+    kind: 'mesh',
+    gate: true,
+    paint: DARK_GREEN,
+  },
+  {
+    side: -1,
+    from: DRIVE_GATE[1],
+    to: 699.2,
+    kind: 'mesh',
+    base: 0.6,
+    paint: DARK_GREEN,
+    turn: [null, [-0.1, 5.9]],
+  },
+  // Past the lane: a low old wall with red-brown mesh frames, the gate to the house in it.
+  {
+    side: -1,
+    from: 713,
+    to: 721.5,
+    kind: 'mesh',
+    base: 0.45,
+    paint: RED_BROWN,
+    turn: [[-1.3, 6], null],
+  },
+  {
+    side: -1,
+    from: 721.5,
+    to: 723.3,
+    kind: 'mesh',
+    gate: true,
+    paint: RED_BROWN,
+    gates: [722],
+  },
+  {
+    side: -1,
+    from: 723.3,
     to: 735,
-    kind: 'block',
-    gates: [727],
-    turn: [
-      [0, 4.8],
-      [0, 12],
-    ],
+    kind: 'mesh',
+    base: 0.45,
+    paint: RED_BROWN,
+    turn: [null, [0, 12]],
   },
   {
     side: -1,
@@ -252,6 +310,7 @@ export const HEDGES: [
   [-1, 497, 515, 'bush'],
   [-1, 521, 546, 'clipped'],
   [-1, 575, 612, 'bush'],
+  [-1, 690, 698.5, 'bush'],
 ];
 
 /** The stretches whose gardens are full of trees: side, from, to. */
@@ -264,7 +323,7 @@ export const GARDENS: [1 | -1, number, number][] = [
   [1, 802, 880],
   [-1, 280, 516],
   [-1, 522, 612],
-  [-1, 634, 700],
+  [-1, 634, 668],
   [-1, 718, 735],
   [-1, 814, 868],
 ];
@@ -467,6 +526,7 @@ export function built(x: number, z: number, m: number): boolean {
     return m > 0.3 || t < APRON.deep - 3;
   if (nearPolygon(YARD, x, z, m) || nearPolygon(NEW_APRON, x, z, m))
     return true;
+  if (nearPolygon(DRIVE, x, z, m)) return true;
   if (s > BRIDGE.from - 6 && s < BRIDGE.to + 6 && d < HALF + 1.6 + m)
     return true;
   // (grass grows up to the fence, nothing taller stands in the verge)

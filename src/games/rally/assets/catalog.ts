@@ -1925,8 +1925,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Yard fence',
     category: 'structures',
     description:
-      'Street front of a house plot in a Macedonian town, 3 m panels along local X (street on +Z). Variants: 0-2 railing on a concrete plinth (green, brown, white), 3-4 rendered wall, 5 bare hollow block, 6 boards, 7 railing gate, 8 sheet steel gate, 9-10 iron railing on a kerb (black, green), 11 stone-faced plinth and piers with a railing, 12 blue sheet gate between stone piers. Solid.',
-    variants: 13,
+      'Street front of a house plot in a Macedonian town, 3 m panels along local X (street on +Z). Variants: 0-2 railing on a concrete plinth (green, brown, white), 3-4 rendered wall, 5 bare hollow block, 6 boards, 7 railing gate, 8 sheet steel gate, 9-10 iron railing on a kerb (black, green), 11 stone-faced plinth and piers with a railing, 12 blue sheet gate between stone piers, 13 low block wall with firewood behind boards. Solid.',
+    variants: 14,
     // (a set would draw every kind for every panel, and a town has thousands of them)
     lods: [
       { maxDistance: 40, castShadow: true, separateVariants: true },
@@ -1940,8 +1940,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Yard fence corner',
     category: 'structures',
     description:
-      'The pier or post where two sides of a yard fence meet. Variants: 0 cast column of a block wall, 1 pier of the white railing, 2 stone pier, 3-4 iron post on a kerb (black, green). Solid.',
-    variants: 5,
+      'The pier or post where two sides of a yard fence meet. Variants: 0 cast column of a block wall, 1 pier of the white railing, 2 stone pier, 3-4 iron post on a kerb (black, green), 5 tall gate post beside the firewood wall. Solid.',
+    variants: 6,
     lods: [
       { maxDistance: 40, castShadow: true },
       { maxDistance: 320, castShadow: false },

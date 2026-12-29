@@ -50,6 +50,12 @@ export interface FenceOptions {
   top?: number;
   /** A low concrete base under the mesh (then `bottom` is its height). */
   base?: boolean;
+  /** Its colour (default pale new concrete). */
+  baseColor?: string;
+  /** The rails' paint (default bare steel). */
+  rail?: string;
+  /** A third rail this high (m). */
+  midRail?: number;
   /** Post paint (default galvanised grey). */
   post?: string;
   postTop?: number;
@@ -84,7 +90,7 @@ export function meshFence(
         [0.1, bottom],
         [0.1, 0.02],
       ],
-      '#d4d1ca',
+      o.baseColor ?? '#d4d1ca',
       { lift },
     );
   f.sweep(
@@ -109,11 +115,12 @@ export function meshFence(
         [-0.02, y + 0.04],
         [-0.02, y],
       ],
-      '#8f969b',
+      o.rail ?? '#8f969b',
       { lift },
     );
   rail(top - 0.04);
   rail(bottom + 0.02);
+  if (o.midRail) rail(o.midRail);
   const spots: Vector2[] = [];
   if (o.even) {
     const length = line.reduce(

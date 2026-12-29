@@ -1,4 +1,4 @@
-import { BoxGeometry, type BufferGeometry } from 'three';
+import { BoxGeometry, type BufferGeometry, CylinderGeometry } from 'three';
 import { Rng } from '../../../../shared/rng';
 import { merge, paint, planarUV } from '../../engine/geo';
 import { getMaterial } from '../../engine/materials';
@@ -8,8 +8,8 @@ import type { AssetBuilder } from '../types';
  * Street fronts of the house plots in a North Macedonian town (`yard_fence`): 3 m panels along local X, the street on
  * +Z, set end to end by world/v2/yards.ts. A concrete plinth under a steel railing is the usual one; rendered walls,
  * bare hollow block, boards, and the double gate of the drive. Ginovci's street (maps/petralica/ginovci) adds iron
- * railings on a kerb, stone-faced plinths and blue sheet gates. The foot runs 0.6 m into the ground, so panels step down
- * a slope without a gap.
+ * railings on a kerb, stone-faced plinths, blue sheet gates and a low block wall with firewood behind its slats. The
+ * foot runs 0.6 m into the ground, so panels step down a slope without a gap.
  */
 
 /** Length of a panel (m). */
@@ -29,6 +29,7 @@ export const STREET_FENCE = {
   greenIron: 10,
   stone: 11,
   blueGate: 12,
+  firewood: 13,
 } as const;
 /** The gate of each kind of fence. */
 export const FENCE_GATE = {
@@ -113,6 +114,63 @@ function stones(
   return p;
 }
 
+/** Four courses of hollow block, green posts and old boards on top, the winter's wood stacked behind them. */
+function woodWall(rng: Rng, near: boolean, far: boolean): BufferGeometry[] {
+  const L = FENCE_LEN;
+  const top = 0.86;
+  const p = [box(L, top + FOOT, 0.2, 0, -FOOT, 0, '#99968f', rng)];
+  if (near)
+    for (let c = 0; c < 4; c++) {
+      const y = 0.06 + c * 0.2;
+      p.push(box(L, 0.014, 0.206, 0, y, 0, '#b3b0a8'));
+      for (let x = c % 2 ? 0.2 : 0.4; x < L; x += 0.4)
+        p.push(box(0.014, 0.2, 0.206, x - L / 2, y, 0, '#b3b0a8'));
+    }
+  for (const x of far ? [-L / 2] : [-L / 2, 0])
+    p.push(box(0.05, 1, 0.05, x, top, 0.02, '#2f5a41'));
+  for (let i = 0; i < 4; i++)
+    p.push(
+      box(
+        L - rng.range(0.02, 0.2),
+        0.09,
+        0.022,
+        rng.range(-0.04, 0.04),
+        top + 0.08 + i * 0.22 + rng.range(-0.02, 0.02),
+        -0.03,
+        rng.pick(['#a98f6c', '#b89d78', '#8f7a5e']),
+        rng,
+      ),
+    );
+  const LOGS = ['#8a6a47', '#6f5840', '#9c7c55', '#5f4c3a'];
+  if (!near) {
+    p.push(box(L, 0.78, 0.7, 0, top - 0.1, -0.5, '#5d4a38', rng));
+    return p;
+  }
+  // (the cut ends to the street, no two rows level)
+  p.push(box(L - 0.3, 0.6, 0.5, 0, top - 0.1, -0.55, '#2e251d'));
+  for (let j = 0; j < 5; j++)
+    for (let x = -L / 2 + 0.08; x < L / 2 - 0.05;) {
+      const r = rng.range(0.06, 0.1);
+      p.push(
+        paint(
+          new CylinderGeometry(r, r, 0.8, 6)
+            .rotateX(Math.PI / 2)
+            .rotateZ(rng.range(0, 1))
+            .translate(
+              x + r,
+              top + 0.02 + j * 0.155 + rng.range(-0.02, 0.02),
+              -0.5 + rng.range(-0.04, 0.04),
+            ),
+          rng.pick(LOGS),
+          rng,
+          0.08,
+        ),
+      );
+      x += r * 2;
+    }
+  return p;
+}
+
 /** The fences of `STREET_FENCE`. */
 function streetFence(
   variant: number,
@@ -138,6 +196,7 @@ function streetFence(
       ),
     );
   };
+  if (variant === STREET_FENCE.firewood) return woodWall(rng, near, far);
   if (variant === STREET_FENCE.stone) {
     p.push(
       box(L, FOOT + 0.05, 0.24, 0, -FOOT, 0, PLINTH),
@@ -188,6 +247,8 @@ export const FENCE_CORNER = {
   stone: 2,
   iron: 3,
   greenIron: 4,
+  /** (the gate post beside it) */
+  firewood: 5,
 } as const;
 
 /**
@@ -201,6 +262,8 @@ export const fenceCorner: AssetBuilder = ({ variant, seed, lod }) => {
   const p: BufferGeometry[] = [];
   if (variant === FENCE_CORNER.block)
     p.push(box(0.27, 1.64 + deep, 0.27, 0, -deep, 0, '#a19e97', rng));
+  else if (variant === FENCE_CORNER.firewood)
+    p.push(box(0.3, 1.95 + deep, 0.3, 0, -deep, 0, '#a7a196', rng));
   else if (variant === FENCE_CORNER.white)
     p.push(
       box(0.32, 1.5 + deep, 0.32, 0, -deep, 0, PLINTH, rng),
