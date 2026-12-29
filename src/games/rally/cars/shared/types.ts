@@ -111,6 +111,18 @@ export interface CarSoundDef {
   roughness?: number;
   /** Misfires (0 = none .. 1 = constant): the engine skips firings and spits through the carburettor, most at idle and on a low-rpm tip-in. */
   sputter?: number;
+  /** Electric car: this is all it plays, the combustion fields stay unused (`electricSound()` fills them in). */
+  motor?: MotorSoundDef;
+}
+
+/** How an electric drive sounds (game/motor-sound.ts). */
+export interface MotorSoundDef {
+  /** Magnet pole pairs: the motor hums at multiples of 6 x this per turn. */
+  polePairs: number;
+  /** Teeth on the motor's pinion: the reduction gear's whine. */
+  pinionTeeth: number;
+  /** 0 = well insulated road car .. 1 = bare race shell. */
+  level: number;
 }
 
 /**

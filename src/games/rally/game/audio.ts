@@ -7,6 +7,7 @@ import type { TunnelAcoustics } from '../world/world';
 import type { CameraMode } from './camera-rig';
 import { EngineDsp, type EngineDspConfig, engineDspConfig } from './engine-dsp';
 import { engineWave } from './engine-sound';
+import { motorTones } from './motor-sound';
 import type { AudioTape } from './replay/audio-tape';
 
 /**
@@ -493,6 +494,8 @@ export class CarAudio {
   private tail?: GainNode;
   private bay?: GainNode;
   private tyreBus: GainNode[] = [];
+  /** Electric drive: one oscillator per tone of motor-sound.ts. */
+  private motor: { osc: OscillatorNode; gain: GainNode }[] = [];
   /** Gear-pair mesh whine (pitch steps with each gear), body rattle, brake pads. */
   private meshWhine?: OscillatorNode;
   private meshGain?: GainNode;
@@ -585,7 +588,8 @@ export class CarAudio {
     this.wet = weather.wet;
     this.car = car;
     this.sound = car.sound;
-    this.idleRpm = car.physics.engine.idleRpm;
+    // An electric motor has no idle; the engine levels below divide by it.
+    this.idleRpm = Math.max(1, car.physics.engine.idleRpm);
     this.redline = car.physics.engine.redlineRpm;
     this.ratios = car.physics.gearbox.ratios;
     this.reverseRatio = car.physics.gearbox.reverse;
@@ -944,7 +948,15 @@ export class CarAudio {
     this.intakeFilter = filter('bandpass', 400, 1.4);
     this.intakeGain = silentTo(bay);
     pulsed.connect(this.intakeFilter).connect(this.intakeGain);
-    this.loadEngine(ctx, body, [shaper, pulsed]);
+    if (snd.motor) {
+      for (let i = 0; i < motorTones(snd.motor, 0, 0, 0).length; i++) {
+        const osc = ctx.createOscillator();
+        const gain = silentTo(bay);
+        osc.connect(gain);
+        osc.start();
+        this.motor.push({ osc, gain });
+      }
+    } else this.loadEngine(ctx, body, [shaper, pulsed]);
 
     if (snd.turbo) {
       // Whistle: a narrow band of noise (airy, never a clean beep) with a faint tone at its centre.
@@ -1183,12 +1195,13 @@ export class CarAudio {
     const { rpm, throttle, pedal, speed } = s;
     const rpmN = clamp01(rpm / this.redline);
     // 1 while the engine turns at idle or more; fades to 0 as a switched-off engine spins down.
-    const turning = clamp01(rpm / this.idleRpm);
+    const turning = snd.motor ? 0 : clamp01(rpm / this.idleRpm);
 
     // Pedal lift (pops, anti-lag, compressor surge) and gear changes (ignition cut + clunk).
     if (pedal > 0.5) {
       // Back on the power after a lift in a low gear: the driveline takes up its lash with a knock.
       if (
+        !snd.motor &&
         !this.pedalUp &&
         this.offTime > 0.25 &&
         this.offTime < 20 &&
@@ -1217,7 +1230,7 @@ export class CarAudio {
     if (s.gear !== this.gear) {
       const up = s.gear > this.gear && this.gear >= 1;
       const seq = snd.gearbox === 'sequential';
-      if (this.gear !== 0 && s.gear !== 0) {
+      if (this.gear !== 0 && s.gear !== 0 && !snd.motor) {
         this.shiftCut = seq ? 0.07 : 0.16;
         this.clunk(seq ? 1 : 0.25, seq);
         // Flat upshift: the cut fires unburnt fuel into the hot exhaust.
@@ -1399,6 +1412,13 @@ export class CarAudio {
         0.05,
       );
       this.spoolFilter!.frequency.setTargetAtTime(2000 + b * 2000, t, 0.05);
+    }
+    if (snd.motor) {
+      const tones = motorTones(snd.motor, rpm, throttle, 1 - pedal);
+      this.motor.forEach(({ osc, gain }, i) => {
+        osc.frequency.setTargetAtTime(tones[i].hz * this.doppler, t, 0.02);
+        gain.gain.setTargetAtTime(tones[i].gain * lis.whine * lis.all, t, 0.04);
+      });
     }
     // Straight-cut gears: crown wheel mesh (~41 teeth) at the wheel speed, loud on drive and on overrun.
     if (this.whine) {

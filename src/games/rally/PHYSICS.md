@@ -319,6 +319,12 @@ the test map and Petralica it is worth < 0.5 %. **Short barely pulls harder**: t
 in its power band either way and the final drive mostly trades top speed; if short should matter, it needs a peakier engine or slower shifts (open question).
 The stage tests' autopilot stays capped at 151 km/h (`maxSpeed` 42).
 
+### Electric drive (`physics/drivetrain.ts`, `EngineDef.electric`)
+
+All motors count as one: one ratio, no clutch, idle or shift time, full torque from standstill, then constant power (the torque
+curve falls to 0 at `redlineRpm`, so there is no limiter stutter). Lifting off recovers energy: `regen` Nm, capped at `regenPower`
+and faded out below 300 rpm so it never pushes a stopped car. The HUD shows D. Sound: `sound: electricSound(...)` (`game/motor-sound.ts`).
+
 ### Autopilot and grip (`game/autopilot.ts`)
 
 The autopilot (stage tests, `F8`) plans corner speed from the road curvature and the fitted tyre's grip on the road
