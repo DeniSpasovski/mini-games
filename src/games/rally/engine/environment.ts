@@ -1014,8 +1014,8 @@ export class Environment {
     // Daylight: the sky's diffuse light comes from the probe (`rebuildEnvMap`), the env map gives reflections only.
     setEnvDiffuse(this.daylight ? 0 : envDiffuse);
     // No sun or moon through the clouds (heavy rain): out of the scene, or every shader still works out its light and its
-    // shadow map is still drawn.
-    this.sun.visible = this.sun.intensity > 0;
+    // shadow map is still drawn. (WebGL keeps it: the far forest's ground colour is mixed in its light, `SUN_TERMS`.)
+    this.sun.visible = this.sun.intensity > 0 || !isGpu(this.renderer);
     setSkyVis(
       this.daylight ? V2.standCut : null,
       wl.deck > 0

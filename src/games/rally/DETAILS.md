@@ -1157,7 +1157,7 @@ pages/        entry points listed in game.json; debug/ = tool page shell
   `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): `turf.ts` and
   `blades.ts` near the camera, then the terrain's shader to 1 km (`sward.ts`, `crop.ts`: wheat). `blades.ts`: compute passes list the stems in view, two indirect draws show them; a stem is a hash of its cell, so it never moves. Trees: `trees/gpu/`
   (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL. Rain: `wet.ts` (plants soak less dark than soil, `plantSoak`); on High
-  puddles and wet asphalt trace their reflection through the last frame (`wet-mirror.ts`). Lights cost only where they land: `dressModel` skips lamps, a sun of 0 is not `visible`.
+  puddles and wet asphalt trace their reflection through the last frame (`wet-mirror.ts`). Lights cost only where they land: `dressModel` skips lamps, a sun of 0 is not `visible` (WebGL keeps it).
 
 ## Performance rules (keep these)
 
