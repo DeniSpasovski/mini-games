@@ -8,6 +8,8 @@ RWD V8, faster than the Bimmer M3 on every surface. Wheels, staggered like the r
 310/41 R18 rear = 30/66-18 / 31/71-18) wear the model's own BBS mesh wheel (`bimmer_gt2_wheel.glb`); mixed (245/42 / 265/48 R18)
 and gravel (235/50 / 235/60 R17) wear the Bimmer M3 rim painted black. Liveries shared with the M3 (`shared/designs/`): diagonal white / blue / red pixel blocks (default, our own artwork), the flag and the tricolour stripes; plain classic colours.
 Body: 50k triangles (`targetTriangles`), simplified error under 1 mm; glass and lamps do not cast shadows.
+The source model is an empty shell, so the race cabin behind the see-through glass (lined shell, roll cage, dash, bucket seat,
+wheel; 29k triangles) is our own, built in code by `scripts/car-model/bimmer-gt2/cabin.mjs`; the driver sits in it.
 Released (no `hideInProd` in `CARS_LIST`).
 
 ![Front three-quarter](screenshots/front-34.jpg)
@@ -28,6 +30,9 @@ npm run dev     # /games/rally/car-viewer.html?car=bimmer_gt2
 | `livery.ts`         | body atlas painter: this car's measurements for the shared Bimmer liveries   |
 | `profile.ts`        | baked boxy side profile: fallback body and street car of the city maps       |
 | `model.source.json` | GLB material -> part mapping, scale / offset, atlas layout (read at runtime) |
+
+Rebuild order: `scripts/car-model/stl-to-glb.mjs`, `park-lods.mjs bimmer_gt2` (only if the outside changed), then
+`bimmer-gt2/cabin.mjs`, which adds the cabin to the built GLB.
 
 The models live in `public/models/cars/bimmer_gt2.glb` (+ `bimmer_gt2_wheel.glb`, cut from the same model by `scripts/car-model/glb-wheel-extract.py`); the raw download stays out of git (`sources/`, local only).
 

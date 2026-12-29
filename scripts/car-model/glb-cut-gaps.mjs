@@ -20,6 +20,7 @@
  *                       lie within 4 mm of the split; no `facing` cut-outs are needed
  *
  * Writes the same file with the body re-cut. It does not run twice on one file: rebuild with stl-to-glb.mjs first.
+ * Run park-lods.mjs before it: the cuts stop the parked-car versions simplifying.
  */
 import fs from 'node:fs';
 import { register } from 'node:module';
