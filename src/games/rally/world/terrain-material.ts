@@ -204,8 +204,6 @@ export function getTerrainMaterial(
     uMoist: { value: 1 },
     /** Meadow colour patches (0 = off, `groundTint.variety`). */
     uVariety: { value: 0 },
-    /** Greener and browner patches of far open ground (`setFarPatches`): 1 = on. */
-    uFarPatches: { value: 1 },
     /** Forest floor under the crowns 0..1 (`GroundTint.shade`): darker, browner humus soil. */
     uFloorShade: { value: 0 },
     uSheen: { value: 1 },
@@ -327,7 +325,6 @@ export function getTerrainMaterial(
         vec3 farTone(vec3 c, vec3 t, float lum) { c *= t; return c * lum / max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4); }
         uniform float uTintAmount;
         uniform float uVariety;
-        uniform float uFarPatches;
         uniform float uFloorShade;
         uniform float uSheen;
         uniform float uDepth;
@@ -774,7 +771,7 @@ export function getTerrainMaterial(
         // From afar open ground is a patchwork, not one sheet: greener and browner patches (~50 m), drifts and mats in
         // them, on grass and soil, near and far tiles alike. Tones of the ground's own colour (\`farTone\`): with colours of
         // their own a yellow hillside turned pale with distance, a change of colour that ran ahead of the car.
-        float fp = uFarPatches * smoothstep(60.0, 180.0, length(vWPos - cameraPosition)) * min(1.0, wb.x + wb.y) * (1.0 - plough);
+        float fp = smoothstep(60.0, 180.0, length(vWPos - cameraPosition)) * min(1.0, wb.x + wb.y) * (1.0 - plough);
         if (fp > 0.0) {
           float pA = texture2D(tMacro, wp * 0.0047 + 0.47).r;
           float pB = texture2D(tMacro, wp * 0.021 + 0.19).r;
@@ -868,11 +865,6 @@ const SEASON_LOOK: Record<
     leaves: 1,
   },
 };
-
-/** The far ground's patches: off for a picture from high up, where their noise repeats as a grid. */
-export function setFarPatches(on: boolean): void {
-  getTerrainMaterial().userData.uniforms.uFarPatches.value = on ? 1 : 0;
-}
 
 /** Per-map grass / crop recolour (EnvironmentDef.groundTint) and the season's scans; undefined = original colours. */
 export function setGroundTint(
