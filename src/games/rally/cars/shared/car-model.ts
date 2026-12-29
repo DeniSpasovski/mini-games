@@ -1,6 +1,7 @@
 import { gpuCopy, gpuMaterial } from '../../engine/gpu/switch';
 import { castSolid } from './car-shadow';
 import { dirtyCar, wetCar } from '../../engine/world-shading';
+import { SHADOW_ONLY_LAYER } from '../../engine/layers';
 import type { MotionSpin, MotionWheel } from '../../engine/motion-blur';
 import { CornerSuspension } from './corner-suspension';
 import {
@@ -1462,14 +1463,18 @@ export class CarModel {
 
   triangleCount(): number {
     let n = 0;
-    // What is drawn: nothing under a hidden group (a tyre level, the crew's other level of detail).
+    // What is drawn: nothing under a hidden group (a tyre level, the crew's other level of detail), no shadow-only copy.
     const shown = (o: Object3D): boolean => {
       for (let p: Object3D | null = o; p && p !== this.root; p = p.parent)
         if (!p.visible) return false;
       return true;
     };
     this.root.traverse((o) => {
-      if (o instanceof Mesh && shown(o)) {
+      if (
+        o instanceof Mesh &&
+        !o.layers.isEnabled(SHADOW_ONLY_LAYER) &&
+        shown(o)
+      ) {
         const g = o.geometry as BufferGeometry;
         const tris =
           (g.index ? g.index.count : g.getAttribute('position').count) / 3;

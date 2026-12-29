@@ -43,10 +43,21 @@ export function joinGeometry(
 ): BufferGeometry {
   root.updateWorldMatrix(true, true);
   const toRoot = new Matrix4().copy(root.matrixWorld).invert();
-  const index: number[] = [];
-  const place: number[] = [];
-  const normal: number[] = [];
-  const part: number[] = [];
+  // (arrays of the full size at once: a body is 100,000 corners, and a car joins while the page waits)
+  let corners = 0;
+  let most = 0;
+  for (const { geometry: g } of meshes) {
+    const count = g.getAttribute('position').count;
+    corners += g.index ? g.index.count : count;
+    most += count;
+  }
+  const index =
+    most > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
+  const place = new Float32Array(most * 3);
+  const normal = new Float32Array(partOf ? most * 3 : 0);
+  const part = new Float32Array(partOf ? most : 0);
+  let used = 0;
+  let at = 0;
   const frame = new Matrix4();
   const turn = new Matrix3();
   const v = new Vector3();
@@ -65,27 +76,28 @@ export function joinGeometry(
       const k = mirrored && i % 3 ? i - (i % 3) + (3 - (i % 3)) : i;
       const j = g.index ? g.index.getX(k) : k;
       if (now[j] < 0) {
-        now[j] = place.length / 3;
+        now[j] = used;
         v.fromBufferAttribute(pos, j).applyMatrix4(frame);
-        place.push(v.x, v.y, v.z);
+        v.toArray(place, used * 3);
         if (partOf) {
           v.fromBufferAttribute(nor, j).applyMatrix3(turn).normalize();
-          normal.push(v.x, v.y, v.z);
-          part.push(id);
+          v.toArray(normal, used * 3);
+          part[used] = id;
         }
+        used++;
       }
-      index.push(now[j]);
+      index[at++] = now[j];
     }
   }
   const out = new BufferGeometry();
-  const set = (name: string, a: number[], size: number) =>
-    out.setAttribute(name, new BufferAttribute(new Float32Array(a), size));
+  const set = (name: string, a: Float32Array, size: number) =>
+    out.setAttribute(name, new BufferAttribute(a.slice(0, used * size), size));
   set('position', place, 3);
   if (partOf) {
     set('normal', normal, 3);
     set('part', part, 1);
   }
-  out.setIndex(index);
+  out.setIndex(new BufferAttribute(index, 1));
   out.userData.split = true;
   return out;
 }
@@ -184,7 +196,7 @@ export function joinPlainParts(root: Object3D): Material[] {
     );
     mesh.name = material.name;
     mesh.castShadow = meshes[0].castShadow;
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = true; // (the few parts that did not are hidden under others: not worth a draw)
     for (const m of meshes) m.removeFromParent();
     root.add(mesh);
     made.push(material);
