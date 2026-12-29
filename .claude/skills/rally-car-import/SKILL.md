@@ -360,9 +360,19 @@ re-route the faces with a `chartBoxes` entry (rebuild the GLB, verify the geomet
   their own UVs as `src:lamp:<png>` / `src:tail:<png>` primitives and writes the sheet next to the GLB (`srcPart` in
   `part-materials.ts`: the sheet's bright pixels glow; `tail` = brake lamp, red pixels for the brake, neutral white for reversing;
   `src:tail:<png>:<x>,<y>` limits the reversing glow to the lens around that sheet pixel, so clear ribbed trim behind a red cover stays dark, `cars/subie-wrx-sti/`); `src:reverse:<png>` = a reversing lamp behind red glass, lit white through it (`cars/audi-rs6/`).
+  Modelled reflector bowls with a plain sheet: `src:lamp:<png>:mirror` (polished metal), then `bake-lamp-ao.py` (`lampAo` block) shades
+  the inside of the bowls into the sheet, or they wash out (`cars/citroen-c4/`).
   `src:int:<png>` keeps a cockpit part's own texture (seat fabric; matt, double-sided, back faces dark). Check each sheet for logos
   before shipping it (a dash sheet with wordmarks stays out), and credit it like the GLB. Seats that are one open sheet (no back
   panel: look at them from the rear seats) get a closed back from `srcParts.shells` (dark hull, `cars/lancer-evo-6/`).
+  A tail lamp with its red painted on the dish looks like a sticker, lit or not. If the model has a dish and a cover, `tailLamp`
+  (`glb-tail-lamp.py`) builds the lamp's inner parts between them (frame, faceted bowls, bulbs) and makes the cover
+  the red filter (Citroen C4). Get a photo of the lamp and of its inside first.
+  A badge shape in the grille: `gltf.points` moves the corners back into line.
+- **Panel gaps** only where the user asks for them: `glb-cut-gaps.mjs` (`shutLines` block, the last step on the GLB) splits the body along
+  seams traced from photos of the real car. What makes a gap look split instead of drawn on: rounded edges that catch the light, a slot
+  that darkens with depth, and grey, not black, on light paint (`CarModel.recessMaterial`). Check every line end up close, both sides,
+  white and race paint (`cars/citroen-c4/`). Run `park-lods.mjs` just before the cut: it cannot simplify a cut body.
 - **A grille with its own repeating texture** (honeycomb): keep it, not the generic `mesh` - drop it in `gltf.drop`, list it in
   `srcParts.parts` as `src:tile:<colour>.png:<normal>.png` and the material in `srcParts.textures` with `out` + `normalOut`
   (`cars/audi-rs6/`).
@@ -460,7 +470,7 @@ whenever the GLB is regenerated.
 
 ## 6d. Service-park copy (released cars only)
 
-The service park draws its team cars from a cheap copy of the final GLB. When the car is released (no `hideInProd`):
+The service park draws its team cars from a cheap copy of the final GLB (before any panel gap cut). When the car is released (no `hideInProd`):
 `node scripts/car-model/park-lods.mjs <id>` writes `public/models/cars/<id>_park.glb` (needs the livery atlas in
 `model.source.json`; every material name needs a colour in the script's `PART_COLORS`), then add the id to `PARK_CARS` in the
 script and to `PARK_CAR_IDS` in `world/park-cars.ts`. Re-run it whenever the GLB or its atlas changes. Check it in

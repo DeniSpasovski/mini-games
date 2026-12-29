@@ -26,6 +26,8 @@ Which primitive becomes which material is the `gltf` block of model.source.json:
 rear-facing depth per 1 cm of |x|), keeping k of its depth; `"to": "in"` moves them in to the deepest row instead (the lens
 sits by its reflector, behind the body lip; `relief()`; worked example `cars/merc-190/`).
 
+`points` moves single corners of the source mesh (a badge shape pressed into a grille: straight again): `"points": [[[x, y, z],
+[x2, y2, z2]], ...]` in model space; every corner within 1 mm of the first point goes to the second.
 `panels` adds flat downward-facing patches for holes the model leaves open: `"panels": [{"material": "trim", "y": 0.19, "poly": [[x, z], ...], "mirror": true}]`
 (source coordinates, convex polygon, mirrored in x with `mirror`; cars/ford-gt3/ closes the open front underbody).
 
@@ -534,6 +536,32 @@ def flat_panel(pn):
     return np.array(out, float)
 
 
+def move_points(prims, cfg):
+    """`gltf.points`: see the header. In place, before any rule looks at the triangles."""
+    off = np.array(cfg.get('offset', [0, 0, 0]), float)
+    moves = cfg.get('gltf', {}).get('points', [])
+    found = [0] * len(moves)
+    for i, (name, mat, path, T) in enumerate(prims):
+        V = T + off
+        moved = np.zeros(len(T), bool)
+        for k, (src, dst) in enumerate(moves):
+            hit = np.linalg.norm(T + off - src, axis=2) < 0.001
+            V[hit] = dst
+            moved |= hit.any(1)
+            found[k] += int(hit.sum())
+        if not moved.any():
+            continue
+        # Two faces folded onto each other (the same three corners) would show as a hairline: both go.
+        faces = {}
+        for f in np.nonzero(moved)[0]:
+            faces.setdefault(tuple(sorted(map(tuple, np.round(V[f], 5).tolist()))), []).append(f)
+        fold = [f for same in faces.values() if len(same) == 2 for f in same]
+        prims[i] = (name, mat, path, np.delete(V, fold, axis=0) - off)
+    for (src, _), n in zip(moves, found):
+        if not n:
+            raise SystemExit(f'gltf.points: no corner at {src}')
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     if len(args) < 2:
@@ -542,6 +570,7 @@ def main():
     cfg = json.load(open(args[0], encoding='utf-8'))
     g, bins = load_glb(args[1])
     prims = primitives(g, bins)
+    move_points(prims, cfg)
     uvs = primitive_uvs(g, bins) if any('texture' in r or 'uv' in r for r in cfg.get('gltf', {}).get('parts', [])) else None
     if '--list' in sys.argv or len(args) < 3:
         for name, mat, path, T in prims:

@@ -1,9 +1,13 @@
 import {
+  AdditiveBlending,
   CanvasTexture,
+  Color,
   DoubleSide,
+  MeshBasicMaterial,
   MeshLambertMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  MultiplyBlending,
   RepeatWrapping,
   NoColorSpace,
   SRGBColorSpace,
@@ -71,6 +75,10 @@ export type PartName =
   | 'lamphousing'
   | 'headled'
   | 'tailled'
+  | 'tailbowl'
+  | 'brakebowl'
+  | 'tailred'
+  | 'tailgloss'
   | 'runningled'
   | 'brakeled'
   | 'redhousing'
@@ -1023,6 +1031,38 @@ function lensWeave(): { map: CanvasTexture; normal: CanvasTexture } {
     };
   }
   return weaveTiles;
+}
+
+/** `tailbowl`'s glow: the share of a bulb (UV x = the stop / tail bulb, `axis` 0; UV y = the reversing bulb, 1) as a grey ramp. */
+function bulbLevels(axis: 0 | 1): CanvasTexture {
+  const S = 64;
+  const t = lampSheet(S, S, (g) => {
+    const d = g.createImageData(S, S);
+    for (let i = 0; i < S * S; i++) {
+      const level = (axis ? (i / S) | 0 : i % S) / (S - 1);
+      d.data.fill(Math.round(255 * level ** (1 / 2.2)), i * 4, i * 4 + 3);
+      d.data[i * 4 + 3] = 255;
+    }
+    g.putImageData(d, 0, 0);
+  });
+  t.channel = 1;
+  return t;
+}
+
+/** Polished inside of a tail lamp. COLOR_0 = colour and shade, the second UV set = how much of a bulb each point shows (`bulbLevels`). */
+function lampInside(): MeshPhysicalMaterial {
+  const m = new MeshPhysicalMaterial({
+    color: 0xe6e6e4,
+    vertexColors: true,
+    roughness: 0.2,
+    metalness: 0.55,
+    emissive: 0xff5a3c,
+    emissiveMap: bulbLevels(0),
+    emissiveIntensity: 0,
+  });
+  // The halo sits round the part the bulb lights, not round the whole lamp.
+  m.userData.haloFrom = 0.15;
+  return m;
 }
 
 let ribTiles: { map: CanvasTexture; normal: CanvasTexture } | undefined;
@@ -2823,6 +2863,47 @@ const BUILDERS: Record<PartName, () => Material> = {
   /** Modelled tail-lamp LED strip: red, idle glow, bright with the brake pedal (setBrake). */
   // LED strips are bright: by day the brake reads over a sunlit lens (night keeps RED_NIGHT).
   tailled: () => tailLed(0xff0000, 0.3, 2.2, RED_NIGHT),
+  /**
+   * Inside of a tail lamp (glb-tail-lamp.py): the model's own dish, silver frame, faceted bowls and bulbs. The position light, the
+   * same with the brake down. The red is the cover's (`tailred`).
+   */
+  tailbowl: () => {
+    const m = lampInside();
+    const night = { idle: 0.14, on: 0.14, day: { idle: 0.6, on: 0.6 } };
+    lamp(m, 0, bulbLevels(1), night);
+    m.userData.brakeLamp.reverseColor = 0xfff6ea;
+    m.userData.brakeLamp.reverseOn = 0.9;
+    return m;
+  },
+  /** The brake light's bowls and bulbs in the same lamp: as dim as the position light beside them until the pedal. */
+  brakebowl: () => {
+    const day = { idle: 0.6, on: 2.8 };
+    return lamp(lampInside(), 2.4, undefined, { idle: 0.14, on: 1, day });
+  },
+  /** Red cover over `tailbowl`: a filter, only red light comes through it either way. */
+  tailred: () =>
+    new MeshBasicMaterial({
+      color: new Color(0.85, 0.006, 0.008),
+      blending: MultiplyBlending,
+      premultipliedAlpha: true,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      fog: false,
+    }),
+  /** The polished outside of a tail lamp's cover: its reflections alone, added to what shows through. */
+  tailgloss: () => {
+    const m = new MeshPhysicalMaterial({
+      color: 0x000000,
+      roughness: 0.03,
+      metalness: 0,
+      blending: AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    });
+    m.defines!.RALLY_ADDITIVE = 1; // fades into the fog, does not take its colour (engine/world-shading.ts)
+    return m;
+  },
   /** `tailled` for a large lamp area: its daytime brake glow stays red (more of it turns orange). */
   runningled: () => tailLed(0xff0000, 0.3, 0.9, RED_NIGHT),
   /** `runningled` for the brake alone: dark with the running lights, lit with the pedal (a brake light apart from the tail light). */
