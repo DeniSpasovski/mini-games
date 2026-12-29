@@ -93,7 +93,7 @@ export const CAR_CREDITS: readonly string[] = [
   '"Peugeot 206" by Alvier',
   '"Zastava 101 (Stojadin)" by Tomislav Tomljenović',
   '"E92 Barnfind" by Tushar Singh',
-  '"BMW E46 Coupe - Tuning - Model" by Doomas3D',
+  '"BMW M3 E46" by MMC Works',
   '"2024 Ford Mustang GT3" by kevin',
   '"Mercedes 190E EVO 1982 3D Model Free" by Betier Models',
   '"Polski Fiat (Fiat 126p)" by Martin Trafas (account TinoD2)',
