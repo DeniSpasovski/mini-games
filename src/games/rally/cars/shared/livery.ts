@@ -35,7 +35,19 @@ export type LiveryDesign =
   /** White, yellow along the sills and over the rear quarters, black, grey and red bars (both Audis). */
   | 'bars'
   /** White, teal and navy wedges along the doors, chevrons into a blue tail (Zastava Rally). */
-  | 'shards';
+  | 'shards'
+  /** Black with fine silver lines over the whole car, silver sills (190E). */
+  | 'grid'
+  /** White over a yellow that climbs to the tail, green and red lines (190E). */
+  | 'split'
+  /** Dark green with a yellow sweep rising over the doors (190E). */
+  | 'ribbons'
+  /** Black with double gold pinstripes (190E). */
+  | 'pinline'
+  /** White with a red arrow head on the bonnet and a red wedge to the tail (190E). */
+  | 'arrow'
+  /** Silver nose running into a black tail, teal lines (190E). */
+  | 'flow';
 
 /** One entry of a car's livery menu: a livery, or a plain colour the car (or its maker) was sold in. */
 export interface CarPaint {
