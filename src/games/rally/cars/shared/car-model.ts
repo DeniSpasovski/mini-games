@@ -544,6 +544,8 @@ export class CarModel {
   private reverseHalos?: LampHalos;
   /** The white reversing lens stays lit with the brake down (a lamp with a `reverseBrake` map). */
   private whiteUnderBrake = false;
+  /** Reversing lamps behind red glass (`src:reverse:` parts): drawn before the glass while dark, after it while lit. */
+  private glassReverse: Mesh[] = [];
   private haloBuild = 0;
   /** Glow round the head lamps (`collectLamps`), lit by `setLamps`. */
   private headHalos?: LampHalos;
@@ -1604,6 +1606,7 @@ export class CarModel {
     const redLamps: Mesh[] = [];
     const headMeshes: Mesh[] = [];
     const amberLenses: Mesh[] = [];
+    this.glassReverse = [];
     this.root.traverse((o) => {
       const mesh = o as Mesh;
       if (!mesh.isMesh) return;
@@ -1637,6 +1640,7 @@ export class CarModel {
         this.owned.push(c);
       }
       mesh.material = c;
+      if (m.name.startsWith('src:reverse:')) this.glassReverse.push(mesh);
     });
     const all = [...new Set(own.values())];
     this.brakeLamps = all.filter((m) => m.userData.brakeLamp);
@@ -2147,6 +2151,7 @@ export class CarModel {
         const { userData } = m.material as Material;
         return userData.reverseHalo && userData.brakeLamp?.reverseGlow;
       });
+      white.push(...this.glassReverse);
       if (white.length) {
         this.reverseHalos = new LampHalos(
           white,
@@ -2352,6 +2357,8 @@ export class CarModel {
         m.emissiveIntensity = lit;
       }
     }
+    const through = reversing && l < 0.02;
+    for (const mesh of this.glassReverse) mesh.renderOrder = through ? 1 : -1;
     this.applyHalos(l);
   }
 
