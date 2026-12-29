@@ -7,11 +7,11 @@ RWD, 600 kg, a Honda race V8 with about 750 hp behind the driver, ultra-soft sli
 - **Body:** shape measured from photos of the car. Raised wedge nose with a crisp edge along each stripe and swept flanks
   down to a thin lip, egg-shaped front wings with a lamp pocket in each, an open channel behind each front wheel that ends in
   a radiator intake, side pods with a crease along the shoulder and a black panel under it, blunt rear wings, an exhaust bay
-  with a bare metal heat shield, sooted by the pipe, on the right. One seat on the centre line, a fairing behind each leg of the main hoop. The
-  engine cover rises in three levels: the stripe's facet, a red cheek, the air box's base (painted: black in the red and yellow
+  with a bare metal heat shield, sooted by the pipe, on the right. One seat on the centre line, a fairing behind each leg
+  of the main hoop. The engine cover rises in three levels: the stripe's facet, a red cheek, the air box's base (painted: black in the red and yellow
   livery); only the scoop on it is carbon.
 - **Panel gaps:** cut in the skin (`body.py` `seams`): the engine cover with the rear wings lifts off as one piece at the rear
-  latches, the nose at the front ones.
+  latches and along a joint to the rear wheel, the nose at the front latches.
 - **Hard parts:** splitter on two nose pylons, two dive planes wrapped round each front corner, louvred vents over the
   front tyres, flat floor running into two venturi tunnels with strakes, a wide two-element wing on two swan-neck
   plates with a beam wing under it, roll cage, head lamps (one round projector under a clear cover in each front wing), tail

@@ -26,7 +26,7 @@
  * such as modelled wheels clipped by a `region` circle). Part UVs are box-projected in metres, except `parts.wrap`
  * materials: fitted to 0..1 over the part, v from the top down - 'corner' (lamps): u from the
  * car's centre outwards round the corner; 'side' (side windows): u from the rear end
- * forwards. Body UVs are the livery atlas.
+ * forwards; 'top' (flat plates): u from the car's right, v from the front edge back. Body UVs are the livery atlas.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -620,7 +620,7 @@ for (let t = 0; t < nTri; t++) {
 }
 // Wrap parts: fit the UVs to 0..1 over the part, v from the top down, so a texture covers the
 // part exactly. 'corner' (lamps): u from the car's centre outwards round the corner;
-// 'side' (side windows): u from the rear end forwards.
+// 'side' (side windows): u from the rear end forwards; 'top' (flat plates): u from the car's right, v from the front.
 for (const p of prims) {
   if (!WRAP[p.name] || !p.uv.length) continue;
   const lo = [Infinity, Infinity];
