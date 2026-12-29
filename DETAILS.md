@@ -16,7 +16,7 @@ Games are built with **three.js** unless stated otherwise, bundled with **Rsbuil
 npm install
 npm run dev        # http://localhost:3000
 npm run dev:noreload  # same, no HMR / live reload (debugging, benchmarks, stage-card bakes)
-npm run test       # unit + data tests (`test:changed` = the ones your change can break); `npm run test:integration` = playtests (slow), see `integration-tests/README.md`
+npm run test       # unit + data tests (`test:changed` = the quick ones that reach your change); `npm run test:integration` = playtests (slow), see `integration-tests/README.md`
 npm run lint
 npm run build      # dist/
 ```

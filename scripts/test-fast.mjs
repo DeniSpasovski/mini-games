@@ -11,7 +11,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { closure, RUN_ALL } from './ci-affected.mjs';
 import { testFiles, weightsFile } from './ci-shards.mjs';
@@ -24,31 +24,58 @@ const changedSince = (base) => {
     execFileSync('git', args, { cwd: root, encoding: 'utf8' })
       .split('\n')
       .filter(Boolean);
+  let from;
+  try {
+    from = git('merge-base', base, 'HEAD')[0];
+  } catch {
+    console.error(
+      `test:changed: no common commit with ${base}; fetch it, or give another (npm run test:changed -- HEAD)`,
+    );
+    process.exit(1);
+  }
   return [
-    ...git('diff', '--name-only', git('merge-base', base, 'HEAD')[0]),
+    ...git('diff', '--name-only', from),
     ...git('ls-files', '--others', '--exclude-standard'),
   ];
 };
 
 /**
- * The regular test files a list of changed files can break: the ones that import a changed file (directly or not) or name
- * it, and the shared repo checks. A config file can break every test.
+ * The regular test files a list of changed files can break: the ones that import a changed file (directly or not) and the
+ * shared repo checks. A changed file no test imports (a model, a picture, a doc) may be read from disk: then the game's
+ * tests that read files run too. A config file can break every test.
  */
 export const testsFor = (changed) => {
   const all = testFiles(['tests']);
   if (changed.some((f) => RUN_ALL.some((re) => re.test(f)))) return all;
-  const abs = new Set(changed.map((f) => resolve(root, f)));
-  // what a test reads from disk instead: the changed file by its path, a model by its folder in public/
-  const named = changed.flatMap((f) =>
-    f.startsWith('public/') ? [f, dirname(f)] : [f],
+  const reach = new Map(
+    all.map((t) => [
+      t,
+      new Set(
+        [...closure(resolve(root, t))].map((f) =>
+          relative(root, f).split(sep).join('/'),
+        ),
+      ),
+    ]),
+  );
+  const unseen = changed.filter(
+    (f) => ![...reach.values()].some((files) => files.has(f)),
+  );
+  // the game a file belongs to: src/games/<id>/, integration-tests/<id>/; public/models/ = rally's cars
+  const games = new Set(
+    unseen.map((f) =>
+      f.startsWith('public/models/')
+        ? 'rally'
+        : f.match(/^(?:src\/games|integration-tests)\/([^/]+)\//)?.[1],
+    ),
   );
   return all.filter((t) => {
-    if (dirname(t) === 'tests') return true;
-    const file = resolve(root, t);
-    const text = readFileSync(file, 'utf8');
+    if (dirname(t) === 'tests' || changed.some((f) => reach.get(t).has(f)))
+      return true;
     return (
-      named.some((f) => text.includes(f)) ||
-      [...closure(file)].some((f) => abs.has(f))
+      games.has(t.split('/')[1]) &&
+      /\b(readFile|readdir|exists)Sync\b/.test(
+        readFileSync(resolve(root, t), 'utf8'),
+      )
     );
   });
 };

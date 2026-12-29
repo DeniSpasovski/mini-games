@@ -121,6 +121,7 @@ data: read [SKILL.md](SKILL.md) "Road engine v2 maps" and rally DETAILS "Road en
   `retainingWalls`, `streetHeights`, deck fitting): no map uses them any more.
 - Measured data beats tuning: surveyed widths, spot heights and walls go in the config's `survey` (`network_survey.py`), and the
   street space around a junction comes from **one** source, never OSM ribbons and survey islands mixed.
+- On a map with old-engine roads, a bridge that is not an old stone one gets `bridgeStyle: 'concrete'`.
 - Dressing: `streetDressing` (parked cars, crowds, emergency vehicles, `village` furniture: add `village` to the map's `models` in
   `maps/index.ts`), `overheadSigns` (green exit gantries and hand-placed boards).
 - The owner's rules for bridges and walls: [SKILL.md](SKILL.md) "Bridges and underpasses (city maps)".

@@ -1,7 +1,7 @@
 // `npm run check`: the type check (src, tests, integration-tests), lint and Prettier check side by side, a line each and the
 // full output of what failed.
 //   npm run check                -> everything
-//   npm run check -- types       -> one part: types | lint | format
+//   npm run check -- types lint  -> some parts: types | lint | format
 // The type check and Prettier keep a cache in node_modules/.cache, so a repeat run only looks at what changed.
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -21,12 +21,13 @@ const parts = [
   ['format', 'format', 'npm run --silent format:check'],
 ];
 
-const only = process.argv[2];
-const picked = parts.filter(([part]) => !only || part === only);
-if (!picked.length) {
-  console.error(`check: no part "${only}" (types | lint | format)`);
+const only = process.argv.slice(2);
+const unknown = only.filter((o) => !parts.some(([part]) => part === o));
+if (unknown.length) {
+  console.error(`check: no part "${unknown}" (types | lint | format)`);
   process.exit(1);
 }
+const picked = parts.filter(([part]) => !only.length || only.includes(part));
 const results = await Promise.all(
   picked.map(
     ([, label, command]) =>

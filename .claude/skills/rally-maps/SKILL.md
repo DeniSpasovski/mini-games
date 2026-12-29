@@ -164,7 +164,7 @@ plazas, shifts) to a v2 map - fix the rule in `world/v2/` or edit the data.
    Cracks, holes, ground through the asphalt, pieces that overlap instead of joining: [road mesh inspector](road-mesh-inspector.md).
 6. **Every junction, as soon as it is built and before the next one:** inspect it (`mesh=issues`), clear every hole, crack and
    ground showing through, look at it plain from car height, then go on ([steps](road-mesh-inspector.md#each-junction-as-it-is-built)).
-7. Moving a v1 map onto v2 (only `petralica` is left): follow rally `DETAILS.md` "Junctions on a v1 map moved to
+7. Moving a v1 map onto v2 (left: `petralica`, and `galichica` but for one junction): follow rally `DETAILS.md` "Junctions on a v1 map moved to
    v2" for every junction (side mouths, land-following side ways, fill fades, one-off channelised junctions traced on
    the aerial, bare gaps paved with `levelGaps` + landmark asphalt), shot side by side with the v1 map from the same
    cameras.

@@ -9,8 +9,8 @@ Regular tests (`tests/`) are unit and content checks, integration tests are slow
 (rally's whole folder takes about 11 minutes on 4 cores); those are listed in `scripts/ci-shard-weights.json`. The two
 commands for while you work skip them, CI runs them all:
 
-- `npm run test:changed`: the quick tests that import a file this branch changed (or name it), the shared repo checks, and
-  every test file you changed. It prints the slow ones it left out. `-- HEAD` = uncommitted changes only.
+- `npm run test:changed`: the quick tests that import a file this branch changed, the shared repo checks, and every test
+  file you changed. A changed file that no test imports (model, picture, doc) runs that game's tests that read files. It prints the slow ones it left out. `-- HEAD` = uncommitted changes only.
 - `npm run test:fast`: every quick test (`-- tests/<game>` for one folder).
 
 | Kind                                                       | Folder                       | Script                             |
