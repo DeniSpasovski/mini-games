@@ -405,6 +405,8 @@ export class ScatterField {
   private chunks = new Map<number, ScatterChunk>();
   /** The load's disk cache of generated chunks (world/gen-cache.ts); unset: always generated. */
   cache?: GenCache;
+  /** Chunks a worker has placed (world/placed-chunks.ts). */
+  placed?: { take(cx: number, cz: number): PackedObjects | undefined };
   /**
    * Chunks generated so far (`chunk`) and the last RECENT of them as [cx, cz] pairs in a ring (slot = count % RECENT):
    * a consumer reads what is new since its own count instead of polling `cachedChunk` over every key it waits for.
@@ -1232,10 +1234,13 @@ export class ScatterField {
     let c = this.chunks.get(k);
     if (c) return c;
     const id = `s:${cx},${cz}`;
-    const packed = this.cache?.take<PackedObjects>(id);
+    const read = this.cache?.take<PackedObjects>(id);
+    const placed = read ? undefined : this.placed?.take(cx, cz);
+    if (placed) this.cache?.put(id, placed);
+    const packed = read ?? placed;
     let generated = packed ? unpackObjects<ScatterInstance>(packed) : undefined;
     if (!generated) {
-      generated = yield* this.generateSteps(cx, cz, this.rules, 0);
+      generated = yield* this.placeSteps(cx, cz);
       if (this.cache?.recording) {
         const p = packObjects(generated);
         if (p) this.cache.put(id, p);
@@ -1261,6 +1266,11 @@ export class ScatterField {
     this.recent[r] = cx;
     this.recent[r + 1] = cz;
     return c;
+  }
+
+  /** A chunk's generated part, made anew (`chunkSteps`, or a worker for it: world/placed-chunks.ts). */
+  placeSteps(cx: number, cz: number): Generator<void, ScatterInstance[]> {
+    return this.generateSteps(cx, cz, this.rules, 0);
   }
 
   detail(cx: number, cz: number): ScatterInstance[] {
