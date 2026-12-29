@@ -13,11 +13,14 @@
  *   picture uses), or hands back the page that already has it. A page is loaded again when a source file changed since.
  * - `stageView` puts the car and the camera on a spot and loads everything there at once, as a restart does
  *   (game/rally-game.ts `restart`), so there is no waiting for trees to stream in.
+ * - One run at a time: a second one waits for the first (they would close each other's page).
  */
 import { spawn } from 'node:child_process';
 import {
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -34,6 +37,9 @@ const self = fileURLToPath(import.meta.url);
 const root = path.resolve(path.dirname(self), '../..');
 const DIR = path.join(root, '.verify/browser');
 const STATE = path.join(DIR, 'state.json');
+/** The run that uses the browser now: its pid, touched while it runs. */
+const RUN = path.join(DIR, 'run.json');
+const LOG = path.join(DIR, 'keeper.log');
 /** Minutes without a picture after which the browser closes. */
 const IDLE_MIN = 20;
 
@@ -46,9 +52,9 @@ export async function chromium() {
     : createRequire(import.meta.url)('playwright');
   return p.chromium ?? p.default.chromium;
 }
-const readState = () => {
+const readState = (file = STATE) => {
   try {
-    return JSON.parse(readFileSync(STATE, 'utf8'));
+    return JSON.parse(readFileSync(file, 'utf8'));
   } catch {
     return null;
   }
@@ -62,7 +68,7 @@ const alive = (pid) => {
   }
 };
 
-/** The process that owns the browser: starts it, says where it listens, closes it once idle or told to. */
+/** The process that owns the browser: starts it, says where it listens, closes it once idle or once STATE is not its own. */
 async function keep() {
   const context = await (
     await chromium()
@@ -75,31 +81,65 @@ async function keep() {
     'utf8',
   ).split('\n')[0];
   writeFileSync(STATE, JSON.stringify({ pid: process.pid, port }));
+  const mine = () => readState()?.pid === process.pid;
+  const forget = () => mine() && rmSync(STATE, { force: true });
+  let closing = false;
   const close = async () => {
-    rmSync(STATE, { force: true });
+    if (closing) return;
+    closing = true;
+    forget();
     // (a stuck browser does not close: Playwright kills it as this process ends)
     await Promise.race([context.close().catch(() => {}), sleep(5000)]);
     process.exit(0);
   };
   context.on('close', () => {
-    rmSync(STATE, { force: true });
+    forget();
     process.exit(0);
   });
-  process.on('SIGTERM', close);
   setInterval(() => {
-    const used = existsSync(STATE) ? statSync(STATE).mtimeMs : 0;
-    if (Date.now() - used > IDLE_MIN * 60000) void close();
-  }, 5000);
+    if (!mine() || Date.now() - statSync(STATE).mtimeMs > IDLE_MIN * 60000)
+      void close();
+  }, 500);
 }
 
-/** Tells the browser it is still needed. */
+/** Tells the browser, and other runs, that this one still needs it. */
 const touch = () => {
   const now = new Date();
-  if (existsSync(STATE)) utimesSync(STATE, now, now);
+  for (const f of [STATE, RUN]) if (existsSync(f)) utimesSync(f, now, now);
 };
+
+/** Waits until no other run uses the browser, then takes it until this process ends. */
+async function takeTurn() {
+  mkdirSync(DIR, { recursive: true });
+  for (let told = false; ;) {
+    try {
+      writeFileSync(RUN, JSON.stringify({ pid: process.pid }), { flag: 'wx' });
+      break;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+    }
+    const pid = readState(RUN)?.pid;
+    if (pid === process.pid) return;
+    // (a run that was killed leaves its file: its process is gone, or another program has its number and touches nothing)
+    const at = statSync(RUN, { throwIfNoEntry: false })?.mtimeMs;
+    if (at && ((pid && !alive(pid)) || Date.now() - at > 90000)) {
+      rmSync(RUN, { force: true });
+      continue;
+    }
+    if (!told) console.log('waiting for another picture run to end');
+    told = true;
+    await sleep(500);
+  }
+  process.on('exit', () => {
+    if (readState(RUN)?.pid === process.pid) rmSync(RUN, { force: true });
+  });
+}
 
 /** The open browser, started when there is none. Disconnecting (or this process ending) leaves it open. */
 export async function openBrowser() {
+  await takeTurn();
+  const timer = setInterval(touch, 30000);
+  timer.unref();
   for (let tries = 0; ; tries++) {
     const s = readState();
     if (s && alive(s.pid))
@@ -108,37 +148,35 @@ export async function openBrowser() {
           await chromium()
         ).connectOverCDP(`http://127.0.0.1:${s.port}`, { timeout: 10000 });
         touch();
-        const timer = setInterval(touch, 30000);
-        timer.unref();
         return browser;
       } catch (err) {
         if (tries > 1) throw err;
         await closeBrowser(); // (stuck: a run was cut off, or it ran out of memory)
         continue;
       }
-    if (tries > 3) throw new Error('the picture browser did not start');
-    if (!s || !alive(s.pid)) {
-      mkdirSync(DIR, { recursive: true });
-      rmSync(STATE, { force: true });
-      spawn(process.execPath, [self, 'keep'], {
-        detached: true,
-        stdio: 'ignore',
-      }).unref();
-    }
+    if (tries > 3)
+      throw new Error(`the picture browser did not start: see ${LOG}`);
+    rmSync(STATE, { force: true });
+    const log = openSync(LOG, 'w');
+    spawn(process.execPath, [self, 'keep'], {
+      detached: true,
+      stdio: ['ignore', log, log],
+    }).unref();
+    closeSync(log);
     for (let i = 0; i < 120 && !readState(); i++) await sleep(250);
   }
 }
 
-/** Closes the browser, if one is open. */
+/** Closes the browser, if one is open: its keeper does it once STATE is gone (never by pid, it may be another program's now). */
 export async function closeBrowser() {
   const s = readState();
+  rmSync(STATE, { force: true });
   if (!s || !alive(s.pid)) return false;
-  process.kill(s.pid, 'SIGTERM');
   for (let i = 0; i < 40 && alive(s.pid); i++) await sleep(250);
   return true;
 }
 
-/** When the newest file the game is built from was changed (ms). */
+/** When the newest file the game is built from was changed (ms), in this checkout: another one's server needs `--fresh`. */
 function newestSource() {
   let newest = 0;
   const walk = (dir) => {
@@ -189,6 +227,15 @@ function compileAtOnce() {
   };
 }
 
+/** Runs in the page before it loads: no live reload from `npm run dev`, the page is loaded again when it is needed. */
+function noLiveReload() {
+  window.WebSocket = class extends EventTarget {
+    readyState = 0;
+    send() {}
+    close() {}
+  };
+}
+
 /**
  * A page with the stage of `url` loaded and its loop stopped, `width` x `height`. `key`: what makes two addresses the same
  * page (all but the spot on the road). It is loaded again when a source file changed since, or
@@ -231,6 +278,7 @@ export async function stagePage(
     await page.addInitScript(readableCanvas);
     await page.addInitScript(skipWarmUp);
     await page.addInitScript(compileAtOnce);
+    await page.addInitScript(noLiveReload);
     listen();
     const loaded = Date.now();
     await page.goto(url, { waitUntil: 'load', timeout: 120000 });
@@ -266,13 +314,21 @@ export async function stagePage(
 export async function stageView(view) {
   const g = window.__rally;
   const pause = () => new Promise((r) => setTimeout(r, 0));
+  /** Calls `step` until it says it is done. */
+  const until = async (what, step) => {
+    const end = performance.now() + 300000;
+    while (!step()) {
+      if (performance.now() > end) throw new Error(`${what} never finished`);
+      await pause();
+    }
+  };
   const place = async (position, heading) => {
     if (!g.freeDrive) {
       g.freeDrive = true;
       g.stage.freeDrive();
     }
     // (the ground first: the car would fall through what is not there)
-    while (!g.terrain.update(position, 300)) await pause();
+    await until('the ground', () => g.terrain.update(position, 300));
     g.vehicle.reset(position, heading);
     g.tyreMarks.breakStrips();
     g.rig.snap();
@@ -287,7 +343,11 @@ export async function stageView(view) {
     const car = g.world.roadSpawn(0);
     const p = car.position.clone().set(bx, g.world.heightAt(bx, bz) + 1, bz);
     await place(p, car.heading);
-  } else if (view.spawn !== 'start') {
+  } else if (view.spawn === 'start') {
+    // (on the line with the countdown from its start, as just loaded)
+    g.freeDrive = false;
+    g.placeAtSpawn();
+  } else {
     const s = g.world.roadSpawn(Number(view.spawn));
     await place(s.position, s.heading);
   }
@@ -342,7 +402,7 @@ export async function stageView(view) {
   run(20, 0.05);
   // Everything round the camera, whole.
   const p = cam.position;
-  while (!g.terrain.update(p, 300)) await pause();
+  await until('the ground', () => g.terrain.update(p, 300));
   g.roadCull.update(p);
   for (let i = 0; i < 4000; i++) {
     const roads = g.farRoads;
@@ -352,16 +412,16 @@ export async function stageView(view) {
   }
   await g.streamer.loadView(p, pause);
   await g.streamer.ready;
-  while (g.grass?.fill(cam, 50, true)) await pause();
+  await until('the grass', () => !g.grass?.fill(cam, 50, true));
   g.trees.updateNow(cam, rig.steady);
   g.farForest.fillNow(p);
   g.canopy.update(performance.now(), undefined, Infinity);
   g.trunks?.update(p, performance.now(), Infinity);
   await g.skyGrid?.fill(p, pause);
-  while (!g.terrainLight.done) {
-    g.terrainLight.step(50);
-    await pause();
-  }
+  await until('the light', () => {
+    if (!g.terrainLight.done) g.terrainLight.step(50);
+    return g.terrainLight.done;
+  });
   g.terrainLight.strength = 1;
   // The exposure takes what is there now at once; then the frames that hand all this to the shaders.
   g.env.liftAt = -1;

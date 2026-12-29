@@ -18,7 +18,7 @@
  *
  * The stage stays loaded in a browser of its own (browser.mjs): a first picture takes 1-4 minutes, the next ones on that
  * stage, car, season and hour under one. After an edit it loads again by itself. Main's pictures (`--vs`) are taken once and
- * kept in `--out`.
+ * kept in `--out`: `--fresh` once main, or another checkout served at `--base`, has moved.
  *
  * Options: `--base <url>` (default http://localhost:3000), `--out <dir>` (default `.verify/`, git-ignored),
  * `--quality high|medium|low`, `--renderer webgpu|webgl` (default webgpu, what players get), `--size 1536x864` (640x360 is
