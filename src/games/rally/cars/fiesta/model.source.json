@@ -53,7 +53,7 @@
     ]
   },
   "gltf": {
-    "$comment": "material / node -> part; first matching rule wins. Wheels, discs, calipers, light-glow polygons, tail lamp trays, plate, spare wheel and dash display bits are dropped (the game builds its own wheels / brakes).",
+    "$comment": "material / node -> part; first matching rule wins. Wheels, discs, calipers, light-glow polygons, plate, spare wheel and dash display bits are dropped (the game builds its own wheels / brakes).",
     "drop": [
       "EXT_PLATE",
       "FARI_FIESTA17_DYNAMIC_0",
@@ -266,7 +266,7 @@
         "material": "lamphousing"
       },
       {
-        "$comment": "the front head lamp housings (the source's tray with the projector bores and the two boxes behind each lens): the model's own lamp insides, dark metal. The rear half of the same mesh (tail lamp trays) stays dropped",
+        "$comment": "the front head lamp housings (the source's tray with the projector bores and the two boxes behind each lens): the model's own lamp insides, dark. The rear half of the same mesh (tail lamp trays) has its own rules below",
         "node": "fiesta17_body_sub03_FIESTA17_DYNAMIC_0",
         "z": [0.5, 3],
         "material": "lamphousing"

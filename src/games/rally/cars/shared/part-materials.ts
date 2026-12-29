@@ -2382,7 +2382,7 @@ const BUILDERS: Record<PartName, () => Material> = {
       idleGlow,
     );
   },
-  /** Black inside of a head lamp modelled in the body mesh (`gltf.lampBody`): glossy black plastic round the reflectors. */
+  /** Black inside of a head lamp (`gltf.lampParts`, or modelled in the body mesh: `gltf.lampBody`): glossy black plastic round the reflectors. */
   lampback: () =>
     new MeshPhysicalMaterial({
       color: 0x0c0d0f,
