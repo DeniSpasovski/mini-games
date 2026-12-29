@@ -28,11 +28,17 @@ const browser = await chromium.launch({
 const page = await browser.newPage();
 await page.setContent('<html><body></body></html>');
 /**
- * Scanned bases for presets with `photo` (CC0 from Poly Haven, https://polyhaven.com/a/<id>), kept out of git:
+ * Scanned bases for presets with `photo`, kept out of git. Poly Haven (CC0, https://polyhaven.com/a/<id>):
  * sources/textures/<id>/<id>_{diff,disp,rough}.png, the 2k maps saved as 8-bit PNG (disp and rough as grey).
+ * ambientCG (CC0, https://ambientcg.com/view?id=<id>): its "1K-JPG" zip unpacked into sources/textures/ambientcg/<id>/.
  */
-const PHOTOS = ['asphalt_04'];
+const PHOTOS = ['asphalt_04', 'Asphalt023L'];
 const photoDir = path.resolve(here, '../../sources/textures');
+const AMBIENT = { diff: 'Color', disp: 'Displacement', rough: 'Roughness' };
+const photoFile = (id, map) =>
+  /^[A-Z]/.test(id)
+    ? path.join(photoDir, 'ambientcg', id, `${id}_1K-JPG_${AMBIENT[map]}.jpg`)
+    : path.join(photoDir, id, `${id}_${map}.png`);
 await page.addScriptTag({ path: path.join(here, 'gen.js') });
 const ids =
   process.argv.length > 2
@@ -44,10 +50,11 @@ await page.evaluate(() => (window.asphaltPhotos = {}));
 for (const id of PHOTOS.filter((p) => scans.includes(p))) {
   const urls = {};
   for (const map of ['diff', 'disp', 'rough']) {
-    const file = path.join(photoDir, id, `${id}_${map}.png`);
+    const file = photoFile(id, map);
     if (!fs.existsSync(file)) throw new Error(`missing ${file} (see PHOTOS)`);
+    const type = file.endsWith('.jpg') ? 'jpeg' : 'png';
     urls[map] =
-      `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
+      `data:image/${type};base64,${fs.readFileSync(file).toString('base64')}`;
   }
   await page.evaluate(
     async ([i, u]) => {
@@ -66,7 +73,6 @@ for (const id of PHOTOS.filter((p) => scans.includes(p))) {
     [id, urls],
   );
 }
-fs.mkdirSync(out, { recursive: true });
 for (const id of ids)
   for (const size of SIZES) {
     const t0 = Date.now();
@@ -75,7 +81,9 @@ for (const id of ids)
       [id, size],
     );
     for (const part of ['color', 'normal', 'rough']) {
+      // (a map's own set, `<paving>/<id>`, is a folder of its own)
       const file = path.join(out, `${id}.${size}.${part}.webp`);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, Buffer.from(tile[part], 'base64'));
     }
     const kb = ['color', 'normal', 'rough']

@@ -213,7 +213,8 @@ export interface Vertex {
   wind: N;
   sprite?: N;
   rank?: N;
-  pieces?: boolean;
+  /** One of the listed pieces: the share of their cards the near crowns have room for (`pieceKeep`). */
+  room?: N;
 }
 export type Shape = () => Vertex;
 const buffers: Shape = () => ({
@@ -237,9 +238,9 @@ const read = (shape: Shape): Vertex => {
   if (v.color) vColor.assign(v.color);
   return v;
 };
-/** Share of a near crown's cards kept at one card's distance. */
-export const pieceKeep = (tree: N, dist: N): N =>
-  (float(30).div(max(dist, 1)) as N).clamp(0.6, 1).min(tree);
+/** Share of a near crown's cards kept at one card's distance; `room` < 1: in a view with too many, the nearest thin last. */
+export const pieceKeep = (tree: N, dist: N, room: N): N =>
+  (room.mul(30).div(max(dist, 1)) as N).clamp(room.mul(0.6), 1).min(tree);
 
 /** The tree this instance draws (`visible[instanceIndex]`; the indirect draw's firstInstance is the list's start). */
 export const listed = (b: ForestBuffers): Source =>
@@ -609,13 +610,14 @@ function leafPosition(source: Source, lit: boolean, shape: Shape = buffers): N {
     const v = read(shape);
     const { wind, position: at } = v;
     const s: N = v.sprite;
-    if (v.pieces)
+    if (v.room)
       t.keep = pieceKeep(
         t.keep,
         t.origin
           .add(turn(t.q, at.mul(t.scale)))
           .sub(U.cam)
           .length(),
+        v.room,
       ).toVar();
 
     // Unpack (a float holding an integer: trees/sprite-attr.ts packSprite).

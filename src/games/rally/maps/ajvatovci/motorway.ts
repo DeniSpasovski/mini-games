@@ -140,6 +140,45 @@ function inLayby(p: PathDef): boolean {
 }
 
 /**
+ * The slip lane off the A2 into the petrol station west of Ilinden (petrol/): a service road in the open data, on the
+ * carriageway's own line at first. A slip road until it is clear of the shoulder, then the station's own lane.
+ */
+const STATION_SLIP = [-3658, 895.3];
+const STATION_SLIP_END = [-3741, 905.7];
+/** The way up from it to the frontage street: a curve on the aerial, where the open data has a straight line. */
+const STATION_LINK = [-3733.6, 905.9];
+const STATION_CURVE = [-3720, 905.8, -3731, 902.5, -3738, 896.5, -3743.5, 888];
+
+const startsAt = (p: PathDef, [x, z]: number[]) =>
+  p.kind === 'service' && Math.hypot(p.pts[0] - x, p.pts[1] - z) < 1;
+
+/** The open data's paths with the station's slip lane as a slip road (last: it joins the carriageway laid before it). */
+export function stationSlip(paths: PathDef[]): PathDef[] {
+  const slips: PathDef[] = [];
+  const rest = paths.map((p) => {
+    if (startsAt(p, STATION_LINK)) return { ...p, pts: STATION_CURVE };
+    if (!startsAt(p, STATION_SLIP)) return p;
+    let end = 0;
+    while (
+      end + 2 < p.pts.length &&
+      Math.hypot(
+        p.pts[end] - STATION_SLIP_END[0],
+        p.pts[end + 1] - STATION_SLIP_END[1],
+      ) > 1
+    )
+      end += 2;
+    slips.push({
+      ...p,
+      kind: 'motorway_link',
+      width: 4.1,
+      pts: p.pts.slice(0, end + 2),
+    });
+    return { ...p, pts: p.pts.slice(end) };
+  });
+  return [...rest, ...slips];
+}
+
+/**
  * The A2 and its slip roads as wide as they are (aerial photos): the open data's line runs down the middle of the lanes,
  * the hard shoulder lies outside them, so the ribbon's own middle is a little to the right.
  */
