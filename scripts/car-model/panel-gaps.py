@@ -14,7 +14,7 @@ skin is opened along the strip's convex outline and gets the same edges.
 `gaps` block (model space, metres): `floor` the material of the model's floor strips, `into` the material of the new walls
 (part-materials.ts), `floorMax` the widest floor strip triangle, `width` the dark opening, `roll` the edge radius, `depth`
 the floor's depth below the skin, `skip` boxes ({x, y, z}, |x|) of lines that are not shut lines, `shallow` boxes ({x, y, z, depth}, |x|) where another surface
-lies just under the skin (the 930's cowl lip), `cut` boxes ({x, y, z},
+lies just under the skin (the 930's cowl lip), `beside` boxes where two grooves run side by side (its engine lid and spoiler foot), `cut` boxes ({x, y, z},
 model space, `width`) round one drawn outline each. Prints what it did.
 """
 import json
@@ -247,6 +247,29 @@ for i, f in enumerate(FB):
     if dist[f].max() < 0.0055:
         turned = max(abs(skin_n[i] @ near[v][1]) for v in f) < np.cos(np.radians(17))
         wall[i] = turned or dist[f].max() < 0.0022
+# In a `beside` box two grooves run side by side and the nearest strip can be the other one's: a face that stands on its own
+# strip is a wall too, and so is the rest of that flat face.
+strip_n = normals(V[FD])
+strips, faces = defaultdict(list), defaultdict(list)
+for i in np.flatnonzero(floor):
+    for e in edges_of(FD[i]):
+        strips[e].append(i)
+for i, f in enumerate(FB):
+    for e in edges_of(f):
+        faces[e].append(i)
+small = np.array([dist[f].max() < 0.0065 and any(within(V[f].mean(0), b) for b in G.get('beside', [])) for f in FB])
+todo = [i for i in np.flatnonzero(small & ~wall)
+        if any(abs(skin_n[i] @ strip_n[j]) < 0.8 for e in edges_of(FB[i]) for j in strips.get(e, []))]
+beside = 0
+while todo:
+    i = todo.pop()
+    if wall[i]:
+        continue
+    wall[i] = True
+    beside += 1
+    todo += [j for e in edges_of(FB[i]) for j in faces[e] if small[j] and not wall[j] and skin_n[i] @ skin_n[j] > 0.97]
+print(f'{beside} more wall triangles between grooves side by side')
+
 
 def on_rim(a, b):
     """Is the edge a-b a side of a cut outline?"""
@@ -392,9 +415,15 @@ for key, D in data.items():
 
 # 4. Rounded edge in the paint, dark wall, floor. The line runs out shallow where it ends.
 ends = {v for v, js in at_vertex.items() if len(js) == 1}
+# Ends where the model's own groove goes on, uncut (a skip box starts there).
+uncut = np.array([V[q] for f in FD[~floor] for q in f if skipped(V[f].mean(0))])
+goes_on = {v for v in ends if np.linalg.norm(uncut - V[v], axis=1).min() < 0.004} if len(uncut) else set()
 paint, black = [], []
 tilt = np.array([0.37, 0.71, 0.59])
 for j, (a, b, i, ka, kb) in enumerate(E):
+    # The cap across a groove's end gets a short floor: a long one would run out over the skin.
+    cap = not paired[j] and not drawn[j] and length[j] < 0.0035 and (a in ends or b in ends)
+    reach = W + 0.001 if paired[j] else 0.003 if cap else 0.014
     rows = {}
     for v, k in ((a, ka), (b, kb)):
         corner = body[i, k]
@@ -417,7 +446,7 @@ for j, (a, b, i, ka, kb) in enumerate(E):
             top.append(vert(e + R * np.sin(th), R * (1 - np.cos(th)), np.cos(th) * n + np.sin(th) * u))
         wall_rows = [vert(e + R, R, u), vert(e + R, deep, u)]
         # The floor reaches under the other side; further where no skin edge faces this one (a bumper's rubber does).
-        floor_rows = [vert(e + R, deep, n), vert(e + R + (W + 0.001 if paired[j] else 0.014), deep, n)]
+        floor_rows = [vert(e + R, deep, n), vert(e + R + reach, deep, n)]
         rows[v] = (top, wall_rows, floor_rows)
     for out, part in ((paint, 0), (black, 1), (black, 2)):
         ra, rb = rows[a][part], rows[b][part]
@@ -426,13 +455,13 @@ for j, (a, b, i, ka, kb) in enumerate(E):
                 t = np.array(tri)
                 if np.linalg.norm(np.cross(t[1, :3] - t[0, :3], t[2, :3] - t[0, :3])) > 1e-9:
                     out.append(t)
-    # Where a line ends its floor goes on a little under the skin, or a pinhole stays at the join with an uncut groove.
+    # Where a line ends in an uncut groove its floor goes on a little under the skin, or a pinhole stays at the join.
     for v, way in ((a, -1), (b, 1)):
-        if v in ends:
+        if v in goes_on:
             r0, r1 = rows[v][2]
             q0, q1 = r0.copy(), r1.copy()
-            q0[:3] += along_e[j] * way * 0.008
-            q1[:3] += along_e[j] * way * 0.008
+            q0[:3] += along_e[j] * way * 0.003
+            q1[:3] += along_e[j] * way * 0.003
             near, far = ((r0, r1), (q0, q1)) if way > 0 else ((q0, q1), (r0, r1))
             black.append(np.array((far[0], near[0], near[1])))
             black.append(np.array((far[0], near[1], far[1])))
