@@ -94,7 +94,9 @@ render in random colours), then write the boxes.
 - **No suspension in the model**: `model.cornerSuspension`.
 - **Every name in `parts.materials` must exist in `part-materials.ts`.** An unknown one silently gets the livery. When a part has the wrong
   colour, raycast the pixel in the viewer and read the mesh's material name before blaming a rule.
-- **Badges** go to `logo` (dropped).
+- **Badges** go to `logo` (dropped). One badge can be three things: a chrome piece, painted geometry under it and an outline moulded into the
+  grille frame. Look at the spot on white paint after the drop; the rest goes with a `whole` box or a `region`.
+- **A part exported beside the car** (a loose bonnet): `move` on its rules. A `region` cut ignores `move`, so pick with boxes there.
 - **Triangle budget** (`stl-to-glb.mjs`): `parts.maxTriangles` (`{"interior": 24000}`) thins one part on its own; raise `targetTriangles`
   by the same amount, or the body pays. `parts.exact` keeps small modelled parts untouched, since thinning dents lamp lenses.
 - **Dented panels or torn edges**: compare with a build at a huge `targetTriangles`; if it is clean, put the painted and glazed parts in
