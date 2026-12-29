@@ -3,7 +3,7 @@ name: rally-car-import
 description: LICENCE GATE first, then an end-to-end checklist for importing a 3D car model (STL / print model / GLB) into Gravel Rally as a new car - orient and measure the mesh, split off glass / lamps / trim as real parts, convert, assign materials, paint the livery, bake the boxy profile (fallback body + street car), verify in the car viewer and document. Use when the user shares a car model to add, or when an imported car shows texture bleed, jagged part edges, wrong proportions, lean, white undersides or glare.
 ---
 
-# Importing a car model (worked examples: `cars/skoda-rally/` GLB import, `cars/bimmer-m3/` single-shell print STL)
+# Importing a car model (worked examples: `cars/skoda-rally/` GLB import, `cars/bimmer-m3/` GLB with its own body step; its lessons below are from the single-shell print STL it was first built from)
 
 The order below is the order that worked. Every step has a check; skipping checks is how our first print-STL car went wrong
 three times (crumpled fenders, lean, painted-on lights). API details live in `.claude/skills/rally-content/SKILL.md`
@@ -107,7 +107,7 @@ Wheels / rims: add `&wheels=1&wcam=FL&body=0` (wheel debugger: fixed hub crossha
 its offset, near-ortho camera along the axle) and compare `wangle=0` with `wangle=180`, zoomed in on the hub (`cam=20,<R>,<z>
 &look=<track/2>,<R>,<z>&fov=0.9`) - a rim off its axle shows as the hub bore moving round the 2 cm ring. Judge centring
 only in that ortho view: in a 3/4 perspective a deep dish makes a centred hub look off. Print-model wheels may be
-cambered: de-camber before centring (`stl-wheel-extract.py` `axis`, worked example `cars/bimmer-m3/` "Rim").
+cambered: de-camber before centring (`stl-wheel-extract.py` `axis`).
 A GLB rim's barrel is often a one-sided tube: it vanishes from the axle side and the rim looks see-through (ground shows
 between the spokes). Look into the dish from an angle; fix with `wheel-stl-to-glb.mjs --two-sided 20` (back faces for open
 shells) and `--bridge x0,r0,x1,r1` when the barrel stops short of the lip (worked example `cars/peugeot-206/`).
@@ -230,7 +230,7 @@ Livery creation, edge/seam fitting and every glitch-debugging technique (camera 
 expect, or two charts that disagree where a surface switches; find which, then move the outline, make the charts agree, or
 re-route the faces with a `chartBoxes` entry (rebuild the GLB, verify the geometry did not move).
 
-## Lessons from `cars/bimmer-m3/` (CC BY single-shell print STL, 2026-10-04) - read `cars/bimmer-m3/DETAILS.md` for the numbers
+## Lessons from a single-shell print STL (the first `cars/bimmer-m3/` model)
 
 - **Axes must be a proper rotation** (`["x", "z", "-y"]` for a bed-pose print): a swap mirrors the mesh and inverts every normal (renders
   show the floor from the top). Scale from the wheelbase measured between the tyre contact patches.
@@ -266,7 +266,7 @@ re-route the faces with a `chartBoxes` entry (rebuild the GLB, verify the geomet
 - A new tyre fitment changes the car's character: `car-setup.test.ts` ("Bimmer wins on tarmac") needed `front.grip` 1.06 once 300-wide
   race tyres were replaced by street 245s.
 
-## Lamps on a print model (Bimmer tail lamps, 2026-10-06) - worked example `cars/bimmer-m3/` + `TAIL` in `part-materials.ts`
+## Lamps on a print model (the first Bimmer M3's tail lamps, `TAIL` in `part-materials.ts`)
 
 - **Trace lamp edges on the SOURCE STL, not the GLB** (the GLB is simplified, its groove walls are patchy): rasterise the outermost
   surface per 1 mm cell in the view (exact per-triangle barycentric fill - point sampling leaves holes that read as fake grooves),

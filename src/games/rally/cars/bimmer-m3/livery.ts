@@ -17,41 +17,38 @@ const kit = atlasKit(A);
 const { K, matteRect } = kit;
 
 /**
- * The flag livery's bonnet shape: from the raised centre section's edge (the diagonal crease, headlight -> A pillar,
- * through the louvre) out to the end of the bonnet (the line along the fender top), front edge on the bonnet's lip above the
- * headlight.
- * Measured on 800 / 1100 px/m top renders of the GLB. The crease walls inside it are sent to the top chart by
- * `atlas.chartBoxes` (model.source.json).
+ * The flag livery's bonnet shape: from the edge of the raised centre section (a straight line, headlight -> A pillar) out to
+ * the bonnet's own edge, front edge on its lip above the headlight. Points are [z, x], measured on the bonnet panel of the
+ * source model.
  */
 const HOOD: Pt[] = [
-  // INNER edge = the bonnet's diagonal crest (convex ridge, headlight -> windscreen), measured on a top-down
-  // curvature map of the GLB (800 px/m, 5 cm steps): x = 0.64 - 0.264 (z - 1.0) from z 1.0 to 1.95
-  [2.005, 0.378], // front end: the same straight line on to the lip
+  // Inner edge: x = 0.64 - 0.264 (z - 1.0)
+  [1.999, 0.376],
   [1.9, 0.405],
   [1.7, 0.461],
   [1.5, 0.514],
   [1.3, 0.562],
   [1.1, 0.614],
   [1.0, 0.64],
-  [0.9, 0.668], // rear end: the bonnet's rear edge at the cowl
-  // OUTER edge = the seam groove between bonnet and fender (concave minimum, same map), the end of the bonnet
-  [0.9, 0.771],
-  [1.0, 0.774],
-  [1.1, 0.771],
-  [1.2, 0.767],
-  [1.35, 0.762],
-  [1.45, 0.757],
-  [1.55, 0.752],
-  [1.65, 0.745],
-  [1.72, 0.738],
-  [1.8, 0.732],
-  // FRONT edge = the lip (last top face of each x column), run 6 mm over it into the gap above the lamp
-  [1.855, 0.732],
-  [1.881, 0.68],
-  [1.908, 0.62],
-  [1.934, 0.56],
-  [1.96, 0.5],
-  [1.99, 0.44],
+  [0.9, 0.668], // rear end
+  // Outer edge: the gap between bonnet and wing
+  [0.9, 0.749],
+  [0.95, 0.759],
+  [1.0, 0.768],
+  [1.1, 0.79],
+  [1.2, 0.8],
+  [1.35, 0.797],
+  [1.45, 0.787],
+  [1.55, 0.775],
+  [1.65, 0.756],
+  [1.72, 0.736],
+  [1.8, 0.712],
+  // Front edge: the lip above the lamp
+  [1.862, 0.689],
+  [1.88, 0.62],
+  [1.912, 0.56],
+  [1.933, 0.5],
+  [1.967, 0.44],
 ];
 
 const { paintSteps, crew } = bimmerLivery(kit, {
@@ -87,7 +84,7 @@ function* steps(
   info: LiveryInfo,
 ): Generator<void, void> {
   yield* paintSteps(ctx, info);
-  // Wheel-well liner (converter `wheels.liner`) maps to this texel patch: black + matte like every car's arches.
+  // The atlas's matte black texel patch (`matteRect`), as on every car.
   ctx.fillStyle = '#000';
   ctx.fillRect(...matteRect);
 }
