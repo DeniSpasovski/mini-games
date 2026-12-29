@@ -51,6 +51,11 @@ def by_gap(p):
 def gradient(p):
     step = np.where(by_gap(p), STEP / 5, STEP)[:, None]
     grad = np.stack([field(p + e * step, True) - field(p - e * step, True) for e in np.eye(3)], 1)
+    if getattr(body, 'CUTS', False):  # the wall of an opening, off the skin
+        wall = np.abs(field(p, True)) > ON_SURFACE
+        if wall.any():
+            w = p[wall]
+            grad[wall] = np.stack([field(w + e * STEP) - field(w - e * STEP) for e in np.eye(3)], 1)
     length = np.linalg.norm(grad, axis=1)
     return grad / np.maximum(length, 1e-9)[:, None], length
 

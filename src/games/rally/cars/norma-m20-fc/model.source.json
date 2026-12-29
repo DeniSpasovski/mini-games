@@ -6,12 +6,8 @@
   "scale": 1.0,
   "offset": [0, 0, 0],
   "groundAtMin": false,
-  "targetTriangles": 100000,
+  "targetTriangles": 130000,
   "creaseDeg": 38,
-  "normalSmooth": {
-    "iterations": 10,
-    "creaseDeg": 28
-  },
   "wheels": {
     "radius": 0,
     "minAbsX": 9,
@@ -35,7 +31,8 @@
       "bottom": [0, 6.8]
     },
     "flatParts": {
-      "bodyaccent": [1.0, 1.38, -2.4]
+      "bodyaccent": [1.0, 1.38, -2.4],
+      "bodyline": [1.0, 1.38, -2.1]
     }
   },
   "parts": {
@@ -49,7 +46,7 @@
       "gloss",
       "satin",
       "tailled",
-      "mirror",
+      "bodyline",
       "steel",
       "brakestripred",
       "bodyaccent",
@@ -58,10 +55,25 @@
       "headbulb",
       "lenscover"
     ],
-    "exact": ["headchrome", "headbulb", "lenscover"],
-    "maxTriangles": {
-      "trim": 10000,
-      "interior": 7000
+    "exact": ["lamphousing", "headchrome", "headbulb", "lenscover", "steel"],
+    "freeBorders": true,
+    "blocks": {
+      "size": 0.4,
+      "error": 0.00025,
+      "fine": [
+        {
+          "x": [0.6, 0.95],
+          "y": [0.3, 0.7],
+          "z": [-1.0, -0.2],
+          "error": 0.00008
+        },
+        {
+          "x": [0.68, 0.85],
+          "y": [0.44, 0.62],
+          "z": [2.0, 2.4],
+          "error": 0.00008
+        }
+      ]
     }
   }
 }

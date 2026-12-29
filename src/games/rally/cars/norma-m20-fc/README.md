@@ -4,18 +4,18 @@ An open sports prototype in its single-seat hill-climb form (class E2-SC). **The
 from the maker's dimensioned drawings and from photos of the cars: no third-party mesh. In game it is **Norma M20 FC**:
 RWD, 600 kg, a Honda race V8 with about 750 hp behind the driver, ultra-soft slicks. Test car (`hideInProd`).
 
-- **Body:** raised wedge nose (centre section over wide low flanks), blunt front wings with a lamp pocket in each, tall
-  open channel behind each front wheel that ends in a radiator intake, rounded side pods beside a wide centre tub, rear wing humps running to the tail, an exhaust bay with a
-  bare metal heat shield on the right; one seat on the centre line. Wide black rear roll hoop (two side plates and a flat
-  beam). The engine cover steps up in three levels: a slanted shoulder, a raised middle, and the air box's black base
-  running back as a flat ridge. Only the roof scoop on it is carbon.
-- **Hard parts:** splitter with two nose pylons, two swept dive planes on each front corner, wing louvres, flat floor
-  running into two venturi tunnels under the tail, full-width three-element wing on swan-neck mounts, front hoop
-  and roof bars, mirrors on the cage, head lamps (one round projector under a clear cover in each front
-  wing), tail lamps, short exhaust out of the bay floor, seat and steering wheel.
-- **Paint:** red with yellow stripes (nose edges and lip, an arch on each front wing, a stripe down each flank of the engine
-  cover carrying a row of engine gills that open to the rear). The stripes are cut in the mesh (`body.py` `accent`), not drawn on
-  charts. No logos or lettering.
+- **Body:** shape measured from photos of the car. Raised wedge nose with a crisp edge along each stripe and swept flanks
+  down to a thin lip, egg-shaped front wings with a lamp pocket in each, an open channel behind each front wheel that ends in
+  a radiator intake, side pods with a crease along the shoulder and a black panel under it, blunt rear wings, an exhaust bay
+  with a bare metal heat shield on the right. One seat on the centre line, a fairing behind each leg of the main hoop. The
+  engine cover rises in three levels: the stripe's facet, a red cheek, the air box's black base; only the scoop on it is carbon.
+- **Hard parts:** splitter on two nose pylons, two dive planes wrapped round each front corner, louvred trays over the
+  front tyres, flat floor running into two venturi tunnels with strakes, a wide two-element wing on two swan-neck
+  plates with a beam wing under it, roll cage, head lamps (one round projector under a clear cover in each front wing), tail
+  lamps, exhaust out of the bay floor, seat and steering wheel. No mirrors, like the car in the photos.
+- **Paint:** metallic red with yellow stripes and a thin dark line round them (nose edges and lip, an arch on each front wing,
+  each flank of the engine cover with its row of gills that open to the rear). The stripes are cut in the mesh (`body.py` `accent`),
+  not drawn on charts. No logos or lettering.
 
 ![Front three-quarter](screenshots/front-34.jpg)
 
@@ -53,7 +53,7 @@ node scripts/car-model/side-profile.mjs public/models/cars/norma_m20_fc.glb --ax
 | `norma-m20-fc.ts`   | `CarDef`: physics, hull fitted to the model, rim, cockpit, glTF  |
 | `profile.ts`        | boxy side profile baked from the GLB: fallback body              |
 | `wheels.ts`         | the centre-lock rim (ten spokes, one hex nut) and its caliper    |
-| `livery.ts`         | body atlas painter: the red and the stripes' yellow              |
+| `livery.ts`         | body atlas painter: the red, the stripes' yellow and their edge  |
 | `model.source.json` | converter settings (atlas, part list in the order of `build.py`) |
 
 ## Credits

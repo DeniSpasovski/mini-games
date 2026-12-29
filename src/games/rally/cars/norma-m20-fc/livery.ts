@@ -5,8 +5,9 @@ import source from './model.source.json';
 
 /**
  * Runtime paint for the Norma M20 FC BODY (our own model, atlas layout in model.source.json): red with yellow stripes
- * (`own`; any other paint is one flat colour). The stripes are cut in the mesh itself (scripts/car-model/norma-m20-fc/
- * body.py `accent`) and read one flat patch of the atlas (`atlas.flatParts`), so only that patch is painted here.
+ * edged in black (`own`; any other paint is one flat colour). The stripes and their edging are cut in the mesh itself
+ * (scripts/car-model/norma-m20-fc/body.py `accent`) and read one flat patch of the atlas each
+ * (`atlas.flatParts`), so only those patches are painted here.
  * Floor, wing, cage and cockpit are separate parts.
  */
 const A = source.atlas;
@@ -14,7 +15,8 @@ const { baseCoat, K, sidePx } = atlasKit(A);
 
 export const NORMA_RED = '#a3080f';
 const YELLOW = '#d98e00';
-/** Half size (m) of the stripe colour's patch round `atlas.flatParts.bodyaccent` on each side chart. */
+const EDGING = '#0d0d0f';
+/** Half size (m) of a patch round its `atlas.flatParts` point on each side chart. */
 const PATCH = 0.1;
 
 function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
@@ -22,17 +24,22 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
   ctx.fillStyle = info.base;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   if (info.design !== 'own') return;
-  const [, y, z] = A.flatParts.bodyaccent;
-  ctx.fillStyle = YELLOW;
-  for (const side of ['left', 'right'] as const) {
-    const [x0, y0] = sidePx(side, z + PATCH, y + PATCH);
-    const [x1, y1] = sidePx(side, z - PATCH, y - PATCH);
-    ctx.fillRect(
-      Math.min(x0, x1),
-      Math.min(y0, y1),
-      Math.abs(x1 - x0),
-      Math.abs(y1 - y0),
-    );
+  const patches = [
+    [A.flatParts.bodyaccent, YELLOW],
+    [A.flatParts.bodyline, EDGING],
+  ] as const;
+  for (const [[, y, z], colour] of patches) {
+    ctx.fillStyle = colour;
+    for (const side of ['left', 'right'] as const) {
+      const [x0, y0] = sidePx(side, z + PATCH, y + PATCH);
+      const [x1, y1] = sidePx(side, z - PATCH, y - PATCH);
+      ctx.fillRect(
+        Math.min(x0, x1),
+        Math.min(y0, y1),
+        Math.abs(x1 - x0),
+        Math.abs(y1 - y0),
+      );
+    }
   }
 }
 
