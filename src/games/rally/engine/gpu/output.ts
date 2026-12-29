@@ -1,4 +1,9 @@
-import { NoToneMapping, type Material, type ToneMapping } from 'three';
+import {
+  MultiplyBlending,
+  NoToneMapping,
+  type Material,
+  type ToneMapping,
+} from 'three';
 import type { NodeBuilder, NodeMaterial, WebGPURenderer } from 'three/webgpu';
 import {
   max,
@@ -127,6 +132,11 @@ export function finish(node: NodeMaterial, fog?: Fogged): void {
     const c = vec4(out).toVar();
     const set = (v: V3) => c.assign(vec4(v, c.a));
     const rgb = () => c.rgb as unknown as V3;
+    // A filter (a lamp's red cover) multiplies the finished picture behind it: neither tone mapped nor fogged, as in WebGL.
+    if (node.blending === MultiplyBlending) {
+      if (screen) set(shown(rgb(), NoToneMapping));
+      return h.setupPremultipliedAlpha(b, c as unknown as V4);
+    }
     const on =
       fog && ((b as unknown as { fogNode: unknown }).fogNode || fog.first);
     const at = fog?.at ?? (positionWorld as unknown as V3);

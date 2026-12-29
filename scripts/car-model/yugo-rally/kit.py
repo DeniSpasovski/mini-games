@@ -369,7 +369,7 @@ def rear_duct(k):
     # roof: from the flare's lower edge, tip to mouth, in to the body
     z = np.linspace(TIP[0], unlean(Q_B, top), 24)
     edge = np.column_stack([flare_x(k, z, np.full(24, top), True), np.full(24, top), z])
-    root = np.column_stack([k.skin.x(z, top) - 0.01, np.full(24, top - 0.004), z])
+    root = np.column_stack([k.skin.x(z, top) - 0.005, np.full(24, top - 0.004), z])
     k.add('body', strip([edge, edge - (0.0015, 0.0025, 0), root - (0, 0.001, 0)], (0, -1, 0)), True)
     # blade
     qa = unlean(Q_A, mid) + 0.03
@@ -377,7 +377,7 @@ def rear_duct(k):
     z = np.linspace(qa, zb - 0.012, 14)
     t = np.linspace(0, 1, 14)
     out = k.skin.x(z, mid) + 0.002 + (mouth(mid)[0] + 0.001 - k.skin.x(zb, mid)) * t**0.85
-    inn = k.skin.x(z, mid) - 0.012
+    inn = k.skin.x(z, mid) - 0.004
     plan = np.concatenate([np.column_stack([out, z]), np.column_stack([inn, z])[::-1]])
     lo, hi = prism(plan, mid - 0.0065, mid + 0.0065, 'y'), prism(inset(plan, 0.003), mid - 0.009, mid + 0.009, 'y')
     k.add('body', np.concatenate([lo, hi]), True)
@@ -993,6 +993,20 @@ def floor(k):
     k.add('interior', strip(rows, lambda c: np.column_stack([np.zeros(len(c)), c[:, 1] - HUB_Y, c[:, 2] - AXLE_R])), True)
     disc = rows[1]
     k.add('interior', facing(np.stack([disc[:-1], disc[1:], np.broadcast_to(V([0.46, HUB_Y, AXLE_R]), disc[1:].shape)], 1), (-1, 0, 0)), True)
+    # trim panels: the sides below the windows, from the bulkhead to the tail and round the wheel housings, and the tail gate
+    side = Polygon([(-0.39, FLOOR), (-2.58, FLOOR), (-2.58, 0.8), (-0.39, 0.8)]).difference(Polygon(np.column_stack([z, y])))
+    side = max(getattr(side, 'geoms', [side]), key=lambda p: p.area)
+
+    def inside(q):
+        return np.column_stack([k.skin.x(q[:, 0], q[:, 1]) - 0.009, q[:, 1], q[:, 0]])
+
+    k.add('interior', sheet(V(side.exterior.coords)[:-1], inside, (-1, 0, 0), 0.03), True)
+    zz = np.linspace(-0.39, -2.58, 40)
+    sill = inside(np.column_stack([zz, np.full(40, FLOOR)]))
+    k.add('interior', strip([sill, np.column_stack([np.full(40, 0.6), sill[:, 1:]])], (0, 1, 0)), True)
+    x = np.linspace(-0.67, 0.67, 30)
+    top = np.interp(np.abs(x), [0, 0.3, 0.5, 0.58, 0.67], [-2.655, -2.65, -2.634, -2.62, -2.57])
+    k.add('interior', strip([np.column_stack([x, np.full(30, 0.6), np.full(30, -2.545)]), np.column_stack([x, np.full(30, 0.833), top])], (0, 0.3, 1)))
 
 
 def window_parts(k):

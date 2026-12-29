@@ -68,6 +68,7 @@ import {
   vec3,
   vec4,
   renderGroup,
+  vertexColor,
 } from 'three/tsl';
 import {
   carSurroundUniforms,
@@ -941,6 +942,17 @@ export function lampDepth(
 export function darkBack(node: NodeMaterial): void {
   after(node, 'setupDiffuseColor', () => {
     colour.rgb.assign(frontFacing.select(colour.rgb, vec3(0.03)));
+  });
+}
+
+/** The gaps between body panels (`CarModel.recessMaterial`): the paint times COLOR_0, plus the light that bounces between the walls. */
+export function panelGap(node: NodeMaterial): void {
+  after(node, 'setupDiffuseColor', () => {
+    const open = max(vertexColor().rgb as unknown as V3, 0.002);
+    const paint = colour.rgb.div(open);
+    colour.rgb.assign(
+      colour.rgb.div(open.oneMinus().mul(paint).oneMinus()) as never,
+    );
   });
 }
 

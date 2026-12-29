@@ -1,4 +1,4 @@
-import { gpuCopy } from '../../engine/gpu/switch';
+import { gpuCopy, gpuMaterial } from '../../engine/gpu/switch';
 import { castSolid } from './car-shadow';
 import { dirtyCar, wetCar } from '../../engine/world-shading';
 import type { MotionSpin, MotionWheel } from '../../engine/motion-blur';
@@ -32,7 +32,7 @@ import {
   Vector2,
   Vector3,
   type ColorRepresentation,
-  type Material,
+  Material,
   Object3D,
   type Texture,
 } from 'three';
@@ -486,6 +486,10 @@ const NO_SHADOW_PARTS = new Set([
   'lamphousing',
   'headled',
   'tailled',
+  'tailbowl',
+  'brakebowl',
+  'tailred',
+  'tailgloss',
   'runningled',
   'brakeled',
   'redhousing',
@@ -549,6 +553,8 @@ export class CarModel {
   private reverseHalos?: LampHalos;
   /** The white reversing lens stays lit with the brake down (a lamp with a `reverseBrake` map). */
   private whiteUnderBrake = false;
+  /** Reversing lamps behind red glass (`src:reverse:` parts): drawn before the glass while dark, after it while lit. */
+  private glassReverse: Mesh[] = [];
   private haloBuild = 0;
   /** Glow round the head lamps (`collectLamps`), lit by `setLamps`. */
   private headHalos?: LampHalos;
@@ -809,7 +815,10 @@ export class CarModel {
                 const name = (mesh.material as Material).name;
                 const part =
                   name === 'recess'
-                    ? (recess ??= this.recessMaterial(mat))
+                    ? (recess ??= this.recessMaterial(
+                        mat,
+                        mesh.geometry.hasAttribute('color'),
+                      ))
                     : !ownLook && def.model.gltf?.liveryParts?.includes(name)
                       ? partsMat
                       : partMaterial(name);
@@ -1125,6 +1134,7 @@ export class CarModel {
     map.anisotropy = 8;
     const mat = new MeshPhysicalMaterial({ map, ...paintParams(finish) });
     mat.userData.carPaint = true; // wears on a stage (engine/world-shading.ts `dirtyCar`)
+    mat.userData.beads = finish === 'candy'; // its clear coat is thin, but the rain beads on it like on any glossy paint
     if (atlas.matteRect && !matte) {
       // Matte patch (wheel arches): rough + no clearcoat where the atlas says so.
       const [rx, ry, rw, rh] = atlas.matteRect;
@@ -1154,16 +1164,34 @@ export class CarModel {
   /**
    * GLB material 'recess': the livery in shadow, for a deep slot / tunnel in the body (GT2 rear fender slot). The
    * lighting has no ambient occlusion, so a recess in the plain livery is lit like the outer skin; this one is darker,
-   * matt and barely reflects the sky.
+   * matt and barely reflects the sky. With `shaded` the mesh says itself how dark each point is (COLOR_0): the gaps
+   * between body panels, from full paint at the rounded edge to nearly none at the bottom (`glb-cut-gaps.mjs`).
    */
-  private recessMaterial(livery: MeshPhysicalMaterial): MeshStandardMaterial {
-    const m = new MeshStandardMaterial({
+  private recessMaterial(
+    livery: MeshPhysicalMaterial,
+    shaded = false,
+  ): MeshStandardMaterial {
+    const m = new MeshPhysicalMaterial({
       map: livery.map,
       metalness: 0,
       roughness: 0.85,
       envMapIntensity: 0.3,
     });
-    m.color.setScalar(RECESS_SHADE);
+    if (shaded) {
+      m.vertexColors = true;
+      m.color.setScalar(1 - livery.metalness);
+      m.envMapIntensity = livery.envMapIntensity;
+      m.specularIntensity = 0; // the shade does not dim reflections: the sky would show at the bottom
+      // Light bounces between the walls: a white car's gap is grey inside, a dark car's nearly black.
+      m.onBeforeCompile = (shader, renderer) => {
+        Material.prototype.onBeforeCompile.call(m, shader, renderer);
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          'diffuseColor.rgb *= vColor.rgb / (1.0 - (1.0 - vColor.rgb) * diffuseColor.rgb);',
+        );
+      };
+      gpuMaterial(m, 'panel gap');
+    } else m.color.setScalar(RECESS_SHADE);
     m.name = 'recess';
     this.owned.push(m);
     return m;
@@ -1587,6 +1615,7 @@ export class CarModel {
     const redLamps: Mesh[] = [];
     const headMeshes: Mesh[] = [];
     const amberLenses: Mesh[] = [];
+    this.glassReverse = [];
     this.root.traverse((o) => {
       const mesh = o as Mesh;
       if (!mesh.isMesh) return;
@@ -1620,11 +1649,20 @@ export class CarModel {
         this.owned.push(c);
       }
       mesh.material = c;
+      if (m.name.startsWith('src:reverse:')) this.glassReverse.push(mesh);
     });
     const all = [...new Set(own.values())];
     this.brakeLamps = all.filter((m) => m.userData.brakeLamp);
     this.headLamps = all.filter((m) => m.userData.headLamp);
-    this.addHalos(redLamps, amberLenses);
+    // A lamp lit by its bulb (`haloFrom`) glows where it is lit, not over the hidden stand-in lamp's whole box too.
+    const bulbLit = redLamps.some(
+      (m) => m.visible && (m.material as Material).userData.haloFrom,
+    );
+    this.addHalos(
+      bulbLit ? redLamps.filter((m) => m.visible) : redLamps,
+      amberLenses,
+      bulbLit ? redLamps.filter((m) => !m.visible) : [],
+    );
     this.addHeadHalos(headMeshes);
     this.brakeLevel = -1;
     this.applyHeadLamps();
@@ -2099,7 +2137,11 @@ export class CarModel {
   }
 
   /** The glow round the red lamp meshes (own glow maps: once a lamp sheet has loaded). */
-  private addHalos(redLamps: Mesh[], amberLenses: Mesh[]): void {
+  private addHalos(
+    redLamps: Mesh[],
+    amberLenses: Mesh[],
+    standIns: Mesh[],
+  ): void {
     this.halos?.dispose();
     this.halos = undefined;
     this.reverseHalos?.dispose();
@@ -2123,6 +2165,13 @@ export class CarModel {
       );
       this.body.add(this.halos.group);
       const tail = this.halos.mount(this.body.matrix, true);
+      // The light a tail lamp throws starts behind the body (the stand-in lamps' face), or it lights the bumper from inside.
+      if (tail)
+        for (const m of standIns) {
+          const face = new Box3().setFromObject(m);
+          face.applyMatrix4(this.root.matrixWorld.clone().invert());
+          tail.z = Math.min(tail.z, face.min.z);
+        }
       // No running lamp boxes (brake-only ones are left out): no mount, not the last build's.
       this.taillampMount = tail;
       if (tail) for (const f of this.taillampListeners) f(tail);
@@ -2130,6 +2179,7 @@ export class CarModel {
         const { userData } = m.material as Material;
         return userData.reverseHalo && userData.brakeLamp?.reverseGlow;
       });
+      white.push(...this.glassReverse);
       if (white.length) {
         this.reverseHalos = new LampHalos(
           white,
@@ -2190,7 +2240,13 @@ export class CarModel {
         const mesh = o as Mesh;
         if (!mesh.isMesh) return;
         for (const m of [mesh.material].flat() as MeshPhysicalMaterial[])
-          if (m && (m.clearcoat >= 0.5 || m.userData.carPaint || isGlass(m)))
+          if (
+            m &&
+            (m.clearcoat >= 0.5 ||
+              m.userData.carPaint ||
+              m.userData.beads ||
+              isGlass(m))
+          )
             wetCar(m);
       }),
     );
@@ -2336,6 +2392,8 @@ export class CarModel {
         m.emissiveIntensity = lit;
       }
     }
+    const through = reversing && l < 0.02;
+    for (const mesh of this.glassReverse) mesh.renderOrder = through ? 1 : -1;
     this.applyHalos(l);
   }
 
