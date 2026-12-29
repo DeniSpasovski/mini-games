@@ -280,11 +280,11 @@
       },
       {
         "node": ["Object_252", "Object_264"],
-        "material": "tailled"
+        "material": "runningled"
       },
       {
         "node": ["Object_256", "Object_259"],
-        "material": "brakecover"
+        "material": "brakered"
       },
       {
         "node": ["Object_254", "Object_257", "Object_260", "Object_265"],
@@ -313,8 +313,8 @@
       "headbulb",
       "lenscover",
       "lensclear",
-      "tailled",
-      "brakecover",
+      "runningled",
+      "brakered",
       "reverselamp",
       "interior",
       "interiorgrey"
