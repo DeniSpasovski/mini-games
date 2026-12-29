@@ -377,8 +377,8 @@ export class StageTimer {
  */
 export const STAGE_TIMES_VERSIONS: Record<string, number> = {
   test: 1,
-  // (the bumpy farmland verge and ditch, RoadDef.verge, shipped without a bump: Deni kept 2)
-  ajvatovci: 2,
+  // 3: the finish moved 38 m earlier, and the bumpy farmland verge and ditch since the stage was last bumped
+  ajvatovci: 3,
   // 2: the real roadside (village, side roads, fields) changes grip off the road
   petralica: 2,
   // 3: the stage rebuilt on the v2 road engine took over the id (the old one ended at 2): every earlier time is kept as an old run
@@ -392,22 +392,22 @@ export const STAGE_TIMES_VERSIONS: Record<string, number> = {
   vodno: 4,
 };
 export const CAR_TIMES_VERSIONS: Record<string, number> = {
-  skoda_rally: 3,
-  zastava_101: 3,
-  bimmer_m3: 3,
+  skoda_rally: 4,
+  zastava_101: 4,
+  bimmer_m3: 4,
   bimmer_gt2: 3,
-  fiesta: 2,
-  subie_22b: 1,
-  citroen_c4: 2,
-  lancer_evo_6: 2,
+  fiesta: 3,
+  subie_22b: 2,
+  citroen_c4: 3,
+  lancer_evo_6: 3,
   ford_gt3: 2,
-  porsche_911_930: 1,
-  merc_190: 1,
-  peugeot_206: 1,
-  audi_rs6: 1,
+  porsche_911_930: 2,
+  merc_190: 2,
+  peugeot_206: 2,
+  audi_rs6: 2,
   audi_quatro_gto: 1,
-  subie_wrx_sti: 1,
-  pezetka: 1,
+  subie_wrx_sti: 2,
+  pezetka: 2,
   norma_m20_fc: 1,
 };
 /** Current version of a map / car (unknown ids count as 1). */
