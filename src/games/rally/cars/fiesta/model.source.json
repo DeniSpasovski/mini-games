@@ -411,7 +411,7 @@
       {
         "node": "fiesta17_body_sub03_FIESTA17_DYNAMIC_0",
         "z": [-3, -1],
-        "material": "reflector"
+        "material": "redhousing"
       },
       {
         "node": "fiesta17_body_sub03_FIESTA17_DYNAMIC_0",
@@ -428,7 +428,8 @@
       },
       {
         "node": "POSIZIONI POST_FIESTA17_DYNAMIC_0",
-        "material": "runningled"
+        "material": "brakeled",
+        "$comment": "the lower boot-lid band: brake light, one band with the outer one"
       },
       {
         "node": [
@@ -1312,7 +1313,7 @@
       "headlight",
       "runningled",
       "brakeled",
-      "reflector",
+      "redhousing",
       "reverseribs",
       "clearribs",
       "redcover",
