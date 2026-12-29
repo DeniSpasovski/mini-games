@@ -67,9 +67,8 @@ export interface AsphaltData {
   width: number;
   /** The junction's asphalt, laid by world position and mixed in by the `jw` attribute (`junctionLayers`). */
   junction?: { set: DataArrayTexture; length: number };
-  /** Repair patches: how many (0 = none), and dark square ones instead of pale rounded ones. */
+  /** Repair patches (dark, square-cut): how many (0 = none). */
   patches: number;
-  dark: boolean;
   /** Strength of the blotches and streaks. */
   tone: number;
   /** The stage road's rally wear (its mesh has `rwA`, `rwB`, `rwC`). */
@@ -302,7 +301,7 @@ export function asphalt(node: NodeMaterial, d: AsphaltData): void {
     );
     c.mulAssign(inv(inv(smoothstep(0.7, 0.85, up)).mul(0.4)));
 
-    if (d.patches > 0) c.mulAssign(patches(at, d.patches, d.dark));
+    if (d.patches > 0) c.mulAssign(patches(at, d.patches));
 
     const flat = normalize(normalViewGeometry).toVar() as unknown as V3;
     const rough = fine.a.toVar();
@@ -311,7 +310,7 @@ export function asphalt(node: NodeMaterial, d: AsphaltData): void {
       diffuseColor.rgb.assign(c);
       return { colour: vec3(1) as unknown as V3, rough: rough as F, normal };
     }
-    const w = wear(d, d.wear, c as unknown as V3 & Settable, p, at.y as F);
+    const w = wear(d.wear, c as unknown as V3 & Settable, p, at.y as F);
     diffuseColor.rgb.assign(c);
     const wet = ws.wet.x;
     rough.assign(
@@ -319,19 +318,15 @@ export function asphalt(node: NodeMaterial, d: AsphaltData): void {
         rough,
         mix(inv(w.thick.mul(0.22)), 0.55, wet),
         max(w.cover, w.broken),
-      ).mul(inv(w.seal.mul(0.3).add(w.rubber.mul(0.12)))),
+      ).mul(inv(w.rubber.mul(0.12))),
     );
     rough.assign(mix(rough, mix(0.96, 0.6, wet), w.litter));
     return {
       colour: vec3(1) as unknown as V3,
       rough: rough as unknown as F,
-      // (dust, sealant and leaves fill the grain)
+      // (dust and leaves fill the grain)
       normal: normalize(
-        mix(
-          normal,
-          flat,
-          min(1, w.cover.mul(0.75).add(w.seal.mul(0.5)).add(w.litter.mul(0.8))),
-        ),
+        mix(normal, flat, min(1, w.cover.mul(0.75).add(w.litter.mul(0.8)))),
       ) as unknown as V3,
     };
   });
@@ -342,26 +337,17 @@ interface Settable {
 }
 
 /**
- * Repair patches, at most two in 10 m of road: pale rounded blocks (most on the lower road), or dark square-cut ones at
- * an even density. Returns the factor on the colour.
+ * Repair patches, at most two in 10 m of road: dark square-cut ones at an even density. Returns the factor on the colour.
  */
-function patches(at: V2, amount: number, dark: boolean): F {
+function patches(at: V2, amount: number): F {
   const cell = floor(at.y.div(10)).toVar();
   const y = at.y.sub(cell.mul(10)).toVar();
-  const density = dark
-    ? float(amount)
-    : mix(0.8, 0.45, smoothstep(600, 2100, at.y))
-        .mul(amount)
-        .toVar();
   const cover = float(0).toVar();
   for (const [k, share] of [1, 0.35].entries()) {
     const roll = (s: number) => hash(cell.add(s) as F, k * 17 + 1 + s);
-    If(roll(0).lessThan(density.mul(share)), () => {
-      const a = roll(3.7);
-      const long = (
-        dark ? a.mul(2.4).add(0.6) : a.mul(a).mul(1.9).add(0.8)
-      ).toVar();
-      const wide = dark ? roll(7.3).add(0.4) : roll(7.3).mul(0.7).add(0.25);
+    If(roll(0).lessThan(amount * share), () => {
+      const long = roll(3.7).mul(2.4).add(0.6).toVar();
+      const wide = roll(7.3).add(0.4);
       const cy = long.add(0.2).add(float(9.6).sub(long.mul(2)).mul(roll(11.9)));
       const pick = roll(19.1).toVar();
       const cx = pick
@@ -374,18 +360,15 @@ function patches(at: V2, amount: number, dark: boolean): F {
         .add(
           vec2(spots(at, 1 / 2.3), spots(at, 1 / 2.3, 9))
             .sub(0.5)
-            .mul(dark ? 0.02 : 0.1),
+            .mul(0.02),
         )
         .abs()
         .toVar();
-      const reach = dark
-        ? max(q.x, q.y)
-        : pow(q.x.mul(q.x).mul(q.x).add(q.y.mul(q.y).mul(q.y)), 1 / 3);
-      cover.assign(max(cover, inv(smoothstep(0.95, 1, reach))));
+      cover.assign(max(cover, inv(smoothstep(0.95, 1, max(q.x, q.y)))));
     });
   }
   return cover
-    .mul(dark ? -0.35 : 0.6)
+    .mul(-0.35)
     .mul(
       spots(at, 1 / 9)
         .mul(0.25)
@@ -394,17 +377,13 @@ function patches(at: V2, amount: number, dark: boolean): F {
     .add(1) as unknown as F;
 }
 
-/** What a rally leaves on a road, laid over `c`: broken edges, sealed cracks, earth, mud, rubber and fallen leaves. */
+/** What a rally leaves on a road, laid over `c`: broken edges, earth, mud, rubber and fallen leaves. */
 function wear(
-  d: AsphaltData,
   litter: LitterData,
   c: V3 & Settable,
   p: V2,
   along: F,
-): Record<
-  'cover' | 'thick' | 'rubber' | 'seal' | 'broken' | 'litter',
-  F & Settable
-> {
+): Record<'cover' | 'thick' | 'rubber' | 'broken' | 'litter', F & Settable> {
   /** Metres left of the centre, half width, driven line. */
   const a = attribute('rwA', 'vec3').toVarying('vRwA').toVar();
   /** Earth on the left, on the right, rubber, mud. */
@@ -423,7 +402,6 @@ function wear(
     cover: zero(),
     thick: zero(),
     rubber: zero(),
-    seal: zero(),
     broken: zero(),
     litter: zero(),
   };
@@ -458,120 +436,6 @@ function wear(
     });
     c.mulAssign(inv(crack.mul(0.45).mul(inv(out.broken))));
   });
-
-  if (d.patches > 0 && !d.dark) oldAsphalt(d.patches);
-  function oldAsphalt(amount: number): void {
-    // Potholes filled with darker asphalt, cut square, mostly in the wheel paths; close by, cracks sealed with bitumen.
-    const near = inv(smoothstep(0.06, 0.15, pix)).toVar();
-    const density = mix(0.45, 1, smoothstep(250, 3000, along))
-      .mul(amount)
-      .toVar();
-    const seal = float(0).toVar();
-    const hole = floor(along.div(6)).toVar() as unknown as F;
-    If(hash(hole, 61.7).lessThan(density.mul(0.4)), () => {
-      const y = hole.mul(6).add(1.2).add(hash(hole, 67.3).mul(3.6));
-      const r = hash(hole, 71.9).toVar();
-      const wheel = r
-        .lessThan(0.4)
-        .select(-1, 1)
-        .mul(
-          half.mul(0.5).add(hash(hole, 73.1).lessThan(0.5).select(-0.8, 0.8)),
-        );
-      const x = r
-        .lessThan(0.8)
-        .select(
-          wheel,
-          r.lessThan(0.9).select(half.sub(0.5), inv(half.add(0.5))),
-        );
-      const size = vec2(hash(hole, 79.3), hash(hole, 83.7)).mul(0.35).add(0.2);
-      const q = abs(vec2(lat.sub(x), along.sub(y)))
-        .sub(size)
-        .toVar();
-      const from = length(max(q, 0))
-        .add(min(max(q.x, q.y), 0))
-        .toVar() as unknown as F;
-      const fill = inv(smoothstep(pix.mul(-0.5), pix.mul(0.5), from));
-      c.mulAssign(
-        inv(
-          spots(p, 1 / 7)
-            .mul(0.08)
-            .add(0.28)
-            .mul(fill),
-        ),
-      );
-      seal.assign(line(abs(from) as F, 0.018, pix));
-    });
-    If(near.greaterThan(0), () => {
-      const cell = floor(along.div(9)).toVar() as unknown as F;
-      // Across the road: wavy, from one edge or the joint to part way over.
-      If(hash(cell, 41.3).lessThan(density.mul(0.55)), () => {
-        const from = step(0.5, hash(cell, 47.9))
-          .sub(1)
-          .mul(half)
-          .sub(0.2)
-          .toVar();
-        const to = from.add(half.mul(hash(cell, 53.3).mul(0.6).add(0.7)));
-        const y = hash(cell, 43.1)
-          .mul(7)
-          .add(1)
-          .add(
-            bump(lat.mul(1.1) as F, cell)
-              .sub(0.5)
-              .mul(0.25),
-          )
-          .add(
-            bump(lat.mul(7) as F, cell.add(3) as F)
-              .sub(0.5)
-              .mul(0.06),
-          )
-          .add(lat.mul(0.12).mul(hash(cell, 59.1).sub(0.5)));
-        const thick = bump(lat.mul(3) as F, cell)
-          .mul(0.01)
-          .add(0.014) as unknown as F;
-        const off = abs(along.sub(cell.mul(9)).sub(y)).mul(0.9) as unknown as F;
-        seal.assign(
-          max(
-            seal,
-            step(from, lat)
-              .mul(step(lat, to))
-              .mul(line(off, thick, pxA)),
-          ),
-        );
-      });
-      // Along the centre joint and half a metre in from each edge: runs that come and go.
-      const runs: F[] = [
-        float(0.08) as unknown as F,
-        half.sub(0.45) as unknown as F,
-        float(0.55).sub(half) as unknown as F,
-      ];
-      runs.forEach((base, k) => {
-        const x = base
-          .add(
-            bump(along.div(4.3) as F, k * 7.1)
-              .sub(0.5)
-              .mul(0.18),
-          )
-          .add(
-            bump(along.div(0.7) as F, k * 3.3)
-              .sub(0.5)
-              .mul(0.05),
-          );
-        const on = smoothstep(
-          0.62,
-          0.68,
-          bump(along.div(11) as F, k * 5.7 + 2)
-            .add(density.sub(1).mul(0.25))
-            .add(k ? 0 : 0.04),
-        );
-        const thick = bump(along.mul(2) as F, k)
-          .mul(0.009)
-          .add(0.013) as unknown as F;
-        seal.assign(max(seal, on.mul(line(abs(lat.sub(x)) as F, thick, pxL))));
-      });
-    });
-    out.seal.assign(seal.mul(near));
-    c.mulAssign(inv(out.seal.mul(0.5)));
-  }
 
   If(max(max(b.x, b.y), max(b.z, b.w)).greaterThan(0.004), () => {
     const soil = earth(g).toVar() as unknown as V3;

@@ -2,6 +2,13 @@ import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { getAssetMeta } from '../assets/catalog';
 import type { ScatterField, ScatterInstance } from './scatter';
 
+/** How a prop is hit: its own `hit` (drawn by its own mesh) or its catalog asset's `breakable`. */
+export const breakableOf = (
+  inst: ScatterInstance,
+):
+  | { r: number; h: number; pivot?: number; slow?: number; burst?: string }
+  | undefined => inst.hit ?? getAssetMeta(inst.asset).breakable;
+
 /**
  * Breakable props (catalog `breakable`, e.g. marker posts): the car drives through them, they tip over in the
  * direction the car pushed them and slide a little, then lie on the ground until `reset()` (stage restart). Pure
@@ -66,6 +73,8 @@ export class Breakables {
     private scatter: ScatterField,
     /** Ground height (World.heightAt) the posts slide over. */
     private ground: (x: number, z: number) => number,
+    /** Breakables outside the scatter chunks: the split boards. */
+    private loose: ScatterInstance[] = [],
   ) {}
 
   /** Posts knocked over since the last reset. */
@@ -94,24 +103,42 @@ export class Breakables {
         cx <= Math.floor((x + reach) / cs);
         cx++
       )
-        for (const inst of this.scatter.chunk(cx, cz).breakables) {
-          if (this.falls.has(inst)) continue;
-          if (Math.abs(inst.x - x) > reach || Math.abs(inst.z - z) > reach)
-            continue;
-          const b = getAssetMeta(inst.asset).breakable!;
-          const r = b.r * inst.scale;
-          const h = b.h * inst.scale * (inst.sy ?? 1);
-          if (car.position.y > inst.y + h + CLEAR_ABOVE) continue;
-          _l.set(inst.x - x, 0, inst.z - z).applyQuaternion(_inv);
-          if (
-            Math.abs(_l.x) > car.width / 2 + r ||
-            Math.abs(_l.z) > car.length / 2 + r
-          )
-            continue;
-          this.knock(inst, car.velocity, this.scatter.chunk(cx, cz).instances);
-          out.push(inst);
-        }
+        for (const inst of this.scatter.chunk(cx, cz).breakables)
+          if (this.under(inst, car, reach)) {
+            this.knock(
+              inst,
+              car.velocity,
+              this.scatter.chunk(cx, cz).instances,
+            );
+            out.push(inst);
+          }
+    for (const inst of this.loose)
+      if (this.under(inst, car, reach)) {
+        this.knock(inst, car.velocity, this.loose);
+        out.push(inst);
+      }
     return out;
+  }
+
+  /** A standing prop under the car's footprint (`_inv` = the car's inverse rotation). */
+  private under(
+    inst: ScatterInstance,
+    car: CarFootprint,
+    reach: number,
+  ): boolean {
+    if (this.falls.has(inst)) return false;
+    const { x, z } = car.position;
+    if (Math.abs(inst.x - x) > reach || Math.abs(inst.z - z) > reach)
+      return false;
+    const b = breakableOf(inst)!;
+    const r = b.r * inst.scale;
+    const h = b.h * inst.scale * (inst.sy ?? 1);
+    if (car.position.y > inst.y + h + CLEAR_ABOVE) return false;
+    _l.set(inst.x - x, 0, inst.z - z).applyQuaternion(_inv);
+    return (
+      Math.abs(_l.x) <= car.width / 2 + r &&
+      Math.abs(_l.z) <= car.length / 2 + r
+    );
   }
 
   private knock(
@@ -120,7 +147,7 @@ export class Breakables {
     among: ScatterInstance[],
   ): void {
     const speed = Math.hypot(v.x, v.z);
-    const meta = getAssetMeta(inst.asset).breakable!;
+    const meta = breakableOf(inst)!;
     // Pushed along the car's travel; a near-standstill nudge tips it away from the road side it faces.
     const dx = speed > 0.5 ? v.x / speed : Math.sin(inst.rotY);
     const dz = speed > 0.5 ? v.z / speed : Math.cos(inst.rotY);
@@ -131,7 +158,7 @@ export class Breakables {
       dz,
       spin: Math.min(14, 1 + speed * 0.5),
       slide: Math.min(4, speed * 0.1),
-      pivot: meta.burst ? meta.r * inst.scale : 0,
+      pivot: meta.burst ? meta.r * inst.scale : (meta.pivot ?? 0),
       twin: meta.burst ? twinOf(inst, among) : undefined,
       sx: inst.x,
       sz: inst.z,

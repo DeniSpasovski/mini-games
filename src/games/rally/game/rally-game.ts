@@ -10,6 +10,7 @@ import {
   Vector3,
   Vector4,
   type WebGLRenderer,
+  type Matrix4,
 } from 'three';
 import { urlParam } from '../engine/url-param';
 import { drawnBy, StatsOverlay } from '../../../shared/stats-overlay';
@@ -64,13 +65,14 @@ import { TYRES, wetTyre, type TyreId } from '../physics/tyres';
 import type { GearingId, SetupId } from '../physics/types';
 import { PHYSICS_HZ, Vehicle } from '../physics/vehicle';
 import { isTestCar, isTestStage, TEST_NOTE } from '../release';
-import { getAssetMeta } from '../assets/catalog';
-import { Breakables } from '../world/breakables';
+import { Breakables, breakableOf } from '../world/breakables';
+import { moveBoard } from '../world/stage-sign-mesh';
 import { PeopleAnimator } from '../world/people-anim';
 import { FarRoads } from '../world/far-roads';
 import { DistanceCull } from '../world/distance-cull';
 import { batchRoad } from '../world/static-batch';
 import { prefetchTextures, rememberTextures } from '../engine/texture-prefetch';
+import { isTouchDevice } from './touch-controls';
 import { warmLevels } from '../world/people-warm';
 import { assetIds, InstanceStreamer } from '../world/instance-streamer';
 import { createTrees, type Trees } from '../trees/draw';
@@ -92,12 +94,13 @@ import {
 } from './tree-bench';
 import { buildRoadMeshSliced, type NetFromWorker } from '../world/road-mesh';
 import { SkyGrid } from '../world/sky-grid';
-import { TerrainJobs } from '../world/terrain-jobs';
+import { TerrainJobs, type TerrainScope } from '../world/terrain-jobs';
+import { chunksRound, PlacedChunks } from '../world/placed-chunks';
 import { TerrainRenderer } from '../world/terrain-renderer';
 import { setTerrainDetail, setTerrainRelief } from '../world/terrain-material';
 import type { GpuGrass } from '../engine/gpu/grass';
 import { GrassField } from '../world/gpu-grass-field';
-import { setGpuGrass } from '../world/scatter';
+import { setGpuGrass, type ScatterInstance } from '../world/scatter';
 import { shaderGrass } from '../world/shader-grass';
 import { CanopyShadows } from '../world/canopy-shadows';
 import { TrunkShade } from '../world/trunk-shade';
@@ -246,6 +249,8 @@ const CLOCK_NEAR = 400;
 
 /** Terrain LOD bands at lodScale 1 (m): 1 m grid / 2 m / 4 m / 8 m beyond. */
 const TERRAIN_LODS = [160, 520, 1100];
+/** The load goes on once the ground is there this far out (m), with the low-detail ground under what is still to come. */
+const OPEN_GROUND = 420;
 /** Extra half-angle (rad) around the camera view for scatter view culling (`InstanceStreamer.setView`). */
 const VIEW_MARGIN = (25 * Math.PI) / 180;
 /** Liveries, shirts and models that load mid-stage take this much of a frame (ms, engine/slices.ts). */
@@ -337,6 +342,8 @@ export class RallyGame {
   terrain!: TerrainRenderer;
   /** Terrain samples built in a worker (its own World of the stage, built while this load runs). */
   private terrainJobs?: TerrainJobs;
+  /** What stands on the map's chunks, placed by workers (null on phones: a World more in memory while it loads). */
+  private placed: PlacedChunks | null = null;
   /** The roads the stage loads with, made in the terrain worker from the start of the load. */
   private roadNetwork?: NetFromWorker;
   /** WebGPU: the grass, placed and culled on the GPU (engine/gpu/grass.ts). */
@@ -552,13 +559,14 @@ export class RallyGame {
     const gpuGrass = !!gpuBackend()?.canCompute(this.renderer);
     setGpuGrass(gpuGrass);
     // (before this page's own world: the worker builds its one meanwhile, then the roads the stage loads with)
-    this.terrainJobs = new TerrainJobs({
+    const scope: TerrainScope = {
       map: opts.map.id,
       stage: stage.id,
       season: this.season,
       gpuGrass,
       shaderGrass: shaderGrass(),
-    });
+    };
+    this.terrainJobs = new TerrainJobs(scope);
     if (opts.map.network) this.roadNetwork = this.terrainJobs.network();
     // (the crowd dresses for the hour and weather of the run)
     this.world = new World(
@@ -576,6 +584,23 @@ export class RallyGame {
         season: this.season,
       },
     );
+    // (once the network is there: before, a second worker takes the processor from what the page waits for)
+    void Promise.resolve(this.roadNetwork).then(() => {
+      if (isTouchDevice()) return;
+      this.placed = new PlacedChunks({ ...scope, everyTree: this.freeDrive });
+      const { scatter } = this.world;
+      const { x, z } = this.world.spawn(opts.spawn).position;
+      this.placed.load(
+        chunksRound(
+          x,
+          z,
+          opts.quality.viewDistance,
+          scatter.chunkSize,
+          this.world.map.bounds,
+        ),
+      );
+      scatter.placed = this.placed;
+    });
     // The stage's generated chunks from an earlier visit of this build: read while the load's first phases run. Free
     // drive where the woods are thinned generates its scatter (it keeps every tree; the cached chunks are thinned).
     setGenCacheEnabled(opts.settings.stageCache);
@@ -645,6 +670,24 @@ export class RallyGame {
       this.world.map.country,
     );
 
+    const spawn = this.world.spawn(this.opts.spawn);
+    this.terrain = new TerrainRenderer(this.world, {
+      viewDistance: q.viewDistance,
+      lodDistances: TERRAIN_LODS.map((d) => d * q.lodScale) as [
+        number,
+        number,
+        number,
+      ],
+      // Hills shade the valleys (both shadow maps): the low morning / evening sun on the passes.
+      castShadow: true,
+      jobs: this.terrainJobs,
+    });
+    this.terrain.cache = this.genCache;
+    // (the worker samples the ground while the page builds the roads, once it has made what those wait for)
+    void Promise.resolve(this.roadNetwork).then(() =>
+      this.terrain.request(spawn.position, OPEN_GROUND),
+    );
+
     progress(0.15, 'Road');
     await paint();
     // The bar creeps towards the terrain step (the job's length is not known up front).
@@ -683,19 +726,6 @@ export class RallyGame {
     road.add(this.farRoads.group);
     await frame();
 
-    const spawn = this.world.spawn(this.opts.spawn);
-    this.terrain = new TerrainRenderer(this.world, {
-      viewDistance: q.viewDistance,
-      lodDistances: TERRAIN_LODS.map((d) => d * q.lodScale) as [
-        number,
-        number,
-        number,
-      ],
-      // Hills shade the valleys (both shadow maps): the low morning / evening sun on the passes.
-      castShadow: true,
-      jobs: this.terrainJobs,
-    });
-    this.terrain.cache = this.genCache;
     this.scene.add(this.terrain.group);
     // Far land beyond the streamed terrain (real maps): a backdrop drawn behind everything, ~2 draws.
     if (map.horizon) {
@@ -711,6 +741,8 @@ export class RallyGame {
     setTerrainDetail(q.name === 'high' ? 45 : q.name === 'medium' ? 20 : 0);
     progress(0.3, 'Terrain');
     await this.genCache.wait();
+    // (this stage's chunks are on the disk: nothing left to place)
+    if (this.world.scatter.cache?.holds('s')) this.placed?.close();
     // Load everything near the start synchronously-ish (time sliced).
     for (let i = 0; i < 400; i++) {
       const done = this.terrain.update(spawn.position, 40);
@@ -718,12 +750,13 @@ export class RallyGame {
         0.3 + 0.45 * Math.min(1, i / 30),
         `Terrain (${this.terrain.chunkCount} chunks)`,
       );
+      if (done || this.terrain.ready(OPEN_GROUND)) break;
       await frame();
-      if (done) break;
     }
 
     progress(0.8, 'Vegetation & props');
     await paint();
+    if (this.placed) await this.placeRest(this.placed);
     this.streamer = new InstanceStreamer(this.world, {
       lodScale: q.lodScale * OBJECT_DISTANCE[this.opts.settings.objectDistance],
       detailDensity: q.detailDensity,
@@ -854,8 +887,10 @@ export class RallyGame {
         q.farShadowExtent,
       );
     setForest(forestColor(this.treeLibrary), forestDistance);
-    this.breakables = new Breakables(this.world.scatter, (x, z) =>
-      this.world.heightAt(x, z),
+    this.breakables = new Breakables(
+      this.world.scatter,
+      (x, z) => this.world.heightAt(x, z),
+      this.world.signs.boards.flatMap((b) => b.stand ?? []),
     );
     await bakeCropCards(this.renderer); // field crop cards (baked once per page)
     await plantSheetsReady(assetIds(this.world)); // the grass / weed / reed atlases
@@ -1099,6 +1134,7 @@ export class RallyGame {
     // Around the camera (as every frame streams), the people close up waited for.
     await this.streamer.loadView(this.camera.position, frame);
     this.streamer.prewarm();
+    this.terrain.update(spawn.position, 40);
     this.trees.updateNow(this.camera, this.rig.steady);
     this.trees.prewarm(this.camera);
     this.placePlants(this.camera);
@@ -1155,6 +1191,13 @@ export class RallyGame {
     for (const o of culled) o.frustumCulled = true;
     this.streamer.settle();
     this.trees.settle();
+    this.placed?.close();
+    // All the ground the worker has sampled by now; what is not there yet has the low-detail ground below.
+    this.terrain.update(spawn.position, 400);
+    for (let i = 0; i < 400 && !this.terrain.ready(OPEN_GROUND, true); i++) {
+      await frame();
+      this.terrain.update(spawn.position, 40);
+    }
     sliceBudget.ms = DRIVE_SLICE_MS;
     // One real frame behind the loading screen: the settled batches' full instance buffers upload now, not in the
     // first frame of the stage, and the canvas shows the real scene (not the warm-up render) when the screen goes.
@@ -1167,6 +1210,18 @@ export class RallyGame {
     this.loadMs = performance.now() - loadStart;
     gpuBackend()?.compileInBackground(true);
     progress(1, 'Ready');
+  }
+
+  /** The load's last chunks: the page places the farthest while the worker does the others. */
+  private async placeRest(placed: PlacedChunks): Promise<void> {
+    let t0 = performance.now();
+    for (let c = placed.help(); c; c = placed.help()) {
+      this.world.scatter.chunk(c[0], c[1]);
+      if (performance.now() - t0 < 40) continue;
+      await frame();
+      t0 = performance.now();
+    }
+    while (placed.busy) await frame();
   }
 
   /** Apply player options; safe to call while driving (pause-menu options). */
@@ -1415,7 +1470,7 @@ export class RallyGame {
     this.tyreMarks?.breakStrips();
     this.resetTyreDust();
     this.rig.snap();
-    this.breakables.reset((inst) => this.streamer.setMatrix(inst, null));
+    this.breakables.reset((inst) => this.drawBreakable(inst, null));
     this.people.reset((inst, m) => this.streamer.setMatrix(inst, m));
     if (this.freeDrive) {
       this.stage.freeDrive();
@@ -1913,7 +1968,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     // The replay draws its own marks and dust from its start (no doubled marks over the run's).
     this.tyreMarks.clear();
     this.resetTyreDust();
-    this.breakables.reset((inst) => this.streamer.setMatrix(inst, null));
+    this.breakables.reset((inst) => this.drawBreakable(inst, null));
     this.hud.el.classList.add('replay');
     this.audio.setPaused(false);
     this.onReplayChange?.(true);
@@ -2322,7 +2377,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     this.input.poll();
     r.advance(dt);
     if (r.jumped && r.wentBack) {
-      this.breakables.reset((inst) => this.streamer.setMatrix(inst, null));
+      this.breakables.reset((inst) => this.drawBreakable(inst, null));
       this.tyreMarks.clear();
       this.resetTyreDust();
     }
@@ -3149,7 +3204,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     });
     // Sturdy breakables (chevrons, sand drums) take a bit of speed off the car; a drum also bursts into sand.
     for (const inst of hits) {
-      const b = getAssetMeta(inst.asset).breakable;
+      const b = breakableOf(inst);
       if (b?.slow) v.velocity.multiplyScalar(b.slow);
       if (b?.burst === 'sand')
         emitSandBurst(
@@ -3177,7 +3232,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         this.opts.quality.particles / 2000,
       );
     }
-    this.breakables.update(dt, (inst, m) => this.streamer.setMatrix(inst, m));
+    this.breakables.update(dt, (inst, m) => this.drawBreakable(inst, m));
+  }
+
+  /** A moved breakable's matrix (null = standing again): a split board's own mesh, else the streamed instance. */
+  private drawBreakable(inst: ScatterInstance, m: Matrix4 | null): void {
+    if (!moveBoard(inst, m)) this.streamer.setMatrix(inst, m);
   }
 
   /**

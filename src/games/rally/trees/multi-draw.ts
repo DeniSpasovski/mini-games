@@ -10,7 +10,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { isGpu } from '../engine/gpu/switch';
-import { MULTI_DRAW_EXT, TREE_MULTI_DRAWS, treeUniforms } from './materials';
+import { multiDrawExt, TREE_MULTI_DRAWS, treeUniforms } from './materials';
 
 /**
  * One draw call per tree material and part (trees/draw.ts): every variant's batch of that part is a sub-draw of ONE
@@ -452,7 +452,7 @@ export class MultiDraw {
       this.geo.geometry.index!.array.BYTES_PER_ELEMENT === 4
         ? gl.UNSIGNED_INT
         : gl.UNSIGNED_SHORT;
-    const ext = MULTI_DRAW_EXT ? multiDraw(renderer) : null;
+    const ext = multiDrawExt() ? multiDraw(renderer) : null;
     const max = TREE_MULTI_DRAWS * 4;
     for (let k = 0; k < n; k += max) {
       const m = Math.min(max, n - k);

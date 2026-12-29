@@ -54,6 +54,8 @@ export const testMap: MapDef = {
         'Short forest gravel stage with fast sweepers, S-bends, a hairpin, a crest jump and a flat pad for testing cars.',
       // The road runs 160 m before the start line (a straight run-up with the parc fermé beside it).
       timing: { start: 160, finishFromEnd: 175, splits: 2 },
+      // Its gravel runs on past the road edge (a wide shoulder): the split boards stand further out than elsewhere.
+      boardGap: 1,
       cornerFans: { every: 40, chance: 0.6, from: 180 },
       servicePark: TEST_PARK,
     },
