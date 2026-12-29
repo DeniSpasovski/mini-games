@@ -98,6 +98,7 @@ import {
   aerialwayLayout,
   cabinPose,
 } from '../../src/games/rally/world/aerialway';
+import { lowerBeamSpan } from '../../src/games/rally/world/barrier-mesh';
 import { newRoadQuery } from '../../src/games/rally/world/road';
 import { setbackAt } from '../../src/games/rally/world/scatter';
 import {
@@ -186,6 +187,18 @@ describe('vodno stage', () => {
         expect(b.rule.offset).toBe(a.rule.offset);
       }
     }
+  });
+
+  test('where a single rail turns two-tier, the lower beam runs on to a post', () => {
+    const join = stageAlong(3715);
+    const run = world.barrierRuns.find(
+      (r) => r.rule.tiers === 2 && Math.abs(r.from - join) < 1,
+    )!;
+    const [from] = lowerBeamSpan(run, world.barrierRuns);
+    // (posts stand every 2 m of the road's metres)
+    const post = Math.floor(run.from / 2) * 2;
+    expect(from).toBeLessThan(post);
+    expect(post - from).toBeLessThan(0.3);
   });
 
   test('the landmarks stand on the ridge: cross, mast, cable car', () => {
