@@ -493,7 +493,7 @@
     "power": 1.2
   },
   "tailLamp": {
-    "$comment": "glb-tail-lamp.py: the real lamp's inner parts between the model's own cover and its own dish, after photos of the car and of the open lamp: clear windows from the bend to the back with the amber indicator and the reversing bulb, black pockets beside them, below them the position light (outer pair) and the brake light (inner pair)",
+    "$comment": "glb-tail-lamp.py: the real lamp's inner parts between the model's own cover and its own dish, after photos of the car and of the open lamp: clear windows round the bend with the amber indicator and the reversing bulb, their chambers open to the side beside them, below them the position light (outer pair) and the brake light (inner pair)",
     "bowl": { "node": "Phares_Phares_0", "z": [-3, 0] },
     "cover": {
       "node": "Vitre_Vitre_0",
@@ -518,29 +518,21 @@
       [-0.03, -0.082],
       [-0.093, -0.078]
     ],
-    "pockets": [
-      [
-        [-0.0085, -0.0495],
-        [0.0123, -0.0018],
-        [-0.0028, 0.0048],
-        [-0.0236, -0.0429]
-      ],
-      [
-        [0.0363, 0.0478],
-        [0.055, 0.0909],
-        [0.0417, 0.0967],
-        [0.023, 0.0536]
-      ]
-    ],
     "chambers": [
       {
         "outline": [
-          [0.04, 0.0375],
+          [0.0308, 0.0395],
           [0.083, 0.03],
           [0.103, 0.1],
           [0.105, 0.127],
-          [0.092, 0.145],
-          [0.084, 0.139]
+          [0.09, 0.1455],
+          [0.0765, 0.1385]
+        ],
+        "side": [
+          [0.03, 0.052],
+          [0.0485, 0.092],
+          [0.036, 0.0975],
+          [0.0175, 0.0575]
         ],
         "clear": true,
         "tint": [0.36, 0.32, 0.25],
@@ -550,10 +542,16 @@
       },
       {
         "outline": [
-          [0.0335, 0.028],
+          [0.0245, 0.0295],
           [0.078, 0.021],
           [0.049, -0.056],
-          [-0.004, -0.058]
+          [-0.0132, -0.054]
+        ],
+        "side": [
+          [-0.016, -0.046],
+          [0.0075, 0.006],
+          [-0.009, 0.013],
+          [-0.0325, -0.039]
         ],
         "clear": true,
         "tint": [0.36, 0.32, 0.25],

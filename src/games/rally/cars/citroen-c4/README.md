@@ -3,7 +3,7 @@
 A 2007 World Rally Car from a **CC BY Sketchfab model**: the model's body, its **cockpit (seats, dash, roll cage) kept and visible
 through the see-through glass**, its own 15-spoke rim **de-cambered and centred on the hub**, its own headlamps (the model's reflector
 bowls and texture, shaded and polished) behind a clear cover, its own tail lamps
-(frame, faceted bowls, bulbs and pockets between the model's own dish and its cover in red), a wire mesh in the lower opening,
+(frame, faceted bowls and bulbs between the model's own dish and its cover in red), a wire mesh in the lower opening,
 and our own livery in the real car's shades (dark crimson, navy, gold): navy nose, fenders and front half of the doors (a straight split leaning back, from the sill to just in
 front of the B pillar) with a yellow disc on the rear of the fender / front of the door (flat-cut under the window), a red piece at the
 front end of the hood under a thin white line, running straight down the nose 3 cm inside the headlamps, red body behind the split, navy rear bumper with white-lined diagonals (seen from

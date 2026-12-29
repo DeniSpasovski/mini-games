@@ -2741,22 +2741,21 @@ const BUILDERS: Record<PartName, () => Material> = {
   // LED strips are bright: by day the brake reads over a sunlit lens (night keeps RED_NIGHT).
   tailled: () => tailLed(0xff0000, 0.3, 2.2, RED_NIGHT),
   /**
-   * Inside of a tail lamp (glb-tail-lamp.py): the model's own dish, silver frame, faceted bowls and bulbs. The position light: soft,
-   * the same with the brake down. The red is the cover's (`tailred`).
+   * Inside of a tail lamp (glb-tail-lamp.py): the model's own dish, silver frame, faceted bowls and bulbs. The position light, the
+   * same with the brake down. The red is the cover's (`tailred`).
    */
   tailbowl: () => {
     const m = lampInside();
-    const night = { idle: 0.11, on: 0.11, day: { idle: 0.5, on: 0.5 } };
+    const night = { idle: 0.14, on: 0.14, day: { idle: 0.6, on: 0.6 } };
     lamp(m, 0, bulbLevels(1), night);
     m.userData.brakeLamp.reverseColor = 0xfff6ea;
     m.userData.brakeLamp.reverseOn = 0.9;
     return m;
   },
-  /** The brake light's bowls and bulbs in the same lamp: dark until the pedal. */
+  /** The brake light's bowls and bulbs in the same lamp: as dim as the position light beside them until the pedal. */
   brakebowl: () => {
-    const m = lamp(lampInside(), 1.6, undefined, { idle: 0, on: 0.48 });
-    m.userData.brakeLamp.brakeOnly = true;
-    return m;
+    const day = { idle: 0.6, on: 2.8 };
+    return lamp(lampInside(), 2.4, undefined, { idle: 0.14, on: 1, day });
   },
   /** Red cover over `tailbowl`: a filter, only red light comes through it either way. */
   tailred: () =>

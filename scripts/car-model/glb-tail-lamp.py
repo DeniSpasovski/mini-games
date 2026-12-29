@@ -8,7 +8,7 @@ model's shape; the parts of the real lamp go in the 10 to 50 mm between them. Wr
 both lamps in each:
 
 - `tailbowl`: everything inside: the dish as the dark tray, a silver frame with a rounded rim round every opening, chambers
-  with faceted reflector bowls and their bulbs, black pockets.
+  with faceted reflector bowls and their bulbs.
   COLOR_0 = colour and shade (the game has no ambient occlusion on cars), TEXCOORD_1 = (how much of the red bulbs it
   shows, of the reversing bulb).
 - `brakebowl`: the same for the part of a chamber that lights with the brake alone (its `stop` bulbs).
@@ -25,10 +25,10 @@ behind the cover):
       "origin": [x, y, z],
       "frame": [[u, v], ...],              # the silver frame; the tray shows round it
       "bars": {"chamber": 2, "v": [v0, v1], "count": 6, "width": 0.003},   # level ribs in the cover, over that chamber
-      "pockets": [[[u, v], ...], ...],     # black openings in the frame
       "chambers": [{
         "outline": [[u, v], ...],
         "clear": true,                     # a clear window in the red cover
+        "side": [[u, v], ...],             # with it: a second opening of the frame into the same chamber, under the red
         "tint": [r, g, b],                 # shade of its reflector (a smoked one is darker)
         "depth": 0.034, "facet": 0.008,    # of its bowls at the bulb; size of the reflector's facets
         "bulbs": [{"at": [u, v], "color": [r, g, b], "tail": 1}]   # share of the `tail`, `stop` or `reverse` light it gives
@@ -57,7 +57,6 @@ g2s = load('g2s', 'glb-to-parts-stl.py')
 FRAME = 0.006  # metres behind the cover
 BACK = np.array([0, 0, -1.0])  # the way the lamps shine
 DEEPEST = 0.06  # metres: the longest way from the frame to a reflector
-POCKET = 0.005  # deep: the chambers run on behind it
 RIM = 0.005  # width of the rounded rim round an opening
 SKIRT = 0.012  # from an opening outside the frame down to the tray
 BULB = 0.0075  # radius
@@ -221,6 +220,20 @@ def anticlockwise(poly):
     return poly if area > 0 else poly[::-1]
 
 
+def hull(points):
+    """Convex outline round `points`, anticlockwise."""
+    turn = lambda a, b, c: (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+    pts, out = sorted(map(tuple, points)), []
+    for run in (pts, pts[::-1]):
+        half = []
+        for p in run:
+            while len(half) > 1 and turn(half[-2], half[-1], p) <= 0:
+                half.pop()
+            half.append(p)
+        out += half[:-1]
+    return np.array(out, float)
+
+
 def rounded(poly, r):
     """A convex outline with its corners rounded over `r`, anticlockwise."""
     poly = anticlockwise(poly)
@@ -253,10 +266,11 @@ def rows(p, n, color, stop=0.0, white=0.0):
     return np.hstack([p, n, np.zeros((k, 2)), color, wide(stop), wide(white)])
 
 
-def moulding(lamp, poly, profile, place, step=0.012):
+def moulding(lamp, poly, profile, place, flutes=False):
     """Sweep `profile` = [(metres outside the outline, depth(uv), colour), ...] round `poly`, at `place(uv, depth)`; smooth along and across.
 
-    A `step` under 10 mm = fluted walls inside the opening, a flute to two steps."""
+    `flutes` = the ribbed walls of a chamber."""
+    step = 0.005 if flutes else 0.012
     # Points along the outline, the same share of every side on each row of the profile.
     nxt = np.roll(poly, -1, 0)
     steps = [max(1, int(np.ceil(np.linalg.norm(b - a) / step))) for a, b in zip(poly, nxt)]
@@ -275,9 +289,9 @@ def moulding(lamp, poly, profile, place, step=0.012):
         n = -n
     # Deep walls are dim: turned to the viewer they mirror no bright sky at a flat angle.
     for i, (by, _, _) in enumerate(profile):
-        if by < 0:
+        if by < 0 or flutes:
             n[i] = unit(n[i] + 1.5 * BACK)
-            if step < 0.01:
+            if flutes:
                 side = np.where(np.arange(len(n[i])) % 2, 1, -1)[:, None]
                 n[i] = unit(n[i] + 0.5 * side * unit(along[i]))
                 colors[i] = colors[i] * (1 + 0.4 * side)
@@ -339,7 +353,7 @@ def bars(lamp, spec, chamber):
         for i in range(4):
             a, b = (rows(grid[k], n[k], [colors[k]] * 3, 0) for k in (i, i + 1))
             for t in (np.stack([a[:-1], a[1:], b[1:]], 1), np.stack([a[:-1], b[1:], b[:-1]], 1)):
-                t[:, :, 11] = 0.2 * red[:, None]
+                t[:, :, 11] = 0.12 * red[:, None]
                 out.append((t[~brake], t[brake]))
     return [np.concatenate(o) for o in zip(*out)]
 
@@ -359,15 +373,12 @@ def bowls(chamber, lamp, uv):
 def light(chamber, uv):
     """At each point the share of the red and of the reversing light, and whether it is the brake's: that of the nearest bulb's kind."""
     off = np.array([np.linalg.norm(uv - b['at'], axis=1) for b in chamber['bulbs']])
-    kinds = np.array(['stop' in b for b in chamber['bulbs']])
-    brake = kinds[off.argmin(0)]
+    brake = np.array(['stop' in b for b in chamber['bulbs']])[off.argmin(0)]
     red, white = np.zeros(len(uv)), np.zeros(len(uv))
     for b in chamber['bulbs']:
-        share = falloff(uv - b['at'], 0.036 if 'tail' in b else 0.024)
+        share = falloff(uv - b['at'], 0.036 if 'reverse' not in b else 0.024)
         red = np.maximum(red, share * np.where(brake, b.get('stop', 0), b.get('tail', 0)))
         white = np.maximum(white, share * b.get('reverse', 0))
-    if kinds.any() and not kinds.all():  # the soft light fades out towards the brake's
-        red = red * np.where(brake, 1, np.clip((off[kinds].min(0) - off[~kinds].min(0)) / 0.025, 0, 1))
     return red, white, brake
 
 
@@ -525,14 +536,16 @@ def main():
     lamp = Lamp(spec, cover, dish)
 
     chambers = [dict(c, poly=rounded(c['outline'], 0.006)) for c in spec['chambers']]
-    pockets = [rounded(p, 0.003) for p in spec['pockets']]
+    sides = [rounded(c['side'], 0.003) for c in chambers if 'side' in c]
+    for c in chambers:  # what lies behind its openings
+        c['room'] = rounded(hull(c['outline'] + c['side']), 0.006) if 'side' in c else c['poly']
     frame = rounded(spec['frame'], 0.012)
     parts, stop = [], []
 
     # The dish: the tray, dark along the cover's edge, open where a chamber goes through it.
     tray = cut(dish, frame, lamp)[0]
     for c in chambers:
-        tray = cut(tray, grown(c['poly'], SKIRT), lamp)[0]
+        tray = cut(tray, grown(c['room'], SKIRT), lamp)[0]
     tray = refine(tray, 0.03)
     p, n = tray.reshape(-1, 6)[:, :3], unit(tray.reshape(-1, 6)[:, 3:])
     n = np.where((n @ -lamp.view)[:, None] < 0, -n, n)
@@ -543,9 +556,9 @@ def main():
     parts.append(ribs[0])
     stop.append(ribs[1])
 
-    # The frame: the cover's own shape a little deeper, open at the chambers and pockets.
+    # The frame: the cover's own shape a little deeper, open at the chambers.
     sheet = refine(cut(cover, frame, lamp)[1], 0.04)
-    for poly in [grown(c['poly'], RIM) for c in chambers] + [grown(p, 0.0015) for p in pockets]:
+    for poly in [grown(c['poly'], RIM) for c in chambers] + [grown(p, 0.0015) for p in sides]:
         sheet = cut(sheet, poly, lamp)[0]
     flat = sheet.reshape(-1, 6)
     uv = lamp.local(flat[:, :3])[:, :2]
@@ -555,15 +568,11 @@ def main():
     parts.append(moulding(lamp, frame, [
         (by, lambda uv, t=t: lamp.frame(uv) * (1 - t) + lamp.room(uv) * t, [c] * 3) for by, t, c in sill
     ], lamp.at))
-    for poly in pockets:
-        deep = lambda t: lambda uv: np.clip(lamp.frame(uv) + t, 0, np.maximum(lamp.room(uv) - 0.001, lamp.frame(uv)))
+    for poly in sides:
+        lip = lambda t: lambda uv: lamp.frame(uv) + t
         parts.append(moulding(lamp, poly, [
-            (0.0015, lamp.frame, [0.8] * 3), (0.0004, deep(0.0006), [0.7] * 3), (0, deep(0.002), [0.25] * 3),
-            (-0.001, deep(POCKET), [0.02] * 3),
+            (0.0015, lamp.frame, [0.8] * 3), (0.0004, lip(0.0006), [0.75] * 3), (0, lip(0.002), [0.6] * 3), (-0.0002, lip(0.003), [0.3] * 3),
         ], lamp.at))
-        hole = refine(cut(cover, grown(poly, -0.001), lamp)[1], 0.03).reshape(-1, 6)
-        uv = lamp.local(hole[:, :3])[:, :2]
-        parts.append(rows(lamp.at(uv, deep(POCKET)(uv)), unit(hole[:, 3:]), [0.02] * 3).reshape(-1, 3, 13))
 
     red = cover
     for c in chambers:
@@ -576,12 +585,19 @@ def main():
                 (RIM, lamp.frame, [0.8] * 3), (RIM + 0.002, lambda uv: 0.6 * lamp.frame(uv) + 0.4 * lamp.room(uv), [0.6] * 3),
                 (SKIRT, lambda uv: lamp.room(uv) + 0.001, [0.6] * 3),
             ], lamp.at))
-        parts.append(moulding(lamp, c['poly'], [
+        rim = [
             (RIM, lamp.frame, [0.8] * 3), (0.8 * RIM, lift(0.002), [0.95] * 3), (0.5 * RIM, lift(0.003), [1] * 3),
-            (0.2 * RIM, lift(0.0022), [1] * 3), (0, lift(0), lining), (-0.0003, part(0.3), np.array(lining) * 0.7),
-            (-0.0006, part(0.35), np.array(c['tint']) * 0.8), (-0.001, floor, np.array(c['tint']) * 0.5),
-        ], lamp.into, 0.005))
-        floors = reflector(c, lamp, grown(c['poly'], -0.0008))
+            (0.2 * RIM, lift(0.0022), [1] * 3), (0, lift(0), lining), (-0.0003, part(0.12), np.array(lining) * 0.8),
+        ]
+        parts.append(moulding(lamp, c['poly'], rim, lamp.into))
+        walls = moulding(lamp, c['room'], [
+            (0.0006, part(0), np.array(c['tint']) * 0.8), (-0.001, floor, np.array(c['tint']) * 0.5),
+        ], lamp.into, flutes=True)
+        share, _, brake = light(c, lamp.local(walls[:, :, :3])[:, :, :2].mean(1))
+        walls[:, :, 11] = 0.5 * share[:, None]
+        parts.append(walls[~brake])
+        stop.append(walls[brake])
+        floors = reflector(c, lamp, grown(c['room'], -0.0008))
         parts.append(floors[0])
         stop.append(floors[1])
         for b in c['bulbs']:
