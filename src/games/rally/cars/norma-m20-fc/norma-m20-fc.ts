@@ -248,7 +248,7 @@ export const normaM20Fc: CarDef = {
     profile,
     // On the side pod between the open channel behind the front wheel and the outlet ahead of the rear wheel, below the crease
     // along its shoulder: over the red side and the black panel under it.
-    doorBadge: { z: -0.04, y: 0.272, over: ['trim'] },
+    doorBadge: { z: 0.03, y: 0.272, over: ['trim'] },
     gltf: {
       file: 'norma_m20_fc.glb',
       credit: "own model, built in code from the maker's drawings and photos",
@@ -256,7 +256,7 @@ export const normaM20Fc: CarDef = {
       atlas: normaM20FcLivery,
       // The cover over each lamp pocket is clear, and the projector lens under it is the bulb.
       lampParts: { lenscover: 'lensclear' },
-      headBulbs: [[0.7, 0.507, 2.243]],
+      headBulbs: [[0.67, 0.482, 2.272]],
     },
   },
 };

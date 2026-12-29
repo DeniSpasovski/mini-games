@@ -53,7 +53,7 @@ def slope(f, z, h=0.004):
 # to the lower edge, then the wall. (x, y) of each edge along the car.
 knee_x = prof((0.93, 0.15), (0.653, 0.197), (0.3, 0.245), (-0.1, 0.295), (-0.376, 0.33), (-0.6, 0.38), (-0.73, 0.42), (-1.0, 0.44), (-1.75, 0.445))
 knee_y = prof((0.93, 0.33), (0.653, 0.442), (0.3, 0.532), (0.0, 0.586), (-0.376, 0.638), (-0.73, 0.668), (-1.1, 0.7), (-1.45, 0.735), (-1.6, 0.72), (-1.72, 0.665), (-1.84, 0.57))
-low_x = prof((0.93, 0.19), (0.753, 0.228), (0.305, 0.287), (-0.1, 0.355), (-0.4, 0.425), (-0.7, 0.479), (-1.0, 0.495), (-1.75, 0.49))
+low_x = prof((0.93, 0.19), (0.753, 0.228), (0.305, 0.287), (-0.1, 0.355), (-0.4, 0.425), (-0.7, 0.479), (-1.0, 0.495), (-1.75, 0.49), (-1.84, 0.468))
 low_y = prof((0.93, 0.3), (0.753, 0.339), (0.305, 0.463), (-0.1, 0.527), (-0.4, 0.562), (-0.7, 0.59), (-1.2, 0.6), (-1.6, 0.585), (-1.84, 0.5))
 bonnet = prof((0.93, 0.332), (0.763, 0.408), (0.492, 0.507), (0.159, 0.588), (-0.025, 0.63), (-0.264, 0.682), (-0.45, 0.709), (-0.6, 0.717), (-0.75, 0.715), (-1.5, 0.74), (-1.84, 0.57))
 TUB_REAR = -1.75
@@ -251,6 +251,7 @@ cover_side = prof((-1.75, 0.572), (-2.0, 0.564), (-2.4, 0.545), (-2.8, 0.512), (
 cover_top = prof((-1.6, 0.735), (-1.8, 0.735), (-2.1, 0.725), (-2.4, 0.69), (-2.7, 0.64), (-3.0, 0.575), (-3.3, 0.525), (-3.525, 0.49))
 FACET = lin((-3.0, 0.045), (-2.6, 0.058), (-1.75, 0.075))  # plan width of the facet
 FACET_UP = lin((-3.0, 0.036), (-2.4, 0.055), (-1.75, 0.068))
+COVER_FRONT = -1.6  # it starts inside the tub, so the two run into one another without a step
 cheek_on = lin((-2.95, 0.0), (-2.6, 0.75), (-2.2, 1.0))
 
 
@@ -264,7 +265,7 @@ def cover(g):
     top = g.Y - (s + up + 0.004 + swell * smooth(t * 1.35))
     wall = ax - w - 0.06 * (s - g.Y)
     d = inter(0.008, smax(top * 0.8, facet, 0.006), wall)
-    return inter(0.01, d, 0.3 - g.Y, TAIL - g.Z, g.Z - TUB_REAR + 0.04)
+    return inter(0.01, d, 0.3 - g.Y, TAIL - g.Z, g.Z - COVER_FRONT)
 
 
 # On the car's right the deck drops into the exhaust bay between the engine cover and the rear wing (a bare metal heat
@@ -291,8 +292,9 @@ def wall_foot(g):
     return cover_w(g.Z) + 0.012 + 0.014 * smooth((g.Z + 1.88) / 0.05) + 1.3 * cover_gills(g)
 
 
-# Air box, two parts on the centre line behind the head. The base is painted in the livery's line colour: a collar at the roll hoop that sweeps in to a
-# flat-topped ridge, narrowing down the engine cover. The roof is a carbon scoop standing on the front of it.
+# Air box, two parts on the centre line behind the head. The base is painted in the livery's line colour: a collar at the
+# roll hoop that sweeps in to a flat-topped ridge, narrowing down the engine cover. The roof is a carbon scoop standing on
+# the front of it.
 BOX_FRONT = -1.56
 RIDGE_REAR = -2.86
 collar_w = prof((-1.56, 0.3), (-1.75, 0.22), (-1.95, 0.15), (-2.225, 0.106), (-2.61, 0.074), (-2.86, 0.05))
@@ -458,10 +460,10 @@ def tunnels(g):
 # each front wing that runs down its inner side into the lip, and the facet and wall of the engine cover.
 bonnet_edge = lin((0.92, 0.124), (0.683, 0.152), (0.655, 0.199))  # half width of the bonnet's own colour ahead of the knee
 arch_back = lin((0.54, 0.56), (0.6, 0.525), (0.68, 0.455), (0.78, 0.37), (0.86, 0.29), (0.93, 0.21))
-ARCH_TOP = 0.44  # the red under the arch: its top, and by height its inner edge as the angle (degrees) round the wing's nose
+ARCH_TOP = 0.411  # the red under the arch: its top, and by height its inner edge as the angle (degrees) round the wing's nose
 arch_leg = prof((0.28, 40.5), (0.33, 38.0), (0.37, 35.5), (0.41, 31.5), (0.43, 28.0), (0.45, 22.5), (0.48, 12.0), (0.52, 0.0))
 GILLS = (0.076, -2.2, 7, 0.02)  # pitch, first gill z, gills, height
-STRIPE_Z = (-1.785, -3.4)  # the cover stripe: from the roll hoop's foot to the tail
+STRIPE_END = -3.4  # the cover stripe runs from the engine cover's front edge (`cover_split`) to the tail
 GILL_LEN = 0.1  # down the cover's flank, from the facet across the wall
 PIN = 0.0022  # half width of the dark line round the second colour
 
@@ -479,7 +481,7 @@ def accent(g):
     band = inter(0, red - ax, (0.753 - 0.655 * (ax - 0.228) - z) * 0.84, on_nose, g.Y - 0.45, lip_y(ax) - 0.004 - g.Y)
     arch = inter(0, -dome, (arch_back(ax) - z) * 0.8, (wing_in(z) - 0.02) - ax, 0.292 - g.Y)
     in_bay = 0.01 * smooth((-2.24 - z) / 0.05) * smooth((z + 2.95) / 0.05) * (g.X < 0)  # there the wall runs on down into the bay
-    saw = inter(0, (cover_w(z) - FACET(z) - 0.002) - ax, ax - wall_foot(g) - in_bay, 0.33 - g.Y, z - STRIPE_Z[0], STRIPE_Z[1] - z)
+    saw = inter(0, (cover_w(z) - FACET(z) - 0.002) - ax, ax - wall_foot(g) - in_bay, 0.33 - g.Y, z - cover_split(g.Y), STRIPE_END - z)
     return np.minimum(np.minimum(np.minimum(stripe, band), arch), saw)
 
 
@@ -542,7 +544,7 @@ def nose_underside(g):
 # --- head lamps ------------------------------------------------------------------------------------------------------
 # An upright pocket in the middle of the yellow band on the face of each front wing, sunk straight back along the lamp's
 # aim (parts.py puts one round projector and the clear cover in it).
-LAMP_XY = (0.7, 0.512)  # its centre on the face, seen from ahead
+LAMP_XY = (0.67, 0.487)  # its centre on the face, seen from ahead
 LAMP_HALF = (0.052, 0.052, 0.022)  # half width, half height, corner radius, seen from ahead
 LAMP_AIM = (0.0, 0.0995, 0.995)  # the projector's axis: ahead, a few degrees up
 LAMP_UP = (0.0, 0.995, -0.0995)
@@ -566,6 +568,49 @@ def lamp_outline(g, inset=0.0):
     s = (g.Y - LAMP_C[1]) * LAMP_UP[1] + (g.Z - LAMP_C[2]) * LAMP_UP[2]
     qx, qy = np.abs(np.abs(g.X) - LAMP_C[0]) - (hw - r), np.abs(s) - (hh - r)
     return np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r + inset
+
+
+# --- panel gaps ------------------------------------------------------------------------------------------------------
+# The engine cover, the deck and the rear wings lift off in one piece: its front edge runs down the tub's wall behind the
+# roll hoop, across the deck through the latches and down the pod's side, then along the side to the wheel arch. The nose
+# comes off ahead of the cockpit, at its own latches.
+_side_edge = prof((0.06, -1.94), (0.2, -1.9), (0.33, -1.874), (0.43, -1.868), (0.484, -1.868))
+_wall_edge = lin((0.484, -1.868), (0.572, -1.784), (0.62, -1.772))
+
+
+def cover_split(y):
+    """z of the engine cover's front edge by height: one smooth line down the side, a corner in the crease at the deck."""
+    return np.where(y < 0.484, _side_edge(y), _wall_edge(y))
+
+
+
+SIDE_SPLIT = 0.366  # height of the side's joint
+NOSE_SPLIT = -0.345
+# Cross-section of a gap: (distance from its middle, depth). Rolled edges, then straight walls.
+GAP = ((0.0019, 0.009), (0.0022, 0.0024), (0.0025, 0.0014), (0.003, 0.0006), (0.0036, 0.00015), (0.0042, 0.0))
+GAP_DARK = 0.0022
+
+
+def seams(g):
+    """Every gap between two panels: (signed distance from its middle, how much of it is there: 0 .. 1, half the extra width)."""
+    ax = np.abs(g.X)
+
+    def on(*ways):  # each: metres inside a limit; a gap runs out over 4 mm
+        out = 1.0
+        for w in ways:
+            out = np.minimum(out, np.clip(w / 0.004, 0, 1))
+        return out
+
+    lean = np.sqrt(1 + slope(cover_split, g.Y) ** 2)
+    return [
+        ((g.Z - cover_split(g.Y)) / lean, on(ax - 0.4, g.Y - 0.06, 0.64 - g.Y, fairings(g) - 0.003, 0.61 - g.Y), 0),
+        (g.Y - SIDE_SPLIT, on(ax - 0.84, cover_split(SIDE_SPLIT * np.ones(1, np.float32))[0] + 0.004 - g.Z, g.Z + 2.6), 0),
+        (g.Z - NOSE_SPLIT, on(0.5 - ax, g.Y - 0.05), 0),
+    ]
+
+
+def near_gap(g, reach=0.006):
+    return np.any([(np.abs(s) - wide < reach) & (there > 0) for s, there, wide in seams(g)], 0)
 
 
 # --- the lists of ops ------------------------------------------------------------------------------------------------

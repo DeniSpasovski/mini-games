@@ -44,7 +44,7 @@
       "carbon",
       "carbonmatte",
       "gloss",
-      "satin",
+      "heatshield",
       "tailled",
       "bodyline",
       "steel",
@@ -56,6 +56,7 @@
       "lenscover"
     ],
     "exact": ["lamphousing", "headchrome", "headbulb", "lenscover", "steel"],
+    "wrap": { "heatshield": "top" },
     "freeBorders": true,
     "blocks": {
       "size": 0.4,
@@ -68,8 +69,8 @@
           "error": 0.00008
         },
         {
-          "x": [0.62, 0.78],
-          "y": [0.42, 0.6],
+          "x": [0.59, 0.75],
+          "y": [0.4, 0.58],
           "z": [2.15, 2.45],
           "error": 0.00008
         }

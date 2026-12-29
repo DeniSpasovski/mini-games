@@ -25,21 +25,21 @@ from sdfkit import write_stl  # noqa: E402
 AXLE_F = round(0.58 * body.WHEELBASE, 3)
 
 MATERIALS = [
-    'body', 'trim', 'interior', 'mesh', 'carbon', 'carbonmatte', 'gloss', 'satin', 'tailled', 'bodyline', 'steel',
+    'body', 'trim', 'interior', 'mesh', 'carbon', 'carbonmatte', 'gloss', 'heatshield', 'tailled', 'bodyline', 'steel',
     'brakestripred', 'bodyaccent', 'lamphousing', 'headchrome', 'headbulb', 'lenscover',
 ]  # fmt: skip
 # body.py labels -> part. 'bodyaccent' and 'bodyline' are painted too: model.source.json `atlas.flatParts` gives them
 # the livery's second colour, and its line colour (pinstripe, air box base).
 SHELL = {
     body.BODY: 'body', body.DARK: 'trim', body.COCKPIT: 'interior', body.GRILLE: 'mesh', body.ACCENT: 'bodyaccent',
-    body.CARBON: 'carbon', body.LAMP: 'body', body.BLACK: 'trim', body.SHIELD: 'satin', body.LINE: 'bodyline',
+    body.CARBON: 'carbon', body.LAMP: 'body', body.BLACK: 'trim', body.SHIELD: 'heatshield', body.LINE: 'bodyline',
 }  # fmt: skip
 # Off the round millimetres: a flat wall that lies exactly on the grid's points gets notches.
 ORIGIN, FAR = (-0.9713, 0.0206, -3.6011), (0.97, 1.13, 1.04)
 
 
 def build(cell=0.005, shift=True):
-    tris, lab = shell(body.body_ops, ORIGIN, FAR, cell)
+    tris, lab = shell(body.body_ops, ORIGIN, FAR, cell, (body.seams, body.GAP, body.GAP_DARK, body.DARK))
     tris, lab = tris[lab != body.LAMP], lab[lab != body.LAMP]  # the lamp pockets: parts.py lines them
     part = np.array([MATERIALS.index(SHELL[i]) for i in range(len(SHELL))], np.uint16)[lab]
     all_tris, all_parts = [tris], [part]

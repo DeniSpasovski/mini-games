@@ -482,15 +482,16 @@ const prims = MATERIALS.map((name) => ({
   idx: [],
   keys: new Map(),
 }));
-// parts.wrap: { material: 'corner' | 'side' } (or a list = all 'corner').
+// parts.wrap: { material: 'corner' | 'side' | 'top' } (or a list = all 'corner').
 const wrapCfg = cfg.parts?.wrap ?? {};
 const WRAP = Array.isArray(wrapCfg)
   ? Object.fromEntries(wrapCfg.map((n) => [n, 'corner']))
   : wrapCfg;
-/** Part UVs in metres: box projection; wrap parts: u round the car's corner, or along the side. */
+/** Part UVs in metres: box projection; wrap parts: u round the car's corner, along the side, or seen from above. */
 const partUv = (name, [x, y, z], t) => {
   if (WRAP[name] === 'corner') return [Math.abs(x) - Math.abs(z), y];
   if (WRAP[name] === 'side') return [z, y];
+  if (WRAP[name] === 'top') return [x, z];
   const ax = Math.abs(fn[t * 3]);
   const ay = Math.abs(fn[t * 3 + 1]);
   const az = Math.abs(fn[t * 3 + 2]);
