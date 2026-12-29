@@ -415,6 +415,8 @@ const SRC_SIZE = 512;
  */
 const RUNNING_BODY = new Set(['subie_22b_lamps.png']);
 const RUNNING_BODY_NIGHT: LampNight = { idle: 0.2, on: 0.6 };
+/** Tail sheets with paler patches in the red lens: they light up with it, or they show as dark blots in the lit lamp. */
+const PALE_LENS = new Set(['citroen_c4_lamps.png']);
 /**
  * Tail sheets photographed with dark specks / a dark blot inside the lit lens: an unlit pixel with lit ones within
  * `HOLE_REACH` px in all four directions glows like them (`fillHoles`), else it shows as a black hole in the lit lamp.
@@ -653,6 +655,8 @@ function srcPart(name: string): Material {
   const reverseGlow = kind === 'tail' ? blank('#000') : undefined;
   const running = kind === 'tail' && RUNNING_BODY.has(file);
   const clear = kind === 'tail' && CLEAR_INTERIOR.has(file);
+  const redLens = (r: number, gr: number, b: number): boolean =>
+    strongRed(r, gr) || (PALE_LENS.has(file) && paleRed(r, gr, b));
   // Any other tail sheet: the deep red lens glows, its bulb / LED hot spots (the pale pink parts of the photo
   // the sheet was made from) at full, and the running light is the hot spots alone.
   const split = kind === 'tail' && !running && !clear;
@@ -726,7 +730,7 @@ function srcPart(name: string): Material {
         paint(
           glow,
           (r, gr, b, n) =>
-            strongRed(r, gr)
+            redLens(r, gr, b)
               ? 1
               : (running && paleRed(r, gr, b)) || hotSpot(n)
                 ? 1
@@ -743,7 +747,7 @@ function srcPart(name: string): Material {
             idleGlow,
             (r, gr, b, n) =>
               split
-                ? strongRed(r, gr)
+                ? redLens(r, gr, b)
                   ? IDLE_LENS_SRGB
                   : hotSpot(n)
                     ? 1

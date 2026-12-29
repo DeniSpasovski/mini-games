@@ -521,6 +521,76 @@ const triangles = (polys) => {
   return out;
 };
 
+/** Corners closer together than this are one point, and a corner this close to another face's edge lies on it. */
+const SAME = 6e-5;
+/** Give every corner that nearly meets another the very same position, and split the edges other corners lie on: else pinholes
+ * show between the faces. */
+function stitch(polys, others) {
+  const size = 0.02;
+  const cells = new Map();
+  const cellAt = (p) => p.map((v) => Math.floor(v / size));
+  const near = (p) => {
+    const found = [];
+    const [lo, hi] = [-SAME, SAME].map((d) => cellAt(p.map((v) => v + d)));
+    for (let x = lo[0]; x <= hi[0]; x++)
+      for (let y = lo[1]; y <= hi[1]; y++)
+        for (let z = lo[2]; z <= hi[2]; z++)
+          found.push(...(cells.get(`${x},${y},${z}`) ?? []));
+    return found;
+  };
+  const snap = (c) => {
+    let p = near(c.p).find((q) => Math.hypot(...sub(q, c.p)) < SAME);
+    if (!p) {
+      p = c.p;
+      const key = cellAt(p).join();
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(p);
+    }
+    return { ...c, p };
+  };
+  const snapped = polys.map((poly) => poly.map(snap));
+  others.forEach((poly, i) => (others[i] = poly.map(snap)));
+  return snapped.flatMap((poly) => {
+    const ring = poly.flatMap((a, i) => {
+      const b = poly[(i + 1) % poly.length];
+      const along = sub(b.p, a.p);
+      const length = Math.hypot(...along);
+      const on = new Map();
+      const steps = Math.ceil(length / (size / 4));
+      const seen = new Set();
+      for (let k = 0; k <= steps; k++) {
+        const cell = cellAt(mix(a.p, b.p, k / steps));
+        for (let n = 0; n < 27; n++) {
+          const key = [n % 3, ((n / 3) | 0) % 3, (n / 9) | 0]
+            .map((d, j) => cell[j] + d - 1)
+            .join();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          for (const p of cells.get(key) ?? []) {
+            const t = dot(sub(p, a.p), along) / length ** 2;
+            if (t * length < SAME || (1 - t) * length < SAME) continue;
+            if (Math.hypot(...sub(p, mix(a.p, b.p, t))) < SAME) on.set(p, t);
+          }
+        }
+      }
+      return [
+        a,
+        ...[...on]
+          .sort((x, y) => x[1] - y[1])
+          .map(([p, t]) => ({ ...lerp(a, b, t), p })),
+      ];
+    });
+    if (ring.length === poly.length) return [poly];
+    // Fanned from its middle: from a corner, faces along a split edge would be flat.
+    const mean = (name) =>
+      poly[0][name].map(
+        (_, k) => poly.reduce((sum, c) => sum + c[name][k], 0) / poly.length,
+      );
+    const centre = { p: mean('p'), uv: mean('uv'), n: mean('n') };
+    return ring.map((c, i) => [centre, c, ring[(i + 1) % ring.length]]);
+  });
+}
+
 /** The path with its corners (over 20 degrees) rounded by `r`. */
 function rounded(path, r) {
   if (!r) return path;
@@ -589,7 +659,8 @@ let polys = polygons(soup(body));
 const rolled = [];
 const dark = [];
 for (const seam of seams) polys = splitPanels(polys, seam, rolled, dark);
-Object.assign(body, weld(triangles(polys.concat(rolled))), { open: undefined });
+polys = stitch(polys.concat(rolled), dark);
+Object.assign(body, weld(triangles(polys)), { open: undefined });
 const material = json.materials.push({ name: 'recess' }) - 1;
 prims.push({ name: 'recess', material, ...weld(triangles(dark)) });
 
