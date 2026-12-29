@@ -22,6 +22,8 @@ import {
   mainRoadZ,
   nearPolygon,
   OLD_TREES,
+  parkLevel,
+  ROAD_SIDE,
   streetAt,
 } from '../../src/games/rally/maps/petralica/ginovci/layout';
 import { ginovciLandmark } from '../../src/games/rally/maps/petralica/ginovci';
@@ -134,6 +136,18 @@ describe('petralica features', () => {
     const step =
       world.gen.height(ax, az + 0.5) - world.gen.height(ax, az - 0.5);
     expect(step).toBeGreaterThan(0.25);
+  });
+
+  test("the park's railing is as high all along as it is drawn", () => {
+    const [a, b] = ROAD_SIDE;
+    const solids = ginovciLandmark.colliders!(world.analytic);
+    for (const t of [0.05, 0.5, 0.95]) {
+      const [x, z] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      const rail = solids.find(
+        (c) => c.kind === 'box' && Math.hypot(c.x - x, c.z - z) < 1.1,
+      )!;
+      expect(Math.abs(rail.y + rail.h - parkLevel(x) - 0.8)).toBeLessThan(0.1);
+    }
   });
 
   test('nothing grows on the yard or in the fountain; the tent has its place', () => {

@@ -670,7 +670,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   }
   yield;
 
-  // The junction: lay-by, the lot, the market's front, the long house's walk, the green with its rail and paths, the yard.
+  // The junction: lay-by, the lot, the market's front, the long house's walk, the yard.
   const j = frame(-1340, 3868);
   j.polygon('patchConcrete', v2(SHOP_WALK), 0.05, '#d6d2c8', { lift, step: 2 });
   frame(YARD[0][0], YARD[0][1]).polygon('concrete', v2(YARD), 0.04, '#d8d4ca', {

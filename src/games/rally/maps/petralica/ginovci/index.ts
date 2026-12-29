@@ -171,7 +171,8 @@ export const ginovciLandmark: Landmark = {
   replaces: (b) => REPLACED.has(b.id),
 
   surfaceAt: (x, z) =>
-    nearJunction(x, z) && ASPHALT.some((p) => nearPolygon(p, x, z, 0))
+    nearJunction(x, z) &&
+    [...ASPHALT, DRIVE].some((p) => nearPolygon(p, x, z, 0))
       ? 'tarmac'
       : undefined,
 
@@ -265,19 +266,28 @@ export const ginovciLandmark: Landmark = {
     ) => {
       for (let i = 1; i < line.length; i++) {
         const [a, b] = [line[i - 1], line[i]];
-        const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        const hx = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
-        out.push({
-          kind: 'box',
-          x,
-          z,
-          y: Math.min(level(...a), level(...b)) - 1,
-          h: h + 1 + Math.abs(level(...a) - level(...b)) / 2,
-          hx,
-          hz: 0.15,
-          rot: -Math.atan2(b[1] - a[1], b[0] - a[0]),
-          r: Math.hypot(hx, 0.15),
-        });
+        const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+        const length = Math.hypot(dx, dz);
+        // (flat boxes: short ones, to go down with the ground)
+        const n = Math.ceil(length / 2);
+        for (let k = 0; k < n; k++) {
+          const at = (t: number): P => [a[0] + dx * t, a[1] + dz * t];
+          const [x, z] = at((k + 0.5) / n);
+          const ends = [level(...at(k / n)), level(...at((k + 1) / n))];
+          const y = Math.min(...ends) - 1;
+          const hx = length / n / 2;
+          out.push({
+            kind: 'box',
+            x,
+            z,
+            y,
+            h: (ends[0] + ends[1]) / 2 + h - y,
+            hx,
+            hz: 0.15,
+            rot: -Math.atan2(dz, dx),
+            r: Math.hypot(hx, 0.15),
+          });
+        }
       }
     };
     wall(CANAL_YARD, yardLevel, 1.05);
