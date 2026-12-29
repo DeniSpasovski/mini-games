@@ -163,6 +163,7 @@ Worked example: `cars/fiesta/`.
   (`CarModel.recessMaterial`). Check every line's ends up close, both sides, on white and on race paint (`cars/citroen-c4/`).
 - **Cabin borrowed from another model**: clip it to the shell by every corner of a triangle, not its middle, with extra margin at the hatch
   pillars and round the wheel wells. Source seats may lack a cushion.
+- **Pale block inside a wheel arch**: a cage foot, floor or bulkhead of a code-built cabin sits in the wheel well; keep them inboard of the wheels.
 - **Too many draw calls**: each material is a draw, plus one per shadow pass. Give cabin pieces of the same look one part name (`cabin` with
   `swatchUv` colours, `cars/bimmer-gt2/`); a new interior or lens part goes into `NO_SHADOW_PARTS` (`car-model.ts`).
 - **Too many triangles**: `glb-drop-hidden.py <model.source.json>` as the last step removes what no outside view reaches. Do that before
