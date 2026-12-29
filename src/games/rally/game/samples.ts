@@ -15,7 +15,13 @@ import gravel from '../assets/sounds/gravel-roll.mp3';
 import murmur from '../assets/sounds/crowd-murmur.mp3';
 import pasture from '../assets/sounds/ambience-pasture.mp3';
 import scrape from '../assets/sounds/scrape.mp3';
+import slide from '../assets/sounds/gravel-slide.mp3';
+import spin from '../assets/sounds/gravel-spin.mp3';
 import splash from '../assets/sounds/splash.mp3';
+import squeal from '../assets/sounds/tyre-squeal.mp3';
+import stone1 from '../assets/sounds/stone-1.mp3';
+import stone2 from '../assets/sounds/stone-2.mp3';
+import stone3 from '../assets/sounds/stone-3.mp3';
 import summer from '../assets/sounds/ambience-summer.mp3';
 import wiper from '../assets/sounds/wiper.mp3';
 
@@ -31,7 +37,13 @@ const FILES = {
   city: { url: city, loop: 30 },
   murmur: { url: murmur, loop: 30 },
   gravel: { url: gravel, loop: 10 },
+  squeal: { url: squeal, loop: 5 },
+  slide: { url: slide, loop: 4 },
+  spin: { url: spin, loop: 4 },
   scrape: { url: scrape, loop: 4 },
+  stone1: { url: stone1, loop: 0 },
+  stone2: { url: stone2, loop: 0 },
+  stone3: { url: stone3, loop: 0 },
   applause: { url: applause, loop: 0 },
   cheer1: { url: cheer1, loop: 0 },
   cheer2: { url: cheer2, loop: 0 },

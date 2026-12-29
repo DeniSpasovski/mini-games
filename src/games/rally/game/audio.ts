@@ -1,6 +1,7 @@
 import { EventAudio, type SoundEvents } from './event-audio';
 import { Samples } from './samples';
 import { SceneAudio, type SceneSound } from './scene-audio';
+import { NO_SLIDE, TyreAudio } from './tyre-audio';
 import { Quaternion, Vector3 } from 'three';
 import { isMutedByUrl } from '../../../shared/mute-param';
 import { Rng } from '../../../shared/rng';
@@ -249,6 +250,15 @@ const SLIDE_SOUND: Record<
   },
 };
 
+/** Surfaces of loose stones: the gravel recordings play here (not on snow, mud or grass, which crunch too). */
+const STONY: SurfaceId[] = [
+  'gravel',
+  'gravel_loose',
+  'dirt',
+  'rock',
+  'tarmac_gravel',
+];
+
 /**
  * Where the listener is: behind the car, far behind (duller) or on board (a cabin). The positional sources already make
  * the engine bay and tyres louder on board and the tips quieter far behind; these only shade that.
@@ -358,6 +368,8 @@ export interface WheelSound {
   surface: SurfaceId;
   /** Sliding speed of the contact patch (m/s). */
   slide: number;
+  /** How much faster than the car the wheel turns (m/s): wheelspin. */
+  spin?: number;
   /** Suspension compression (m) and penetration past full bump (m, > 0 = on the bump stop). */
   compression: number;
   bumpStop: number;
@@ -515,6 +527,7 @@ export class CarAudio {
   /** The recorded surroundings, and the crashes, scrapes, water, wipers and beeps. */
   private scene?: SceneAudio;
   private events?: EventAudio;
+  private recordedTyres?: TyreAudio;
   private enclosure = 0;
   /** Doppler factor (eased) from how fast the exhaust moves away from the camera. */
   private doppler = 1;
@@ -1015,6 +1028,7 @@ export class CarAudio {
     }
     const slideBus = ctx.createGain();
     for (const s of this.slideSide) slideBus.connect(s);
+    this.recordedTyres = new TyreAudio(samples, slideBus);
 
     // Slide on loose ground: grainy scrub (noise broken into random pops, so it crackles
     // like stones being ploughed instead of hissing) plus a low rumble of the tyre pushing a wedge.
@@ -1146,20 +1160,27 @@ export class CarAudio {
 
   /** A replay export loads the recordings before it renders. */
   async prepareScene(scenes: SceneSound[]): Promise<void> {
-    await Promise.all([this.scene?.prepare(scenes), this.events?.prepare()]);
+    await Promise.all([
+      this.scene?.prepare(scenes),
+      this.events?.prepare(),
+      this.recordedTyres?.prepare(),
+    ]);
+  }
+
+  /** 0..1 loose stones under the wheels. */
+  private stones(s: CarSoundFrame): number {
+    let crunch = 0;
+    for (const id of STONY)
+      crunch += ROLL_SOUND[id].crunch * (s.surfaces[id] ?? 0);
+    return Math.min(1, crunch);
   }
 
   private sceneUpdate(s: CarSoundFrame, t: number): void {
-    let crunch = 0;
-    for (const id in s.surfaces)
-      crunch +=
-        (ROLL_SOUND[id as SurfaceId]?.crunch ?? 0) *
-        (s.surfaces[id as SurfaceId] ?? 0);
     this.scene!.update(
       s.scene!,
       {
         speed: s.speed,
-        crunch,
+        crunch: this.stones(s),
         rain: this.rain,
         enclosure: this.enclosure,
       },
@@ -1426,8 +1447,15 @@ export class CarAudio {
       this.whistleBand!.frequency.setTargetAtTime(pitch, t, 0.05);
       // A road car's airbox and intake silencer muffle the compressor; a rally car's open intake does not.
       const airbox = snd.cabin === 'road' ? 0.4 : 1;
+      const outside = lis.cabin > 0 ? 1 : (snd.turbo.whistle ?? 1);
       const whistle =
-        sh * sh * (0.35 + 0.65 * flow) * airbox * lis.intake * lis.all;
+        outside *
+        sh *
+        sh *
+        (0.35 + 0.65 * flow) *
+        airbox *
+        lis.intake *
+        lis.all;
       this.whistleGain!.gain.setTargetAtTime(whistle * 0.004, t, 0.05);
       // A Q 18 band keeps ~1% of the noise power: x 0.25 sits it just under a pure tone of the same gain.
       this.whistleBandGain!.gain.setTargetAtTime(whistle * 0.25, t, 0.05);
@@ -1547,8 +1575,10 @@ export class CarAudio {
     // Which side the slide is on (frame.wheels): the scrub pans to the sliding tyres.
     let sl = 0;
     let sr = 0;
+    let spin = 0;
     for (const w of s.wheels ?? []) {
       if (!w.contact) continue;
+      spin = Math.max(spin, w.spin ?? 0);
       if (w.left) sl = Math.max(sl, w.slide);
       else sr = Math.max(sr, w.slide);
     }
@@ -1558,8 +1588,38 @@ export class CarAudio {
     const slide = s.slide;
     const over = Math.max(0, slide - 1.5);
     const grip = Math.min(1, over / 6);
+    const locked =
+      Math.min(1, Math.max(0, s.lock - 0.06) / 0.2) * Math.min(1, speed / 2);
+    // The recordings: a spinning wheel throws stones back even at a standstill, a sliding one ploughs through them.
+    const stones = this.stones(s);
+    const spinning = Math.min(1, Math.max(0, spin - 0.8) / 5);
+    const synth =
+      s.scene?.tyres === false
+        ? this.recordedTyres!.update(NO_SLIDE, t)
+        : this.recordedTyres!.update(
+            {
+              squeal:
+                Math.min(1, p.squeal) *
+                Math.max(
+                  Math.min(1, Math.max(0, slide - 3) / 7) *
+                    Math.min(1, speed / 6),
+                  locked,
+                ),
+              slide:
+                stones *
+                Math.max(grip * Math.min(1, speed / 4), locked) *
+                (1 - 0.7 * spinning),
+              spin: stones * spinning,
+              fast: Math.max(slide, spin),
+            },
+            t,
+          );
+    if (s.scene?.tyres === false) synth.squeal = synth.slide = 1;
     this.scrubGain!.gain.setTargetAtTime(
-      Math.min(0.45, over * 0.07) * p.scrub * Math.min(1, speed / 4),
+      Math.min(0.45, over * 0.07) *
+        p.scrub *
+        Math.min(1, speed / 4) *
+        (1 - stones * (1 - synth.slide)),
       t,
       0.06,
     );
@@ -1573,15 +1633,14 @@ export class CarAudio {
     this.squealGain!.gain.setTargetAtTime(
       Math.min(0.16, Math.max(0, slide - 3) * 0.024) *
         p.squeal *
-        Math.min(1, speed / 6),
+        Math.min(1, speed / 6) *
+        synth.squeal,
       t,
       0.05,
     );
     this.squealFilter!.Q.setTargetAtTime(10 + grip * 8, t, 0.1);
-    const locked =
-      Math.min(1, Math.max(0, s.lock - 0.06) / 0.2) * Math.min(1, speed / 2);
     this.lockSquealGain!.gain.setTargetAtTime(
-      locked * 0.22 * Math.min(1, p.squeal),
+      locked * 0.22 * Math.min(1, p.squeal) * synth.squeal,
       t,
       0.04,
     );
@@ -1594,7 +1653,8 @@ export class CarAudio {
     // Stones thrown up by the tyres: ticks off the underbody and arches, more on loose ground and in slides.
     const stoneRate =
       Math.min(1, speed / 25) * s.loose * (6 + 14 * Math.min(1, over / 6));
-    if (Math.random() < stoneRate * dt) this.stone(0.4 + 0.6 * Math.random());
+    if (Math.random() < stoneRate * dt)
+      this.stone(0.4 + 0.6 * Math.random(), s.scene?.tyres !== false);
     const hit = s.impact > 3000 ? Math.min(1, s.impact / 20000) : 0;
     if (hit > 0) this.thump(hit);
     if (s.events && !this.muted)
@@ -2039,7 +2099,7 @@ export class CarAudio {
    * One stone hit: a few ms noise tick plus (now and then) a short tink, random pitch and side. Inside the cabin
    * it is duller but not quieter: the stones hit the floor pan and arches right under the crew.
    */
-  private stone(level: number): void {
+  private stone(level: number, recorded: boolean): void {
     const ctx = this.ctx!;
     const t = ctx.currentTime;
     const lis = this.listener;
@@ -2047,6 +2107,11 @@ export class CarAudio {
     const pan = ctx.createStereoPanner();
     pan.pan.value = Math.random() * 1.6 - 0.8;
     pan.connect(this.mix!);
+    if (
+      recorded &&
+      this.recordedTyres!.stone(level * inside, pan, 9000 - 5000 * lis.cabin)
+    )
+      return;
     const f = ctx.createBiquadFilter();
     f.type = 'bandpass';
     f.frequency.value = (1800 + Math.random() * 3200) * (1 - 0.4 * lis.cabin);

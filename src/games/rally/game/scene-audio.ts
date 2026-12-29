@@ -19,8 +19,8 @@ export interface SceneSound {
   ambience?: AmbienceKind;
   /** How much crowd each ear hears, 0..1 (`world/crowd-sound.ts`). */
   crowd?: { left: number; right: number };
-  /** False: leave out the recorded gravel (the car viewer's switch, to compare with the synth alone). */
-  gravel?: boolean;
+  /** False: leave out the recorded tyres (the car viewer's switch, to compare with the synth alone). */
+  tyres?: boolean;
 }
 
 /**
@@ -101,7 +101,7 @@ export class SceneAudio {
     this.crowd(scene.crowd?.left ?? 0, scene.crowd?.right ?? 0, speed, t);
 
     const roll =
-      scene.gravel === false
+      scene.tyres === false
         ? 0
         : GRAVEL_GAIN * Math.min(1, speed / 25) * Math.min(1, drive.crunch);
     const g = this.drive('gravel', roll, t, 0.08);

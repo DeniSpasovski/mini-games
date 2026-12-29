@@ -1089,7 +1089,7 @@ The car is synthesised (Web Audio), tuned per car by `CarDef.sound` (`CarSoundDe
 - **Surroundings**: open-air reverb (`openAirImpulse`), more near trees; an echo per side off a bank or
   wall within 18 m (`RallyGame.probeSoundWalls`, only on height chunks already built).
 - **Recorded** (`game/samples.ts`, cut by `scripts/rally/sounds.py`): `scene-audio.ts` = background (`MapDef.ambience`), spectators
-  (`world/crowd-sound.ts`), gravel; `event-audio.ts` = crash, scrape (`Vehicle.touching`), splash, wipers, and synth beeps and signs.
+  (`world/crowd-sound.ts`), gravel roll; `tyre-audio.ts` = squeal, slide, wheelspin, stones over a quieter synth; `event-audio.ts` = crash, scrape (`Vehicle.touching`), splash, wipers, and synth beeps and signs.
 - **Tunnels**: `World.tunnelAt` -> `setEnclosure`. On a v2
   map: the bore over the car (`NetField.boreAt`) or another road's deck (`overpassAt`). Never 0 under a slab, or the whump repeats.
 - **Sound debugger**: car viewer "Sound" section (`debug/sound-debug.ts`, console `__carViewer.sound`; URL `s...`, `mute=1`).

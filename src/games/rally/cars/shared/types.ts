@@ -92,7 +92,12 @@ export interface CarSoundDef {
    * `flutter` (no blow-off valve: compressor surge, "stu-tu-tu"), `recirc` (a road car's valve returns it to the
    * intake: near silent), `vent` (an atmospheric dump valve: a short "pssh").
    */
-  turbo?: { antiLag: boolean; bov: 'flutter' | 'recirc' | 'vent' };
+  turbo?: {
+    antiLag: boolean;
+    bov: 'flutter' | 'recirc' | 'vent';
+    /** How loud the whistle is outside the car (default 1; in the cabin always 1). */
+    whistle?: number;
+  };
   /** Exhaust system (game/engine-dsp.ts): its pipe lengths set the resonances, the silencer the tone. */
   pipes: ExhaustDef;
   /** The cabin the hood camera sits in: `stripped` (rally / race shell: loud floor, gearbox and stones) or `road` (deadened). */

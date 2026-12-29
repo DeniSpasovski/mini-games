@@ -116,20 +116,21 @@ export const skodaRally: CarDef = {
     spill: 0.2,
   },
   cameras: { hood: [1.11, 1.03], bumper: [0.57, 2.03] },
-  // 1.6 turbo four, open rally exhaust, anti-lag, straight-cut sequential box.
+  // 1.6 turbo four, open rally exhaust, anti-lag, straight-cut sequential box. The pipe length and the quiet whistle
+  // follow the bands of a rally car recorded from the roadside (strong 250-800 Hz from behind, little above 5 kHz).
   sound: {
     layout: 'i4',
     displacement: 1.6,
     exhaust: 0.85,
     intake: 0.4,
-    turbo: { antiLag: true, bov: 'flutter' },
+    turbo: { antiLag: true, bov: 'flutter', whistle: 0.25 },
     pops: 0.5,
     gearWhine: 0.9,
     gearbox: 'sequential',
     cam: 0.3,
     pipes: {
       header: 0.35,
-      tail: 3.2,
+      tail: 3.5,
       layout: 'single',
       muffler: 0.35,
       exit: 'rear',

@@ -20,6 +20,7 @@ const DEFAULTS = {
   sgear: 3,
   sspd: 0,
   sslide: 0,
+  sspin: 0,
   ssrf: 'gravel',
   slock: false,
   sbrk: 0,
@@ -132,6 +133,15 @@ export class SoundDebug {
         sync();
       },
     );
+    section.slider(
+      'Wheelspin m/s',
+      st.sspin,
+      { min: 0, max: 20, step: 0.5 },
+      (v) => {
+        st.sspin = v;
+        sync();
+      },
+    );
     section.select('Surface', st.ssrf, SURFACE_IDS, (v) => {
       st.ssrf = v;
       sync();
@@ -193,7 +203,7 @@ export class SoundDebug {
         sync();
       },
     );
-    section.checkbox('Recorded gravel roll', st.sgrav, (v) => {
+    section.checkbox('Recorded tyres', st.sgrav, (v) => {
       st.sgrav = v;
       sync();
     });
@@ -318,6 +328,7 @@ export class SoundDebug {
         contact: true,
         surface,
         slide: i < 2 ? st.sslide * 0.6 : st.sslide,
+        spin: st.sspin,
         compression: next,
         bumpStop: Math.max(0, next - 0.17),
       };
@@ -341,7 +352,7 @@ export class SoundDebug {
       scene: {
         ambience: st.samb === 'none' ? undefined : (st.samb as AmbienceKind),
         crowd: { left: st.scrowd, right: st.scrowd },
-        gravel: st.sgrav,
+        tyres: st.sgrav,
       },
       events: {
         ...this.events,
