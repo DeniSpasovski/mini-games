@@ -32,11 +32,35 @@
     },
     "chartBoxes": [
       {
+        "$": "the sun strip, in steps beside the pillars",
+        "chart": "front",
+        "any": true,
+        "x": [0, 0.556],
+        "y": [1.18, 1.21],
+        "z": [0, 0.2]
+      },
+      {
         "$": "the sun strip",
         "chart": "front",
         "any": true,
-        "x": [0, 0.54],
-        "y": [1.18, 1.29],
+        "x": [0, 0.545],
+        "y": [1.21, 1.24],
+        "z": [0, 0.2]
+      },
+      {
+        "$": "the sun strip",
+        "chart": "front",
+        "any": true,
+        "x": [0, 0.533],
+        "y": [1.24, 1.26],
+        "z": [0, 0.2]
+      },
+      {
+        "$": "the sun strip",
+        "chart": "front",
+        "any": true,
+        "x": [0, 0.523],
+        "y": [1.26, 1.29],
         "z": [0, 0.2]
       },
       {

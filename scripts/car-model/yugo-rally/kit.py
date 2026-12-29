@@ -745,16 +745,19 @@ def aerial(k):
 
 
 def sun_strip(k):
-    """The banner across the top of the windscreen, on the glass (the livery draws it on the front chart)."""
+    """The banner across the top of the windscreen, from seal to seal (the livery draws it on the front chart)."""
     rows = []
-    for y in np.linspace(1.275, 1.194, 5):
-        x = np.linspace(-1, 1, 31) * np.interp(y, [1.19, 1.28], [0.512, 0.468])
+    for t in np.linspace(0, 1, 6):
+        x = np.linspace(-1, 1, 41) * (0.518 + 0.03 * t)
+        top = np.interp(np.abs(x), [0, 0.15, 0.36, 0.44, 0.5, 0.52], [1.284, 1.283, 1.28, 1.278, 1.274, 1.269])
+        y = (top + 0.004) * (1 - t) + 1.194 * t
         z = []
-        for v in x:
-            zz = np.linspace(-0.86, -0.5, 200)
-            h = k.skin.y(np.full(200, v), zz)
-            z.append(np.interp(-y, -h, zz))
-        rows.append(np.column_stack([x, np.full(31, y), z]) + V([0, 0.0035, 0.0045]))
+        for v, h, e in zip(x, y, top - 0.008):
+            zz = np.linspace(-0.88, -0.5, 200)
+            at = lambda q, v=v, zz=zz: np.interp(-q, -k.skin.y(np.full(200, v), zz), zz)  # noqa: E731
+            # straight on from just under the glass's edge, so that it ends under the seal
+            z.append(at(min(h, e)) + max(h - e, 0) * (at(e) - at(e - 0.02)) / 0.02)
+        rows.append(np.column_stack([x, y, z]) + V([0, 0.002, 0.0015]))
     k.add('body', strip(rows, (0, 0.6, 0.6)))
 
 
