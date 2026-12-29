@@ -25,6 +25,7 @@ C=src/games/rally/cars/audi-rs6/model.source.json; G=sources/cars/audi-rs6/model
 S=sources/cars/audi-rs6/audi-rs6-parts.stl
 python3 scripts/car-model/glb-to-parts-stl.py $C $G $S
 node scripts/car-model/stl-to-glb.mjs $C $S && python3 -I scripts/car-model/glb-src-parts.py $C $G
+python3 scripts/car-model/glb-drop-hidden.py $C     # triangles nobody can see from outside
 ```
 
 ## Stats (game engine configuration)

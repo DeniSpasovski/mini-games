@@ -367,6 +367,8 @@ re-route the faces with a `chartBoxes` entry (rebuild the GLB, verify the geomet
   (`cars/audi-rs6/`).
 - **Simplifying dents panels**: when the car shows wavy flanks or torn edges, compare a build with a huge `targetTriangles`
   first; keep the painted and glazed parts with `parts.exact` and let the trim and cockpit take the budget (`cars/audi-rs6/`).
+- **Too many triangles?** `glb-drop-hidden.py <model.source.json>` as the last step removes the ones no outside view reaches, with no
+  visible change (RS6: 121k to 111k). Do that before thinning a cockpit: a tighter cap tore the steering wheel and rear shelf there.
 - **Gaps modelled as separate panels** (bright hairlines between doors): on a smooth road car leave them in the paint; dark
   lines looked drawn on (`cars/audi-rs6/`).
 - **Holes where the source is double-sided**: Sketchfab exports mark materials `doubleSided`; our part materials are single-sided,
