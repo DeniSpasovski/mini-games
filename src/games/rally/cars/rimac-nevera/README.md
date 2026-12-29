@@ -44,7 +44,7 @@ drag, weight split and the strength of the energy recovery are estimates.
 | Motors     | 2360 Nm from standstill, 1408 kW (1,914 hp), about 412 km/h                       |
 | Mass       | 2150 kg, wheelbase 2.74 m, track 1.71 / 1.67 m                                    |
 | Wheels     | 275/35 + 315/35 R20 tarmac, 265/40 + 285/40 R19 mixed, 245/50 + 255/50 R18 gravel |
-| Recovery   | up to 700 Nm at the motors, at most 300 kW                                        |
+| Recovery   | up to 450 Nm at the motors, eased off before a wheel locks                        |
 | Aids       | ABS, TC like every car (ABS can be switched off in the options)                   |
 
 ## Files

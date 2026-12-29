@@ -573,6 +573,7 @@ export class Vehicle {
     // Pulling the handbrake declutches the rear axle (rally hydraulic handbrake).
     const handbrakeOn = handbrake > 0.1;
     const rwd = d.drivetrain.frontSplit === 0;
+    if (d.engine.electric) this.drivetrain.recovery = this.recoveryAssist(dt);
     this.drivetrain.update(
       dt,
       throttle,
@@ -691,6 +692,26 @@ export class Vehicle {
     const target = excess > 0 ? Math.max(0.25, 1 - excess * 1.2) : 1;
     this.tcFactor += (target - this.tcFactor) * Math.min(1, dt * 15);
     return this.tcFactor;
+  }
+
+  /**
+   * Share of an electric car's energy recovery the tyres can take: it backs off as a driven wheel nears its peak slip
+   * ratio or leaves the ground. Part of the motor control, so always on: ABS only eases the foot brake, and recovery
+   * alone locks the rear wheels on gravel.
+   */
+  private recoveryAssist(dt: number): number {
+    let grip = 1;
+    for (const w of this.wheels) {
+      if (!w.driven) continue;
+      if (!w.contact) grip = 0;
+      else if (Math.abs(this.speed) > ABS_MIN_SPEED) {
+        const drag = -w.slipRatio * Math.sign(this.speed);
+        grip = Math.min(grip, 2 - (2 * drag) / w.surface.peakSlip);
+      }
+    }
+    grip = Math.max(0, grip);
+    const now = this.drivetrain.recovery;
+    return grip < now ? grip : Math.min(grip, now + 6 * dt);
   }
 
   /**

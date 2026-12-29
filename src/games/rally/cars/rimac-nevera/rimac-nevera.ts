@@ -147,7 +147,7 @@ export const rimacNevera: CarDef = {
       inertia: 0.05,
       engineBrake: 0,
       launchRpm: 0,
-      electric: { regen: 700, regenPower: 300 },
+      electric: { regen: 450, regenPower: 300 },
     },
     // One fixed reduction, chosen so that the motors run out at the published 412 km/h.
     gearbox: {

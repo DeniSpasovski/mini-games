@@ -323,7 +323,8 @@ The stage tests' autopilot stays capped at 151 km/h (`maxSpeed` 42).
 
 All motors count as one: one ratio, no clutch, idle or shift time, full torque from standstill, then constant power (the torque
 curve falls to 0 at `redlineRpm`, so there is no limiter stutter). Lifting off recovers energy: `regen` Nm, capped at `regenPower`
-and faded out below 300 rpm so it never pushes a stopped car. The HUD shows D. Sound: `sound: electricSound(...)` (`game/motor-sound.ts`).
+and faded out below 300 rpm so it never pushes a stopped car; it backs off when a wheel nears its peak slip or leaves the ground
+(`Vehicle.recoveryAssist`, always on), else it locks the rear wheels on gravel. The HUD shows D. Sound: `sound: electricSound(...)` (`game/motor-sound.ts`).
 
 ### Autopilot and grip (`game/autopilot.ts`)
 

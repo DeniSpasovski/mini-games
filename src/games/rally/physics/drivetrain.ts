@@ -28,6 +28,8 @@ export class Drivetrain {
   clutchSlipping = false;
   /** Throttle actually seen by the engine (after rev limiter). */
   effectiveThrottle = 0;
+  /** Electric only: share of the energy recovery the tyres can take (set by the vehicle, 1 = all). */
+  recovery = 1;
 
   private off = false;
   private sinceShift = 0;
@@ -179,7 +181,8 @@ export class Drivetrain {
     let engineTorque = sampleTorque(eng, this.rpm) * t;
     // Engine braking only when the clutch is engaged.
     if (eng.electric)
-      engineTorque -= regenTorque(eng.electric, wheelRpm) * (1 - t);
+      engineTorque -=
+        regenTorque(eng.electric, wheelRpm) * (1 - t) * this.recovery;
     else if (!this.clutchSlipping)
       engineTorque -= eng.engineBrake * (1 - t) * (this.rpm / eng.redlineRpm);
     this.wheelTorque = engineTorque * ratio * gb.efficiency;

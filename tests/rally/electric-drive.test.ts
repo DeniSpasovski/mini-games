@@ -58,19 +58,19 @@ const EV: CarPhysicsDef = {
   },
 };
 
-const flat: GroundProvider = {
+const flat = (surface = SURFACES.tarmac): GroundProvider => ({
   sampleGround(_x, _z, out) {
     out.height = 0;
     out.normal.set(0, 1, 0);
-    out.surface = SURFACES.tarmac;
+    out.surface = surface;
     return out;
   },
-};
+});
 
 const DT = 1 / PHYSICS_HZ;
 
-function car(def = EV): Vehicle {
-  const v = new Vehicle(def, flat);
+function car(def = EV, surface = SURFACES.tarmac): Vehicle {
+  const v = new Vehicle(def, flat(surface));
   v.reset(new Vector3(0, 0, 0), 0);
   drive(v, 2);
   return v;
@@ -127,6 +127,25 @@ describe('electric drive', () => {
     const stop = speedAfterLift(EV, 25);
     expect(stop.low).toBeGreaterThan(-0.5);
     expect(stop.end).toBeLessThan(10);
+  });
+
+  test('lifting off on gravel does not lock the wheels', () => {
+    const strong = {
+      ...EV,
+      engine: { ...EV.engine, electric: { regen: 1500, regenPower: 900 } },
+    };
+    const v = car(strong, SURFACES.gravel);
+    v.controls.throttle = 1;
+    drive(v, 15, () => forward(v) >= 140);
+    v.controls.throttle = 0;
+    drive(v, 1);
+    let slowest = 1;
+    drive(v, 2, () => {
+      for (const w of v.wheels)
+        slowest = Math.min(slowest, (w.omega * w.radius) / v.speed);
+      return false;
+    });
+    expect(slowest).toBeGreaterThan(0.75);
   });
 
   test('drives backwards on the brake pedal', () => {
