@@ -232,9 +232,9 @@
     "default": "trim"
   },
   "darkSlots": {
-    "$comment": "scripts/car-model/stl-dark-slots.py: the walls of the model's own door / lid gaps in black",
+    "$comment": "scripts/car-model/stl-dark-slots.py: the walls of the model's own door / lid gaps in the paint's shadow shade ('recess')",
     "of": "body",
-    "into": "gap",
+    "into": "recess",
     "reach": 0.013,
     "tilt": 20,
     "floor": 0.006,
@@ -254,12 +254,12 @@
       "logo",
       "reverselamp",
       "brakestrip",
-      "gap"
+      "recess"
     ],
     "drop": ["logo"],
     "exact": [
       "body",
-      "gap",
+      "recess",
       "satin",
       "glass",
       "carbon",

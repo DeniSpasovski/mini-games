@@ -1,11 +1,12 @@
-"""Paint the walls of a model's own panel gaps black, in the labelled STL (between glb-to-parts-stl.py and stl-to-glb.mjs).
+"""Darken the walls of a model's own panel gaps, in the labelled STL (between glb-to-parts-stl.py and stl-to-glb.mjs).
 
     python3 scripts/car-model/stl-dark-slots.py <car>/model.source.json <parts.stl>        (rewrites the STL)
 
 For models whose doors and lids are already separate panels with real gaps (cars/audi-rs6/): the walls of each gap are
 body paint, lit like the skin, so the gap reads as a bright hairline or not at all. A paint triangle turned more than
 `tilt` degrees from the skin beside it, with another paint surface close across the way, is the inside of a gap (rolled
-edge or wall) and gets the dark material. No vertex moves.
+edge or wall) and gets the dark material (`recess` = the car's own paint in shadow; a floor is added under each gap). No vertex
+of the body moves.
 
 `darkSlots` block of the config (metres): `of` the paint material, `into` the dark one (listed in `parts.materials`),
 `reach` how far across the gap to look, `tilt` how far a

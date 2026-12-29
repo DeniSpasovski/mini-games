@@ -1,7 +1,6 @@
 import {
   CanvasTexture,
   DoubleSide,
-  MeshLambertMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   RepeatWrapping,
@@ -29,7 +28,6 @@ import { addWorldUniforms } from '../../engine/world-shading';
 export type PartName =
   | 'trim'
   | 'gloss'
-  | 'gap'
   | 'mesh'
   | 'carbon'
   | 'carbonmatte'
@@ -2102,8 +2100,6 @@ function lampDepth(m: MeshPhysicalMaterial, cfg: LampBowls): void {
 const BUILDERS: Record<PartName, () => Material> = {
   /** Unpainted plastic: arch liners, intake ducts, window frames, diffuser. */
   trim: () => new MeshStandardMaterial({ color: 0x141516, roughness: 0.78 }),
-  /** Inside a panel gap: black with no shine, or its walls show grey at a grazing angle. */
-  gap: () => new MeshLambertMaterial({ color: 0x0a0a0a, side: DoubleSide }),
   /** Piano-black grille. */
   gloss: () =>
     new MeshPhysicalMaterial({
