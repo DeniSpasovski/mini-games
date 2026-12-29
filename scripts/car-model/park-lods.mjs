@@ -163,6 +163,8 @@ function accessor({ json, bin }, index) {
 /** Every primitive of a GLB: { name (material, else mesh), pos, nrm, uv, idx }. Nodes must have no transform. */
 function primitives(glb) {
   const out = [];
+  // A cabin added in code (bimmer-gt2/cabin.mjs) notes each part's index count without it.
+  const shell = glb.json.asset.extras?.cabin;
   for (const node of glb.json.nodes) {
     if (node.mesh === undefined) continue;
     if (node.translation || node.rotation || node.scale || node.matrix)
@@ -183,7 +185,8 @@ function primitives(glb) {
         p.indices === undefined
           ? Uint32Array.from({ length: pos.length / 3 }, (_, i) => i)
           : Uint32Array.from(accessor(glb, p.indices));
-      out.push({ name, pos, nrm, uv, idx });
+      const kept = shell ? idx.subarray(0, shell[name] ?? 0) : idx;
+      if (kept.length) out.push({ name, pos, nrm, uv, idx: kept });
     }
   }
   return out;
