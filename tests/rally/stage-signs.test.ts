@@ -39,8 +39,12 @@ describe.each(ALL_STAGE_DEFS.map((d) => [d.stage.id, d] as const))(
           expect(b.lateral).toBeLessThanOrEqual(s.halfWidth + 2.3);
         } else {
           // Just off the edge: closer on asphalt than on gravel (the nearest foot's distance).
-          expect(reach).toBeGreaterThanOrEqual(BOARD_GAP - 1e-6);
-          expect(reach).toBeLessThanOrEqual(BOARD_GAP_GRAVEL + 1e-6);
+          expect(reach).toBeGreaterThanOrEqual(
+            (stage.boardGap ?? BOARD_GAP) - 1e-6,
+          );
+          expect(reach).toBeLessThanOrEqual(
+            (stage.boardGap ?? BOARD_GAP_GRAVEL) + 1e-6,
+          );
         }
       }
       // 2 pillars per gantry, 1 footprint box per A-frame (a plate on a barrier has none): none may reach into the carriageway.

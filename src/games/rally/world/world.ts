@@ -1030,6 +1030,7 @@ export class World implements GroundProvider {
               side,
             )
         : undefined,
+      this.stageDef.boardGap,
     );
     for (const c of this.signs.colliders) this.scatter.addFixedCollider(c);
     // The arch blowers' generators (stage-signs.ts).

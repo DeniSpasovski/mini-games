@@ -194,6 +194,8 @@ export function stageSigns(
     along: number,
     side: 1 | -1,
   ) => { t: number; kind: string } | undefined,
+  /** The stage's own split board gap (`StageDef.boardGap`). */
+  boardGap?: number,
 ): StageSigns {
   const out: StageSigns = {
     gantries: [],
@@ -306,7 +308,10 @@ export function stageSigns(
       reverse ? road.length - along : along,
     );
     const gap =
-      surface === 'gravel' || surface === 'dirt' ? BOARD_GAP_GRAVEL : BOARD_GAP;
+      boardGap ??
+      (surface === 'gravel' || surface === 'dirt'
+        ? BOARD_GAP_GRAVEL
+        : BOARD_GAP);
     const lateral = s.halfWidth + gap + BOARD_REACH;
     for (const side of [1, -1] as const) {
       // A barrier where the A-frame would stand: a small plate sits on top of it instead.
