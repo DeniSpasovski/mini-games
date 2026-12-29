@@ -332,6 +332,7 @@ export const citroenC4: CarDef = {
     },
     // No procedural suspension: the model carries its own arms and dampers (trim).
     gltf: {
+      tailHalo: 1.5,
       file: 'citroen_c4.glb',
       credit:
         '"Citroen C4 WRC Red Bull 2007" by Max, sketchfab.com/3d-models/citroen-c4-wrc-red-bull-2007-97d128fb4b2a4558a02d65af542486dc, CC BY 4.0 (converted + repainted)',
@@ -356,14 +357,6 @@ export const citroenC4: CarDef = {
           color: '#12338f',
           design: 'blend',
         },
-      ],
-      // The lamp wraps from beside the grille round the corner (the profile box is only its outer end).
-      headBowls: [0.2, 0.85, 0.6, 0.95],
-      // The two halogen bulbs in the bowls (measured on the model). The third bowl, at the lamp's outer tip, is the turn
-      // signal: dark with the lights on.
-      headBulbs: [
-        [0.515, 0.735, 1.8],
-        [0.645, 0.735, 1.76],
       ],
     },
   },
