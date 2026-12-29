@@ -152,7 +152,8 @@ Worked example: `cars/fiesta/`.
   cockpit is an empty shell, right for opaque glass: look inside before promising one. Reads as one black mass: `interiorgrey`.
 - **Seats that are one open sheet**: closed backs from `srcParts.shells` (`cars/lancer-evo-6/`).
 - **Holes where the source is double-sided**: name the part `<part>:2s` (`trim:2s`, `interior:2s`).
-- **Bent badge outline in the grille**: `gltf.points` moves the corners back into line.
+- **Bent badge outline in the grille**: `gltf.points` moves the corners back into line (source coordinates + `offset`). Cut away only what hangs
+  in the opening; a new bar from `parts.solids` looks stuck on.
 - **Panel gaps only where the user asks.** On a smooth road car leave modelled hairlines in the paint; dark lines look drawn on.
   `glb-cut-gaps.mjs` (`shutLines`, seams traced from photos) is the last step on the GLB; run `park-lods.mjs` just before it, since a
   cut body cannot be simplified. A gap reads as real when its edges are rounded, it darkens with depth, and it is grey on light paint

@@ -186,16 +186,16 @@ c. **Re-route faces** with `atlas.chartBoxes` in `model.source.json` (rebuild GL
 `chartBoxes` (converter `stl-to-glb.mjs`; boxes in model space, `x` is |x| so both sides; first matching box wins; every box needs
 a `$comment` saying which glitch it fixed):
 
-| Symptom                                                                                     | Box                                                                                           |
-| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| white lines / wedge through a painted top shape along a crease                              | `chart: top`, `minNy` -0.6 (also the sloped walls), box around the crease                     |
-| thin strip/line beyond a painted roof/hood edge (a vertical edge wall on a side chart)      | `chart: top`, `minNy` 0.05 around the wall                                                    |
-| arch flares picking up the paint of the opposite arch (end charts are shared front-to-rear) | `chart: side` boxes round each arch (front and rear arch separately)                          |
-| teeth on a kit flare or mirror cap made of two walls a few mm apart                         | `chart: side`, `maxNy` 1.01, `minNy` -1.01 (every face; `any` only works on `front` / `rear`) |
-| rear wing wearing the windscreen's sun strip (front chart)                                  | `chart: rear`, `any: true` over the wing                                                      |
-| steep fender shoulder next to a painted edge turned into slivers                            | `chart: side`, `maxNy` 0.85                                                                   |
-| horizontal ledge (sill, exhaust recess) needing the side's split line                       | `chart: side`, `maxNy` 1.01, `minNy` -0.2                                                     |
-| low bumper lip among colour rows takes the top chart's colour                               | `chart: rear` (or `front`), `minNy` 0.3                                                       |
+| Symptom                                                                                                | Box                                                                                           |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| white lines / wedge through a painted top shape along a crease                                         | `chart: top`, `minNy` -0.6 (also the sloped walls), box around the crease                     |
+| thin strip/line beyond a painted roof/hood edge (a vertical edge wall on a side chart)                 | `chart: top`, `minNy` 0.05 around the wall                                                    |
+| arch flares picking up the paint of the opposite arch (end charts are shared front-to-rear)            | `chart: side` boxes round each arch (front and rear arch separately)                          |
+| teeth on a kit flare, sill ledge or mirror cap (two walls a few mm apart, or a ledge on the top chart) | `chart: side`, `maxNy` 1.01, `minNy` -1.01 (every face; `any` only works on `front` / `rear`) |
+| rear wing wearing the windscreen's sun strip (front chart)                                             | `chart: rear`, `any: true` over the wing                                                      |
+| steep fender shoulder next to a painted edge turned into slivers                                       | `chart: side`, `maxNy` 0.85                                                                   |
+| horizontal ledge (sill, exhaust recess) needing the side's split line                                  | `chart: side`, `maxNy` 1.01, `minNy` -0.2                                                     |
+| low bumper lip among colour rows takes the top chart's colour                                          | `chart: rear` (or `front`), `minNy` 0.3                                                       |
 
 ## 7. Symptom -> first suspect
 
@@ -206,6 +206,7 @@ a `$comment` saying which glitch it fixed):
 | teeth along the edge of a stripe                      | cell edge on a crest, or two colours across one strip -> 5                         |
 | a long thin line past the paint's end                 | edge wall on a side chart -> 4.2 + chartBoxes `top`                                |
 | one square of the wrong colour among a row            | ledge/lip on another chart -> chartBoxes `rear`/`side`                             |
+| hairline down the middle of a tailgate or bonnet      | mirrored rects that start at x 0 leave a gap: start them at -0.02                  |
 | paint on the wrong side of the car                    | the shape is on the `top`/`left` chart only; or non-mirrored loop -> `[1, -1]`     |
 | bumper corner pattern breaks                          | seam not inside one cell -> `--seam rear`, 5                                       |
 | blue specks in a lamp recess                          | rim faces of the recess: shrink the outline 1 - 2 cm from the rim; not worth boxes |
