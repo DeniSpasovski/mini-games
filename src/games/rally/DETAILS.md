@@ -1273,13 +1273,13 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   generates (scatter chunks packed by `packObjects`, heightfield chunks, coarse terrain tiles, crop cards) is written after the load in idle time; the next load of that stage reads it back in the worker instead of generating. Keys start with the build id (`__BUILD_ID__`, new on every production build:
   no stale entry after any code or map change) and the scope `<map>|<stage>|<season>` (what `new World` is built from);
   other builds' entries are deleted on the next write, 4 stages kept. A read that fails or takes > 3 s generates.
-  Off unless Options -> Stage cache is on (`settings.stageCache`, default off: it takes disk space; switching it off
-  deletes the database) or `?gencache=1`; always off on a dev server without `?gencache=1`, keyed by the server's start
-  there (restart it after a generator change); `?gencache=0` off. Stats: `__rally.genCacheStats`.
-- The streamer's first fill (`InstanceStreamer.updateSliced`) and scatter chunks (`ScatterField.chunkSteps`) run in slices.
-- Baked meshes are binary: a `*.data.ts` holds the numbers and its `*.data.bin` the packed meshes (`shared/data-bin.ts`,
-  `scripts/data/data-bin.mjs`). The data module fetches its file at its top level, so an import of it waits for the bytes;
-  a decoder reads a mesh through `dataView` (a view into the file, not its own buffer).
+  Off unless Options -> Stage cache is on (`settings.stageCache`: it takes disk space; switching it off deletes the database)
+  or `?gencache=1` (on a dev server the only way, keyed by its start: restart it after a generator change). Stats:
+  `__rally.genCacheStats`.
+- **What stands on the chunks is placed by a worker** (`world/placed-chunks.ts`; not on touch devices): one of its own while the
+  stage loads. What it has not placed the page does, in slices (`Scatter.chunkSteps`): the same objects.
+- Baked meshes are binary: a `*.data.ts` holds the numbers, its `*.data.bin` the packed meshes (`shared/data-bin.ts`,
+  `scripts/data/data-bin.mjs`), fetched at the module's top level; a decoder reads a mesh through `dataView`.
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
   textures. `play.ts` starts the tree and terrain workers while the map data loads. `__rally.loadTimings` splits the load by phase.
 - **The roads the stage loads with are made in the terrain worker** (`TerrainJobs.network`) while the page makes the
@@ -1288,10 +1288,10 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - **Roads near the race first** (`NetworkDef.loadFirst`, an outline; Ajvatovci): only its roads are meshed at load. The rest
   is built in ~512 m chunks (`v2/net-chunks.ts`) by the terrain worker when the camera comes near (`world/far-roads.ts`:
   250 m in a race, 1.2 km in free drive), a mesh a frame. The network is solved whole: ground and drive never wait.
-- Every map samples its terrain tiles and the map of its tall plants (`plant-samples.ts`) in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`), with its own `World` of the
-  stage: the streamer's 1 m chunks (with their slab cut) and coarse tiles (`terrain-samples.ts`). The
-  page samples inline until it is ready, for a near tile whose answer is late, and behind a loading screen (`LOADING_MS`) on a
-  map without the low-detail ground below. The tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
+- Every map samples its terrain tiles and the map of its tall plants (`plant-samples.ts`) in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`), with its own `World`:
+  1 m chunks and coarse tiles (`terrain-samples.ts`). The load asks for them before it builds the roads (`request`) and goes on once
+  they are there (`OPEN_GROUND` m out where the low-detail ground lies below). The page samples inline until the worker is ready, for a near
+  tile that is late, and at load on a map without that ground. The tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
   One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It gets two jobs at a time: the WebGPU grass's tiles first, then the ground ahead of the car,
   and last any tile coarser than the one already there (`TerrainRenderer.plan`). Until a
   tile is in, road network (v2) maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
