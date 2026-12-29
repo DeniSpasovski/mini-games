@@ -153,9 +153,12 @@ def front_wing(g):
     return smax(d, (wing_rear(g.Y) - g.Z) * 0.9, 0.012)
 
 
-# The louvred panel on top, over the tyre: its corners (x, z) and the depth of its tray. parts.py lays the slats in it.
+# The louvred panel on top lets the air out of the wheel arch: its corners (x, z), the rebate its frame lies in, and the
+# opening through to the tyre, which runs down behind it to VENT_FOOT. parts.py lays the frame and the slats in it.
 PANEL = ((0.652, 0.115), (0.842, 0.105), (0.868, -0.425), (0.728, -0.43))
-PANEL_DEEP = 0.012
+PANEL_DEEP = 0.004
+PANEL_LEDGE = 0.008
+VENT_FOOT = 0.4
 
 
 def panel_plan(x, z, inset=0.0):
@@ -172,7 +175,8 @@ def panel_plan(x, z, inset=0.0):
 def wing_panel(g):
     ax = np.abs(g.X)
     skin = egg(g, wing_in, wing_out, wing_top, wing_round_in, wing_round_out)
-    return inter(0.004, panel_plan(ax, g.Z), -PANEL_DEEP - skin)
+    rebate = inter(0.002, panel_plan(ax, g.Z), -PANEL_DEEP - skin)
+    return np.minimum(rebate, inter(0.004, panel_plan(ax, g.Z, PANEL_LEDGE), VENT_FOOT - g.Y))
 
 
 # --- side pods + rear deck -------------------------------------------------------------------------------------------
@@ -454,7 +458,8 @@ def tunnels(g):
 # each front wing that runs down its inner side into the lip, and the facet and wall of the engine cover.
 bonnet_edge = lin((0.92, 0.124), (0.683, 0.152), (0.655, 0.199))  # half width of the bonnet's own colour ahead of the knee
 arch_back = lin((0.54, 0.56), (0.6, 0.525), (0.68, 0.455), (0.78, 0.37), (0.86, 0.29), (0.93, 0.21))
-ARCH = (0.598, 0.46, 0.12)  # the dome under the arch: inner edge x, top y, corner radius
+ARCH_TOP = 0.46  # the red under the arch: its top, and by height its inner edge as the angle (degrees) round the wing's nose
+arch_leg = prof((0.28, 40.5), (0.33, 38.0), (0.37, 35.5), (0.41, 31.5), (0.43, 28.0), (0.45, 22.5), (0.48, 12.0), (0.52, 0.0))
 GILLS = (0.076, -2.2, 7, 0.02)  # pitch, first gill z, gills, height
 STRIPE_Z = (-1.785, -3.4)  # the cover stripe: from the roll hoop's foot to the tail
 GILL_LEN = 0.1  # down the cover's flank, from the facet across the wall
@@ -466,11 +471,12 @@ def accent(g):
     z = g.Z
     red = np.where(z > 0.655, bonnet_edge(z), knee_x(z) + 0.002)
     stripe = inter(0, red - ax, ax - low_x(z), -0.726 - z, low_y(z) - 0.012 - g.Y, z - 0.93)
+    # the arch's leg narrows to nothing where the nose's lip runs into the wing, so the two edges meet in one line
+    round_nose = np.degrees(np.arctan2(0.75 - ax, np.maximum(z - 0.45, 0.02)))
+    dome = smax((round_nose - arch_leg(g.Y)) * 0.0052, g.Y - ARCH_TOP - 0.13 * (0.75 - ax), 0.03)
+    on_nose = np.minimum(-dome, ax - 0.545)
     # the lip's band: between the lip and a line that runs back with it
-    band = inter(0, red - ax, (0.753 - 0.655 * (ax - 0.228) - z) * 0.84, ax - (wing_in(z) + 0.03), g.Y - 0.45, lip_y(ax) - 0.004 - g.Y)
-    x0, y0, r = ARCH
-    qx, qy = (x0 + r) - ax, g.Y - (y0 - r + 0.13 * (0.75 - ax))
-    dome = np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) - r + np.minimum(np.maximum(qx, qy), 0)
+    band = inter(0, red - ax, (0.753 - 0.655 * (ax - 0.228) - z) * 0.84, on_nose, g.Y - 0.45, lip_y(ax) - 0.004 - g.Y)
     arch = inter(0, -dome, (arch_back(ax) - z) * 0.8, (wing_in(z) - 0.02) - ax, 0.292 - g.Y)
     in_bay = 0.01 * smooth((-2.24 - z) / 0.05) * smooth((z + 2.95) / 0.05) * (g.X < 0)  # there the wall runs on down into the bay
     saw = inter(0, (cover_w(z) - FACET(z) - 0.002) - ax, ax - wall_foot(g) - in_bay, 0.33 - g.Y, z - STRIPE_Z[0], STRIPE_Z[1] - z)

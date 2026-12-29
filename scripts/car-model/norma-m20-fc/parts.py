@@ -121,21 +121,23 @@ def _panel_at(u, v):
 
 
 def louvres():
-    """The panel over each front tyre: a frame that follows the skin and slats open to the rear; its screws."""
+    """The panel over each front tyre: a frame that follows the skin and slats over the opening, closed from the front and
+    open to the rear, so the arch's air is drawn out; its screws."""
     slats, n = [], 9
-    u = np.linspace(0.05, 0.95, 9)
+    u = np.linspace(0.05, 0.95, 13)
+    lip = 0.0012 + 0.003 * np.sin(np.pi * np.linspace(0, 1, 13)) ** 0.5  # the ends tuck under the frame
     for i in range(n):
-        v0, v1 = 0.055 + 0.89 * i / n, 0.055 + 0.89 * (i + 1.12) / n
+        v0 = 0.05 + 0.9 * i / n
         rows = []
-        for f in np.linspace(0, 1, 4):
-            q = _on_top(*np.moveaxis(_panel_at(u, np.full(u.shape, v0 + (v1 - v0) * f)), -1, 0))
-            q[:, 1] += -0.0085 + 0.0105 * f
+        for f in np.linspace(0, 1, 6):
+            q = _on_top(*np.moveaxis(_panel_at(u, np.full(u.shape, v0 + 0.9 * 0.66 / n * f)), -1, 0))
+            q[:, 1] += -0.015 + (0.015 + lip) * np.sin(f * np.pi / 2) ** 0.9
             rows.append(q)
         slats.append(panel(np.stack(rows), (0, -0.0018, 0)))
     ring = [(k, 0.0) for k in np.linspace(0, 1, 9)] + [(1.0, k) for k in np.linspace(0, 1, 13)[1:]]
     ring += [(k, 1.0) for k in np.linspace(1, 0, 9)[1:]] + [(0.0, k) for k in np.linspace(1, 0, 13)[1:]]
     outer = np.array(ring)
-    inner = 0.5 + (outer - 0.5) * (0.88, 0.94)
+    inner = 0.5 + (outer - 0.5) * (0.83, 0.93)
     edge = []
     for uv, up in ((outer, 0.0005), (outer, 0.003), (inner, 0.003)):
         q = _on_top(*np.moveaxis(_panel_at(uv[:, 0], uv[:, 1]), -1, 0))
@@ -410,7 +412,7 @@ def parts():
         ('carbonmatte', floor()),
         ('carbonmatte', diffuser()),
         ('carbon', dive_planes()),
-        ('carbonmatte', slats),
+        ('gloss', slats),
         ('steel', screws),
         ('carbon', wing()),
         ('gloss', wing_mounts()),
