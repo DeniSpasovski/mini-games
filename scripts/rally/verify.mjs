@@ -1,6 +1,6 @@
 /**
- * Evidence for a visual rally change: loads named spots (a stage, car, season, hour, road position and camera, see
- * `scripts/rally/verify-spots.json` and the pictures of `scripts/rally/screenshots.json`), takes the same view on the
+ * Pictures of a rally view while working and as evidence for a change: loads named spots (a stage, car, season, hour,
+ * road position and camera, see `scripts/rally/verify-spots.json` and the pictures of `scripts/rally/screenshots.json`), takes the same view on the
  * running dev server and, with `--vs`, on a second one (main), then prints what a reviewer needs and writes it to `--out`:
  * the console errors, the cost of one frame (draw calls, triangles) and a before | after sheet per spot.
  *
@@ -9,17 +9,29 @@
  *   node scripts/rally/verify.mjs --spot jackie-start-gate      one spot, no comparison
  *   node scripts/rally/verify.mjs --spot jackie-start-gate --vs http://localhost:3001
  *                                                                 against another build (a checkout of main on port 3001)
+ *   node scripts/rally/verify.mjs --view "stage=vodno&spawn=1100&at=3,1.6,-7&look=0,0.5,4"
+ *                                                                 any view, no spot needed; repeat --view for more
  *
- * Options: `--base <url>` (default http://localhost:3000), `--out <dir>` (default `.verify/`, git-ignored), `--settle <s>`
- * (default 20; a README picture uses 60), `--quality high|medium|low`. Exit code 1 when the changed side logged a console
- * error. Output: `<out>/after/<spot>.jpg`, `<out>/before/<spot>.jpg`, `<out>/compare-<spot>.jpg`, `<out>/summary.md`.
+ * `--view` takes the query of a play link (or the whole link: stage, car, livery, season, tod, weather, spawn = `start` or
+ * metres) and a camera, as `cam` in screenshots.mjs: `at` / `look` = right,up,forward of the car in metres, `atWorld` =
+ * x,z,metres above the ground, `lookWorld` = x,z (+ `lookUp`), `fov`; none = the chase camera.
+ *
+ * The stage stays loaded in a browser of its own (browser.mjs): a first picture takes 1-4 minutes, the next ones on that
+ * stage, car, season and hour under one. After an edit it loads again by itself. Main's pictures (`--vs`) are taken once and
+ * kept in `--out`.
+ *
+ * Options: `--base <url>` (default http://localhost:3000), `--out <dir>` (default `.verify/`, git-ignored),
+ * `--quality high|medium|low`, `--renderer webgpu|webgl` (default webgpu, what players get), `--size 1536x864` (640x360 is
+ * the quick look), `--fresh` (load again, main's pictures too). Exit code 1 when the changed side logged a console error.
+ * Output: `<out>/after/<spot>.jpg`, `<out>/before/<spot>.jpg`, `<out>/compare-<spot>.jpg`, `<out>/summary.md`.
  * The pictures and the sheet are for the PR thread, not for the repo. Pictures come from `scripts/rally/screenshots.mjs`
- * (headless Chromium, software GPU: a stage loads in minutes; PLAYWRIGHT_MODULE / CHROMIUM_PATH as there).
+ * (headless Chromium, software GPU; PLAYWRIGHT_MODULE / CHROMIUM_PATH as there).
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium } from './browser.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -33,14 +45,42 @@ const spots = new Map();
 for (const e of [...read('screenshots.json'), ...read('verify-spots.json')])
   if ((e.kind ?? 'play') === 'play') spots.set(e.id, e);
 
-if (args.includes('--list') || !opt('spot')) {
+/** A `--view` as a spot. */
+const viewSpot = (link, i) => {
+  const q = new URLSearchParams(link.replace(/^[^?]*\?/, ''));
+  const numbers = (k) => q.get(k)?.split(',').map(Number);
+  const cam = Object.fromEntries(
+    ['at', 'look', 'atWorld', 'lookWorld', 'lookUp', 'fov']
+      .filter((k) => q.has(k))
+      .map((k) => [k, numbers(k)])
+      .map(([k, v]) => [k, v.length === 1 ? v[0] : v]),
+  );
+  if (!q.get('stage')) {
+    console.error(`--view needs a stage: ${link}`);
+    process.exit(2);
+  }
+  return {
+    id: `view-${i + 1}`,
+    spawn: q.get('spawn') ?? (cam.atWorld ? '0' : 'start'),
+    ...Object.fromEntries(
+      ['stage', 'car', 'livery', 'season', 'tod', 'weather']
+        .filter((k) => q.has(k))
+        .map((k) => [k, q.get(k)]),
+    ),
+    ...(Object.keys(cam).length ? { cam } : {}),
+  };
+};
+const views = args.filter((_, i) => args[i - 1] === '--view').map(viewSpot);
+for (const v of views) spots.set(v.id, v);
+
+if (args.includes('--list') || !(opt('spot') || views.length)) {
   for (const e of spots.values())
     console.log(
       `${e.id.padEnd(28)} ${e.stage} ${e.car ?? 'skoda_rally'} ${e.season ?? ''} ${e.tod ?? ''}h @${e.spawn}  ${e.note ?? ''}`,
     );
   process.exit(args.includes('--list') ? 0 : 2);
 }
-const ids = opt('spot').split(',');
+const ids = [...(opt('spot')?.split(',') ?? []), ...views.map((v) => v.id)];
 const unknown = ids.filter((id) => !spots.has(id));
 if (unknown.length) {
   console.error(`unknown spot: ${unknown.join(', ')} (--list shows them)`);
@@ -49,31 +89,30 @@ if (unknown.length) {
 const base = opt('base', 'http://localhost:3000');
 const vs = opt('vs');
 const outDir = path.resolve(opt('out', '.verify'));
-const settle = opt('settle', '20');
-const quality = opt('quality', 'high');
-mkdirSync(outDir, { recursive: true });
-// One manifest of just these spots; `file` = the picture's name under --out.
-const manifest = path.join(outDir, 'spots.json');
-writeFileSync(
-  manifest,
-  JSON.stringify(
-    ids.map((id) => ({ ...spots.get(id), file: `${id}.jpg` })),
-    null,
-    2,
-  ),
+/** Handed on to screenshots.mjs. */
+const passed = ['quality', 'renderer', 'size'].flatMap((k) =>
+  opt(k) ? [`--${k}`, opt(k)] : [],
 );
+const fresh = args.includes('--fresh');
+mkdirSync(outDir, { recursive: true });
+/** The spots of a run as screenshots.mjs takes them; `file` = the picture's name under --out. */
+const entry = (id) => ({ ...spots.get(id), file: `${id}.jpg` });
 
-function take(side, url) {
+/** Takes `some` spots from `url` into `<out>/<side>/`: their reports (errors, frame cost). */
+function take(side, url, some) {
+  if (!some.length) return [];
   const dir = path.join(outDir, side);
   mkdirSync(dir, { recursive: true });
-  const report = path.join(outDir, `${side}.json`);
+  const report = path.join(outDir, `${side}-run.json`);
+  const manifest = path.join(outDir, 'spots.json');
+  writeFileSync(manifest, JSON.stringify(some.map(entry), null, 2));
   console.log(`\n== ${side}: ${url}`);
   const r = spawnSync(
     process.execPath,
     [
       path.join(here, 'screenshots.mjs'),
       ...['--manifest', manifest, '--base', url, '--out', dir],
-      ...['--settle', settle, '--quality', quality, '--report', report],
+      ...['--report', report, ...passed, ...(fresh ? ['--fresh'] : [])],
     ],
     { stdio: 'inherit' },
   );
@@ -84,15 +123,36 @@ function take(side, url) {
   return JSON.parse(readFileSync(report, 'utf8'));
 }
 
-const after = take('after', base);
-const before = vs ? take('before', vs) : [];
+/** Main's pictures do not change with an edit here: taken once per view and kept (`before.json`), until `--fresh`. */
+function takeBefore() {
+  const file = path.join(outDir, 'before.json');
+  const kept = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  const key = (id) => JSON.stringify([vs, passed, entry(id)]);
+  const old = ids.filter(
+    (id) =>
+      !fresh &&
+      kept[id]?.key === key(id) &&
+      existsSync(path.join(outDir, 'before', `${id}.jpg`)),
+  );
+  if (old.length) console.log(`\n== before: kept ${old.join(', ')}`);
+  for (const r of take(
+    'before',
+    vs,
+    ids.filter((id) => !old.includes(id)),
+  ))
+    kept[r.id] = { key: key(r.id), report: r };
+  writeFileSync(file, JSON.stringify(kept, null, 2));
+  return ids.map((id) => kept[id].report);
+}
+
+// (main first: the changed stage is the one that stays loaded)
+const before = vs ? takeBefore() : [];
+const after = take('after', base, ids);
 
 if (vs) {
-  const playwright = await import(
-    process.env.PLAYWRIGHT_MODULE ?? 'playwright'
-  );
-  const chromium = playwright.chromium ?? playwright.default.chromium;
-  const browser = await chromium.launch({
+  const browser = await (
+    await chromium()
+  ).launch({
     executablePath: process.env.CHROMIUM_PATH,
   });
   const uri = (side, id) =>
