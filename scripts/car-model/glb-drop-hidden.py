@@ -7,8 +7,8 @@ Last step, after stl-to-glb.mjs and glb-src-parts.py: rewrites `output`. Nothing
 UVs stay. From random points on each triangle rays go out in random directions; the first one that leaves the car keeps it.
 Glass and lamp covers let rays through (SEE_THROUGH), and so does the back of a single-sided face, which the game does not draw;
 `<part>:2s` parts block from both sides. The car's shadow stays whole: a hidden triangle is kept
-where a line to the sun meets no other shadow-casting triangle, neither above it nor as the next thing below it (cockpit and
-glass cast none: NO_SHADOW_PARTS in cars/shared/car-model.ts). One closer to the road than ROAD_BIAS does not count: the
+where a line to the sun meets no other shadow-casting triangle, neither above it nor as the next thing below it (NO_SHADOW_PARTS
+in cars/shared/car-model.ts, cockpit and glass among them, count as casting none). One closer to the road than ROAD_BIAS does not count: the
 shadow map's bias lets the sun under it. Big triangles get more rays (RAYS_PER_CM2). Fixed seeds: same input, same output.
 Every camera of the game is outside the car: do not use it for a car with a cockpit camera.
 """
