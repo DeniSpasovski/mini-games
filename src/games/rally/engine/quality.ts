@@ -40,6 +40,10 @@ export interface QualitySettings {
    * the most alike models share a picture (trees/pictures.ts).
    */
   treePictureLayers: number;
+  /** Sharpest levels of those pictures left out: with one out they take a quarter of the memory (trees/impostor.ts). */
+  treePictureSkip: number;
+  /** In a race on a map with `NetworkDef.loadFirst`: only its side roads this near the stage road load (m). Undefined = all. */
+  roadsWithin?: number;
   /** Trees are drawn up to this distance (m); past it the canopy shell (world/far-forest.ts). */
   forestDistance: number;
   /** Multiplies detail-layer (grass) density, 0 disables it. */
@@ -68,6 +72,8 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
     lodScale: 0.5,
     treeLodScale: 0.35,
     treePictureLayers: 256,
+    treePictureSkip: 1,
+    roadsWithin: 250,
     forestDistance: 400,
     detailDensity: 0.35,
     grassNear: 1,
@@ -88,6 +94,7 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
     lodScale: 0.8,
     treeLodScale: 0.5,
     treePictureLayers: Infinity,
+    treePictureSkip: 0,
     forestDistance: 500,
     detailDensity: 0.7,
     grassNear: 2,
@@ -108,12 +115,17 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
     lodScale: 1.3,
     treeLodScale: 1.3,
     treePictureLayers: Infinity,
+    treePictureSkip: 0,
     forestDistance: 600,
     detailDensity: 1,
     grassNear: 5,
     particles: 2000,
   },
 };
+
+/** A phone or tablet (as in the other games' renderers): a finger is its main pointer. */
+export const onPhone = (): boolean =>
+  typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 const KEY = 'rally.quality';
 /** Measured pick (menu FPS probe), used only while the player has no choice of their own. */
@@ -130,9 +142,10 @@ function readKey(key: string): QualityName | null {
   }
 }
 
-/** True while nothing picked a quality yet (no URL param, no saved choice, no earlier measurement). */
+/** True while nothing picked a quality yet (no URL param, no saved choice, no earlier measurement). Phones start on Low. */
 export function needsAutoQuality(): boolean {
   return (
+    !onPhone() &&
     !new URLSearchParams(location.search).get('quality') &&
     !readKey(KEY) &&
     !readKey(AUTO_KEY)
@@ -185,13 +198,13 @@ export function saveAutoQuality(name: QualityName): void {
 
 export function loadQuality(): QualitySettings {
   const fromUrl = new URLSearchParams(location.search).get('quality');
+  const phone = onPhone();
   let name = fromUrl as QualityName | null;
-  if (!name) name = readKey(KEY) ?? readKey(AUTO_KEY);
-  return QUALITY[
-    name && Object.prototype.hasOwnProperty.call(QUALITY, name)
-      ? name
-      : 'medium'
-  ];
+  // (a phone's memory decides, not its speed: a frame time measured by an older build does not count)
+  if (!name) name = readKey(KEY) ?? (phone ? null : readKey(AUTO_KEY));
+  if (!name || !Object.prototype.hasOwnProperty.call(QUALITY, name))
+    name = phone ? 'low' : 'medium';
+  return QUALITY[name];
 }
 
 export function saveQuality(name: QualityName): void {

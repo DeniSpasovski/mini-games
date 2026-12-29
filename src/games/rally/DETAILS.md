@@ -106,10 +106,10 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
 - **Options** (main and pause menu): quality, object distance, volume, gearbox, traction assist and ABS (each hidden for
   cars with `physics.noTractionControl` / `noAbs`), car number (doors, some bonnets), start camera, stage cache. Saved in localStorage (`game/settings.ts`).
-- **Auto quality**: with no `?quality`, saved choice or earlier measurement, the first Select car / stage screen measures the menu's median
-  frame time for 2.5 s (`Showroom.measureFrameTime`) and saves a preset under its own key (`engine/quality.ts`); an integrated GPU (`isIntegratedGpu`, by the WebGL renderer name) always gets Low; a manual choice always wins. High (picked or measured) also sets object distance Far and Display HDR.
-- **Menu music** (main menu only): `game/menu-music.ts` loops `sources/music/*.mp3` (git-ignored, copied on build; only files present at
-  build time play and are credited, so a CI / Pages build is silent), starts on the first click / key, shows "now playing" bottom
+- **Auto quality**: with no `?quality`, saved choice or earlier measurement, the first Select car / stage screen measures the median
+  frame time for 2.5 s (`Showroom.measureFrameTime`) and saves a preset under its own key (`engine/quality.ts`); an integrated GPU (`isIntegratedGpu`) always gets Low; phones and tablets (`onPhone`) start on Low unmeasured; a manual choice always wins. High (picked or measured) also sets object distance Far and Display HDR.
+- **Menu music** (main menu only): `game/menu-music.ts` loops `sources/music/*.mp3` (git-ignored, copied on build; only files present then
+  play and are credited, so a CI / Pages build is silent), starts on the first click / key, shows "now playing" bottom
   right and pauses with the tab. Options slider `musicVolume` (0 = off); `?mute=1` silences it. Add a track = file + `MENU_TRACKS` row
   (+ `THIRD-PARTY.md`).
 - **Pause** (`Esc`): resume, restart, free-drive pad <-> stage, options, main menu (a page reload: the loading box goes up
@@ -1270,14 +1270,12 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   Compile only there, not after each load phase: on a cold driver cache the D3D driver then stalls the first frames
   after the screen goes.
 - **Disk cache of generated data** (`world/gen-cache.ts`, IndexedDB `rally-gen` via `gen-cache-worker.ts`): what a load
-  generates (scatter chunks packed by `packObjects`, heightfield chunks, coarse terrain tiles, crop cards) is written after the load in idle time; the next load of that stage reads it back in the worker instead of generating. Keys start with the build id (`__BUILD_ID__`, new on every production build:
-  no stale entry after any code or map change) and the scope `<map>|<stage>|<season>` (what `new World` is built from);
-  other builds' entries are deleted on the next write, 4 stages kept. A read that fails or takes > 3 s generates.
-  Off unless Options -> Stage cache is on (`settings.stageCache`: it takes disk space; switching it off deletes the database)
-  or `?gencache=1` (on a dev server the only way, keyed by its start: restart it after a generator change). Stats:
-  `__rally.genCacheStats`.
+  generates (scatter chunks, heightfield chunks, coarse terrain tiles, crop cards) is written in idle time after it; the stage's next load reads it back in the worker. Keys start with the build id (`__BUILD_ID__`, new on every production build)
+  and the scope `<map>|<stage>|<season>`; other builds' entries are deleted on the next write, 4 stages kept.
+  Off unless Options -> Stage cache is on (`settings.stageCache`; switching it off deletes the database) or `?gencache=1` (on a
+  dev server the only way, keyed by its start). Stats: `__rally.genCacheStats`.
 - **What stands on the chunks is placed by a worker** (`world/placed-chunks.ts`; not on touch devices): one of its own while the
-  stage loads. What it has not placed the page does, in slices (`Scatter.chunkSteps`): the same objects.
+  stage loads. What it has not placed the page does, in slices (`Scatter.chunkSteps`).
 - Baked meshes are binary: a `*.data.ts` holds the numbers, its `*.data.bin` the packed meshes (`shared/data-bin.ts`,
   `scripts/data/data-bin.mjs`), fetched at the module's top level; a decoder reads a mesh through `dataView`.
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
@@ -1286,14 +1284,14 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   rest of the road mesh; `v2/net-geometry.ts` is what crosses over. No worker, or a silent one: the page runs the same code. Nothing
   under `netGeometry` may touch a canvas or a material. Its searches use `near-lists.ts`.
 - **Roads near the race first** (`NetworkDef.loadFirst`, an outline; Ajvatovci, Petralica): only its roads are meshed at load. The rest
-  is built in ~512 m chunks (`v2/net-chunks.ts`) by the terrain worker when the camera comes near (`world/far-roads.ts`:
-  `raceReach`/250 m in a race, 1.2 km in free drive), a mesh a frame.
+  is built in ~512 m chunks (`v2/net-chunks.ts`) by the terrain worker in free drive, 1.2 km ahead of the camera (`world/far-roads.ts`),
+  a mesh a frame; a race has them only within `raceReach` (Petralica). On Low a race loads only those within 250 m of its road (`roadsWithin`). The network is solved whole: ground and drive never wait.
 - Every map samples its terrain tiles and the map of its tall plants (`plant-samples.ts`) in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`), with its own `World`:
-  1 m chunks and coarse tiles (`terrain-samples.ts`). The load asks for them before it builds the roads (`request`) and goes on once
-  they are there (`OPEN_GROUND` m out where the low-detail ground lies below). The page samples inline until the worker is ready, for a near
-  tile that is late, and at load on a map without that ground. The tiles are the same either way (`tests/rally/terrain-jobs.test.ts`).
-  One worker: more busy threads cost frame time on a laptop (CPU and GPU share its power). It gets two jobs at a time: the WebGPU grass's tiles first, then the ground ahead of the car,
-  and last any tile coarser than the one already there (`TerrainRenderer.plan`). Until a
+  1 m chunks and coarse tiles (`terrain-samples.ts`). The load asks for them before the roads (`request`) and goes on once
+  they are there (`OPEN_GROUND` m out where the low-detail ground lies below). The page samples inline until the worker is ready, for a late
+  near tile, and at load on a map without that ground (the same tiles).
+  One worker: more busy threads cost frame time on a laptop. It gets two jobs at a time: the WebGPU grass's tiles, the ground ahead,
+  then any tile coarser than the one already there (`TerrainRenderer.plan`). Until a
   tile is in, road network (v2) maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
   roads opened as on the coarse tiles, sampled by the worker from the start outwards), less the chunks a streamed tile covers.
   Its index switches between two buffers (`SWAP_MS`): writing into a buffer the GPU still draws from stalls ANGLE.
