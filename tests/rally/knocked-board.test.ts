@@ -19,7 +19,9 @@ beforeAll(() => {
     createElement: () => ({ width: 1, height: 1, getContext: () => ctx }),
   });
 });
-afterAll(() => rs.unstubAllGlobals());
+afterAll(() => {
+  rs.unstubAllGlobals();
+});
 
 test('a split board can still be knocked over after the page let the road go', () => {
   const world = new World(testMap);
