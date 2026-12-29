@@ -102,8 +102,10 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands on the stages' gravel in a 3D showroom (`game/showroom.ts`, `groundFirst`): car
   screens add studio strip lights to the env map (`Environment` `studio`) and a shallow depth of field
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
-- **Options** (main and pause menu): quality, object distance, volume, gearbox, traction assist and ABS (each hidden for
-  cars with `physics.noTractionControl` / `noAbs`), car number (doors, some bonnets), start camera, stage cache. Saved in localStorage (`game/settings.ts`).
+- **Options** (main and pause menu, `buildOptions`): **Game** tab = gearbox, traction assist and ABS (each hidden for cars
+  with `physics.noTractionControl` / `noAbs`), car number (doors, some bonnets), start camera, steering, volume, menu music;
+  **Graphics** tab = quality, object distance, render scale, frame limit, display, post effects, stage cache. Saved in
+  localStorage (`game/settings.ts`).
 - **Auto quality**: with no `?quality`, saved choice or earlier measurement, the first Select car / stage screen measures the median
   frame time for 2.5 s (`Showroom.measureFrameTime`) and saves a preset under its own key (`engine/quality.ts`); an integrated GPU (`isIntegratedGpu`) always gets Low; phones and tablets (`onPhone`) start on Low unmeasured; a manual choice always wins. High (picked or measured) also sets object distance Far and Display HDR.
 - **Menu music** (main menu only): `game/menu-music.ts` loops `sources/music/*.mp3` (git-ignored, copied on build; only files present then
