@@ -11,7 +11,7 @@ import { bimmerM3Atlas } from './livery';
 const BODY = {
   length: 4.52,
   width: 1.84,
-  height: 1.39,
+  height: 1.4,
   comHeight: 0.48,
   // Reference radius (the model's hubs). Road tyres 245/40 R18 front, 265/40 R18 rear; 205/65 R16 gravel.
   wheelRadius: 0.33,
@@ -33,7 +33,8 @@ const FRONT: AxleDef = {
   bump: scale(3680),
   rebound: scale(6620),
   travel: 0.14,
-  antiRoll: scale(23833),
+  // Bars biased to the front: on the road car's track the loaded rear tyre gave up earlier under power (handling.test.ts).
+  antiRoll: scale(31000),
   handbrakeTorque: 0,
   steer: 1,
   grip: 1.1, // street tyres (245 / 40 R18); front grip keeps the RWD car turning at speed against its rear bias; surface-independent, so above ~1.14 the road-tyre M3 out-corners the Fabia on gravel (car-setup.test.ts)
@@ -47,7 +48,7 @@ const REAR: AxleDef = {
   bump: scale(3402),
   rebound: scale(6120),
   travel: 0.14,
-  antiRoll: scale(15312),
+  antiRoll: scale(12250),
   handbrakeTorque: 3000,
   steer: 0,
   // Rear bias: at 1.05 the RWD V8 spun on gravel under full throttle; 1.15 still did (tests/rally/car-setup.test.ts
@@ -117,7 +118,7 @@ export const bimmerM3: CarDef = {
     penumbra: 0.7,
     spill: 0.22,
   },
-  cameras: { hood: [1.14, 0.95], bumper: [0.53, 2.22] },
+  cameras: { hood: [1.13, 0.96], bumper: [0.5, 2.22] },
   // Flat-plane race V8 (P60 / P65 style, ~4 l: a high howl, not a burble), open race exhaust, individual throttle bodies, sequential race box.
   sound: {
     layout: 'v8flat',
@@ -226,17 +227,17 @@ export const bimmerM3: CarDef = {
     dragArea: 0.8,
     downforceArea: 0.22,
     // Fitted to bimmer_m3.glb (tests/rally/hull-fit.test.ts prints the model's underside per zone): the road car's
-    // clearance, bumper and sills about 0.16 m, rear bumper 0.2 m.
+    // clearance, nose-down like the body: front bumper and sills about 0.145 m, rear bumper 0.23 m.
     hull: bodyHull(BODY, -0.105, [
-      { x: [0, 0.5], z: 1.97, r: 0.16, bottom: 0.17 },
-      { x: [0.68], z: 1.76, r: 0.2, bottom: 0.17 },
-      { x: [0], z: 1.4, r: 0.22, bottom: 0.155 },
-      { x: [0.66], z: 0.7, r: 0.22, bottom: 0.155 },
-      { x: [0.66], z: 0, r: 0.22, bottom: 0.155 },
-      { x: [0.66], z: -0.7, r: 0.22, bottom: 0.155 },
-      { x: [0], z: -1.3, r: 0.22, bottom: 0.155 },
-      { x: [0.66], z: -1.8, r: 0.22, bottom: 0.205 },
-      { x: [0, 0.45], z: -2.15, r: 0.2, bottom: 0.225 },
+      { x: [0, 0.5], z: 1.97, r: 0.16, bottom: 0.15 },
+      { x: [0.68], z: 1.76, r: 0.2, bottom: 0.15 },
+      { x: [0], z: 1.4, r: 0.22, bottom: 0.15 },
+      { x: [0.66], z: 0.7, r: 0.22, bottom: 0.15 },
+      { x: [0.66], z: 0, r: 0.22, bottom: 0.165 },
+      { x: [0.66], z: -0.7, r: 0.22, bottom: 0.18 },
+      { x: [0], z: -1.3, r: 0.22, bottom: 0.185 },
+      { x: [0.66], z: -1.8, r: 0.22, bottom: 0.235 },
+      { x: [0, 0.45], z: -2.15, r: 0.2, bottom: 0.265 },
     ]),
   },
   model: {
@@ -272,64 +273,64 @@ export const bimmerM3: CarDef = {
     glass: { color: 0x141c24, opacity: 0.55 },
     // Seats, steering wheel and roof as modelled (scripts/car-model/cockpit.py): where the crew sits.
     cockpit: {
-      seat: { x: 0.37, cushion: 0.43, back: [-0.27, 0.6, -0.45, 1.0] },
-      wheel: { at: [0.348, 0.891, 0.267], r: 0.183, tilt: 23.4 },
-      roof: 1.29,
-      floor: 0.32,
+      seat: { x: 0.37, cushion: 0.439, back: [-0.266, 0.612, -0.439, 1.014] },
+      wheel: { at: [0.348, 0.894, 0.276], r: 0.183, tilt: 24.3 },
+      roof: 1.299,
+      floor: 0.321,
     },
     // Door plate by the rule (scripts/car-model/door-plate.py).
-    doorBadge: { z: 0.24, y: 0.72, tilt: 0.2 },
+    doorBadge: { z: 0.246, y: 0.72, tilt: 1.1 },
     // The model's own wipers, measured on it: they sweep (cars/shared/wipers.ts).
     wipers: {
       parts: ['trim'],
       arms: [
         {
-          pivot: [-0.02, 0.948, 0.95],
-          axis: [-0.187, 0.86, 0.475],
+          pivot: [-0.02, 0.94, 0.96],
+          axis: [-0.187, 0.852, 0.488],
           lines: [
             [
-              [-0.016, 0.931],
-              [-0.024, 0.969],
+              [-0.016, 0.941],
+              [-0.024, 0.978],
             ],
             [
-              [-0.011, 0.968],
-              [-0.151, 0.942],
-              [-0.368, 0.877],
-              [-0.454, 0.826],
+              [-0.011, 0.978],
+              [-0.151, 0.951],
+              [-0.368, 0.886],
+              [-0.454, 0.835],
             ],
             [
-              [-0.65, 0.725],
-              [-0.241, 0.883],
+              [-0.65, 0.734],
+              [-0.241, 0.892],
             ],
           ],
           blade: [
-            [-0.241, 0.883],
-            [-0.65, 0.725],
+            [-0.241, 0.892],
+            [-0.65, 0.734],
           ],
           sweep: 90,
         },
         {
-          pivot: [0.493, 0.928, 0.888],
-          axis: [0.001, 0.884, 0.468],
+          pivot: [0.493, 0.921, 0.897],
+          axis: [0.001, 0.877, 0.482],
           lines: [
             [
-              [0.489, 0.868],
-              [0.496, 0.907],
+              [0.489, 0.878],
+              [0.496, 0.916],
             ],
             [
-              [0.51, 0.901],
-              [0.356, 0.923],
-              [0.11, 0.938],
-              [0.002, 0.912],
+              [0.51, 0.91],
+              [0.356, 0.932],
+              [0.11, 0.947],
+              [0.002, 0.921],
             ],
             [
-              [-0.196, 0.896],
-              [0.21, 0.898],
+              [-0.196, 0.905],
+              [0.21, 0.907],
             ],
           ],
           blade: [
-            [0.21, 0.898],
-            [-0.196, 0.896],
+            [0.21, 0.907],
+            [-0.196, 0.905],
           ],
           sweep: 80,
         },
@@ -343,10 +344,10 @@ export const bimmerM3: CarDef = {
       // The shared Bimmer liveries, fitted to this mesh (livery.ts).
       atlas: bimmerM3Atlas,
       // Twin lamps: each chrome bowl glows out from its bulb, the angel eye rings light with it.
-      headBowls: [0.32, 0.78, 0.57, 0.72],
+      headBowls: [0.32, 0.78, 0.548, 0.698],
       headBulbs: [
-        [0.438, 0.647, 1.87],
-        [0.588, 0.644, 1.81],
+        [0.438, 0.625, 1.875],
+        [0.588, 0.623, 1.815],
       ],
       bulbGlares: true,
     },

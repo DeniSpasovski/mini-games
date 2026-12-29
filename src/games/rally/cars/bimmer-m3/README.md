@@ -1,10 +1,10 @@
 # Bimmer M3 (`bimmer_m3`)
 
 An E46 coupe converted from a **CC BY model by MMC Works**, with its own cabin, lamps, wipers and mesh wheels. It stands
-at the road car's ride height on the road car's track, and its arches are raised to the real M3's flares. In game it is **Bimmer M3**; the id stays
-`bimmer_m3`. RWD V8, staggered street wheels (245/40 R18 front, 265/40 R18 rear like the V8 M3; gravel 205/65 R16). Wears the
-**M3 ALMS livery** by default; shares its liveries with the GT2 (`shared/designs/`) and has plain factory colours.
-Released (no `hideInProd` in `CARS_LIST`).
+at the road car's ride height and track, 0.9° nose-down, and its arches are raised to the real M3's flares. In game it is
+**Bimmer M3**; the id stays `bimmer_m3`. RWD V8, staggered street wheels (245/40 R18 front, 265/40 R18 rear like the V8 M3;
+gravel 205/65 R16). Wears the **M3 ALMS livery** by default; shares its liveries with the GT2 (`shared/designs/`) and has
+plain factory colours. Released (no `hideInProd` in `CARS_LIST`).
 
 ![Front three-quarter](screenshots/front-34.jpg)
 
@@ -55,8 +55,9 @@ node scripts/car-model/stl-to-glb.mjs $C/model.source.json $S/bimmer-m3-parts.st
 python3 scripts/car-model/bimmer-m3/rim.py $M $S/bimmer-m3-rim.stl $S/bimmer-m3-tyre.stl
 node scripts/car-model/wheel-stl-to-glb.mjs $S/bimmer-m3-rim.stl $S/bimmer-m3-tyre.stl public/models/cars/bimmer_m3_wheel.glb --keep --rim 14000 --barrel 0.282
 python3 scripts/car-model/girth-table.py $C/model.source.json $C/girth.json
-node scripts/car-model/side-profile.mjs public/models/cars/bimmer_m3.glb --axles 1.361,-1.361 --wheel 0.33 > $C/profile.ts
 node scripts/car-model/park-lods.mjs bimmer_m3
+python3 scripts/car-model/bimmer-m3/pitch.py $C/model.source.json public/models/cars/bimmer_m3.glb public/models/cars/bimmer_m3_park.glb   # nose-down, once per build
+node scripts/car-model/side-profile.mjs public/models/cars/bimmer_m3.glb --axles 1.361,-1.361 --wheel 0.33 > $C/profile.ts
 ```
 
 The panel gaps are the model's own: nothing is cut, drawn or darkened.

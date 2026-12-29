@@ -31,6 +31,11 @@
     "edge": 0.012,
     "x": [0.5, 0.75]
   },
+  "pitch": {
+    "$comment": "nose-down stance: evens the arch gaps (3.7 cm front, none rear on the level body); bimmer-m3/pitch.py, last step",
+    "deg": 0.9,
+    "at": [0.33, 0.475]
+  },
   "tips": {
     "of": "steel",
     "into": "trim",
