@@ -19,25 +19,18 @@ const upload = (m: Mesh) => {
 test('the still road meshes give their arrays back once drawn, at any depth; the others keep them', () => {
   const material = new MeshBasicMaterial();
   const make = () => new Mesh(new BoxGeometry(2, 2, 2), material);
-  const [still, hooked, changing] = [make(), make(), make()];
+  const [still, changing] = [make(), make()];
   const copies = new InstancedMesh(new BoxGeometry(), material, 3);
-  hooked.userData.beforeRender = () => {};
   const position = changing.geometry.attributes.position as BufferAttribute;
   position.setUsage(DynamicDrawUsage);
-  const road = new Group().add(
-    new Group().add(still),
-    hooked,
-    changing,
-    copies,
-  );
+  const road = new Group().add(new Group().add(still), changing, copies);
   releaseStaticRoad(road);
   expect(still.geometry.attributes.position.array).toHaveLength(72);
-  for (const m of [still, hooked, changing, copies]) upload(m);
+  for (const m of [still, changing, copies]) upload(m);
   expect(still.geometry.attributes.position.array).toBeInstanceOf(Float32Array);
   expect(still.geometry.attributes.position.array).toHaveLength(0);
   expect(still.geometry.index!.array).toHaveLength(0);
   expect(still.geometry.boundingSphere!.radius).toBeCloseTo(Math.sqrt(3));
   expect(position.array).toHaveLength(72);
-  for (const m of [hooked, copies])
-    expect(m.geometry.attributes.position.array).toHaveLength(72);
+  expect(copies.geometry.attributes.position.array).toHaveLength(72);
 });

@@ -928,14 +928,22 @@ export function dropHandedOver(): void {
   handedOver.clear();
 }
 
-/** Uploads a style's textures and lets their pixels go (~13 MB a style). */
+/** Uploads a style's textures, without their `skip` sharpest levels, and lets their pixels go (~13 MB a style). */
 export function handOverSprites(
   renderer: { initTexture(t: Texture): void },
   style: LeafStyle,
+  skip = 0,
 ): void {
   if (handedOver.has(style)) return;
   handedOver.add(style);
   for (const t of Object.values(spriteTextures(style))) {
+    if (skip) {
+      // (the far pictures were made with all of them: made anew, smaller)
+      t.dispose();
+      t.mipmaps = t.mipmaps!.slice(skip);
+      t.image = t.mipmaps[0];
+      t.needsUpdate = true;
+    }
     renderer.initTexture(t);
     for (const level of [t.image, ...t.mipmaps!] as { data: unknown }[])
       level.data = null;

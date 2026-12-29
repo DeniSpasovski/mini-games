@@ -10,6 +10,7 @@ import {
   abs,
   asin,
   atan,
+  attribute,
   cameraWorldMatrix,
   clamp,
   clearcoat,
@@ -776,6 +777,39 @@ export const carReflection = (radiance: V3, normal: V3, rough: F): V3 => {
   const world = mul(cameraWorldMatrix, vec4(ray, 0)).xyz.normalize();
   return surroundings(radiance, world, rough).mul(strength) as unknown as V3;
 };
+/** Each part's own share of the reflections in a mesh of joined parts (its `envMapIntensity`). */
+const partShare = new WeakMap<NodeMaterial, F>();
+/** How `node` reflects its surroundings. */
+export const reflectionOf = (node: NodeMaterial): typeof carReflection => {
+  const share = partShare.get(node);
+  return share
+    ? (sky, normal, rough) =>
+        carReflection(sky, normal, rough).mul(share) as unknown as V3
+    : carReflection;
+};
+
+/** Plain parts drawn as one mesh (cars/shared/join-parts.ts): two rows of `looks` per part, picked by its number. */
+export function joinedParts(
+  node: NodeMaterial,
+  { looks }: { looks: Vector4[] },
+): void {
+  const table = uniformArray(looks, 'vec4');
+  const row = int(attribute('part', 'float')).mul(2);
+  const at = (i: unknown, name: string) =>
+    (table.element(i as never) as unknown as V4).toVarying(name);
+  const colour = at(row, 'vPartColour');
+  const finish = at(row.add(1), 'vPartFinish');
+  const n = node as unknown as Record<string, unknown>;
+  n.colorNode = colour.xyz;
+  n.roughnessNode = finish.x;
+  n.metalnessNode = finish.y;
+  if ('clearcoatNode' in node) {
+    n.clearcoatNode = finish.z;
+    n.clearcoatRoughnessNode = finish.w;
+  }
+  partShare.set(node, colour.w as unknown as F);
+}
+
 /** The share of the sky left over the car, for its diffuse light where the sky grid does not have it already. */
 export const carSky = (gridShare: F): F =>
   mix(around.on.y, 1, gridShare) as unknown as F;

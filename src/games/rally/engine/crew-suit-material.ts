@@ -4,9 +4,9 @@ import {
   Material,
   MeshStandardMaterial,
   SRGBColorSpace,
-  TextureLoader,
   type Texture,
 } from 'three';
+import { loadPicture } from './small-pictures';
 import { CREW_SUIT } from './crew-suit.data';
 import { gpuMaterial } from './gpu/switch';
 
@@ -16,7 +16,7 @@ function load(bytes: Uint8Array): Texture | undefined {
   const url = URL.createObjectURL(
     new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/webp' }),
   );
-  const t = new TextureLoader().load(url, () => URL.revokeObjectURL(url));
+  const t = loadPicture(url, () => URL.revokeObjectURL(url));
   t.anisotropy = 4;
   return t;
 }

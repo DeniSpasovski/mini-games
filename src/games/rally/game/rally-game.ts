@@ -70,7 +70,18 @@ import { moveBoard } from '../world/stage-sign-mesh';
 import { PeopleAnimator } from '../world/people-anim';
 import { FarRoads } from '../world/far-roads';
 import { DistanceCull } from '../world/distance-cull';
-import { batchRoad, releaseStaticRoad } from '../world/static-batch';
+import {
+  freesArrays,
+  setFreeArrays,
+  uploadShapes,
+} from '../engine/free-arrays';
+import { setSmallPictures } from '../engine/small-pictures';
+import { FrameLimit } from '../engine/frame-limit';
+import {
+  batchRoad,
+  releaseStaticRoad,
+  skipIdleBatches,
+} from '../world/static-batch';
 import { prefetchTextures, rememberTextures } from '../engine/texture-prefetch';
 import { isTouchDevice } from './touch-controls';
 import { warmLevels } from '../world/people-warm';
@@ -162,6 +173,7 @@ import {
   BLOOM_MIX,
   MOTION_SHUTTER,
   OBJECT_DISTANCE,
+  FRAME_LIMIT,
   RENDER_SCALE,
   type RallySettings,
   saveSettings,
@@ -185,6 +197,7 @@ import {
 } from './stage';
 import { infoOf, stageInfo } from '../maps';
 import { seasonMonth, stageSeason } from '../maps/shared/climate';
+import { roadsNear } from '../maps/shared/near-roads';
 import { mapInSeason } from '../maps/shared/season-map';
 import { stageClimate } from '../maps/shared/day-temperature';
 import { seasonParam, type Season } from '../season';
@@ -531,6 +544,9 @@ export class RallyGame {
     private container: HTMLElement,
     readonly opts: GameOptions,
   ) {
+    const low = opts.quality.name === 'low';
+    setFreeArrays(!gpuBackend() && (low || isTouchDevice()));
+    setSmallPictures(!gpuBackend() && low);
     this.renderer = createRenderer(container, opts.quality);
     if (skyGridOn(opts.quality, this.renderer)) {
       enableSkyGrid();
@@ -572,7 +588,7 @@ export class RallyGame {
     if (opts.map.network) this.roadNetwork = this.terrainJobs.network();
     // (the crowd dresses for the hour and weather of the run)
     this.world = new World(
-      mapInSeason(opts.map, this.season),
+      roadsNear(mapInSeason(opts.map, this.season), scope.roadsWithin),
       stage,
       !this.freeDrive,
       {
@@ -586,7 +602,6 @@ export class RallyGame {
         season: this.season,
       },
     );
-    if (this.world.gen.net) this.world.gen.net.loadWithin = scope.roadsWithin;
     // (once the network is there: before, a second worker takes the processor from what the page waits for)
     void Promise.resolve(this.roadNetwork).then(() => {
       if (isTouchDevice()) return;
@@ -607,9 +622,9 @@ export class RallyGame {
     // The stage's generated chunks from an earlier visit of this build: read while the load's first phases run. Free
     // drive where the woods are thinned generates its scatter (it keeps every tree; the cached chunks are thinned).
     setGenCacheEnabled(opts.settings.stageCache);
-    // (WebGL's grass cards are part of the scattered chunks)
+    // (WebGL's grass cards are part of the scattered chunks; nothing grows on the roads there are)
     this.genCache = new GenCache(
-      `${opts.map.id}|${this.world.stageDef.id}|${this.season}${shaderGrass() ? '' : '|cards'}`,
+      `${opts.map.id}|${this.world.stageDef.id}|${this.season}${shaderGrass() ? '' : '|cards'}${this.world.map.network?.within ? '|near' : ''}`,
     );
     this.world.heightfield.cache = this.genCache;
     if (!(this.freeDrive && this.world.scatter.marksDeep))
@@ -673,6 +688,10 @@ export class RallyGame {
       this.world.map.country,
       this.opts.quality.treePictureSkip,
     );
+    // The page's copy of what the graphics card has goes, where memory is short (engine/free-arrays.ts).
+    const freeArrays = freesArrays();
+    if (freeArrays)
+      this.treeLibrary.releaseLeaves(this.renderer, q.treePictureSkip);
 
     const spawn = this.world.spawn(this.opts.spawn);
     this.terrain = new TerrainRenderer(this.world, {
@@ -718,8 +737,10 @@ export class RallyGame {
     // material instead of a draw per tile (world/static-batch.ts). Not the gantries / signs / cable cars (own
     // textures or moving parts).
     batchRoad(road);
-    if (!gpuBackend() && (q.name === 'low' || isTouchDevice()))
+    if (freeArrays) {
       releaseStaticRoad(road);
+      uploadShapes(this.renderer, road);
+    }
     // Whole-map meshes: nothing past the streamed terrain (no ground under them there).
     this.roadCull = new DistanceCull(road, q.viewDistance);
     // The roads a race does not come to are built in free drive alone, well before the car gets there.
@@ -764,6 +785,7 @@ export class RallyGame {
     await paint();
     if (this.placed) await this.placeRest(this.placed);
     this.streamer = new InstanceStreamer(this.world, {
+      freeArrays,
       lodScale: q.lodScale * OBJECT_DISTANCE[this.opts.settings.objectDistance],
       detailDensity: q.detailDensity,
       grassNear: q.grassNear,
@@ -1205,6 +1227,7 @@ export class RallyGame {
       this.terrain.update(spawn.position, 40);
     }
     sliceBudget.ms = DRIVE_SLICE_MS;
+    if (!gpuBackend()) skipIdleBatches(this.renderer);
     // One real frame behind the loading screen: the settled batches' full instance buffers upload now, not in the
     // first frame of the stage, and the canvas shows the real scene (not the warm-up render) when the screen goes.
     this.frame(0);
@@ -1249,6 +1272,7 @@ export class RallyGame {
       this.opts.quality.treeLodScale * OBJECT_DISTANCE[s.objectDistance];
     if (this.trees.lodScale !== treeLodScale)
       this.trees.setOptions({ lodScale: treeLodScale });
+    this.frameLimit.fps = FRAME_LIMIT[s.frameLimit];
     // Render scale: fewer pixels on a sharp screen. Auto keeps its current step (`adaptScale`).
     this.autoScale = s.renderScale === 'auto';
     if (!this.autoScale) {
@@ -1270,6 +1294,7 @@ export class RallyGame {
     });
   }
 
+  private frameLimit = new FrameLimit();
   /** Render scale applied to the pixel ratio (`applySettings`, `adaptScale`). */
   private renderScale = 1;
   /** `renderScale` is a viewport of the post target, not the canvas's size. */
@@ -1506,6 +1531,7 @@ export class RallyGame {
     const loop = (now: number) => {
       if (!this.running) return;
       requestAnimationFrame(loop);
+      if (!this.frameLimit.due(now)) return;
       // rAF's timestamp can precede the performance.now() taken in start(): never step backwards.
       const dt = Math.min(MAX_FRAME, Math.max(0, (now - this.last) / 1000));
       this.last = now;

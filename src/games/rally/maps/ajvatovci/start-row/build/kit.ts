@@ -81,6 +81,8 @@ export class Soup {
 /** All soups of a build, by tile and material. */
 export class Bucket {
   private tiles = new Map<string, Map<MatKey, Soup>>();
+  /** Triangles of the meshes made. */
+  private built = 0;
 
   soup(tile: string, key: MatKey): Soup {
     let t = this.tiles.get(tile);
@@ -92,7 +94,7 @@ export class Bucket {
 
   /** Total triangles written so far. */
   get triangles(): number {
-    let n = 0;
+    let n = this.built;
     for (const t of this.tiles.values())
       for (const s of t.values()) n += s.triangles;
     return n;
@@ -151,6 +153,9 @@ export class Bucket {
           groupCastsShadow(gr),
         );
     }
+    // (what is written goes: a hook of the stage's may keep the bucket itself, tens of MB on Ajvatovci)
+    this.built = this.triangles;
+    this.tiles.clear();
     return group;
   }
 }

@@ -4,9 +4,9 @@ import {
   MeshStandardMaterial,
   SRGBColorSpace,
   Texture,
-  TextureLoader,
   type Material,
 } from 'three';
+import { loadPicture } from './small-pictures';
 import { decodedTexture } from './decoded-texture';
 import { PEOPLE_BASE } from './people-base.data';
 import { gpuMaterial } from './gpu/switch';
@@ -32,7 +32,7 @@ function skinMaps(model: 'male' | 'female'): SkinMaps | undefined {
   let made: SkinMaps | undefined;
   if (typeof document !== 'undefined') {
     const load = (uri: string, srgb: boolean): Texture => {
-      const t = new TextureLoader().load(uri);
+      const t = loadPicture(uri);
       // glTF uv: origin top left.
       t.flipY = false;
       t.anisotropy = 4;

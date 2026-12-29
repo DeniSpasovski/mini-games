@@ -3,6 +3,7 @@ import {
   LessEqualDepth,
   type DataArrayTexture,
   type Material,
+  type Texture,
 } from 'three';
 import {
   MeshBasicNodeMaterial,
@@ -55,6 +56,7 @@ import {
 } from 'three/tsl';
 import { treeLook } from './look';
 import { bayer8 } from '../../../../shared/gpu/hooks';
+import { liveTexture } from '../../../../shared/gpu/shell';
 import {
   lightEnd,
   sunHooks,
@@ -537,6 +539,48 @@ function dressLeaves(m: NodeMaterial, s: LeafSurface, kind: string): void {
     null;
 }
 
+// --- one shader for many ----------------------------------------------------------------------------------------
+
+/** What a leaf or bark material has of its own: its pictures, and a number (its style's place in pieces.ts, its bark's gain). */
+interface Own {
+  colour: Texture;
+  normal: Texture;
+  number: number;
+}
+const ownOf = (m: Material | null | undefined): Own | undefined =>
+  m?.userData.tree as Own | undefined;
+const ownNumber = (type: 'uint' | 'float'): N =>
+  uniform(0, type as 'float').onObjectUpdate(
+    ({ material }) => ownOf(material)?.number,
+  );
+/** Place of the leaf style being drawn in `TreeShapes.styles`. */
+export const leafStyle: N = ownNumber('uint');
+const woodGain: N = ownNumber('float');
+/** A picture of the material being drawn. */
+const picture = (own: Own, k: 'colour' | 'normal', uv: N): N =>
+  (liveTexture(own[k], (f) => ownOf(f.material)?.[k]) as N).sample(uv);
+const ids = new WeakMap<object, number>();
+let made = 0;
+const idOf = (o: object): number => {
+  if (!ids.has(o)) ids.set(o, ++made);
+  return ids.get(o)!;
+};
+/**
+ * One shader for all materials of a `kind` that draw the same trees (`source`) with the same `shape`: the first builds
+ * it, so whatever they do not share has to be read from the material being drawn (`Own`).
+ */
+function share(
+  m: NodeMaterial,
+  kind: string,
+  source: Source,
+  shape: Shape,
+  own: Own,
+): void {
+  m.userData.tree = own;
+  const key = `tree ${kind} ${idOf(source)} ${idOf(shape)}`;
+  m.customProgramCacheKey = () => key;
+}
+
 // --- wood -------------------------------------------------------------------------------------------------------
 
 /** `normalMap` over the pieces' own uv. */
@@ -566,6 +610,12 @@ export function woodNode(
 ): Material {
   const m = new MeshStandardNodeMaterial({ roughness: 0.95 });
   m.name = `gpu tree bark ${kind}`;
+  const own: Own = {
+    colour: barkTexture(kind),
+    normal: barkNormalTexture(kind),
+    number: barkGain(kind),
+  };
+  share(m, 'bark', source, shape, own);
   m.positionNode = Fn(() => {
     const t = start(source);
     const v = read(shape);
@@ -578,18 +628,16 @@ export function woodNode(
   m.maskNode = kept();
   // (a caster is always whole: LOD1 throws the shadow whatever level fades)
   m.maskShadowNode = float(1).greaterThan(0) as N;
-  const colour: N = texture(barkTexture(kind), uvIn(shape)).rgb.mul(
-    colorIn(shape).mul(barkGain(kind)),
+  const colour: N = picture(own, 'colour', uvIn(shape)).rgb.mul(
+    colorIn(shape).mul(woodGain),
   );
   m.colorNode = debugged(
     treeHue(colour, vLook.x)
       .mul(vLook.y)
       .mul(mix(0.85, 1, vAO)),
   );
-  m.normalNode =
-    shape === buffers
-      ? (normalMap(texture(barkNormalTexture(kind)) as N) as N)
-      : bent(texture(barkNormalTexture(kind), vUv) as N);
+  const relief: N = picture(own, 'normal', uvIn(shape));
+  m.normalNode = shape === buffers ? (normalMap(relief) as N) : bent(relief);
   dress(m, {}, (light) => {
     light.indirectDiffuse.assign(
       woodAmbient(light.indirectDiffuse.mul(vAO), (diffuseColor as N).rgb, vAO),
@@ -770,6 +818,11 @@ function leafPosition(source: Source, lit: boolean, shape: Shape = buffers): N {
   })();
 }
 
+const leafOwn = (style: LeafStyle, number: number): Own => {
+  const { albedo, normal } = spriteTextures(style);
+  return { colour: albedo, normal, number };
+};
+
 /** The sprites that have an underside (materials.ts TREE_UNDERSIDE). */
 const broad = (style: LeafStyle): boolean => styleKind(style) === 'broadleaf';
 
@@ -779,17 +832,19 @@ export function leafNode(
   style: LeafStyle,
   prepass: boolean,
   shape: Shape = buffers,
+  at = 0,
 ): Material {
-  const tex = spriteTextures(style);
+  const own = leafOwn(style, at);
   const m = new MeshLambertNodeMaterial({
     side: DoubleSide,
     alphaTest: ALPHA_TEST,
   });
   m.name = `gpu tree leaves ${style}`;
+  share(m, broad(style) ? 'broad leaves' : 'needles', source, shape, own);
   m.positionNode = leafPosition(source, true, shape);
   m.contextNode = context({ invariant: true }) as never;
-  const map: N = texture(tex.albedo, uvIn(shape)).toVar();
-  const nt: N = texture(tex.normal, uvIn(shape)).toVar();
+  const map: N = picture(own, 'colour', uvIn(shape)).toVar();
+  const nt: N = picture(own, 'normal', uvIn(shape)).toVar();
   m.maskNode = kept();
   m.colorNode = Fn(() => {
     // Leaf to leaf inside a card (FRAGMENT_COLOR).
@@ -869,22 +924,20 @@ export function leafDepthNode(
   source: Source,
   style: LeafStyle,
   shape: Shape = buffers,
+  at = 0,
 ): Material {
+  const own = leafOwn(style, at);
   const m = new MeshBasicNodeMaterial({
     side: DoubleSide,
     alphaTest: ALPHA_TEST,
     colorWrite: false,
   });
   m.name = `gpu tree leaves ${style} depth`;
+  share(m, 'leaf depth', source, shape, own);
   m.positionNode = leafPosition(source, false, shape);
   m.contextNode = context({ invariant: true }) as never;
   m.maskNode = kept();
-  m.colorNode = vec4(
-    0,
-    0,
-    0,
-    texture(spriteTextures(style).albedo, uvIn(shape)).a,
-  ) as N;
+  m.colorNode = vec4(0, 0, 0, picture(own, 'colour', uvIn(shape)).a) as N;
   m.fog = false;
   return m;
 }

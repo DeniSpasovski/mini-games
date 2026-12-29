@@ -14,7 +14,7 @@ Worked examples, same shape every time (read their `DETAILS.md` first): mountain
 tarmac to gravel `maps/petralica/`, three stages on one map `maps/galichica/`, city parkway on the v2 road engine `maps/jackie/`. Where it exists on this
 machine, `sources/maps/vodno/PLAN.md` is the model for your plan.
 
-New real maps use the baker (`scripts/realmap/bake.py`). The v2 road engine (`maps/jackie/`) is not the default: ask the orchestrator first.
+A new real map is baked with `scripts/realmap/bake.py`, then its roads come from road engine v2 (`network.py`), as on `maps/glasbach/` and `maps/rattler/`.
 
 ## 1. Ask first (one message; skip what is already given; never fill a gap from memory)
 
@@ -89,9 +89,9 @@ hole, crack and ground showing through, then start the next
 
 ## 4b. Real-data passes, then the detail pass
 
-Once the road is accepted, add what the satellite data knows, in this order (rally-maps "Real-world maps" step 2 lists the commands):
+Once the road is accepted, add what the satellite data knows, in this order (`rally-maps/real-world-maps.md` "Bake a new map" step 2 lists the commands):
 `leaf_type.py` (woods by leaf type), `canopy.py` (real trees and heights), `horizon.py` / `rivers.py`, `culverts.py` (an estimate from
-the elevation data; for now only Vodno keeps them). Check the route is unchanged after each run. Then the detail pass one topic at a
+the elevation data; for now only Vodno keeps them), and `network.py` again after any of them. Check the route is unchanged after each run. Then the detail pass one topic at a
 time, each compared with the developer's pictures before the next: rock cuts and fill banks, rails, forest edge and floor, foot
 paths, car parks and landmarks. Rally-maps "Detail pass and review (lessons from Vodno)" has the traps: ask for pictures of the
 spot instead of trusting the data, keep shared-engine and foliage changes out of the map PR, and never thin the forest to fix limbs
@@ -105,7 +105,7 @@ surfaces on the drawn terrain). Landmarks we draw are "ai-generated" in README a
   and `road-holes-<id>.test.ts` (v2 maps).
 - Map viewer `/games/rally/map-viewer.html?map=<id>&stage=<id>` (a click shows lat / lon and Google Maps / Street View links: use them to
   compare with the developer's pictures), drive `/games/rally/?stage=<id>&spawn=<m>&mute=1`.
-- Send the developer review shots and camera links (or one console line per spot, rally-maps "Owner review of many spots"); ask for pictures of anything that looks wrong. Cloud rendering is slow: wait for the LOADING text to go before a shot. Review shots go to
+- Send the developer review shots and camera links (or one console line per spot, `rally-maps/real-world-maps.md` "Looking at a map, and pictures"); ask for pictures of anything that looks wrong. Cloud rendering is slow: wait for the LOADING text to go before a shot. Review shots go to
   `sources/maps/<id>/review/`, never `src/games/rally/screenshots/`.
 - Do not bake the stage card unless asked (rally-maps "Verify" 6).
 

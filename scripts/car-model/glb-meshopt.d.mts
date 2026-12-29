@@ -4,4 +4,6 @@ export const MAX_ERROR: {
   NORMAL: number;
   TEXCOORD_0: number;
 };
+/** Body parts that ship without UVs. */
+export const NO_UV: string[];
 export function meshoptGlb(input: Uint8Array): Promise<Buffer>;

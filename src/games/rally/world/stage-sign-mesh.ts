@@ -8,6 +8,7 @@ import {
   Group,
   LatheGeometry,
   Matrix3,
+  DynamicDrawUsage,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -682,11 +683,12 @@ const standingAt = (inst: ScatterInstance): Matrix4 =>
 
 /** The vertices `[start, start + count)` of a merged mesh, kept as built. */
 function partOf(mesh: Mesh, start: number, count: number): Part {
-  const copy = (name: 'position' | 'normal'): Float32Array =>
-    (mesh.geometry.getAttribute(name).array as Float32Array).slice(
-      start * 3,
-      (start + count) * 3,
-    );
+  const copy = (name: 'position' | 'normal'): Float32Array => {
+    const a = mesh.geometry.getAttribute(name) as BufferAttribute;
+    // `moveBoard` writes it: not one to let go once uploaded (engine/free-arrays.ts).
+    a.setUsage(DynamicDrawUsage);
+    return (a.array as Float32Array).slice(start * 3, (start + count) * 3);
+  };
   return { mesh, start, position: copy('position'), normal: copy('normal') };
 }
 

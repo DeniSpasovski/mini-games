@@ -10,7 +10,8 @@ import { readUrlState, writeUrlState } from '../../../shared/url-state';
 import { DEFAULT_CAR, getCar } from '../cars';
 import { preloadCarModel } from '../cars/shared/car-gltf';
 import { preloadRoadSurfaces } from '../engine/road-surface';
-import { loadQuality } from '../engine/quality';
+import { loadQuality, onPhone } from '../engine/quality';
+import { limitWorkers } from '../../../shared/worker-pool';
 import {
   ASKED_RENDERER,
   gpuBackend,
@@ -277,6 +278,8 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
   // The car's GLB downloads while the map's data loads / the world builds (both block the main thread a while).
   preloadCarModel(getCar(params.car));
   // The tree workers start (and open their disk cache) meanwhile too, and the terrain worker loads its code.
+  // (a phone runs out of memory before it runs out of time)
+  if (onPhone()) limitWorkers(2);
   warmTreeWorkers();
   warmTerrainWorker();
   const setLoading = (f: number, text: string) => {

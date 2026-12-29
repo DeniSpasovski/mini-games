@@ -1,4 +1,5 @@
 import { RepeatWrapping, SRGBColorSpace, Texture } from 'three';
+import { pictureSize, smallPicture } from './small-pictures';
 
 const decoded = new WeakMap<Texture, Promise<void>>();
 
@@ -9,7 +10,7 @@ export function imageReady(tex: Texture): Promise<void> {
 
 /**
  * A repeating colour texture from an image file: mid grey at the image's size until it decodes (the image then fills
- * the same, immutable GPU texture, so `w` x `h` must be the file's size). Anything that reads its pixels once (a bake)
+ * the same, immutable GPU texture, so `w` x `h` must be the file's size; Low halves both). Anything that reads its pixels once (a bake)
  * awaits `imageReady` first.
  */
 export function imageTexture(
@@ -22,12 +23,11 @@ export function imageTexture(
   srgb = true,
 ): Texture {
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  [canvas.width, canvas.height] = pictureSize(w, h);
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.fillStyle = fill;
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
   const tex: Texture = new Texture(canvas);
   if (srgb) tex.colorSpace = SRGBColorSpace;
@@ -40,13 +40,16 @@ export function imageTexture(
   img.src = url;
   decoded.set(
     tex,
-    img.decode().then(
-      () => {
-        tex.image = img;
-        tex.needsUpdate = true;
-      },
-      () => undefined,
-    ),
+    img
+      .decode()
+      .then(() => smallPicture(img, tex.flipY))
+      .then(
+        (picture) => {
+          tex.image = picture;
+          tex.needsUpdate = true;
+        },
+        () => undefined,
+      ),
   );
   return tex;
 }

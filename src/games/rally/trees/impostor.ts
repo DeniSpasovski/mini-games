@@ -16,6 +16,7 @@ import {
   type BufferGeometry,
   type Texture,
 } from 'three';
+import { dropArray } from '../engine/free-arrays';
 import { freeContext, glOf, isGpu } from '../engine/gpu/switch';
 import {
   ALPHA_TEST,
@@ -360,27 +361,20 @@ export function maxLayers(renderer: WebGLRenderer): number {
   return backend.device?.limits.maxTextureArrayLayers ?? 256;
 }
 
-/**
- * `ready`: chains made ahead (`impostorChains`) by impostor; the rest are made here. `skip`: that many of the sharpest
- * levels are left out (`QualitySettings.treePictureSkip`).
- */
+/** `ready`: chains made ahead (`impostorChains`, maybe without the sharpest levels) by impostor; the rest are made here. */
 export function impostorArray(
   renderer: WebGLRenderer,
   pixels: ImpostorPixels[],
   ready?: Map<ImpostorPixels, MipLevel[][]>,
-  skip = 0,
 ): DataArrayTexture {
-  const size = pixels[0].size >> skip;
+  const chains = pixels.map((px) => ready?.get(px) ?? impostorChains(px));
+  const size = chains[0][0][0].width;
   const layer = size * size * 4;
   const L = IMPOSTOR_LAYERS;
   const data = new Uint8Array(layer * pixels.length * L);
-  const chains = pixels.map((px, i) => {
-    const chain = (ready?.get(px) ?? impostorChains(px)).map((c) =>
-      c.slice(skip),
-    );
-    chain.forEach((c, k) => data.set(c[0].data, layer * (L * i + k)));
-    return chain;
-  });
+  chains.forEach((chain, i) =>
+    chain.forEach((c, k) => data.set(c[0].data, layer * (L * i + k))),
+  );
   const t = new DataArrayTexture(data, size, size, pixels.length * L);
   t.magFilter = LinearFilter;
   t.minFilter = LinearMipmapLinearFilter;
@@ -422,6 +416,7 @@ export function impostorArray(
     renderer.resetState();
     // Uploaded once and never updated: drop the CPU copy (every layer, ~180 MB on a forest map) so the heap does not keep it.
     (t.image as { data: Uint8Array | null }).data = null;
+    dropArray(data);
   }
   return t;
 }

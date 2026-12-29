@@ -2,6 +2,7 @@ import {
   type BatchedMesh,
   type DataTexture,
   Object3D,
+  RenderObjectRefreshType,
   type BufferAttribute,
   type BufferGeometry,
   type Camera,
@@ -66,6 +67,7 @@ interface Inner {
   _objects: { get(...a: unknown[]): RenderObject };
   _nodes: {
     nodeFrame: { renderId: number; frameId: number };
+    needsRefresh(o: RenderObject): RenderObjectRefreshType;
     updateBefore(o: RenderObject): void;
     updateForRender(o: RenderObject): void;
     updateAfter(o: RenderObject): void;
@@ -100,6 +102,9 @@ export class Unchanged {
   private readonly shared = new WeakMap<object, number>();
   /** Counts up when a texture is freed or a shared one replaced: whatever is bound may be gone. */
   private epoch = 0;
+  /** Counts up when a shared texture is replaced, and the count each draw was last bound at. */
+  private swaps = 0;
+  private readonly bound = new WeakMap<RenderObject, number>();
   private serial = 0;
 
   constructor(renderer: WebGPURenderer) {
@@ -110,6 +115,16 @@ export class Unchanged {
       this.epoch++;
       free(...a);
     };
+    // Unless a material has nodes of its own, three binds a draw's textures again only when the object, its material,
+    // geometry or lights changed. A swapped shared texture it does not see, and the draw keeps reading the stand-in (a hill
+    // map of "no sky": dark ground).
+    const needs = r._nodes.needsRefresh.bind(r._nodes);
+    r._nodes.needsRefresh = (o) => {
+      const own = needs(o);
+      if (this.bound.get(o) === this.swaps) return own;
+      this.bound.set(o, this.swaps);
+      return RenderObjectRefreshType.FULL;
+    };
     this.recorded = new Recorded(r.backend);
     const was = r._handleObjectFunction;
     r._renderObjectDirect = (...a) => {
@@ -119,9 +134,10 @@ export class Unchanged {
     if (was) r._handleObjectFunction = r._renderObjectDirect;
   }
 
-  /** Every draw goes three's way once more (a texture all shaders share is another one). */
+  /** Every draw goes three's way once more and binds its textures again (one all shaders share is another one). */
   forget(): void {
     this.epoch++;
+    this.swaps++;
   }
 
   /** Issues the draw as it was; false: it has to go three's way. */

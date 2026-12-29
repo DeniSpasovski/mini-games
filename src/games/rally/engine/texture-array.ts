@@ -7,6 +7,7 @@ import {
   SRGBColorSpace,
   type MeshStandardMaterialParameters,
 } from 'three';
+import { freePicture } from './free-arrays';
 import { gpuMaterial } from './gpu/switch';
 import { getTexture, type TextureId } from './textures';
 import { addWorldUniforms } from './world-shading';
@@ -44,6 +45,7 @@ export function textureArray(ids: TextureId[], size: number): DataArrayTexture {
   tex.generateMipmaps = true;
   tex.anisotropy = anisotropy;
   tex.needsUpdate = true;
+  freePicture(tex);
   return tex;
 }
 

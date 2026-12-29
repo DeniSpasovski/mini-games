@@ -93,6 +93,7 @@ import {
   unpackNetwork,
 } from './v2/net-geometry';
 import { reedBedMeshJob } from './reed-bed';
+import { nearStageRoad } from '../maps/shared/near-roads';
 import type { World } from './world';
 import { GroundTerrain } from './heightfield';
 import { newPathQuery } from './real-data';
@@ -1525,11 +1526,15 @@ function* pathMeshesJob(world: World): Generator<void, Group | undefined> {
   const junctionTex =
     JUNCTION_OF[(world.map.road.texture ?? 'road') as RoadSurfaceId] ??
     'road_tarmac_junction';
+  // (a race with the roads near its own only, `roadsNear`: a street the network has not is not drawn here instead)
+  const within = world.map.network?.within;
+  const near = within ? nearStageRoad(world.map, within) : undefined;
   const paths = world.gen.paths?.paths.filter(
     (p) =>
       (p.surface === 'tarmac' || (tracks && p.surface === 'dirt')) &&
       !p.bridge &&
-      !p.modelled,
+      !p.modelled &&
+      !(near && p.surface === 'tarmac' && !near(p.pts)),
   );
   if (!paths?.length) return undefined;
   // The ground, not the top surface: a street under a stage-road bridge stays down in its underpass.

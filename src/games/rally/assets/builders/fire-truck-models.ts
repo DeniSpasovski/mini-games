@@ -2,9 +2,9 @@ import {
   Material,
   MeshStandardMaterial,
   SRGBColorSpace,
-  TextureLoader,
   type BufferGeometry,
 } from 'three';
+import { loadPicture } from '../../engine/small-pictures';
 import { FIRE_TRUCK_DATA } from './fire-trucks.data';
 import usUrl from './fire-truck-us.jpg';
 import mkUrl from './fire-truck-mk.jpg';
@@ -46,7 +46,7 @@ export function fireTruckMaterial(id: FireTruckId): Material {
   if (m) return m;
   let map = null;
   if (typeof document !== 'undefined') {
-    map = new TextureLoader().load(ATLAS[id]);
+    map = loadPicture(ATLAS[id]);
     // glTF uv: origin top left.
     map.flipY = false;
     map.anisotropy = 4;
