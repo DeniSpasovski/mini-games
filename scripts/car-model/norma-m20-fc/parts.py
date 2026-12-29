@@ -331,16 +331,18 @@ def visor():
 
 
 def latches():
-    """Quick latches: one on each stripe over the front axle, one on each side pod: (black housings, bare metal levers)."""
+    """Quick latches: one on each stripe over the front axle, one on each side pod, each centred across the gap
+    it holds shut: (black housings, bare metal levers)."""
     black, metal = [], []
-    k = np.array([B.knee_x(np.array([-0.34]))[0], B.knee_y(np.array([-0.34]))[0]], float)
-    low = np.array([B.low_x(np.array([-0.34]))[0], B.low_y(np.array([-0.34]))[0]], float)
+    front, rear = B.NOSE_SPLIT, float(B.cover_split(np.array([0.475]))[0])
+    k = np.array([B.knee_x(np.array([front]))[0], B.knee_y(np.array([front]))[0]], float)
+    low = np.array([B.low_x(np.array([front]))[0], B.low_y(np.array([front]))[0]], float)
     mid, down = k + 0.3 * (low - k), (low - k) / np.linalg.norm(low - k)
     out = np.array([-down[1], down[0]])
-    y = float(B.pod_top(np.array([-1.85]))[0]) - 0.004
+    y = float(B.pod_top(np.array([rear]))[0]) - 0.004
     for c, a, n in (
-        (np.array([mid[0], mid[1], -0.34]), np.array([down[0], down[1], 0]), np.array([out[0], out[1], 0])),
-        (np.array([0.754, y, -1.85]), np.array([1.0, 0, 0]), np.array([0, 1.0, 0])),
+        (np.array([mid[0], mid[1], front]), np.array([down[0], down[1], 0]), np.array([out[0], out[1], 0])),
+        (np.array([0.754, y, rear]), np.array([1.0, 0, 0]), np.array([0, 1.0, 0])),
     ):
         w = np.array([0, 0, 1.0])
         for half, up, into in (((0.02, 0.032), 0.006, black), ((0.011, 0.02), 0.009, metal)):

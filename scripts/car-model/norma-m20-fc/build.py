@@ -33,6 +33,7 @@ MATERIALS = [
 SHELL = {
     body.BODY: 'body', body.DARK: 'trim', body.COCKPIT: 'interior', body.GRILLE: 'mesh', body.ACCENT: 'bodyaccent',
     body.CARBON: 'carbon', body.LAMP: 'body', body.BLACK: 'trim', body.SHIELD: 'heatshield', body.LINE: 'bodyline',
+    body.GLOSS: 'gloss',
 }  # fmt: skip
 # Off the round millimetres: a flat wall that lies exactly on the grid's points gets notches.
 ORIGIN, FAR = (-0.9713, 0.0206, -3.6011), (0.97, 1.13, 1.04)

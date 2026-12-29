@@ -17,8 +17,8 @@ import numpy as np
 from sdfkit import Points, inter, lin, prof, smax, smin
 
 # Labels of the faces (index into SHELL in build.py).
-BODY, DARK, COCKPIT, GRILLE, ACCENT, CARBON, LAMP, BLACK, SHIELD, LINE = range(10)
-SMOOTH = ('body', 'trim', 'carbon')  # parts shaded from the exact skin (shell_normals.py)
+BODY, DARK, COCKPIT, GRILLE, ACCENT, CARBON, LAMP, BLACK, SHIELD, LINE, GLOSS = range(11)
+SMOOTH = ('body', 'trim', 'carbon', 'gloss')  # parts shaded from the exact skin (shell_normals.py)
 RELAX = True
 CUTS = True  # and an opening's walls from the body with its openings
 
@@ -361,19 +361,20 @@ def fairings(g):
 
 
 # --- under the nose --------------------------------------------------------------------------------------------------
-# Two swept pylons carry the nose on the splitter; between them the mouth of the cooling duct.
-pylon_front = lin((0.09, 0.965), (0.13, 0.945), (0.31, 0.875))
-pylon_rear = lin((0.09, 0.67), (0.31, 0.6))
-pylon_half = prof((0.09, 0.022), (0.12, 0.012), (0.2, 0.009), (0.27, 0.011), (0.33, 0.02))
-pylon_x = lin((0.09, 0.128), (0.31, 0.108))
+# Two swept pylons carry the nose on the splitter; between them the mouth of the cooling duct. Each is a wing section: its
+# leading edge runs down from the nose, then sweeps forward in a soft S to the foot, bowed outward, and it swells at
+# either end.
+pylon_front = prof((0.09, 0.968), (0.125, 0.962), (0.17, 0.938), (0.22, 0.903), (0.265, 0.884), (0.33, 0.878))
+pylon_rear = lin((0.09, 0.66), (0.31, 0.59))
+pylon_half = prof((0.09, 0.025), (0.125, 0.021), (0.19, 0.018), (0.26, 0.021), (0.33, 0.034))
+pylon_x = prof((0.09, 0.126), (0.16, 0.128), (0.24, 0.12), (0.33, 0.106))
 
 
 def pylons(g):
-    ax = np.abs(g.X)
-    # a wing section: rounded nose, thin tail
     t = np.clip((pylon_front(g.Y) - g.Z) / (pylon_front(g.Y) - pylon_rear(g.Y)), 0, 1)
-    half = pylon_half(g.Y) * (0.35 + 0.65 * np.sqrt(np.clip(4 * t, 0, 1)) - 0.6 * np.clip(t - 0.4, 0, 1))
-    return inter(0.006, np.abs(ax - pylon_x(g.Y)) - half, g.Z - pylon_front(g.Y), pylon_rear(g.Y) - g.Z, 0.085 - g.Y, g.Y - 0.36)
+    section = 2.97 * np.sqrt(t) - 1.26 * t - 3.516 * t**2 + 2.843 * t**3 - 0.96 * t**4  # 1 at its thickest
+    side = np.abs(np.abs(g.X) - pylon_x(g.Y)) - pylon_half(g.Y) * section - 0.0025
+    return inter(0.004, side * 0.92, (g.Z - pylon_front(g.Y)) * 0.9, pylon_rear(g.Y) - g.Z, 0.085 - g.Y, g.Y - 0.322)
 
 
 def duct(g):
@@ -544,7 +545,7 @@ def nose_underside(g):
 # --- head lamps ------------------------------------------------------------------------------------------------------
 # An upright pocket in the middle of the yellow band on the face of each front wing, sunk straight back along the lamp's
 # aim (parts.py puts one round projector and the clear cover in it).
-LAMP_XY = (0.67, 0.487)  # its centre on the face, seen from ahead
+LAMP_XY = (0.69, 0.487)  # its centre on the face, seen from ahead
 LAMP_HALF = (0.052, 0.052, 0.022)  # half width, half height, corner radius, seen from ahead
 LAMP_AIM = (0.0, 0.0995, 0.995)  # the projector's axis: ahead, a few degrees up
 LAMP_UP = (0.0, 0.995, -0.0995)
@@ -634,7 +635,7 @@ def shade_ops(g):
         ('paint', np.maximum(lamp_outline(g), 0.4 - g.Z), LAMP, 0),  # left open by build.py
         ('paint', gill_mouths(g), DARK, 0),
         ('paint', nose_underside(g), BLACK, 0),
-        ('add', pylons(g), BLACK, 0.008),
+        ('add', pylons(g), GLOSS, 0.014),
         ('add', duct(g), BLACK, 0.006),
         ('add', air_base(g), LINE, 0.006),
         ('add', air_roof(g), CARBON, 0.01),

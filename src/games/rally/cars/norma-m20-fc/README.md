@@ -12,7 +12,7 @@ RWD, 600 kg, a Honda race V8 with about 750 hp behind the driver, ultra-soft sli
   livery); only the scoop on it is carbon.
 - **Panel gaps:** cut in the skin (`body.py` `seams`): the engine cover with the rear wings lifts off as one piece at the rear
   latches and along a joint to the rear wheel, the nose at the front latches.
-- **Hard parts:** splitter on two nose pylons, two dive planes wrapped round each front corner, louvred vents over the
+- **Hard parts:** splitter on two curved nose pylons, two dive planes wrapped round each front corner, louvred vents over the
   front tyres, flat floor running into two venturi tunnels with strakes, a wide two-element wing on two swan-neck
   plates with a beam wing under it, roll cage, head lamps (one round projector under a clear cover in each front wing), tail
   lamps, a heat-coloured exhaust out of the bay floor, seat and steering wheel. No mirrors, like the car in the photos.
