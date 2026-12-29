@@ -1621,7 +1621,14 @@ export class CarModel {
     const all = [...new Set(own.values())];
     this.brakeLamps = all.filter((m) => m.userData.brakeLamp);
     this.headLamps = all.filter((m) => m.userData.headLamp);
-    this.addHalos(redLamps, amberLenses);
+    // A lamp lit by its bulb (`haloFrom`) glows where it is lit, not over the hidden stand-in lamp's whole box too.
+    const bulbLit = redLamps.some(
+      (m) => m.visible && (m.material as Material).userData.haloFrom,
+    );
+    this.addHalos(
+      bulbLit ? redLamps.filter((m) => m.visible) : redLamps,
+      amberLenses,
+    );
     this.addHeadHalos(headMeshes);
     this.brakeLevel = -1;
     this.applyHeadLamps();

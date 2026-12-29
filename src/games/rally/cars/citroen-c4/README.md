@@ -47,5 +47,5 @@ npm run dev     # /games/rally/car-viewer.html?car=citroen_c4
 | Specification                    | [WRC.com](https://www.wrc.com/en/misc/citroen-c4-wrc), [Racecar Engineering](https://www.racecar-engineering.com/articles/citroen-c4-wrc-4/)      | reference only |
 
 Converted and repainted by us (attribution in `CarDef.credit`, `THIRD-PARTY.md`, `public/models/CREDITS.md`). The downloaded GLB
-itself is not in the repository (`sources/` is git-ignored); only the converted `citroen_c4.glb`, `citroen_c4_wheel.glb` and `citroen_c4_lamps.png` ship.
+itself is not in the repository (`sources/` is git-ignored); only the converted `citroen_c4.glb`, `citroen_c4_wheel.glb`, `citroen_c4_lamps.png` and `citroen_c4_glow.png` ship.
 Citroen and C4 are trademarks of their owner and only identify the car. Our code, livery and parts: PolyForm Noncommercial (root `LICENSE`).

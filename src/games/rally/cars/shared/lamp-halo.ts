@@ -124,7 +124,7 @@ const COARSE: [number, number, number][] = [
   [1, 0, 1],
 ];
 
-/** Below this glow a point counts as dark. */
+/** Below this glow a point counts as dark (a material's `userData.haloFrom`: its own, for a lens lit unevenly by a bulb). */
 const LIT = 0.02;
 /** A dark lamp part at least this opaque (its texture's alpha) hides a lit part behind it: no glow comes through (Lancer: the amber blinker). */
 const OPAQUE = 0.8;
@@ -165,6 +165,7 @@ function pieces(
   const v = new Vector3();
   const glow = glowOf(mesh.material as MeshStandardMaterial, reverse);
   const opacity = opacityOf(mesh.material as MeshStandardMaterial);
+  const from = (mesh.material as Material).userData.haloFrom ?? LIT;
   const out = new Map<number, Piece>();
   for (let t = 0; t < count; t++) {
     const ids = [corner(t, 0), corner(t, 1), corner(t, 2)];
@@ -176,7 +177,7 @@ function pieces(
         glow(
           (u[0] * a + u[1] * b + u[2] * c) / (a + b + c),
           (w[0] * a + w[1] * b + w[2] * c) / (a + b + c),
-        ) > LIT;
+        ) > from;
       if (!(reverse ? FINE : COARSE).some(([a, b, c]) => at(a, b, c))) {
         // A dark, opaque part (an amber blinker): it hides the red lit parts behind it from the halo (`cover`, x y z a corner).
         // Not for the reversing glow: the red lens round a reversing light would cut its white glow.

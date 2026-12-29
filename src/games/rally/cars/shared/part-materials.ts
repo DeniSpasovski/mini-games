@@ -420,6 +420,17 @@ const SRC_SIZE = 512;
  */
 const RUNNING_BODY = new Set(['subie_22b_lamps.png']);
 const RUNNING_BODY_NIGHT: LampNight = { idle: 0.2, on: 0.6 };
+/**
+ * Tail sheets with a baked map of how their bulb lights the red lens (`lampLight` in bake-lamp-ao.py): bright behind the ribs,
+ * deep red towards the rim. Without one the whole lens glows evenly.
+ */
+const LENS_LIGHT: Record<string, string> = {
+  'citroen_c4_lamps.png': 'citroen_c4_glow.png',
+};
+/** Night levels of a `LENS_LIGHT` lamp: the running light well under the brake (its map is at `IDLE_LENS` too). */
+const BULB_NIGHT: LampNight = { idle: 0.4, on: 0.7 };
+/** The red (0..255) of a `LENS_LIGHT` sheet's plain lens: darker ribs dim the light by their share of it. */
+const LENS_RED = 136;
 /** Tail sheets with paler patches in the red lens: they light up with it, or they show as dark blots in the lit lamp. */
 const PALE_LENS = new Set(['citroen_c4_lamps.png']);
 /**
@@ -666,8 +677,11 @@ function srcPart(name: string): Material {
   // the sheet was made from) at full, and the running light is the hot spots alone.
   const split = kind === 'tail' && !running && !clear;
   const idleGlow = running || split ? blank('#000') : undefined;
-  const loaded = sheetFor(file)
-    .then((img) => {
+  const loaded = Promise.all([
+    sheetFor(file),
+    kind === 'tail' && LENS_LIGHT[file] ? sheetFor(LENS_LIGHT[file]) : null,
+  ])
+    .then(([img, bulb]) => {
       const g = (map.image as HTMLCanvasElement).getContext('2d')!;
       g.clearRect(0, 0, SRC_SIZE, SRC_SIZE);
       g.drawImage(img, 0, 0, SRC_SIZE, SRC_SIZE);
@@ -683,6 +697,14 @@ function srcPart(name: string): Material {
         }
         gm.putImageData(out, 0, 0);
         metal.needsUpdate = true;
+      }
+      let light: Uint8ClampedArray | undefined;
+      if (bulb) {
+        const sheet = lampSheet(SRC_SIZE, SRC_SIZE, (c) =>
+          c.drawImage(bulb, 0, 0, SRC_SIZE, SRC_SIZE),
+        );
+        const gl = (sheet.image as HTMLCanvasElement).getContext('2d')!;
+        light = gl.getImageData(0, 0, SRC_SIZE, SRC_SIZE).data;
       }
       const skip = HOT_SKIP[file] ?? [];
       // A bulb / LED hot spot: a pale pink pixel of the photo the sheet was made from.
@@ -717,6 +739,9 @@ function srcPart(name: string): Material {
             f(px[i], px[i + 1], px[i + 2], i >> 2) * (px[i + 3] / 255);
           reds[i >> 2] = px[i];
         }
+        if (red && light)
+          for (let n = 0; n < reds.length; n++)
+            reds[n] = Math.min(1, reds[n] / LENS_RED) * light[n * 4];
         if (red && HOLE_FILL.has(file)) fillHoles(vs, reds);
         for (let i = 0; i < px.length; i += 4) {
           const v = vs[i >> 2];
@@ -811,12 +836,20 @@ function srcPart(name: string): Material {
   // A polished reflector's shading would burn out at a painted lamp's level.
   if (kind !== 'tail') return headLamp(m, mirror ? 3 : 6);
   m.userData.reverseHalo = REVERSE_HALO.has(file);
-  m.userData.srcUv = REVERSE_HALO.has(file);
+  m.userData.srcUv = REVERSE_HALO.has(file) || file in LENS_LIGHT;
+  // The halo sits round the part the bulb lights, not round the whole red cover.
+  if (file in LENS_LIGHT) m.userData.haloFrom = 0.18;
   lamp(
     m,
     1.2,
     reverseGlow,
-    running ? RUNNING_BODY_NIGHT : split ? SPLIT_NIGHT : LENS_NIGHT,
+    file in LENS_LIGHT
+      ? BULB_NIGHT
+      : running
+        ? RUNNING_BODY_NIGHT
+        : split
+          ? SPLIT_NIGHT
+          : LENS_NIGHT,
     idleGlow,
   );
   if (SOLID_CENTRE.has(file)) m.userData.brakeLamp.solidCentre = true;

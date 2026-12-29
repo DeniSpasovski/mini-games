@@ -364,6 +364,8 @@ re-route the faces with a `chartBoxes` entry (rebuild the GLB, verify the geomet
   `src:int:<png>` keeps a cockpit part's own texture (seat fabric; matt, double-sided, back faces dark). Check each sheet for logos
   before shipping it (a dash sheet with wordmarks stays out), and credit it like the GLB. Seats that are one open sheet (no back
   panel: look at them from the rear seats) get a closed back from `srcParts.shells` (dark hull, `cars/lancer-evo-6/`).
+  A tail lamp that glows evenly looks like a sticker: `lampLight` (`bake-lamp-ao.py`) bakes its bulb's light, listed in `LENS_LIGHT`.
+  A badge shape in the grille: `gltf.points` moves the corners back into line.
 - **Panel gaps** only where the user asks for them: `glb-cut-gaps.mjs` (`shutLines` block, the last step on the GLB) splits the body along
   seams traced from photos of the real car. What makes a gap look split instead of drawn on: rounded edges that catch the light, a slot
   that darkens with depth, and grey, not black, on light paint (`CarModel.recessMaterial`). Check every line end up close, both sides,
