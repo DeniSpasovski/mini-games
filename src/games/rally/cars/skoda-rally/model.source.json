@@ -289,7 +289,14 @@
         "material": "lenscover"
       },
       {
-        "$comment": "tail lamp covers (and the third brake light's): dropped - the clear cover washed the red lens pink (env reflection + 20 % haze); the lamp shell shows directly",
+        "$comment": "tail lamp covers: the model's own clear cover closes the recess of the white light and lies on the red round it. Without it (dropped until 2026-12-29, the smoked cover washed the lens pink) one looked into a 3 cm deep open box whose walls stood beside the tailgate's edge like clipping parts",
+        "mat": "mat_24",
+        "y": [0.6, 1.0],
+        "z": [-3, -0.8],
+        "material": "lensclear"
+      },
+      {
+        "$comment": "third brake light's cover: dropped, the lamp shell shows directly",
         "mat": "mat_24",
         "z": [-3, -0.8],
         "material": "logo"
@@ -331,42 +338,10 @@
         "material": "chrome"
       },
       {
-        "$comment": "tail lamp inner wall (the side towards the tailgate, model |x| 0.5 - 0.6, faces pointing at the car's centre): the lens shell's wall, the body's opening wall and the black seal lie within 1 cm of each other - the transparent lens showed through as a red wedge outside the light (z-fighting). Black like the seal",
-        "mat": "mat_7",
-        "x": [-6.361, -6.261],
-        "y": [0.6, 0.95],
-        "z": [-3, -0.6],
-        "facing": { "x": [-1, -0.4] },
-        "material": "trim"
-      },
-      {
-        "mat": "mat_7",
-        "x": [-7.461, -7.361],
-        "y": [0.6, 0.95],
-        "z": [-3, -0.6],
-        "facing": { "x": [0.4, 1] },
-        "material": "trim"
-      },
-      {
-        "$comment": "ribbon of lens faces beyond the inner edge of the white light: it lay in the black seam gap / over the body opening and showed as a pink wedge outside the light from the side. Exact straight cut (rear view, model x, y) 0.6 cm outside the white parallelogram's inner edge (x 0.563 at y 0.759 -> 0.577 at y 0.829, i.e. x = 0.569 + 0.2 (y - 0.759)) - a centre-based box left saw teeth through the white",
-        "mat": "mat_7",
-        "region": {
-          "view": "rear",
-          "poly": [
-            [0.48, 0.6],
-            [0.537, 0.6],
-            [0.607, 0.95],
-            [0.48, 0.95]
-          ],
-          "depth": [-2.1, -1.6],
-          "mirror": true
-        },
-        "material": "trim"
-      },
-      {
+        "$comment": "tail lamps and third brake light: kept with their own texture, see srcParts",
         "mat": "mat_7",
         "z": [-3, -0.6],
-        "material": "tailc"
+        "material": "logo"
       },
       {
         "mat": "mat_7",
@@ -375,6 +350,38 @@
       {
         "mat": "mat_12",
         "material": "trim"
+      },
+      {
+        "$comment": "lip of the black seal beside each tail lamp (rear view, model x, y): in the source it pokes about 5 mm out through the tailgate's painted edge and showed as black and white slivers",
+        "mat": "mat_9",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [0.497, 0.664],
+            [0.5235, 0.664],
+            [0.622, 0.94],
+            [0.588, 0.94]
+          ],
+          "depth": [-1.9, -1.79],
+          "mirror": true
+        },
+        "material": "logo"
+      },
+      {
+        "$comment": "same lip, its lower end (a region must be convex)",
+        "mat": "mat_9",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [0.495, 0.6],
+            [0.508, 0.6],
+            [0.5095, 0.664],
+            [0.497, 0.664]
+          ],
+          "depth": [-1.9, -1.79],
+          "mirror": true
+        },
+        "material": "logo"
       },
       {
         "mat": "mat_9",
@@ -442,8 +449,8 @@
       "trim",
       "glass",
       "headlight",
-      "tailc",
       "lenscover",
+      "lensclear",
       "chrome",
       "amber",
       "mesh",
@@ -454,13 +461,28 @@
       "cage"
     ],
     "wrap": {
-      "headlight": "corner",
-      "tailc": "corner"
+      "headlight": "corner"
     },
     "drop": ["logo"],
     "maxTriangles": {
       "interior:2s": 24000,
       "cage": 6000
     }
+  },
+  "srcParts": {
+    "textures": [
+      {
+        "material": "mat_7",
+        "out": "public/models/cars/skoda_rally_lamps.png",
+        "size": 512
+      }
+    ],
+    "parts": [
+      {
+        "node": "Object_15",
+        "z": [-3, -1],
+        "material": "src:tail:skoda_rally_lamps.png"
+      }
+    ]
   }
 }
