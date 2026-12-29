@@ -1,8 +1,12 @@
 import { describe, expect, test } from '@rstest/core';
+import { Vector3 } from 'three';
+import type { GroundSample } from '../../src/games/rally/physics/types';
 import {
   insideLimits,
   LOAD_FIRST,
 } from '../../src/games/rally/maps/ajvatovci/limits';
+import { QUALITY } from '../../src/games/rally/engine/quality';
+import { roadsNear } from '../../src/games/rally/maps/shared/near-roads';
 import { ajvatovciMap } from '../../src/games/rally/maps/ajvatovci/map';
 import { inPolygon } from '../../src/games/rally/world/v2/alignment';
 import { chunkArrays } from '../../src/games/rally/world/v2/chunk-meshes';
@@ -36,14 +40,64 @@ describe('ajvatovci loads the roads of its race first', () => {
     }
   });
 
-  test('a race on Low loads the roads by its stage alone', () => {
-    const low = new World(ajvatovciMap, ajvatovciMap.stages[0]).gen.net!;
-    low.loadWithin = 250;
-    const part = netChunks(low)!.first;
-    const km = (of: typeof part, ways: typeof low.ways) =>
-      ways.reduce((a, w) => a + (of.has(w) ? w.al.length : 0), 0);
-    expect(km(part, low.ways)).toBeLessThan(0.5 * km(first, net.ways));
-    for (const w of low.ways) if (w.stage) expect(part.has(w)).toBe(true);
+  describe('a race on Low has the roads by its stage alone', () => {
+    const REACH = QUALITY.low.roadsWithin!;
+    const map = roadsNear(ajvatovciMap, REACH);
+    const low = new World(map, map.stages[0]);
+    const { samples } = world.road;
+    // (a road is looked at every few metres: one right at the reach may be left out)
+    const near = (x: number, z: number) =>
+      samples.some((s) => Math.hypot(s.x - x, s.z - z) < REACH - 20);
+
+    test('far fewer roads, and those left lie as in the whole network', () => {
+      const part = netChunks(low.gen.net!)!.first;
+      expect(low.gen.net!.ways.length).toBeLessThan(0.2 * net.ways.length);
+      expect(low.gen.net!.missingPatches).toHaveLength(0);
+      const drawn = low.gen.net!.ways.filter((w) => part.has(w));
+      const all = new Map(net.ways.map((w) => [w.id, w]));
+      for (const w of drawn) {
+        const { al, y } = all.get(w.id)!;
+        expect([w.al.x, w.al.z, w.y]).toEqual([al.x, al.z, y]);
+      }
+      // (every street beside the stage is still there)
+      const ids = new Set(drawn.map((w) => w.id));
+      for (const w of net.ways)
+        if (
+          first.has(w) &&
+          w.al.x.some((x, i) => i < w.al.n && near(x, w.al.z[i]))
+        )
+          expect(ids).toContain(w.id);
+    });
+
+    test('it drives the same: the ground, and all there is to hit', () => {
+      const [here, there] = [world, low].map((w) => {
+        const cells = new Set<string>();
+        const ground: unknown[] = [];
+        samples.forEach((s, i) => {
+          for (const off of [-60, -14, -5, -2, 0, 2, 5, 14, 60]) {
+            const [x, z] = [s.x + s.tz * off, s.z - s.tx * off];
+            const size = w.scatter.chunkSize;
+            cells.add(`${Math.floor(x / size)},${Math.floor(z / size)}`);
+            if (i % 4) continue;
+            const out = { normal: new Vector3() } as GroundSample;
+            const { height, normal, surface } = w.sampleGround(x, z, out);
+            ground.push([height, ...normal.toArray(), surface.id]);
+          }
+        });
+        const solid = [...cells].flatMap((c) => {
+          const [cx, cz] = c.split(',').map(Number);
+          return w.scatter
+            .chunk(cx, cz)
+            .colliders.filter((o) => near(o.x, o.z))
+            .map((o) => JSON.stringify(o));
+        });
+        return { ground, solid: solid.sort(), barriers: w.barrierRuns };
+      });
+      expect(here.solid.length).toBeGreaterThan(5000);
+      expect(there.solid).toEqual(here.solid);
+      expect(there.ground).toEqual(here.ground);
+      expect(there.barriers).toEqual(here.barriers);
+    });
   });
 
   test('a far piece is built as plain arrays, on the ground', () => {

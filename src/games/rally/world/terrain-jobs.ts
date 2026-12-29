@@ -18,7 +18,7 @@ export interface TerrainScope {
   shaderGrass?: boolean;
   /** Free drive: the deep woods keep every tree (`World` `thinDeep`). */
   everyTree?: boolean;
-  /** `Network.loadWithin`. */
+  /** The race has only the side roads this near its own (`roadsNear`). */
   roadsWithin?: number;
 }
 

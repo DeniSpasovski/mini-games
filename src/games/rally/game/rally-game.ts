@@ -197,6 +197,7 @@ import {
 } from './stage';
 import { infoOf, stageInfo } from '../maps';
 import { seasonMonth, stageSeason } from '../maps/shared/climate';
+import { roadsNear } from '../maps/shared/near-roads';
 import { mapInSeason } from '../maps/shared/season-map';
 import { stageClimate } from '../maps/shared/day-temperature';
 import { seasonParam, type Season } from '../season';
@@ -585,7 +586,7 @@ export class RallyGame {
     if (opts.map.network) this.roadNetwork = this.terrainJobs.network();
     // (the crowd dresses for the hour and weather of the run)
     this.world = new World(
-      mapInSeason(opts.map, this.season),
+      roadsNear(mapInSeason(opts.map, this.season), scope.roadsWithin),
       stage,
       !this.freeDrive,
       {
@@ -599,7 +600,6 @@ export class RallyGame {
         season: this.season,
       },
     );
-    if (this.world.gen.net) this.world.gen.net.loadWithin = scope.roadsWithin;
     // (once the network is there: before, a second worker takes the processor from what the page waits for)
     void Promise.resolve(this.roadNetwork).then(() => {
       if (isTouchDevice()) return;
@@ -620,9 +620,9 @@ export class RallyGame {
     // The stage's generated chunks from an earlier visit of this build: read while the load's first phases run. Free
     // drive where the woods are thinned generates its scatter (it keeps every tree; the cached chunks are thinned).
     setGenCacheEnabled(opts.settings.stageCache);
-    // (WebGL's grass cards are part of the scattered chunks)
+    // (WebGL's grass cards are part of the scattered chunks; nothing grows on the roads there are)
     this.genCache = new GenCache(
-      `${opts.map.id}|${this.world.stageDef.id}|${this.season}${shaderGrass() ? '' : '|cards'}`,
+      `${opts.map.id}|${this.world.stageDef.id}|${this.season}${shaderGrass() ? '' : '|cards'}${this.world.map.network?.within ? '|near' : ''}`,
     );
     this.world.heightfield.cache = this.genCache;
     if (!(this.freeDrive && this.world.scatter.marksDeep))
