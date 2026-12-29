@@ -47,7 +47,7 @@ import {
   loadImportedCar,
   splitRecolor,
 } from './car-gltf';
-import { joinPlainParts } from './join-parts';
+import { joinPieceGeometry, joinPieces, joinPlainParts } from './join-parts';
 import { cutWipers, turnWipers, wiperSweep, type Wiper } from './wipers';
 import {
   crewLivery,
@@ -577,6 +577,8 @@ export class CarModel {
   /** Rim material for a wheel GLB with its own vertex colours (two-tone rims): white, the colours come from the mesh. */
   private rimColoredMat?: MeshStandardMaterial;
   private calMat: MeshStandardMaterial;
+  /** Caliper and disc as one draw (`brakes`), null = one each. */
+  private brakeMat: MeshStandardMaterial | null = null;
   /** Ride height last set by `setRideHeight` (showroom pose; null = the vehicle drives the wheels). */
   private ride: number | null = null;
   /** Optional suspension detail (model.suspension): hub uprights follow the wheel, links join them to the body. */
@@ -927,11 +929,17 @@ export class CarModel {
       this.calMat.color.set(def.model.rim.caliper);
       this.owned.push(this.calMat);
     }
+    let hasDiscs = false;
     const axles: Axle[] = p.tyres.rear ? ['front', 'rear'] : ['front'];
     this.wheelGroups = axles.map((axle) => {
       const wheel = buildWheelSet(def, this.tyre, new Map(), axle, true);
       const n = 4 / axles.length;
       const tireLow = wheel.tireLow!;
+      const discs = hasWheelModel(wheelModel) && !!wheel.disc;
+      if (discs) {
+        hasDiscs = true;
+        this.joinBrakes(wheel);
+      }
       return {
         axle,
         geoms: wheel.disc
@@ -945,14 +953,14 @@ export class CarModel {
           wheel.rim.hasAttribute('color') ? this.rimColored() : rimMat,
           n,
         ),
-        caliper: this.instanced(wheel.caliper, this.calMat, n),
+        caliper: this.instanced(wheel.caliper, this.brakeMat ?? this.calMat, n),
         disc:
-          hasWheelModel(wheelModel) && wheel.disc
+          discs && wheel.disc
             ? this.instanced(wheel.disc, discMat, n)
             : undefined,
       };
     });
-    if (hasWheelModel(wheelModel) && this.wheelGroups[0].disc) {
+    if (hasDiscs) {
       wheelsLoaded = loadRimUnits(def.model).then((units) => {
         if (this.disposed) {
           for (const u of units.values()) u.dispose();
@@ -1526,6 +1534,23 @@ export class CarModel {
     return this.rimColoredMat;
   }
 
+  /** The disc onto the caliper of a wheel set, where the renderer can draw them as one (they turn together: neither spins). */
+  private joinBrakes(w: WheelSet): void {
+    const parts = w.disc ? [w.caliper, w.disc] : [w.caliper];
+    if (!this.brakeMat) {
+      const joined = joinPieces([
+        [w.caliper, this.calMat],
+        [w.disc!, discMat],
+      ]);
+      if (!joined) return;
+      this.brakeMat = joined.material;
+      this.owned.push(joined.material);
+      w.caliper = joined.geometry;
+    } else w.caliper = joinPieceGeometry(parts);
+    for (const g of parts) g.dispose();
+    w.disc = undefined;
+  }
+
   /**
    * Rebuild tyre / rim / brake geometry for the fitted compound and swap it in (old ones are disposed). `compound`: the
    * compound changed, so the tyre materials are rebuilt too (else they are kept: no program delete / recompile).
@@ -1536,6 +1561,7 @@ export class CarModel {
     this.dusty?.setLod(this.lod);
     for (const g of this.wheelGroups) {
       const w = buildWheelSet(this.def, this.tyre, this.stlRims, g.axle, true);
+      if (this.brakeMat) this.joinBrakes(w);
       for (const old of g.geoms) old.dispose();
       g.geoms = [w.tire, w.tireLow!, w.rim, w.caliper];
       g.tire.geometry = w.tire;

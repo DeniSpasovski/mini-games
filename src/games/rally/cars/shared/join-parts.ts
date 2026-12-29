@@ -7,10 +7,10 @@ import {
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  Object3D,
   Vector3,
   Vector4,
   type Material,
-  type Object3D,
 } from 'three';
 import { gpuBackend, gpuMaterial, gpuRecipe } from '../../engine/gpu/switch';
 
@@ -106,6 +106,8 @@ export function isPlain(material: Material): material is MeshStandardMaterial {
     !m.flatShading &&
     m.alphaTest === 0 &&
     m.emissive.getHex() === 0 &&
+    (m.specularIntensity ?? 1) === 1 &&
+    (m.ior ?? 1.5) === 1.5 &&
     !(m.transmission || m.sheen || m.iridescence || m.anisotropy) &&
     !(u.carPaint || u.carGlass || u.brakeLamp || u.headLamp) &&
     !/glass/.test(m.name) &&
@@ -113,6 +115,48 @@ export function isPlain(material: Material): material is MeshStandardMaterial {
     !Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') &&
     !Object.values(m).some((x) => (x as { isTexture?: boolean })?.isTexture)
   );
+}
+
+/** One material that draws every part (`part` = its place in `finishes`) with its own finish. */
+function joinedMaterial(finishes: Lit[]): MeshStandardMaterial {
+  const first = finishes[0];
+  const coated = (first.clearcoat ?? 0) > 0;
+  const material = coated
+    ? new MeshPhysicalMaterial({ clearcoat: 1 })
+    : new MeshStandardMaterial();
+  material.name = coated ? 'joined coated parts' : 'joined parts';
+  material.side = first.side;
+  material.shadowSide = first.shadowSide ?? DoubleSide;
+  gpuMaterial(material, 'joined parts', {
+    looks: finishes.flatMap((m) => [
+      new Vector4(m.color.r, m.color.g, m.color.b, m.envMapIntensity),
+      new Vector4(
+        m.roughness,
+        m.metalness,
+        m.clearcoat ?? 0,
+        m.clearcoatRoughness ?? 0,
+      ),
+    ]),
+  });
+  return material;
+}
+
+/** Pieces that move together (a brake, a coil-over) in one geometry, each with its own finish. WebGPU only (null). */
+export function joinPieces(
+  pieces: (readonly [BufferGeometry, MeshStandardMaterial])[],
+): { geometry: BufferGeometry; material: MeshStandardMaterial } | null {
+  if (!gpuBackend() || !pieces.every(([, m]) => isPlain(m))) return null;
+  const finishes = pieces.map(([, m]) => m as Lit);
+  const material = joinedMaterial(finishes);
+  // (three's own choice for a single-sided material, as each piece had)
+  material.shadowSide = finishes[0].shadowSide;
+  return { geometry: joinPieceGeometry(pieces.map(([g]) => g)), material };
+}
+
+/** The geometry of `joinPieces` alone: pieces that changed, same finishes in the same order. */
+export function joinPieceGeometry(pieces: BufferGeometry[]): BufferGeometry {
+  const meshes = pieces.map((g) => new Mesh(g));
+  return joinGeometry(new Object3D(), meshes, (m) => meshes.indexOf(m));
 }
 
 /** Joins the plain parts that stand still on `root`; returns the new materials (the car's own). WebGPU only. */
@@ -133,25 +177,7 @@ export function joinPlainParts(root: Object3D): Material[] {
   for (const meshes of groups.values()) {
     if (meshes.length < 2) continue;
     const finishes = [...new Set(meshes.map((m) => m.material as Lit))];
-    const first = finishes[0];
-    const coated = (first.clearcoat ?? 0) > 0;
-    const material = coated
-      ? new MeshPhysicalMaterial({ clearcoat: 1 })
-      : new MeshStandardMaterial();
-    material.name = coated ? 'joined coated parts' : 'joined parts';
-    material.side = first.side;
-    material.shadowSide = first.shadowSide ?? DoubleSide;
-    gpuMaterial(material, 'joined parts', {
-      looks: finishes.flatMap((m) => [
-        new Vector4(m.color.r, m.color.g, m.color.b, m.envMapIntensity),
-        new Vector4(
-          m.roughness,
-          m.metalness,
-          m.clearcoat ?? 0,
-          m.clearcoatRoughness ?? 0,
-        ),
-      ]),
-    });
+    const material = joinedMaterial(finishes);
     const mesh = new Mesh(
       joinGeometry(root, meshes, (m) => finishes.indexOf(m.material as Lit)),
       material,
