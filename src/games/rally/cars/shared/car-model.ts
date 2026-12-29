@@ -1,4 +1,4 @@
-import { gpuCopy } from '../../engine/gpu/switch';
+import { gpuCopy, gpuMaterial } from '../../engine/gpu/switch';
 import { castSolid } from './car-shadow';
 import { dirtyCar, wetCar } from '../../engine/world-shading';
 import type { MotionSpin, MotionWheel } from '../../engine/motion-blur';
@@ -1175,6 +1175,7 @@ export class CarModel {
           'diffuseColor.rgb *= vColor.rgb / (1.0 - (1.0 - vColor.rgb) * diffuseColor.rgb);',
         );
       };
+      gpuMaterial(m, 'panel gap');
     } else m.color.setScalar(RECESS_SHADE);
     m.name = 'recess';
     this.owned.push(m);

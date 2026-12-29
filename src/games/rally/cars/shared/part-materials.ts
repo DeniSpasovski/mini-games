@@ -2769,16 +2769,18 @@ const BUILDERS: Record<PartName, () => Material> = {
       fog: false,
     }),
   /** The polished outside of a tail lamp's cover: its reflections alone, added to what shows through. */
-  tailgloss: () =>
-    new MeshPhysicalMaterial({
+  tailgloss: () => {
+    const m = new MeshPhysicalMaterial({
       color: 0x000000,
       roughness: 0.03,
       metalness: 0,
       blending: AdditiveBlending,
       transparent: true,
       depthWrite: false,
-      fog: false,
-    }),
+    });
+    m.defines!.RALLY_ADDITIVE = 1; // fades into the fog, does not take its colour (engine/world-shading.ts)
+    return m;
+  },
   /** `tailled` for a large lamp area: its daytime brake glow stays red (more of it turns orange). */
   runningled: () => tailLed(0xff0000, 0.3, 0.9, RED_NIGHT),
   /** `runningled` for the brake alone: dark with the running lights, lit with the pedal (a brake light apart from the tail light). */
