@@ -40,4 +40,16 @@ describe('paving scans', () => {
     }
     setMapPaving(undefined);
   });
+
+  test("Glasbach's tiles are its own, and it lays no wear", () => {
+    setMapPaving('glasbach');
+    for (const file of ['street', 'parkway']) {
+      const image = pavingImage(`asphalt_${file}`)!;
+      expect([image.w, image.h]).toEqual(
+        webpSize(`src/games/rally/engine/paving/glasbach/${file}.webp`),
+      );
+    }
+    expect(pavingImage('street_wear')).toBeUndefined();
+    setMapPaving(undefined);
+  });
 });

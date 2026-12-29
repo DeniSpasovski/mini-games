@@ -4,6 +4,8 @@
  * `road_paint` and `crosswalk` textures (textures.ts `getTexture`), road surface tiles of its own (road-surface.ts) and
  * the atlas of road wear (world/v2/mesh-wear.ts, world/stage-wear.ts). Other maps keep the shared tiles.
  */
+import deParkwayUrl from './paving/glasbach/parkway.webp';
+import deStreetUrl from './paving/glasbach/street.webp';
 import mkWearUrl from './paving/mk/wear.webp';
 import crosswalkUrl from './paving/nyc/crosswalk.webp';
 import paintUrl from './paving/nyc/paint.webp';
@@ -12,8 +14,8 @@ import sidewalkUrl from './paving/nyc/sidewalk.webp';
 import streetUrl from './paving/nyc/street.webp';
 import wearUrl from './paving/nyc/wear.webp';
 
-/** A city's streets (`nyc`) or one of the Macedonian country roads. */
-export type PavingId = 'nyc' | 'vodno' | 'ajvatovci' | 'galichica';
+/** A city's streets (`nyc`), one of the Macedonian country roads, or a clean German state road (`glasbach`). */
+export type PavingId = 'nyc' | 'vodno' | 'ajvatovci' | 'galichica' | 'glasbach';
 
 /** File and its size in px (`imageTexture` needs it up front). */
 export interface PavingImage {
@@ -38,6 +40,11 @@ const SETS: Record<PavingId, Partial<Record<string, PavingImage>>> = {
   vodno: mkWear,
   ajvatovci: mkWear,
   galichica: mkWear,
+  // (a race course kept in good repair: the scan's clean asphalt, no wear laid on it)
+  glasbach: {
+    asphalt_street: img(deStreetUrl, 1024, 1024),
+    asphalt_parkway: img(deParkwayUrl, 1024, 1024),
+  },
 };
 
 /** Road surface tiles a set has of its own, in `asphalt/<set>/` (Vodno's are Vodno's alone already). */
