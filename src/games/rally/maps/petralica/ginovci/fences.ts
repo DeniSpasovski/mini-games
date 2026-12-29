@@ -3,6 +3,7 @@ import type { StaticCollider } from '../../../physics/types';
 import type { TerrainSampler } from '../../../world/heightfield';
 import {
   FENCE,
+  FENCE_CORNER,
   FENCE_GATE,
   FENCE_LEN,
   STREET_FENCE,
@@ -50,6 +51,9 @@ export function fencePanels(
     const [panel, gate] = PANEL[kind];
     const n = Math.floor((to - from) / FENCE_LEN);
     const at = (i: number) => streetAt(from + i * FENCE_LEN, side * FENCE_T);
+    // A panel lies level, its foot in the ground: on the lower of its two ends.
+    const level = (ax: number, az: number, bx: number, bz: number) =>
+      Math.min(ground.height(ax, az), ground.height(bx, bz)) + 0.05;
     const gated = new Set(
       gates.map((g) =>
         Math.max(0, Math.min(n - 1, Math.floor((g - from) / FENCE_LEN))),
@@ -65,7 +69,7 @@ export function fencePanels(
         -Math.atan2(side * (b.z - a.z), side * (b.x - a.x)),
         {
           variant: gated.has(i) ? gate : panel,
-          y: Math.min(ground.height(a.x, a.z), ground.height(b.x, b.z)) + 0.05,
+          y: level(a.x, a.z, b.x, b.z),
         },
       );
     }
@@ -90,14 +94,21 @@ export function fencePanels(
           rotY,
           {
             variant: panel,
-            y:
-              Math.min(
-                ground.height(x - ux * h, z - uz * h),
-                ground.height(x + ux * h, z + uz * h),
-              ) + 0.05,
+            y: level(x - ux * h, z - uz * h, x + ux * h, z + uz * h),
           },
         );
       }
+      // The post that joins the two sides, as high as the higher of them.
+      const corner = back === a ? b : a;
+      const u = back === a ? -FENCE_LEN : FENCE_LEN;
+      const [p, q] = back === a ? [at(0), at(1)] : [at(n - 1), at(n)];
+      put('fence_corner', corner[0], corner[1], rotY, {
+        variant: FENCE_CORNER[kind],
+        y: Math.max(
+          level(p.x, p.z, q.x, q.z),
+          level(...corner, corner[0] + ux * u, corner[1] + uz * u),
+        ),
+      });
     }
   }
 }

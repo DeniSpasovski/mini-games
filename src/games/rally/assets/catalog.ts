@@ -1935,6 +1935,19 @@ export const ASSET_CATALOG: AssetMeta[] = [
     ],
     colliders: [{ kind: 'box', hx: 1.5, hz: 0.12, h: 1.45, r: 1.5 }],
   },
+  {
+    id: 'fence_corner',
+    name: 'Yard fence corner',
+    category: 'structures',
+    description:
+      'The pier or post where two sides of a yard fence meet. Variants: 0 cast column of a block wall, 1 pier of the white railing, 2 stone pier, 3-4 iron post on a kerb (black, green). Solid.',
+    variants: 5,
+    lods: [
+      { maxDistance: 40, castShadow: true },
+      { maxDistance: 320, castShadow: false },
+    ],
+    colliders: [{ kind: 'box', hx: 0.13, hz: 0.13, h: 1.45, r: 0.18 }],
+  },
   // --- markers ---------------------------------------------------------------------
   {
     id: 'marker_post',

@@ -142,6 +142,7 @@ export const ginovciLandmark: Landmark = {
       PAVED.some((p) => nearPolygon(p, x, z, m)) ||
       (m > 0.5 && nearPolygon(GREEN, x, z, 0)) ||
       nearPolygon(CANAL, x, z, m) ||
+      Math.hypot(x - HEAP[0], z - HEAP[1]) < 1.1 + Math.min(m, 0.3) ||
       (nearPolygon(DRIVE, x, z, m) &&
         Math.hypot(x - TENT[0], z - TENT[1]) > 0.3) ||
       TUNNELS.some((t) => Math.hypot(x - t.x, (z - t.z) * 2.2) < 8 + m) ||

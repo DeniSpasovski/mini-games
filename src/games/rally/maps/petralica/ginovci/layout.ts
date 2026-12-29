@@ -159,8 +159,8 @@ export const APRON: P[] = [
 /** The old tractor before the kiosk, behind the timekeepers' tent, its nose to the street. */
 export const TRACTOR = { x: -1295.6, z: 3869.3, yaw: Math.PI - 0.1 };
 
-/** The heap of split logs at the end of the canal's railing. */
-export const HEAP: P = [-1304.1, 3868.4];
+/** The heap of split logs on the grass between the canal's railing and the yard's drive. */
+export const HEAP: P = [-1302, 3872.8];
 
 /** The post office's porch: from x0 to x1 along its front, `out` m deep; its wall stands `POST_WALL` m before that. */
 export const POST_PORCH = { x0: -0.6, x1: 5.9, out: 1.8 };

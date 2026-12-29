@@ -117,7 +117,7 @@ import {
   startLights,
 } from './builders/roadside';
 import { motorwaySignMk } from './builders/motorway-signs';
-import { yardFence } from './builders/yard-fences';
+import { fenceCorner, yardFence } from './builders/yard-fences';
 import {
   carTrailer,
   controlBoard,
@@ -247,6 +247,7 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   jersey_barrier: jerseyBarrier,
   guard_rail: guardRail,
   yard_fence: yardFence,
+  fence_corner: fenceCorner,
   crash_cushion: crashCushion,
   sand_barrel: sandBarrel,
   sand_spill: sandSpill,

@@ -181,6 +181,50 @@ function streetFence(
   return p;
 }
 
+/** The kinds a `fence_corner` is made for, by variant. */
+export const FENCE_CORNER = {
+  block: 0,
+  white: 1,
+  stone: 2,
+  iron: 3,
+  greenIron: 4,
+} as const;
+
+/**
+ * Where two sides of a street fence meet: the pier or post that takes both ends, a little stouter and higher than they are
+ * and deep enough for the lower one. A hollow-block wall has a cast column there.
+ */
+export const fenceCorner: AssetBuilder = ({ variant, seed, lod }) => {
+  const rng = new Rng(seed);
+  const near = lod === 0;
+  const deep = FOOT + 0.6;
+  const p: BufferGeometry[] = [];
+  if (variant === FENCE_CORNER.block)
+    p.push(box(0.27, 1.64 + deep, 0.27, 0, -deep, 0, '#a19e97', rng));
+  else if (variant === FENCE_CORNER.white)
+    p.push(
+      box(0.32, 1.5 + deep, 0.32, 0, -deep, 0, PLINTH, rng),
+      box(0.4, 0.07, 0.4, 0, 1.5, 0, '#8f8b82'),
+    );
+  else if (variant === FENCE_CORNER.stone)
+    p.push(
+      box(0.46, deep + 0.05, 0.46, 0, -deep, 0, PLINTH),
+      ...stones(-0.22, 0.44, 0.05, 1.54, 0.44, near, rng),
+      box(0.56, 0.07, 0.56, 0, 1.59, 0, '#b9b5ab'),
+    );
+  else {
+    const c = variant === FENCE_CORNER.iron ? '#1f2123' : '#2f5a41';
+    p.push(
+      box(0.22, 0.3 + deep, 0.22, 0, -deep, 0, PLINTH, rng),
+      box(0.09, 1.2, 0.09, 0, 0.29, 0, c),
+      box(0.12, 0.03, 0.12, 0, 1.49, 0, c),
+    );
+  }
+  return {
+    parts: [{ geometry: merge(p), material: getMaterial('props') }],
+  };
+};
+
 export const yardFence: AssetBuilder = ({ variant, seed, lod }) => {
   const rng = new Rng(seed);
   const near = lod === 0;

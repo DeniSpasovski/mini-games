@@ -703,7 +703,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   const c = frame(-1300, 3870);
   canal(c, put, lift, grass);
   yardGround(c, grass);
-  woodHeap(put(...HEAP, 0.4));
+  woodHeap(put(...HEAP, 0.15));
   yield;
   shelter(put(SHELTER.x, SHELTER.z));
   busSign(put(...BUS_SIGN, MAIN_YAW + Math.PI / 2));
