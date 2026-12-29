@@ -251,6 +251,7 @@ re-route the faces with a `chartBoxes` entry (rebuild the GLB, verify the geomet
 - **Gaps in the source mesh** (glass that stops short under the wipers): `parts.fills` patches.
 - **A part to rebuild** (a grille whose thin bars look weak): drop the source shapes with a `region` rule -> `logo`, build the new bars / badge from `parts.solids` (convex prisms in a tilted frame, optional bevel; worked example `cars/citroen-c4/`).
 - **Textured lamps** (`'corner'` wrap): draw the lamp in `part-materials.ts` (`tailC4Maps`: stripes, dot matrix, ribs, reverse lens) and map the lamp's `Phares` rule to it.
+- **Dark wedges on sills, winglets and handles** are slightly downward faces on the bottom chart: `atlas.undersides: "skin"` gives them the paint of the panel they belong to (floor faces stay on the bottom chart).
 - **Recess walls in a bumper** take the side charts' flank colour: `atlas.chartBoxes` `{ chart: 'rear', any: true }` puts every face in the box on the rear chart.
 - **An open slot / tunnel in the body** (the GT2's fender slot beside each tail lamp, `cars/bimmer-gt2/`): close it with a `parts.solids`
   wall (`chart` + `at` = one flat livery colour; without `chart` a solid has no atlas UVs), paint the slot's own inner faces one colour

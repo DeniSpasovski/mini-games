@@ -38,6 +38,7 @@ export type PartName =
   | 'gloss'
   | 'gap'
   | 'mesh'
+  | 'meshdark'
   | 'carbon'
   | 'carbonmatte'
   | 'blackpanel'
@@ -74,8 +75,13 @@ export type PartName =
   | 'tailbowl'
   | 'tailred'
   | 'tailgloss'
+  | 'runningled'
+  | 'brakeled'
+  | 'redhousing'
   | 'brakestrip'
   | 'reverselamp'
+  | 'clearribs'
+  | 'reverseribs'
   | 'lampclear'
   | 'lampred'
   | 'tailc4'
@@ -926,6 +932,64 @@ function bulbLevels(axis: 0 | 1): CanvasTexture {
   });
   t.channel = 1;
   return t;
+}
+
+let ribTiles: { map: CanvasTexture; normal: CanvasTexture } | undefined;
+
+/** Upright half-round ribs, 6 mm apart, in box-projected metre UVs (a 64 px tile = 4 ribs): a grey map and their slopes. */
+function lensRibs(): { map: CanvasTexture; normal: CanvasTexture } {
+  if (!ribTiles) {
+    const S = 64;
+    const RIBS = 4;
+    const tile = (
+      column: (slope: number) => [number, number, number],
+      color: boolean,
+    ) =>
+      tiling(
+        canvas(
+          S,
+          S,
+          (g) => {
+            for (let x = 0; x < S; x++) {
+              const u = ((x + 0.5) * RIBS) / S;
+              const [r, gr, b] = column(2 * (u - Math.floor(u)) - 1);
+              g.fillStyle = `rgb(${Math.round(r)},${Math.round(gr)},${Math.round(b)})`;
+              g.fillRect(x, 0, 1, S);
+            }
+          },
+          color,
+        ),
+        0.024,
+      );
+    ribTiles = {
+      map: tile((s) => {
+        const v = 225 - 45 * s - 70 * s ** 4;
+        return [v, v, v];
+      }, true),
+      normal: tile((s) => {
+        const nx = 0.6 * s;
+        return [
+          (nx * 0.5 + 0.5) * 255,
+          127.5,
+          (Math.sqrt(1 - nx * nx) * 0.5 + 0.5) * 255,
+        ];
+      }, false),
+    };
+  }
+  return ribTiles;
+}
+
+function ribbedReflector(): MeshPhysicalMaterial {
+  const { map, normal } = lensRibs();
+  return new MeshPhysicalMaterial({
+    color: 0xc4c8cc,
+    map,
+    normalMap: normal,
+    roughness: 0.22,
+    metalness: 0.55,
+    clearcoat: 1,
+    clearcoatRoughness: 0.04,
+  });
 }
 
 /**
@@ -2178,6 +2242,27 @@ const BUILDERS: Record<PartName, () => Material> = {
       roughness: 0.65,
       metalness: 0.5,
     }),
+  /** `mesh` in black, for a radiator behind a black grille. */
+  meshdark: () =>
+    new MeshStandardMaterial({
+      map: tiling(
+        canvas(32, 32, (g) => {
+          g.fillStyle = '#1c1e21';
+          g.fillRect(0, 0, 32, 32);
+          g.fillStyle = '#030304';
+          g.beginPath();
+          g.moveTo(16, 3);
+          g.lineTo(29, 16);
+          g.lineTo(16, 29);
+          g.lineTo(3, 16);
+          g.closePath();
+          g.fill();
+        }),
+        0.012,
+      ),
+      roughness: 0.65,
+      metalness: 0.2,
+    }),
   /** Clear-coated carbon: 2 x 2 twill weave, ~5 mm tows. */
   carbon: () =>
     new MeshPhysicalMaterial({
@@ -2483,7 +2568,7 @@ const BUILDERS: Record<PartName, () => Material> = {
       idleGlow,
     );
   },
-  /** Black inside of a head lamp modelled in the body mesh (`gltf.lampBody`): glossy black plastic round the reflectors. */
+  /** Black inside of a head lamp (`gltf.lampParts`, or modelled in the body mesh: `gltf.lampBody`): glossy black plastic round the reflectors. */
   lampback: () =>
     new MeshPhysicalMaterial({
       color: 0x0c0d0f,
@@ -2587,6 +2672,21 @@ const BUILDERS: Record<PartName, () => Material> = {
       depthWrite: false,
       fog: false,
     }),
+  /** `tailled` for a large lamp area: its daytime brake glow stays red (more of it turns orange). */
+  runningled: () => tailLed(0xff0000, 0.3, 0.9, RED_NIGHT),
+  /** `runningled` for the brake alone: dark with the running lights, lit with the pedal (a brake light apart from the tail light). */
+  brakeled: () => {
+    const m = tailLed(0xff0000, 0, 0.9, { idle: 0, on: RED_NIGHT.on });
+    m.userData.brakeLamp.brakeOnly = true;
+    return m;
+  },
+  /** Red housing round a tail lamp's brake LEDs: no light of its own, lit by them (dimmer than they are) while braking. */
+  redhousing: () => {
+    const m = tailLed(0xff0000, 0, 0.45, { idle: 0, on: 0.24 });
+    m.color.set(0xa80f08);
+    m.userData.brakeLamp.brakeOnly = true;
+    return m;
+  },
   /** Red bumper reflector strip (Audi RS6 bumper corners): passive, never lit (a real one only throws light back). */
   brakestrip: () =>
     new MeshPhysicalMaterial({
@@ -2616,6 +2716,19 @@ const BUILDERS: Record<PartName, () => Material> = {
         g.fillRect(0, 0, 2, 2);
       }),
     ),
+  /** Silver reflector with upright ribs, behind a clear lens (a clear indicator in a tail lamp): never lit. */
+  clearribs: () => ribbedReflector(),
+  /** `clearribs` as the reversing lamp: lights white in reverse gear only, like `reverselamp`. */
+  reverseribs: () => {
+    const m = ribbedReflector();
+    m.emissive.set(0xffffff);
+    m.emissiveMap = lampSheet(2, 2, (g) => {
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, 2, 2);
+    });
+    m.emissiveIntensity = 0;
+    return lamp(m, 2.2, lensRibs().map);
+  },
   /**
    * Peugeot 206 LED tail-lamp body (the lens behind the tubes): glossy deep red with smoked LED pockets, see lampClearMaps -
    * needs `parts.wrap` 'corner'. The smoked strip along the bottom lights white in reverse gear only, like `reverselamp`.
