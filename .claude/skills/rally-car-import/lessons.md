@@ -112,6 +112,7 @@ Get a photo of the lamp, and of its inside, first.
 | Plain shells, no texture                             | stock parts `lenscover`, `headled`, `amber`, `brakecover`, `tailled`; with no housing behind, a `parts.solids` prism (`lamphousing`), or the ground shows through (`cars/bimmer-gt2/`) |
 | Modelled bowls                                       | keep them: `chrome` bowls, `amber` indicator, `lenscover` in front; a flat lamp gets real cups and bulbs from `gltf.lampCups`                                                          |
 | Tail lamp with its red painted on the dish           | `tailLamp` (`glb-tail-lamp.py`): frame, bowls and bulbs between dish and cover, the cover becomes the red filter (`cars/citroen-c4/`)                                                  |
+| Photo on solid glass over a backwards reflector      | `headlamps` (`glb-headlamps.py`): turns the bowl and bulb round, gives the lens sheet an alpha channel; then `gltf.headBowls`, `headBulbs`, `headScatter` (`cars/porsche-911-930/`)    |
 | Amber top and red bottom in one primitive            | split with a `y` box rule                                                                                                                                                              |
 
 `srcParts` names (`srcPart` in `part-materials.ts`):
@@ -121,6 +122,8 @@ Get a photo of the lamp, and of its inside, first.
 - `src:reverse:<png>`: reversing lamp behind red glass (`cars/audi-rs6/`).
 - `src:int:<png>`: matt, double-sided: seat fabric, a weathered bumper.
 - `src:tile:<colour>.png:<normal>.png`: a repeating grille texture; list the material in `srcParts.textures` with `out` + `normalOut` (`cars/audi-rs6/`).
+
+Bulbs and bowls face straight ahead or straight back, never along a leaning cover: look from directly in front and behind.
 
 Check every sheet for logos before it ships, and credit it like the GLB.
 
@@ -142,6 +145,8 @@ Worked example: `cars/fiesta/`.
   `glb-cut-gaps.mjs` (`shutLines`, seams traced from photos) is the last step on the GLB; run `park-lods.mjs` just before it, since a
   cut body cannot be simplified. A gap reads as real when its edges are rounded, it darkens with depth, and it is grey on light paint
   (`CarModel.recessMaterial`). Check every line's ends up close, both sides, on white and on race paint (`cars/citroen-c4/`).
+- **Too many draw calls**: each material is a draw, plus one per shadow pass. Give cabin pieces of the same look one part name (`cabin` with
+  `swatchUv` colours, `cars/bimmer-gt2/`); a new interior or lens part goes into `NO_SHADOW_PARTS` (`car-model.ts`).
 - **Too many triangles**: `glb-drop-hidden.py <model.source.json>` as the last step removes what no outside view reaches. Do that before
   thinning a cockpit, which tears its thin parts.
 

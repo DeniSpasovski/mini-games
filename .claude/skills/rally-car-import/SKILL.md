@@ -22,6 +22,10 @@ our first car (a Printables STL: "no modifying, sharing, hosting") and the Bimme
    "no redistribution", "ask before use", "membership for commercial use"). Printables blocks bots (Cloudflare challenge: do not
    try to bypass it) - ask the user to paste the licence text. Also check every extra file you will use (wheels, tyres, interior,
    textures): each can have its own licence.
+   **A free licence on the page only counts if the uploader made the model.** Many car uploads are game rips or copies of paid-store
+   models. Search the car's name on the same site and compare triangle and vertex counts with earlier uploads (Sketchfab: `api.sketchfab.com/v3/search`,
+   `faceCount` / `vertexCount`), read the description and the uploader's profile, and look at node, material and texture names (game LOD or
+   suspension node names, a store's name on the plates). A match or a doubt goes to the user before any conversion.
 2. **Quote it.** Put the licence name, the verbatim restriction sentence, the author, title and URL in the car
    `DETAILS.md` links table (create the folder + file now; **never write "TODO" for a licence and carry on**).
 3. **Give a verdict** and report it to the user before step 0:
@@ -116,6 +120,8 @@ shells) and `--bridge x0,r0,x1,r1` when the barrel stops short of the lip (worke
 Lamps: check them in the dark too - `&tod=1&beam=0&view=rear&lamps=on` (running lamps; `off` = dark), `lamps=brake`, `lamps=reverse`, and `tod=17.5`
 (evening). A bright red glow turns salmon pink under the night tone mapping (AgX): glow maps in pure red, and a `LampNight` (`RED_NIGHT`,
 `LENS_NIGHT`...) on every red lamp material in `part-materials.ts`; that also gives the lamp its halo (`lamp-halo.ts`).
+Also check brake and reverse together, from straight ahead and straight behind. A dim or flat head lamp: hide its lens and look for a
+reflector behind it whose faces look backwards ([lessons.md](lessons.md) "GLB lamps").
 Only then start on parts and paint - texture work on a bad mesh is wasted twice.
 
 ## 4. Split accent parts off the body (never paint them)
@@ -260,10 +266,15 @@ script and to `PARK_CAR_IDS` in `world/park-cars.ts`. Re-run it whenever the GLB
   wheel (`wcam=FL|FR|RL|RR`). Only the game's disc (dark, with a hat) and a caliper may show. Any other flat plate, floating
   piece or black disc is a source part that was not dropped or recoloured: find its island (`glb-to-parts-stl.py` warning, or
   bbox of the part around the hub) and drop it.
+- **Compare with the source GLB**, same camera, close up, on white paint: front, each lamp, grille, wheels, cabin. The import is what
+  usually loses detail: lamp sheets, reflectors, clear covers, a grille texture, panels dented by too few body triangles.
+- **Look for holes and turned faces** from below, from above and into the wheel wells.
+- **Logos** also sit on the steering wheel, wheel caps, seats, inside lamp glass and in the paint texture.
+- Every borrowed part (a rim, a cockpit) has its author in this car's README and `credit`.
 - Boxy profile baked and wired (step 6c): fallback body and street car checked.
 - `cameras` in the car's `.ts` (hood and bumper eye, model space): check `car-viewer.html?car=<id>&view=hood` and `view=bumper`;
   `tests/rally/car-cameras.test.ts` keeps the body out of both.
-- `npm run check`, `npm run test:changed`.
+- `npm run check`, `npm run test:changed`; after a GLB rebuild also `tests/rally/car-glb-meshopt.test.ts`.
 - Car `README.md` (high level: description, 3 screenshots, credits + licence) and a **short** `DETAILS.md` (sources + links tables, the few
   measured numbers the code does not show, rebuild commands (orient -> segment -> convert -> view-glb), one line per non-obvious
   decision, no diary of what was tried - see `AGENTS.md` "Write short"; never a licence TODO: the gate is done before the import). `public/models/CREDITS.md` row,
