@@ -4,7 +4,7 @@
  *
  *   node scripts/car-model/bimmer-gt2/cabin.mjs [car.glb]      (after stl-to-glb.mjs; default the game's bimmer_gt2.glb)
  *
- * Adds its parts to the GLB as materials the game already has. Sizes are model space, metres (+x left, +y up, +z nose);
+ * Adds its parts to the GLB: carbon, and every plain finish in the one `cabin` material (cars/shared/cabin-swatches.ts). Sizes are model space, metres (+x left, +y up, +z nose);
  * the driver's seat and wheel here are `model.cockpit` in cars/bimmer-gt2/bimmer-gt2.ts. It does not run twice on one
  * file: rebuild with stl-to-glb.mjs first.
  */
@@ -26,6 +26,8 @@ import {
   Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+import { swatchUv } from '../../../src/games/rally/cars/shared/cabin-swatches.ts';
 
 const file = process.argv[2] ?? 'public/models/cars/bimmer_gt2.glb';
 
@@ -924,8 +926,8 @@ function weaveScale() {
 }
 const scale = weaveScale();
 
-/** A part's triangle soup as an indexed primitive, its uv box-projected. */
-function weld({ position, normal }) {
+/** A part's triangle soup as an indexed primitive, its uv box-projected or all on its `swatch`. */
+function weld({ position, normal }, swatch) {
   const at = new Map();
   const out = { position: [], normal: [], uv: [], indices: [] };
   for (let v = 0; v < position.length / 3; v++) {
@@ -933,7 +935,7 @@ function weld({ position, normal }) {
     const n = normal.slice(v * 3, v * 3 + 3);
     const big = n.map(Math.abs).indexOf(Math.max(...n.map(Math.abs)));
     const [a, b] = [0, 1, 2].filter((k) => k !== big);
-    const uv = [p[a] * scale, p[b] * scale];
+    const uv = swatch ?? [p[a] * scale, p[b] * scale];
     const key = [...p, ...n, ...uv].map((x) => Math.round(x * 2e4)).join(',');
     let i = at.get(key);
     if (i === undefined) {
@@ -952,9 +954,12 @@ const shellOnly = Object.fromEntries(
   prims.map((p) => [p.name, p.indices.length]),
 );
 let triangles = 0;
-for (const [name, soup] of parts) {
+for (const [finish, soup] of parts) {
   triangles += soup.position.length / 9;
-  const part = weld(soup);
+  // Plain finishes share the `cabin` material (one draw call); carbon keeps its weave.
+  const swatch = swatchUv(finish);
+  const name = swatch ? 'cabin' : finish;
+  const part = weld(soup, swatch);
   const own = prims.find((p) => p.name === name);
   if (!own) {
     prims.push({ name, ...part });
