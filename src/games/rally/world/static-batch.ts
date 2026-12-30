@@ -26,13 +26,21 @@ const STATIC_ROAD_GROUPS = [
   'kew-buildings',
   // Ajvatovci's lots at the start
   'start-row',
+  // Petralica's start and the road to the motorway (their soil and grass films stay: drawn far to near, one over another)
+  'ginovci',
+  'petralica valley',
 ];
 /** Groups whose see-through meshes are batched too: paint lying on the road, drawn before the other see-through things. */
 const PAINT_GROUPS = new Set(['net', 'markings']);
 /** Tyre marks and carried mud (world/v2/turn-tracks.ts, mud-tracks.ts): thin films of one colour, their order does not show. */
 const FILMS = new Set(['turnTracks', 'mudTracks']);
 /** Groups whose triangle-soup (non-indexed) meshes are batched too (the building kit's soups). */
-const SOUP_GROUPS = new Set(['kew-buildings', 'start-row']);
+const SOUP_GROUPS = new Set([
+  'kew-buildings',
+  'start-row',
+  'ginovci',
+  'petralica valley',
+]);
 
 /** The road's whole-map static meshes and those of its STATIC_ROAD_GROUPS, batched (the game and the map viewer). */
 export function batchRoad(road: Object3D): void {
