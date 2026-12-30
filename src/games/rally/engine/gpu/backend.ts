@@ -78,6 +78,7 @@ import { GroundOcclusion } from './ground-ao';
 import { isScreen, outputKey, shareScreen } from './output';
 import { PlantBlades } from './blades';
 import { GpuDepthOfField, GpuPostFx } from './post';
+import { turningShadow } from './sun-shadow';
 import { gpuRecipe } from './switch';
 import {
   fogScene,
@@ -378,6 +379,9 @@ export function renderShadow(
   Object.assign(scene, { background, environment, fog });
   cam.layers.mask = mask;
 }
+
+/** How the sun's near shadow map is read. */
+export const sunFilter = turningShadow;
 
 export function newPmrem(renderer: WebGLRenderer): PMREMGenerator {
   return new PMREMGenerator(renderer as never);
