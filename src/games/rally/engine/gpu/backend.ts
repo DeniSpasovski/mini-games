@@ -236,6 +236,8 @@ class RallyRenderer extends WebGPURenderer {
     const [, scene, , , material] = args;
     const over = scene.overrideMaterial as
       (Material & { isShadowPassMaterial?: boolean }) | null;
+    // (lies flat on what casts already: the tyres' lettering)
+    if (over?.isShadowPassMaterial && material.userData.noShadow) return;
     if (over?.isShadowPassMaterial && material.allowOverride)
       args[4] = shadowTwin(material) ?? material;
     if (this.unchanged?.draw(args)) return;

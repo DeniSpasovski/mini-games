@@ -314,7 +314,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   `?surround=0..1`): per 2.8 deg of azimuth round the car, how much of 8 elevation bands its scatter trees (crowns as
   cylinders, trunks), the far forest's canopy map and the terrain horizon cover, in their colour lit like the env map's
   ground, plus the shade of the forest floor; eased, blurred per roughness row, one 128 x 12 texture, made on the CPU (a
-  cube-map probe costs milliseconds a face). The covered
+  cube-map probe costs milliseconds a face). Its terrain heights are kept in grids that move with the car (`Heights`), past
+  100 m read from the far forest's stored ground: a new lookup is only for ground the car has not been near. The covered
   share of the sky also dims the car's diffuse sky light (`wsSurroundOn.y`). The showroom / car viewer turn it off.
 - **World shading** (tune live with `__worldShading`): cloud shadows, a canopy shadow texture that keeps woods dark where
   neither shadow map reaches (`world/canopy-shadows.ts`: a coarse whole-map texture plus a 1.5 m local window of 768 m
@@ -1018,8 +1019,10 @@ between carriageways, colliders off other pavements), the generic world / stage 
   `street-pack-extract.py --images`, then `bake-trucks.mjs`); the hub-cap emblem is blanked there.
 - Car GLBs are committed plain (the model scripts and `hull-fit.test.ts` read them); the build copies them meshopt-compressed, without
   the uvs of parts whose material has no picture (`NO_UV`, `scripts/car-model/glb-meshopt.mjs`; `car-glb-meshopt.test.ts`).
-- **Draws, not triangles, are a car's cost** (page thread). `join-parts.ts` (WebGPU) joins a body's plain parts, a brake and a coil-over, each part
-  with its own finish in a table; `castSolid` casts the body as one mesh. What turns on the body gets `userData.moves`.
+- **Draws, not triangles, are a car's cost** (page thread). `join-parts.ts` (WebGPU) joins a body's plain parts, those of
+  a steering wheel or wiper and a brake (each corner carries its part's finish, so all cars share the shader), and draws the
+  corner suspension in two (`joinKinds`). `castSolid` casts the body as one mesh. What turns on the body gets
+  `userData.moves`; a material with `userData.noShadow` (tyre lettering) casts nothing.
 - **Crew** (`game/car-crew.ts`, `assets/builders/crew.ts` + `crew-*.ts`): a driver and co-driver in every car whose cockpit shows through its
   glass, built for it in the people worker from `model.cockpit` (seat, wheel, roof and floor as modelled; `rhd` swaps the seats; measured with
   `scripts/car-model/cockpit.py`). A mid level by default, the full one within a few metres. `game/car-crew.ts` moves both with the car, takes
