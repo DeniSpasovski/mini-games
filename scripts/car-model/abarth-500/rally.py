@@ -1,6 +1,6 @@
 """
 The rally kit of the Abarth 500, laid on the road car's body (source.py) in the game's axes (metres, z = 0 at the centre
-of mass): lamp pod, fender outlets, sills, splitter, intakes and intercooler, the two-deck rear wing, mud flaps, roof and wing vents,
+of mass): lamp pod, fender outlets, sills, splitter, intakes and intercooler, the two-deck rear wing, mud flaps, roof and bonnet vents,
 bonnet pins, sump guard, tow straps, aerial, a tail lamp for reverse,
 and the stripped cabin (roll cage, harnesses, floor, extinguisher, levers). `build(skin)` -> {part material: [triangles]}.
 The meshing helpers are the Yugo kit's.
@@ -241,11 +241,11 @@ def mud_flaps(k):
                 return np.column_stack([q[:, 0] * s, q[:, 1], z - 0.035 * sag + dz])
 
             ring = round_rect(x0, x1, low, top, 0.018, 4)
-            k.add('flagred', sheet(ring, lambda q: place(q, 0.004), (0, 0, 1), 0.025))
-            k.add('flagred', sheet(ring, lambda q: place(q, -0.004), (0, 0, -1), 0.025))
+            k.add('redrubber', sheet(ring, lambda q: place(q, 0.004), (0, 0, 1), 0.025))
+            k.add('redrubber', sheet(ring, lambda q: place(q, -0.004), (0, 0, -1), 0.025))
             r = dense(ring, 0.02, True)
             mid = V([s * (x0 + x1) / 2, (top + low) / 2])
-            k.add('flagred', strip([place(r, 0.004), place(r, -0.004)], lambda c, m=mid: np.column_stack([c[:, :2] - m, np.zeros(len(c))]), True))
+            k.add('redrubber', strip([place(r, 0.004), place(r, -0.004)], lambda c, m=mid: np.column_stack([c[:, :2] - m, np.zeros(len(c))]), True))
             a, b = sorted((s * (x0 + 0.01), s * (x1 - 0.01)))
             k.add('satin', box((a, top - 0.035, z - 0.012), (b, top - 0.012, z + 0.009)))
             pts = [(s * x, top - 0.0235, z + 0.009) for x in np.linspace(x0 + 0.03, x1 - 0.03, 4)]
@@ -290,20 +290,29 @@ def roof_vent(k):
         k.add('satin', tube(np.column_stack([x, k.skin.y(x, np.full(9, z0)) + h, np.full(9, z0 - 0.0105)]), 0.0011, ref=(0, 1, 0), sides=4))
 
 
-def wing_vents(k):
-    """Slats in the top of each front wing, behind the head lamp: a dark patch with painted blades proud of it."""
-    def on(s, h):
-        return lambda q: np.column_stack([s * (k.skin.x(q[:, 0], q[:, 1]) + h), q[:, 1], q[:, 0]])
+# y of the bonnet's edge line along the car (z), front to back reversed for np.interp
+EDGE = V([(0.8, 0.97), (0.85, 0.937), (0.9, 0.911), (0.95, 0.895), (1.0, 0.884), (1.05, 0.874), (1.1, 0.867), (1.15, 0.861)])
 
-    lo, hi, lean = 0.815, 0.885, 0.05  # y of the foot and head; how far back the head is
+
+def bonnet_vents(k):
+    """Five louvres in each flank of the bonnet, over its edge line and following it: a dark slot under a painted lip."""
+    lean, tall, gap = 0.045, 0.062, 0.02  # how far back the head is; height; clear of the edge line
+
+    def on(s, h):
+        return lambda q: np.column_stack([s * (k.skin.x(q[:, 0], q[:, 1]) + h), q[:, 1] + h * 0.6, q[:, 0]])
+
     for s in (1, -1):
-        patch = [(0.91, lo), (1.12, lo), (1.12 - lean, hi), (0.91 - lean, hi)]
-        k.add('trim', sheet(patch, on(s, 0.0035), (s, 0.5, 0), 0.012))
-        for z in np.linspace(0.93, 1.085, 5):
-            blade = [(z, lo), (z + 0.017, lo), (z + 0.017 - lean, hi), (z - lean, hi)]
-            k.add('body', sheet(blade, on(s, 0.011), (s, 0.5, 0), 0.012))
-            r = dense(blade, 0.012, True)
-            k.add('body', strip([on(s, 0.011)(r), on(s, 0.002)(r)], lambda c: c - c.mean(0), True))
+        for z in np.linspace(0.905, 1.075, 5):
+            foot = float(np.interp(z, EDGE[:, 0], EDGE[:, 1])) + gap
+
+            def slat(a, b, foot=foot, z=z):
+                return [(z + a, foot), (z + b, foot), (z + b - lean, foot + tall), (z + a - lean, foot + tall)]
+
+            k.add('trim', sheet(slat(-0.013, 0.006), on(s, 0.002), (s, 0.7, 0), 0.01))
+            lip = slat(-0.003, 0.012)
+            k.add('body', sheet(lip, on(s, 0.007), (s, 0.7, 0), 0.01))
+            r = dense(lip, 0.01, True)
+            k.add('body', strip([on(s, 0.007)(r), on(s, 0.0)(r)], lambda c: c - c.mean(0), True))
 
 
 def bonnet_pins(k):
@@ -505,7 +514,7 @@ def cabin(k):
 
 def build(skin):
     k = Kit(skin)
-    for f in (lamp_pod, fender_outlets, sills, splitter, side_intakes, intercooler, badge, rear_wing, mud_flaps, roof_vent, wing_vents, bonnet_pins, sump_guard, tow_straps, aerials, reverse_lamp, sun_strip, cage, harnesses, cabin):
+    for f in (lamp_pod, fender_outlets, sills, splitter, side_intakes, intercooler, badge, rear_wing, mud_flaps, roof_vent, bonnet_vents, bonnet_pins, sump_guard, tow_straps, aerials, reverse_lamp, sun_strip, cage, harnesses, cabin):
         f(k)
     return k.out
 

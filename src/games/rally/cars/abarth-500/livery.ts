@@ -5,7 +5,7 @@ import source from './model.source.json';
 
 /**
  * Runtime paint of the Abarth 500's body (atlas layout in model.source.json): the car's two own schemes and the sun strip
- * on the windscreen. `own` on white = green and red arrows over bonnet and hatch with a band and a peak along each side;
+ * on the windscreen. `own` on white = green and red lines of uneven width over bonnet, sides and hatch;
  * `own` on navy = yellow panels, rear and lower body with thin white and navy lines. Shapes are in metres: (z, y) on a
  * side, (z, x) from above, (x, y) on an end, and drawn on both halves of the car.
  */
@@ -60,60 +60,73 @@ function mirrors(p: Painter, fill: string): void {
   p.end('rear', rect(0.79, 1.05, 0.97, 1.2), fill);
 }
 
-/** White car: green and red. */
+/** The leaning lines over the rear quarter: foot (z), width, bottom, top, colour. No two alike. */
+const SIDE_LINES: [number, number, number, number, string][] = [
+  [-0.315, 0.036, 0.34, 0.6, RED],
+  [-0.375, 0.095, 0.34, 0.95, GREEN],
+  [-0.492, 0.016, 0.34, 0.83, GREEN],
+  [-0.53, 0.05, 0.34, 0.74, RED],
+  [-0.604, 0.028, 0.34, 0.9, GREEN],
+  [-0.655, 0.013, 0.34, 0.57, RED],
+  [-0.69, 0.062, 0.34, 0.66, GREEN],
+  [-0.776, 0.02, 0.34, 0.49, RED],
+];
+/** How far a line on the side goes back for every metre up. */
+const LEAN = 0.74;
+
+/** White car: green and red lines of uneven width and length. */
 function greenAndRed(p: Painter): void {
-  // Sides: a band along the doors into a peak on the rear quarter, red inside it.
+  // Sides: a band along the doors with a thin line over it, then the leaning lines.
   p.side(
     [
       [0.57, 0.34],
-      [0.57, 0.505],
-      [-0.43, 0.525],
-      [-0.29, 0.34],
+      [0.57, 0.485],
+      [-0.392, 0.485],
+      [-0.285, 0.34],
     ],
     GREEN,
   );
   p.side(
     [
-      [-0.31, 0.34],
-      [-0.76, 0.945],
-      [-0.99, 0.95],
-      [-0.955, 0.34],
-      [-0.84, 0.34],
-      [-0.85, 0.83],
-      [-0.465, 0.34],
-    ],
-    GREEN,
-  );
-  p.side(
-    [
-      [-0.515, 0.34],
-      [-0.805, 0.74],
-      [-0.8, 0.34],
+      [0.57, 0.507],
+      [0.57, 0.525],
+      [-0.1, 0.525],
+      [-0.087, 0.507],
     ],
     RED,
   );
+  for (const [z, w, y0, y1, fill] of SIDE_LINES)
+    p.side(
+      [
+        [z, y0],
+        [z - w, y0],
+        [z - w - (y1 - y0) * LEAN, y1],
+        [z - (y1 - y0) * LEAN, y1],
+      ],
+      fill,
+    );
   // The front bumper, round the mouth and back to the arch.
   p.end('front', rect(0, 0.285, 0.98, 0.5), GREEN);
   p.side(rect(1.2, 0.285, 1.8, 0.5), GREEN);
-  // Bonnet: two broad stripes with a white line between them, and a red-filled arrow either side.
+  // Bonnet: two broad stripes with a white line between them, and lines fanning out beside them.
   p.top(rect(0.6, 0.018, 1.6, 0.17), GREEN);
-  p.top(
-    [
-      [1.24, 0.207],
-      [0.6, 0.557],
-      [0.6, 0.207],
-    ],
-    RED,
-  );
-  p.top(
-    [
-      [1.45, 0.147],
-      [0.6, 0.57],
-      [0.6, 0.73],
-      [1.45, 0.265],
-    ],
-    GREEN,
-  );
+  for (const [z, w, fill] of [
+    [1.42, 0.085, GREEN],
+    [1.25, 0.034, RED],
+    [1.12, 0.014, GREEN],
+    [1.03, 0.05, RED],
+  ] as const) {
+    const x = 0.207 + (z - 0.6) * 0.47;
+    p.top(
+      [
+        [z, 0.207],
+        [0.6, x],
+        [0.6, x + w],
+        [z, 0.207 + w],
+      ],
+      fill,
+    );
+  }
   // Roof: red with the green stripes down the middle, to the spoiler and round its edge.
   p.top(rect(-1.85, 0.205, 0.2, 0.57), RED);
   p.top(rect(-1.85, 0.018, 0.2, 0.17), GREEN);
@@ -123,28 +136,26 @@ function greenAndRed(p: Painter): void {
     p.end(end, rect(0.205, y, 0.57, 1.65), RED);
     p.end(end, rect(0.018, y, 0.17, 1.65), GREEN);
   }
-  // Hatch: the same arrow, pointing down.
+  // Hatch: the same lines, running down to the middle.
   p.end('rear', rect(0.018, 0.63, 0.15, 1.13), GREEN);
-  p.end(
-    'rear',
-    [
-      [0.18, 1.13],
-      [0.345, 1.13],
-      [0.18, 0.89],
-    ],
-    RED,
-  );
-  p.end(
-    'rear',
-    [
-      [0.375, 1.13],
-      [0.53, 1.13],
-      [0.21, 0.63],
-      [0.14, 0.63],
-      [0.14, 0.76],
-    ],
-    GREEN,
-  );
+  for (const [y, w, fill] of [
+    [0.65, 0.075, GREEN],
+    [0.8, 0.036, RED],
+    [0.9, 0.014, GREEN],
+    [0.97, 0.045, RED],
+  ] as const) {
+    const x = 0.18 + (1.13 - y) * 0.64;
+    p.end(
+      'rear',
+      [
+        [0.18, y],
+        [0.18 + w, y],
+        [x + w, 1.13],
+        [x, 1.13],
+      ],
+      fill,
+    );
+  }
   mirrors(p, MIRROR);
 }
 
