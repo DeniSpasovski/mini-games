@@ -502,6 +502,7 @@ const NO_SHADOW_PARTS = new Set([
   'reverselamp',
   'clearribs',
   'reverseribs',
+  'runningribs',
   'lampclear',
   'lampred',
   'lenscover',

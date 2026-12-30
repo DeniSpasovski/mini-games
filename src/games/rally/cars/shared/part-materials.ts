@@ -92,6 +92,7 @@ export type PartName =
   | 'reverselamp'
   | 'clearribs'
   | 'reverseribs'
+  | 'runningribs'
   | 'lampclear'
   | 'lampred'
   | 'tailc4'
@@ -1203,6 +1204,18 @@ function ribbedReflector(): MeshPhysicalMaterial {
     clearcoat: 1,
     clearcoatRoughness: 0.04,
   });
+}
+
+/** `ribbedReflector` that lights red with the brake (`on`) and at night (`night`), dark by day. */
+function redRibs(on: number, night: LampNight): MeshPhysicalMaterial {
+  const m = ribbedReflector();
+  m.emissive.set(0xff0000);
+  m.emissiveMap = lensRibs().map;
+  m.emissiveIntensity = 0;
+  // The night glow: round this bowl alone, not cut by the bumper behind it.
+  m.userData.haloFrom = 0.15;
+  m.userData.haloPull = 0.2;
+  return lamp(m, on, undefined, night);
 }
 
 /**
@@ -3078,6 +3091,8 @@ const BUILDERS: Record<PartName, () => Material> = {
   clearribs: () => ribbedReflector(),
   /** `clearribs` as the reversing lamp: lights white in reverse gear only, like `reverselamp`. */
   reverseribs: () => reverseLens(ribbedReflector(), lensRibs().map),
+  /** `clearribs` behind a red cover (`tailred`), lit red by its bulb: tail and brake light. */
+  runningribs: () => redRibs(0.9, RED_NIGHT),
   /**
    * Peugeot 206 LED tail-lamp body (the lens behind the tubes): glossy deep red with smoked LED pockets, see lampClearMaps -
    * needs `parts.wrap` 'corner'. The smoked strip along the bottom lights white in reverse gear only, like `reverselamp`.

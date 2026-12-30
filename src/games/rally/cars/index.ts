@@ -5,6 +5,7 @@ import { audiRs6 } from './audi-rs6/audi-rs6';
 import { bimmerGt2 } from './bimmer-gt2/bimmer-gt2';
 import { bimmerM3 } from './bimmer-m3/bimmer-m3';
 import { citroenC4 } from './citroen-c4/citroen-c4';
+import { citroenSaxo } from './citroen-saxo/citroen-saxo';
 import { fiesta } from './fiesta/fiesta';
 import { fordGt3 } from './ford-gt3/ford-gt3';
 import { merc190 } from './merc-190/merc-190';
@@ -33,6 +34,7 @@ export const ALL_CARS: CarDef[] = [
   subieWrxSti,
   // FWD, by name
   abarth500,
+  citroenSaxo,
   peugeot206,
   zastava101,
   zastavaRally,

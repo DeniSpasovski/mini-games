@@ -527,7 +527,12 @@ function coronaMaterial(colour: Vector3, side: number): ShaderMaterial {
   );
 }
 
-function haloMaterial(mask: DataTexture, colour: Vector3): ShaderMaterial {
+/** The flat glow behind a lamp. `pull`: it is depth-tested as if this much (m) nearer the camera, so a bumper edge does not cut it. */
+function haloMaterial(
+  mask: DataTexture,
+  colour: Vector3,
+  pull: number,
+): ShaderMaterial {
   return gpuMaterial(
     new ShaderMaterial({
       uniforms: {
@@ -535,6 +540,7 @@ function haloMaterial(mask: DataTexture, colour: Vector3): ShaderMaterial {
         uLevel: { value: 0 },
         uSharp: { value: 1 },
         uColour: { value: colour },
+        uPull: { value: pull },
       },
       transparent: true,
       depthWrite: false,
@@ -544,6 +550,7 @@ function haloMaterial(mask: DataTexture, colour: Vector3): ShaderMaterial {
       // A flat glow seen at an angle slides off the lamp (a bar or a blob on the body): it fades out as it turns away, the
       // lamp's camera-facing glow (`coronaMaterial`) takes over.
       vertexShader: /* glsl */ `
+      uniform float uPull;
       varying vec2 vUv;
       varying float vFacing;
       void main() {
@@ -551,6 +558,8 @@ function haloMaterial(mask: DataTexture, colour: Vector3): ShaderMaterial {
         vec4 mv = modelViewMatrix * vec4( position, 1.0 );
         vFacing = smoothstep( 0.5, 0.85, abs( dot( normalize( normalMatrix * vec3( 0.0, 0.0, 1.0 ) ), normalize( -mv.xyz ) ) ) );
         gl_Position = projectionMatrix * mv;
+        vec4 near = projectionMatrix * vec4( mv.xyz * ( 1.0 - uPull / max( length( mv.xyz ), 2.0 * uPull + 0.001 ) ), 1.0 );
+        gl_Position.z = near.z / near.w * gl_Position.w;
       }`,
       fragmentShader: /* glsl */ `
       uniform sampler2D uMask;
@@ -633,6 +642,11 @@ export class LampHalos {
           cover.push(xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2]);
         }
     }
+    // A bowl deep in the lamp: the bumper would cut its glow with a hard edge (`haloMaterial`).
+    const pull = Math.max(
+      0,
+      ...meshes.map((m) => (m.material as Material).userData.haloPull ?? 0),
+    );
     for (const lamp of lamps(
       meshes.flatMap((m) => pieces(m, toBody, reverse, cover)),
     )) {
@@ -662,6 +676,7 @@ export class LampHalos {
         const material = haloMaterial(
           maskTexture(piece, cover, x0, y0, w, h, radius, !reverse),
           colour,
+          lamp.brakeOnly ? 0 : pull,
         );
         const halo = new Mesh(quad, material);
         halo.scale.set(w * TEXEL, h * TEXEL, 1);
