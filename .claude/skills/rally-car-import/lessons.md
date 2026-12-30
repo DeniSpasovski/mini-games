@@ -75,22 +75,22 @@ Worked example: `TAIL` in `part-materials.ts`.
 Rules in `gltf.parts` (`glb-to-parts-stl.py`), first match wins. Find the islands first (weld, group, print bbox and size,
 render in random colours), then write the boxes.
 
-| Rule                        | Takes                                                                  | Use for                                                                                                                     |
-| --------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `region`                    | triangles clipped along a convex outline in a view, within `depth`     | clean borders: bumper intakes, grille openings (`depth` behind the bumper face)                                             |
-| `near`                      | body triangles within `d` of another material                          | black screen borders, A-pillars; leaves small spikes                                                                        |
-| `uv`                        | triangles whose texture position is in a rectangle (v down)            | lamps painted into the body texture; put it before any `region` of that primitive                                           |
-| `arch`                      | triangles round a hub that face it (source units)                      | wheel-arch liners and inner flares, so they are not painted (`cars/subie-22b/`)                                             |
-| `tube`                      | whole tube-shaped islands by radius, `score`, `length`                 | roll cage to `cage`; first send the steering column and gear rod to `interior` with `whole` boxes (`cars/skoda-rally/`)     |
-| `texture`                   | body triangles whose texture is dark and grey, split along that border | rubbers, vents and carbon painted into the body texture (`cars/bimmer-gt2/`)                                                |
-| `facing`                    | a range of normal components, on a rule or inside `near`               | only the windscreen and rear screen, when the side windows share their glass                                                |
-| `whole: true`               | islands that lie fully inside the box                                  | wing, scoop, mirror glass, badges, without nibbling the panel next to it                                                    |
-| `islandTris: [min, max]`    | islands of that size                                                   | one piece among many, such as grille bars                                                                                   |
-| `adjacent` (segment-stl.py) | small segments that touch an earlier pick                              | window frames; on a smooth skin use a `region` with the glass outline + `grow` instead                                      |
-| `move: [dx, 0, 0]`          | shifts a node, per side (source units)                                 | the model's own springs and dampers on the game's narrower track; keep them, an empty well looks broken (`cars/subie-22b/`) |
+| Rule                        | Takes                                                                  | Use for                                                                                                                  |
+| --------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `region`                    | triangles clipped along a convex outline in a view, within `depth`     | clean borders: bumper intakes, grille openings (`depth` behind the bumper face)                                          |
+| `near`                      | body triangles within `d` of another material                          | black screen borders, A-pillars; leaves small spikes                                                                     |
+| `uv`                        | triangles whose texture position is in a rectangle (v down)            | lamps painted into the body texture; put it before any `region` of that primitive                                        |
+| `arch`                      | triangles round a hub that face it (source units)                      | wheel-arch liners and inner flares, so they are not painted (`cars/fiesta/`)                                             |
+| `tube`                      | whole tube-shaped islands by radius, `score`, `length`                 | roll cage to `cage`; first send the steering column and gear rod to `interior` with `whole` boxes (`cars/skoda-rally/`)  |
+| `texture`                   | body triangles whose texture is dark and grey, split along that border | rubbers, vents and carbon painted into the body texture (`cars/bimmer-gt2/`)                                             |
+| `facing`                    | a range of normal components, on a rule or inside `near`               | only the windscreen and rear screen, when the side windows share their glass                                             |
+| `whole: true`               | islands that lie fully inside the box                                  | wing, scoop, mirror glass, badges, without nibbling the panel next to it                                                 |
+| `islandTris: [min, max]`    | islands of that size                                                   | one piece among many, such as grille bars                                                                                |
+| `adjacent` (segment-stl.py) | small segments that touch an earlier pick                              | window frames; on a smooth skin use a `region` with the glass outline + `grow` instead                                   |
+| `move: [dx, 0, 0]`          | shifts a node, per side (source units)                                 | the model's own springs and dampers on the game's narrower track; keep them, an empty well looks broken (`cars/fiesta/`) |
 
 - **Tilted or centimetre model**: `glb-orient.py <in> <out> --heading <deg> [--shift x,y,z] [--scale 100]` first, so the boxes use the
-  car's own axes (`cars/subie-22b/`).
+  car's own axes.
 - **No suspension in the model**: `model.cornerSuspension`.
 - **Every name in `parts.materials` must exist in `part-materials.ts`.** An unknown one silently gets the livery. When a part has the wrong
   colour, raycast the pixel in the viewer and read the mesh's material name before blaming a rule.
