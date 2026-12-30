@@ -134,7 +134,7 @@
           "x": [0.68, 0.86],
           "y": [0.5, 0.72],
           "z": [1.2, 1.5],
-          "error": 0
+          "asIs": true
         },
         {
           "$": "the front bumper round its openings",

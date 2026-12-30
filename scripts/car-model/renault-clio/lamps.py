@@ -1,7 +1,7 @@
 """
 The insides and the glass of the Renault Clio's lamps, laid out after the photo of the real lamps that came with the shell and
 photos of loose ones (the glass is smooth outside, with prisms moulded in its back that break up what is behind it):
-head lamp (main reflector with its H4 bulb, indicator round the corner) and tail lamp (tail / stop, reflector and fog lamp in
+head lamp (main reflector, indicator round the corner) and tail lamp (tail / stop, reflector and fog lamp in
 red over the indicator and the reversing lamp in smoked glass). Everything is modelled at its real depth behind the shell's
 own glass, with its shade (how open each point is to the outside) in the vertex colours: cars have no ambient occlusion.
 
@@ -35,7 +35,7 @@ spec.loader.exec_module(shared)
 unit = shared.unit
 
 AXLE_F = 0.99  # as in build.py
-TILE = 0.006  # pitch of the material's flutes (`lensRibs` in part-materials.ts), in metres of UV
+TILE = 0.006  # pitch of the material's flutes and prisms (`lensRibs`, `lensPrisms` in part-materials.ts), in metres of UV
 CREASE = np.cos(np.radians(38))
 SEAL, EDGE = 0.04, 0.5  # shades of the rubber round a lamp and of its glass's own edge
 
@@ -50,13 +50,6 @@ between = lambda poly, x0, x1: list(Polygon(poly).buffer(-0.0008).intersection(s
 TAIL, RETRO, FOG = between(RED, 0.6695, 1), between(RED, 0.5705, 0.6665), between(RED, 0, 0.568)
 REVERSE, TURN = between(SMOKED, 0, 0.573), between(SMOKED, 0.576, 1)
 SIDE = [(0.7505, 0.54), (0.7385, 0.712)]  # outside this line the tail lamp runs forward along the car's side: a plain moulding (maxi_kit.lamp_side)
-
-
-def grid(p):
-    rows, cols = p.shape[:2]
-    i = np.arange(rows * cols).reshape(rows, cols)
-    a, b, c, d = i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel()
-    return p.reshape(-1, 3), np.vstack([np.c_[a, b, c], np.c_[a, c, d]])
 
 
 def depth_map(tris, xs, ys, front):
