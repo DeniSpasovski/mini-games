@@ -33,7 +33,7 @@
     },
     "chartBoxes": [
       {
-        "$comment": "front lip with its slots: black all round",
+        "$comment": "front lip with its slots: painted by LIP_F in livery.ts",
         "chart": "front",
         "any": true,
         "x": [0, 0.95],

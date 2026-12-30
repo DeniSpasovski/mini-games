@@ -20,7 +20,8 @@ const errors = new Map(
 if (!file || !errors.size || [...errors.values()].some((e) => !(e > 0)))
   throw new Error('usage: glb-thin-parts.mjs <car.glb> <part>=<error mm> ...');
 
-/** An attribute's weight: metres of shape error that a change of 1 in it counts for. UVs are in metres already. */
+/** An attribute's weight: metres of shape error that a change of 1 in it counts for. UVs are in metres (not the body's, which
+ * lie in the livery atlas: thin that one in stl-to-glb.mjs). */
 const WEIGHTS = {
   NORMAL: 0.0015,
   COLOR_0: 0.004,
@@ -97,6 +98,7 @@ for (const p of json.meshes.flatMap((m) => m.primitives)) {
     return used.get(i);
   });
   written.set(p.indices, next);
+  json.accessors[p.indices].componentType = 5125; // `next` is 32 bit
   for (const attribute of Object.values(p.attributes)) {
     const size = SIZE[json.accessors[attribute].type];
     const from = read(attribute);
