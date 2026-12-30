@@ -140,7 +140,9 @@ lens read as dark boxes. An amber indicator that turns into black speckle at nig
 - Clear cover over a red tail lamp: `tailgloss` (reflections only), not `lensclear`, which whitens the red; `redhousing` round the lenses,
   `tailled` for the lenses.
 - A clear head lamp cover has to be seen: `lensclear` shows only 12 % of its reflection (normal blending multiplies it by the opacity).
-  Draw the glass as reflections only (black, additive), like `tailgloss`.
+  Draw the glass as reflections only (black, additive), like `tailgloss`, on the outermost shell alone: on inner lenses too, it washes the lamp out.
+- Flat lamp bowls: `clearribs` behind clear glass, `reverseribs` for reversing. Check that the ribs run straight: part UVs pick their axis per
+  triangle, so they can bend on a curved bowl.
 - A tail lamp needs depth: chambers with a dish and a bulb behind see-through glass, shaded by how open they are (`glb-tail-lamp.py`),
   not a colour painted on one lens. Neighbouring lamps (wing and boot lid) line up from straight behind.
 - Lamp without its dark mask: the frame round the bowls was mapped to chrome. Frame `gloss`, only the bowl `headchrome`. Red bowls of a tail
