@@ -1,11 +1,12 @@
 # Abarth 500 (`abarth_500`)
 
 The road Abarth 500 made into a small front-wheel-drive rally car after the Abarth 500 R3T, a test car for now. The body,
-glass, lamps and front seats come from a CC BY model; the rally kit is **built by a script** on top of it: squared
-riveted arches with open rear outlets, deep sills, a flat carbon splitter, an intercooler and meshed intakes in the
-bumper, four lamps across the nose, a two-deck rear wing, a roof scoop, wing vents, mud flaps, a sump guard, tow straps,
-a red roll cage, harnesses and a stripped floor. Two own liveries (white, green and red; blue and yellow) or five plain
-colours, on white rally wheels.
+glass, lamps and front seats come from a CC BY model; the rally kit is **built by a script** on top of it. The body
+itself is drawn out over the wheels into wide, softly curved fenders that run on into the bumpers, with an outlet at the
+door. Added to it: deep sills, a flat carbon splitter, an intercooler and meshed intakes in the bumper, four lamps across
+the nose, a two-deck rear wing, a roof scoop, wing vents, mud flaps, a sump guard, tow straps, a red roll cage, harnesses
+and a stripped floor. Two own liveries (white, green and red; blue and yellow) or five plain colours, on white rally
+wheels.
 
 ![Front three-quarter](screenshots/front-34.jpg)
 

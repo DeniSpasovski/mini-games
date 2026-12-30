@@ -116,6 +116,74 @@ def open_mouth(t):
     return np.concatenate([t[~front], f[~gone]])
 
 
+def ramp(v, a, b):
+    """0 at `a`, 1 at `b`, eased at both ends."""
+    t = np.clip((v - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+HUB_Y = 0.351
+WIDE = 0.085  # how far the fenders stand out over the wheels
+
+
+def swell(z, y):
+    """How much wider the rally car's side is than the road car's, at each point of it: a soft swelling over each wheel
+    that runs on into the bumper beside it."""
+    z, y = np.broadcast_arrays(np.asarray(z, float), np.asarray(y, float))
+    dy = y - HUB_Y
+    out = np.zeros(z.shape)
+    for hub, end in ((AXLE_F, 1), (AXLE_R, -1)):
+        dz = (z - hub) * end  # towards the bumper
+        a = np.degrees(np.arctan2(dy, dz))
+        reach = np.interp(a, [-90, 0, 25, 60, 90, 120, 180], [0.56, 0.58, 0.52, 0.51, 0.52, 0.54, 0.58])
+        over = WIDE * (1 - ramp(np.hypot(dz, dy), 0.385, reach))
+        if end > 0:
+            deep = np.interp(z, [1.15, 1.3, 1.4, 1.5, 1.58, 1.66], [WIDE, 0.09, 0.11, 0.105, 0.075, 0.0])
+            low = deep * (1 - ramp(y, 0.42, 0.58)) * ramp(z, 0.98, 1.2)
+        else:
+            deep = np.interp(z, [-1.99, -1.93, -1.85, -1.7], [0.0, 0.035, 0.065, WIDE])
+            low = deep * (1 - ramp(y, 0.46, 0.68)) * ramp(-z, 1.5, 1.72)
+        # the larger of the two, blended where they meet
+        h = np.clip(0.5 + (over - low) / 0.06, 0, 1)
+        out = np.maximum(out, low + (over - low) * h + 0.015 * h * (1 - h) * (np.minimum(over, low) > 1e-4))
+    return out
+
+
+def fine(tris, longest):
+    """The triangles split until no edge is longer than `longest`; neighbours split a shared edge alike."""
+    done = [tris[:0]]
+    while len(tris):
+        e = np.linalg.norm(tris[:, [1, 2, 0]] - tris, axis=2)
+        long = e > longest
+        done.append(tris[~long.any(1)])
+        t, long, e = tris[long.any(1)], long[long.any(1)], e[long.any(1)]
+        # turned so that the longest edge is a-b, and cut across it
+        first = e.argmax(1)
+        i = np.arange(len(t))
+        a, b, c = t[i, first], t[i, (first + 1) % 3], t[i, (first + 2) % 3]
+        m = (a + b) / 2
+        tris = np.concatenate([np.stack([a, m, c], 1), np.stack([m, b, c], 1)])
+    return np.concatenate(done)
+
+
+def is_door(lo, hi):
+    return min(abs(lo[0]), abs(hi[0])) > 0.6 and lo[2] > -0.8 and hi[2] < 0.5 and lo[1] < 0.4 and hi[1] > 1.0
+
+
+def widen(tris):
+    """The panels drawn out over the wheels; the doors keep their shape, so the front fender ends in a step at the door."""
+    out = []
+    for t, lo, hi in pieces(tris):
+        if not is_door(lo, hi) and max(abs(lo[0]), abs(hi[0])) > 0.42:
+            t = t.copy()
+            near = (swell(t[..., 2], t[..., 1]) > 0).any(1) & (np.abs(t[..., 0]).max(1) > 0.4)
+            t = np.concatenate([t[~near], fine(t[near], 0.03)])
+            x = t[..., 0]
+            t[..., 0] = x + np.sign(x) * swell(t[..., 2], t[..., 1]) * ramp(np.abs(x), 0.4, 0.66)
+        out.append(t)
+    return np.concatenate(out)
+
+
 def parts():
     """{part material: triangles}"""
     out = {}
@@ -171,7 +239,8 @@ def parts():
                 add('rubber' if steering else 'interior', p)
         else:
             add('trim', t)
-    return {k: np.concatenate(v) for k, v in out.items()}
+    out = {k: np.concatenate(v) for k, v in out.items()}
+    return {k: widen(t) if k in ('body', 'trim') else t for k, t in out.items()}
 
 
 class Skin:

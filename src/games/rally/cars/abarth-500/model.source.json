@@ -50,10 +50,10 @@
         "maxNy": 1.01
       },
       {
-        "$": "the sills' tops, under the mirrors' patch on the top chart",
+        "$": "the sills' tops and the door openings' lower corners, under the mirrors' patch on the top chart",
         "chart": "side",
-        "x": [0.76, 0.9],
-        "y": [0.25, 0.4],
+        "x": [0.66, 0.9],
+        "y": [0.25, 0.58],
         "z": [-1.0, 0.5],
         "minNy": -1.01,
         "maxNy": 1.01
@@ -100,6 +100,15 @@
         "x": [0.45, 0.98],
         "y": [0.15, 0.335],
         "z": [1.15, 1.75],
+        "minNy": -1.01,
+        "maxNy": 1.01
+      },
+      {
+        "$": "the front bumper's upper edge round the corner, where the band's colour ends",
+        "chart": "side",
+        "x": [0.45, 0.98],
+        "y": [0.43, 0.56],
+        "z": [1.2, 1.7],
         "minNy": -1.01,
         "maxNy": 1.01
       },

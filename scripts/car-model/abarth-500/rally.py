@@ -1,13 +1,12 @@
 """
 The rally kit of the Abarth 500, laid on the road car's body (source.py) in the game's axes (metres, z = 0 at the centre
-of mass): lamp pod, wide arches, sills, splitter, intakes and intercooler, the two-deck rear wing, mud flaps, roof and wing vents,
+of mass): lamp pod, fender outlets, sills, splitter, intakes and intercooler, the two-deck rear wing, mud flaps, roof and wing vents,
 bonnet pins, sump guard, tow straps, aerial, a tail lamp for reverse,
 and the stripped cabin (roll cage, harnesses, floor, extinguisher, levers). `build(skin)` -> {part material: [triangles]}.
 The meshing helpers are the Yugo kit's.
 """
 
 import numpy as np
-from scipy.ndimage import gaussian_filter, maximum_filter
 from shapely.geometry import LineString, Polygon
 from kit import Kit, dense, inset, round_poly, round_rect, sheet, strip  # yugo-rally/kit.py
 from solids import box, ellipsoid, prism, rounded, tube  # norma-m20-fc/solids.py
@@ -84,103 +83,37 @@ def lamp_pod(k):
         k.add('gloss', tube([(c[0], y, float(k.skin.front(c[0], y)) + 0.045), (c[0], c[1] - LAMP_R + 0.004, c[2] - 0.045)], 0.007, ref=(1, 0, 0), sides=8))
 
 
-# --- the wide arches ------------------------------------------------------------------------------------------
-
-HUB_Y = 0.351
-R_LIP = 0.346  # the opening of the flare
-PROUD = 0.066  # how far its flat face stands out of the panel
-SILL_Y = 0.245  # the flares' lower ends
-# the flare's outer edge round the hub, front to rear: (along the car, above the hub)
-OUTLINE = [(0.465, -0.13), (0.45, 0.2), (0.29, 0.445), (-0.29, 0.445), (-0.46, 0.22), (-0.465, -0.13)]
-VENT = (np.radians(128), np.radians(153))  # the open outlet in each flare's rear face
+# --- the wide fenders (their shape is source.py `widen`) -------------------------------------------------------
 
 
-def outline_radius(a):
-    """How far from the hub the flare's outer edge is, at each angle."""
-    d = np.column_stack([np.cos(a), np.sin(a)])
-    out = np.full(len(a), np.inf)
-    ring = V(OUTLINE + [(-0.6, -0.4), (0.6, -0.4)])
-    for p, q in zip(ring, np.roll(ring, -1, 0)):
-        e = q - p
-        den = d[:, 0] * e[1] - d[:, 1] * e[0]
-        with np.errstate(divide='ignore', invalid='ignore'):
-            r = (p[0] * e[1] - p[1] * e[0]) / den
-            w = (p[0] * d[:, 1] - p[1] * d[:, 0]) / den
-        hit = (r > 0) & (w >= -1e-6) & (w <= 1 + 1e-6)
-        out[hit] = np.minimum(out[hit], r[hit])
-    return out
+def fender_outlets(k):
+    """The slatted outlet in the step where each front fender ends at the door, and the bolts that hold the fenders on."""
+    y = np.linspace(0.36, 0.66, 31)
+    z = door_line(y)
+    lip = k.skin.x(z + 0.02, y) - 0.004
+    door = k.skin.x(z - 0.03, y) - 0.012
+    for s in (1, -1):
+        side = V([s, 1, 1])
+        k.add('trim', strip([np.column_stack([v, y, z + 0.016]) * side for v in (door, lip)], (0, 0, -1)))
+        # its floor, so the gap at the door is not a hole into the cabin
+        k.add('trim', strip([np.column_stack([door + 0.002, y, z + v]) * side for v in (0.018, -0.02)], (s, 0, 0)))
+        for h in np.arange(0.385, 0.645, 0.03):
+            a, b = float(np.interp(h, y, door)), float(np.interp(h, y, lip))
+            if b - a > 0.02:
+                at = float(door_line(h)) + 0.01
+                k.add('gloss', tube(V([(a, h, at), (b - 0.016, h + 0.004, at)]) * side, 0.005, 0.0025, ref=(0, 1, 0), sides=6))
+        # behind the door's lower rear corner, where its gap looked through to the cage
+        k.add('trim', strip([[(s * 0.7, y0, -0.56), (s * 0.7, y0, -0.8)] for y0 in (0.36, 0.72)], (s, 0, 0)))
+        bolts = [(1.27, 0.56), (1.24, 0.62), (0.56, 0.64), (0.545, 0.44), (-0.98, 0.42), (-1.0, 0.54), (-1.78, 0.6), (-1.8, 0.48)]
+        for bz, by in bolts:
+            d = 0.01
+            n = V([1, -(float(k.skin.x(bz, by + d)) - float(k.skin.x(bz, by - d))) / (2 * d), -(float(k.skin.x(bz + d, by)) - float(k.skin.x(bz - d, by))) / (2 * d)])
+            k.rivets([(s * float(k.skin.x(bz, by)), by, bz)], [n * side], r=0.007, two=False)
 
 
-def flares(k):
-    """A squared, bolted-on flare round each wheel: a flat face out from the panel, creased back into it, and open at
-    the rear for the brakes' and the wheel's hot air."""
-    u = np.array([0, 0.05, 0.12, 0.25, 0.4, 0.55, 0.68, 0.76, 0.86, 0.94, 1.0])
-    soft = np.interp(u, [0, 0.05, 0.12, 0.62, 0.72, 0.9, 1], [0.82, 0.97, 1.0, 0.96, 0.8, 0.22, 0.04])
-    hard = np.interp(u, [0, 0.05, 0.12, 0.94, 1], [0.82, 0.97, 1.0, 1.0, 0.9])
-    t = np.linspace(0, 1, 97)
-    for zc in (AXLE_F, AXLE_R):
-
-        def angles(r):
-            a0 = np.arcsin((SILL_Y - HUB_Y) / r)
-            return a0 + (np.pi - 2 * a0) * t
-
-        am = angles(0.45)
-        outer = gaussian_filter(outline_radius(am), 1.1, mode='nearest')
-        vent = np.clip((am - VENT[0]) / 0.06, 0, 1) * np.clip((VENT[1] - am) / 0.06, 0, 1)
-        rho = [R_LIP + (outer - R_LIP) * v for v in u]
-
-        def points(r):
-            a = angles(r)
-            return zc + r * np.cos(a), HUB_Y + r * np.sin(a)
-
-        zy = [points(r) for r in rho]
-        # the panel under the flare, read just outside the body's own arch, ironed round the curve
-        base = np.array([k.skin.x(*points(np.maximum(r, R_LIP + 0.03))) for r in rho])
-        base = maximum_filter(base, (3, 3), mode='nearest')  # over the bumper's creases, never under the panel
-        base = np.maximum(gaussian_filter(base, (0.8, 2.0), mode='nearest'), base - 0.002)
-        swell = [soft[i] + (hard[i] - soft[i]) * vent for i in range(len(u))]
-        rows = [np.column_stack([b + PROUD * f, y, z]) for (z, y), b, f in zip(zy, base, swell)]
-
-        def ring(r, x):
-            z, y = points(r)
-            return np.column_stack([x, y, z])
-
-        lip = [rows[0], ring(R_LIP - 0.006, base[0] + PROUD * 0.6)]
-        back = [lip[1], ring(R_LIP + 0.004, base[0] - 0.035)]
-        inner = gaussian_filter(rows[-1][:, 0] - PROUD * swell[-1] - 0.012, 5, mode='nearest')
-        closed = np.column_stack([inner, rows[-1][:, 1], rows[-1][:, 2]])
-        for row in rows[-2:]:  # the outlet's outer edge runs as straight as its inner one
-            row[:, 0] += (inner + PROUD * swell[-1] + 0.012 - row[:, 0]) * vent
-        for s in (1, -1):
-            side = V([s, 1, 1])
-
-            def out(c, zc=zc):
-                return (c - V([0, HUB_Y, zc])) * (0, 1, 1)
-
-            # the outer edge, turned down into the panel; over the outlet it is the dark face with its slats
-            foot = strip([rows[-1] * side, closed * side], out)
-            mid = foot.mean(1) - V([0, HUB_Y, zc])
-            a = np.arctan2(mid[:, 1], mid[:, 2])
-            open_face = (a > VENT[0] + 0.04) & (a < VENT[1] - 0.04)
-            k.add('body', foot[~open_face])
-            k.add('trim', foot[open_face])
-            for i in np.linspace(0, len(t) - 1, 200).astype(int):
-                if VENT[0] + 0.1 < am[i] < VENT[1] - 0.1 and i % 6 == 0:
-                    d = V([0, np.sin(am[i]), np.cos(am[i])]) * 0.006
-                    k.add('carbonmatte', tube([(closed[i] + d) * side, (rows[-1][i] + d - (0.006, 0, 0)) * side], 0.006, 0.003, ref=(0, 0, 1), sides=6))
-
-            k.add('body', strip([row * side for row in rows], (s, 0.35, 0)))
-            k.add('body', strip([row * side for row in lip], lambda c: V([s * 0.6, 0, 0]) - (c - V([c[0, 0], HUB_Y, zc])) * (0, 1, 1)))
-            k.add('trim', strip([row * side for row in back], lambda c, zc=zc: (V([0, HUB_Y, zc]) - c) * (0, 1, 1)))
-            for end in (0, -1):  # the lower ends, closed back to the panel
-                edge = V([row[end] for row in rows])
-                under = np.column_stack([edge[:, 0] - np.maximum(PROUD * soft, 0) - 0.012, edge[:, 1], edge[:, 2]])
-                k.add('body', strip([edge * side, under * side], (0, -1, 0)))
-            # the rivets it is bolted on with, round the outer face
-            at = [int(i) for i in np.linspace(8, len(t) - 9, 11)]
-            row = 7  # u = 0.76, on the flat face
-            pts = [(rows[row][i] + (0.002, 0, 0)) * side for i in at]
-            k.rivets(pts, [(s, 0, 0)] * len(pts), r=0.007, two=False)
+def door_line(y):
+    """z of the front fender's rear edge at height `y`."""
+    return np.interp(y, [0.37, 0.42, 0.47, 0.52, 0.57, 0.62, 0.7], [0.456, 0.468, 0.478, 0.485, 0.49, 0.493, 0.494])
 
 
 def sills(k):
@@ -213,9 +146,9 @@ def nose_line(k, x, y=0.3):
 
 def splitter(k):
     """A flat carbon splitter proud of the nose, with a low fence at each end."""
-    x = np.linspace(-0.8, 0.8, 81)
-    nose = nose_line(k, np.clip(x, -0.72, 0.72))
-    front = nose + 0.075 - 0.045 * np.clip((np.abs(x) - 0.66) / 0.14, 0, 1)
+    x = np.linspace(-0.845, 0.845, 87)
+    nose = nose_line(k, np.clip(x, -0.8, 0.8))
+    front = nose + 0.075 - 0.045 * np.clip((np.abs(x) - 0.74) / 0.12, 0, 1)
     rear = np.minimum(nose - 0.13, 1.5 - 0.6 * np.clip(np.abs(x) - 0.55, 0, 1))
     lo, hi = 0.21, 0.234
 
@@ -227,17 +160,18 @@ def splitter(k):
     k.add('carbonmatte', strip([row(front - 0.008, lo), row(front, lo + 0.008), row(front, hi)], (0, 0, 1)))
     k.add('carbonmatte', strip([row(rear, lo), row(rear, hi)], (0, 0, -1)))
     # the skirt of the bumper down onto the blade
-    lip = nose_line(k, np.clip(x, -0.72, 0.72), 0.29)
-    k.add('body', strip([np.column_stack([x, np.full(len(x), 0.29), lip - 0.004]), row(np.minimum(lip + 0.012, front - 0.025), hi)], (0, 0.4, 1)))
+    lip = nose_line(k, np.clip(x, -0.8, 0.8), 0.29)
+    mid = np.abs(x) < 0.79
+    k.add('body', strip([np.column_stack([x, np.full(len(x), 0.29), lip - 0.004])[mid], row(np.minimum(lip + 0.012, front - 0.025), hi)[mid]], (0, 0.4, 1)))
     k.rivets([(v, hi + 0.001, float(np.interp(v, x, front)) - 0.018) for v in (-0.6, -0.36, -0.12, 0.12, 0.36, 0.6)], [(0, 1, 0)] * 6, r=0.007, two=False)
     for s in (1, -1):
         end = -1 if s > 0 else 0
-        outline = [(rear[end], lo), (front[end], lo), (front[end] - 0.012, lo + 0.05), (rear[end], lo + 0.07)]
+        outline = [(rear[end], lo), (front[end], lo), (front[end] - 0.01, lo + 0.036), (rear[end], lo + 0.046)]
         for dx, face in ((0.008, s), (-0.004, -s)):
-            k.add('carbonmatte', sheet(outline, lambda q, dx=dx, s=s: np.column_stack([np.full(len(q), s * (0.8 + dx)), q[:, 1], q[:, 0]]), (face, 0, 0), 0.025))
+            k.add('carbonmatte', sheet(outline, lambda q, dx=dx, s=s: np.column_stack([np.full(len(q), s * (0.845 + dx)), q[:, 1], q[:, 0]]), (face, 0, 0), 0.025))
         r = dense(outline, 0.03, True)
-        edge = [np.column_stack([np.full(len(r), s * (0.8 + dx)), r[:, 1], r[:, 0]]) for dx in (0.008, -0.004)]
-        mid = V([s * 0.8, r[:, 1].mean(), r[:, 0].mean()])
+        edge = [np.column_stack([np.full(len(r), s * (0.845 + dx)), r[:, 1], r[:, 0]]) for dx in (0.008, -0.004)]
+        mid = V([s * 0.845, r[:, 1].mean(), r[:, 0].mean()])
         k.add('carbonmatte', strip(edge, lambda c, mid=mid: (c - mid) * (0, 1, 1), True))
 
 
@@ -300,7 +234,7 @@ def badge(k):
 
 def mud_flaps(k):
     """A rubber flap behind each wheel, hung on an aluminium strip."""
-    for z, top, low, x0, x1 in ((AXLE_F - 0.4, 0.34, 0.1, 0.59, 0.855), (AXLE_R - 0.39, 0.38, 0.1, 0.59, 0.855)):
+    for z, top, low, x0, x1 in ((AXLE_F - 0.4, 0.315, 0.1, 0.59, 0.855), (AXLE_R - 0.39, 0.38, 0.1, 0.59, 0.855)):
         for s in (1, -1):
             def place(q, dz=0.0, s=s, z=z, top=top, low=low):
                 sag = ((top - q[:, 1]) / (top - low)) ** 2  # it trails back towards its foot
@@ -570,7 +504,7 @@ def cabin(k):
 
 def build(skin):
     k = Kit(skin)
-    for f in (lamp_pod, flares, sills, splitter, side_intakes, intercooler, badge, rear_wing, mud_flaps, roof_vent, wing_vents, bonnet_pins, sump_guard, tow_straps, aerials, reverse_lamp, sun_strip, cage, harnesses, cabin):
+    for f in (lamp_pod, fender_outlets, sills, splitter, side_intakes, intercooler, badge, rear_wing, mud_flaps, roof_vent, wing_vents, bonnet_pins, sump_guard, tow_straps, aerials, reverse_lamp, sun_strip, cage, harnesses, cabin):
         f(k)
     return k.out
 

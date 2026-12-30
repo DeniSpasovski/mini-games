@@ -28,7 +28,7 @@ const isRubber = (car: CarDef, [x, y, z]: P): boolean =>
     ABARTH_FLAPS.some(([fz, y1]) => Math.abs(z - fz) < 0.05 && y < y1));
 /** The Abarth's mud flaps (scripts/car-model/abarth-500/rally.py `mud_flaps`): [z, top]. */
 const ABARTH_FLAPS: [number, number][] = [
-  [0.5, 0.34],
+  [0.5, 0.315],
   [-1.8, 0.38],
 ];
 

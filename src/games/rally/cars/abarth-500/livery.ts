@@ -94,7 +94,7 @@ function greenAndRed(p: Painter): void {
   );
   // The front bumper, round the mouth and back to the arch.
   p.end('front', rect(0, 0.285, 0.98, 0.5), GREEN);
-  p.side(rect(1.2, 0.285, 1.8, 0.49), GREEN);
+  p.side(rect(1.2, 0.285, 1.8, 0.5), GREEN);
   // Bonnet: two broad stripes with a white line between them, and a red-filled arrow either side.
   p.top(rect(0.6, 0.018, 1.6, 0.17), GREEN);
   p.top(
