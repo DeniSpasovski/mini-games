@@ -60,16 +60,16 @@ function mirrors(p: Painter, fill: string): void {
   p.end('rear', rect(0.79, 1.05, 0.97, 1.2), fill);
 }
 
-/** The leaning lines over the rear quarter: foot (z), width, bottom, top, colour. No two alike. */
+/** The leaning lines over the rear wheel arch: foot (z), width, bottom, top, colour. No two alike. */
 const SIDE_LINES: [number, number, number, number, string][] = [
-  [-0.315, 0.036, 0.34, 0.6, RED],
-  [-0.375, 0.095, 0.34, 0.95, GREEN],
-  [-0.492, 0.016, 0.34, 0.83, GREEN],
-  [-0.53, 0.05, 0.34, 0.74, RED],
-  [-0.604, 0.028, 0.34, 0.9, GREEN],
-  [-0.655, 0.013, 0.34, 0.57, RED],
-  [-0.69, 0.062, 0.34, 0.66, GREEN],
-  [-0.776, 0.02, 0.34, 0.49, RED],
+  [-0.8, 0.036, 0.34, 0.64, RED],
+  [-0.86, 0.095, 0.34, 1.0, GREEN],
+  [-0.977, 0.016, 0.34, 0.88, GREEN],
+  [-1.015, 0.05, 0.34, 0.95, RED],
+  [-1.089, 0.028, 0.34, 1.01, GREEN],
+  [-1.14, 0.013, 0.34, 0.82, RED],
+  [-1.175, 0.062, 0.34, 0.87, GREEN],
+  [-1.261, 0.02, 0.34, 0.79, RED],
 ];
 /** How far a line on the side goes back for every metre up. */
 const LEAN = 0.74;
@@ -81,8 +81,8 @@ function greenAndRed(p: Painter): void {
     [
       [0.57, 0.34],
       [0.57, 0.485],
-      [-0.392, 0.485],
-      [-0.285, 0.34],
+      [-0.877, 0.485],
+      [-0.77, 0.34],
     ],
     GREEN,
   );
@@ -90,8 +90,8 @@ function greenAndRed(p: Painter): void {
     [
       [0.57, 0.507],
       [0.57, 0.525],
-      [-0.1, 0.525],
-      [-0.087, 0.507],
+      [-0.62, 0.525],
+      [-0.607, 0.507],
     ],
     RED,
   );
@@ -208,24 +208,22 @@ function navyAndYellow(p: Painter): void {
   p.end('front', rect(0, 0.45, 0.98, 0.478), WHITE);
   p.side(rect(1.2, 0.1, 1.8, 0.45), YELLOW);
   p.side(rect(1.2, 0.45, 1.8, 0.478), WHITE);
-  // Bonnet panel inside a white edge.
+  // Bonnet panel inside a white edge: straight sides that run in under the lamps.
   p.top(
     [
       [0.6, 0],
       [0.6, 0.47],
-      [1.32, 0.362],
-      [1.44, 0.27],
-      [1.44, 0],
+      [1.6, 0.257],
+      [1.6, 0],
     ],
     WHITE,
   );
   p.top(
     [
       [0.6, 0],
-      [0.6, 0.44],
-      [1.3, 0.335],
-      [1.41, 0.25],
-      [1.41, 0],
+      [0.6, 0.438],
+      [1.6, 0.225],
+      [1.6, 0],
     ],
     YELLOW,
   );
