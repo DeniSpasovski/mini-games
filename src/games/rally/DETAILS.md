@@ -33,6 +33,7 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
   or an axle camera, pose (`steer`, `susp`, `spin`, `turntable`), scene (weather, time, `backdrop` studio / road with `trees`, `season`, sun), lights
   (`beam`, `lamps`), wheels (`wheels=1` overlay, `wangle`, `tyres` / `rims` / `brakes` / `body`, axle camera `wcam`), debug (`wire`, `hull`, `fallback`),
   specs (numbers, torque / power chart, test-drive links, model credit) and sound (`debug/sound-debug.ts`). Console: `__carViewer`.
+  Lamp sheet: `node scripts/rally/lamp-sheet.mjs [--car <id>,<id>]` pictures the lamps of every car off, lit, braking and reversing, one row a car (about 20 s each in a cloud container), and names a lamp that stays dark on one or both sides.
 - **Asset debugger** (`pages/asset-debug.ts`): the assets plus the options of the picked kind only (spectators, props, box buildings `size=w,h,d` in m, trees with live tuning, livery number, texture repeat), info, camera and scene; `F6` tree debug views.
 - **GPU trial** (`pages/gpu-trial.ts`, `gpu-trial/`): a stretch of a stage (`stage`, `from` / `len` in m along the stage road) with plain shading,
   drawn by `r=webgpu` (`cull=gpu`: compute-pass culling + indirect draws; `cull=cpu`), `r=webgl2` (WebGPURenderer's fallback) or `r=classic`
@@ -594,7 +595,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Road paint** (`RoadDef.markings`): lane lines (solid or dashed) and left / straight arrows as thin meshes over the road
   (`world/road-markings.ts`: `roadPaint` is the pure geometry, `roadMarkingsMesh` the meshes; textures `road_paint`,
   `road_arrow_left`, `road_arrow_straight`). Positions are measured from the road's left or right edge, so a lane keeps its
-  place where the road widens on the other side (Vodno's crossroad: `maps/vodno/crossroad.ts`).
+  place where the road widens on the other side (Vodno's crossroad: `maps/vodno/crossroad.ts`); a line's `edge: 'centre'`
+  measures from the middle instead, so a centre line does not step where the width changes.
 - **Other roads** (`paths`): tarmac ribbons, dirt paint or canals with their own surface; side roads carved with grade limits and extended to meet the stage
   road, the stage's `closures` close the mouths (`world/junctions.ts`). Dirt tracks / paths are painted into the splat (`splat` `minPathHw` keeps them lines
   from afar) and drawn as gravel ribbons too on maps with `trackRibbons` (a foot way, <= `FOOT_WIDTH`, is worn earth with
@@ -969,8 +971,8 @@ between carriageways, colliders off other pavements), the generic world / stage 
 | `bimmer_gt2`      | Bimmer GT2         | RWD   | wide-body E92 GT2 racer from a CC BY Sketchfab model, clean livery                    |
 | `subie_22b`       | Subaru WRX STI 22B | AWD   | 1998 22B coupe from a CC BY Sketchfab model, side swoosh                              |
 | `zastava_101`     | Zastava 101        | FWD   | stock "Stojadin", body hand-built from dimensions and a blueprint                     |
-| `zastava_rally`   | Zastava 101 Rally  | FWD   | two-door 101, 10 cm shorter, rally kit built in code, 1.6 16V, test car               |
-| `yugo_rally`      | Zastava Yugo Rally | FWD   | wide-arch Yugo: CC BY shell, rally kit built by script, 143 hp, test car              |
+| `zastava_rally`   | Zastava 101 Rally  | FWD   | two-door 101, 10 cm shorter, rally kit built in code, 1.6 16V                         |
+| `yugo_rally`      | Zastava Yugo Rally | FWD   | wide-arch Yugo: CC BY shell, rally kit built by script, 143 hp                        |
 | `fiesta`          | Fiesta WRC         | AWD   | World Rally Car from a CC BY model with its cockpit, own rim and livery               |
 | `citroen_c4`      | Citroen C4 WRC     | AWD   | 2007 World Rally Car from a CC BY model with its cockpit, own rim and livery          |
 | `lancer_evo_6`    | Lancer EVO VI      | AWD   | 1999-style Lancer from a CC BY model with its cockpit, own rim and livery             |
@@ -981,8 +983,8 @@ between carriageways, colliders off other pavements), the generic world / stage 
 | `porsche_911_930` | Porsche 911 (930)  | RWD   | 1975 911 Turbo from a CC BY model (own lamps, rim), cabin from a second one, cut gaps |
 | `subie_wrx_sti`   | Subaru WRX STI     | AWD   | 2019 STI saloon from a CC BY model (own cockpit, lamps, rim), flat blue paint         |
 | `pezetka`         | Fiat 126p          | RWD   | 1970s rear-engined city car from a CC BY model (own cockpit, lamps, rim), blue-grey   |
-| `audi_quatro_gto` | Audi Quattro GTO   | AWD   | 1989 IMSA GTO racer (five-cylinder turbo, 720 hp), own model built in code, test car  |
-| `norma_m20_fc`    | Norma M20 FC       | RWD   | open hill-climb prototype (V8, ~750 hp), own model built in code, test car            |
+| `audi_quatro_gto` | Audi Quattro GTO   | AWD   | 1989 IMSA GTO racer (five-cylinder turbo, 720 hp), own model built in code            |
+| `norma_m20_fc`    | Norma M20 FC       | RWD   | open hill-climb prototype (V8, ~750 hp), own model built in code                      |
 
 - A car is `cars/<car>/<car>.ts` (a `CarDef`: physics + model + sound) with its README. A GLB in `public/models/cars/` replaces the
   car's own body (`cars/shared/car-gltf.ts`; credits in `public/models/CREDITS.md`). Imports: rally-car-import skill.
@@ -1349,7 +1351,7 @@ Both scripts share a headless browser that stays open (`scripts/rally/browser.mj
 | `vodno/start-line.jpg`         | vodno            | skoda_rally     | start    | summer 10:00  | Car just short of the VODNO HILLCLIMB arch                               |
 | `vodno/hairpins.jpg`           | vodno            | skoda_rally     | 1325 m   | summer 10:00  | Left-hand hairpin with the two-tier steel guard rail                     |
 | `vodno/cross-ridge.jpg`        | vodno            | skoda_rally     | 4400 m   | summer 08:30  | Free camera over the north slope: mast, cable car, Millennium Cross      |
-| `start.jpg`                    | ajvatovci        | zastava_101     | start    | summer 07:30  | Zastava 101 at the start line of Ajvatovci Hill                          |
+| `start.jpg`                    | ajvatovci        | zastava_rally   | start    | summer 07:30  | Zastava 101 Rally (blue) at Ajvatovci Hill start                         |
 | `ui-stage.jpg`                 | menu             | -               | -        | stage default | Start rally, Select stage: first stage highlighted, 1280x720             |
 | `thumbnail.jpg`                | jackie           | skoda_rally     | 3500 m   | summer 08:00  | Portal cover, with thumbnail-640.jpg                                     |
 | `public/og-image.jpg`          | portal home page | -               | -        | -             | link preview 1200x630, taken after the cover                             |

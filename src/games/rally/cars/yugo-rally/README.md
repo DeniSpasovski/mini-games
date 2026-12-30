@@ -1,6 +1,6 @@
 # Zastava Yugo Rally (`yugo_rally`)
 
-A Yugo as a wide-arch rally car, a test car for now. The shell, glass and lamps come from a CC BY model of the road car;
+A Yugo as a wide-arch rally car. The shell, glass and lamps come from a CC BY model of the road car;
 the rally kit is **built by a script** on top of it: riveted flares with open mesh vents that show the tyres, louvres
 over the front wheels, LED headlights, a deep apron with an intercooler, splitter and canards, side skirts, bonnet vents, a big
 swan-neck rear wing, a diffuser with a single pipe, a roll cage, and bucket seats and a dashboard in carbon fiber. White with red, blue

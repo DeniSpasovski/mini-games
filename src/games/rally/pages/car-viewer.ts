@@ -942,6 +942,23 @@ if (spot.surface)
   get wheels() {
     return wheelDebug?.report();
   },
+  /** Every car's id, the one on show, and `car=` / `tod=` without a reload (batch shots: scripts/rally/lamp-sheet.mjs). */
+  cars: CARS.map((c) => c.id),
+  get car() {
+    return state.car;
+  },
+  setCar(id: string) {
+    state.car = getCar(id).id;
+    state.livery = 0;
+    sync();
+    rebuild();
+  },
+  setHour(hour: number) {
+    state.tod = hour;
+    sync();
+    shell.setHour(hour);
+    applyLights();
+  },
   /** `lamps=` without a reload (batch shots): off | on | brake | reverse | reverse+brake. */
   setLamps(mode: string) {
     state.lamps = LAMP_MODES.some((m) => m.value === mode) ? mode : 'on';
