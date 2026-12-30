@@ -79,6 +79,7 @@ const PART_COLORS = {
   lenscover: '#6f7f90',
   lensclear: '#d9dde0',
   chrome: '#b9bec5',
+  headbowl: '#b9bec5',
   amber: '#ff9a1a',
   amberweave: '#ff9a1a',
   headlight22: '#d5dbe0',
@@ -108,6 +109,7 @@ const PART_COLORS = {
   clearribs: '#b8bcc0',
   reverseribs: '#b8bcc0',
   redcover: '#b3151c',
+  meshdark: '#141517',
   brakecover: '#b3151c',
   reflector: '#a30f17',
   recess: '#101112',
@@ -126,7 +128,7 @@ const PART_COLORS = {
   'src:reverse': '#e4e6e8',
 };
 /** Not drawn: the cockpit (the glass is opaque dark), a tail lamp cover's reflections. */
-const DROPPED = /^(tailgloss|interior|cage|lining|src:int:)/;
+const DROPPED = /^(tailgloss|lampgloss|interior|cage|lining|src:int:)/;
 const GLASS = /^(glass|ventglass)/;
 const CREASE = Math.cos((40 * Math.PI) / 180);
 
@@ -158,6 +160,21 @@ function colorOf(name) {
   console.warn(`  unknown part "${name}": dark grey`);
   return '#2a2c30';
 }
+
+/**
+ * `lampfilter`, the glass of a car's lamps in one part: a triangle's colour by its COLOR_0 (linear: red, amber, near-clear). It
+ * hides the bowls behind it (`BEHIND_FILTER`), but for the reversing light's (its bulb = the second UV set's y), which has none.
+ */
+function filterLabel(p, t) {
+  const [r, g] = [0, 1].map(
+    (k) => p.tint[(p.idx[t] * p.tint.length * 3) / p.pos.length + k],
+  );
+  if (g > 0.5 * r) return `col:${PART_COLORS.lampclear}`;
+  return `col:${g > 0.05 * r ? PART_COLORS.amber : PART_COLORS.tailred}`;
+}
+const BEHIND_FILTER = new Set(['headbowl', 'tailbowl', 'brakebowl']);
+const reversingLabel = (p, t) =>
+  p.bulbs[p.idx[t] * 2 + 1] > 0 ? `col:${PART_COLORS.lampclear}` : null;
 
 // --- GLB in / out ------------------------------------------------------------------------------
 
@@ -213,16 +230,18 @@ function primitives(glb) {
         p.attributes.TEXCOORD_0 === undefined
           ? null
           : accessor(glb, p.attributes.TEXCOORD_0);
+      const extra = (part, attribute) =>
+        part.has(name) && p.attributes[attribute] !== undefined
+          ? accessor(glb, p.attributes[attribute])
+          : null;
+      const tint = extra(new Set(['lampfilter', 'lampflutes']), 'COLOR_0');
+      const bulbs = extra(BEHIND_FILTER, 'TEXCOORD_1');
       const idx =
         p.indices === undefined
           ? Uint32Array.from({ length: pos.length / 3 }, (_, i) => i)
           : Uint32Array.from(accessor(glb, p.indices));
       const kept = shell ? idx.subarray(0, shell[name] ?? 0) : idx;
-      const tint =
-        name === 'lampflutes' && p.attributes.COLOR_0 !== undefined
-          ? accessor(glb, p.attributes.COLOR_0)
-          : null;
-      if (kept.length) out.push({ name, pos, nrm, uv, tint, idx: kept });
+      if (kept.length) out.push({ name, pos, nrm, uv, idx: kept, tint, bulbs });
     }
   }
   return out;
@@ -744,6 +763,7 @@ async function bakeCar(id) {
   const dropped = new Set();
   let paintTris = 0;
   const chartOf = chartLabel(atlas, A);
+  const filtered = prims.some((p) => p.name === 'lampfilter');
   for (const p of prims) {
     if (DROPPED.test(p.name)) {
       dropped.add(p.name);
@@ -753,6 +773,8 @@ async function bakeCar(id) {
       all.add(p, chartOf);
       paintTris += p.idx.length / 3;
     } else if (p.name === 'lampflutes') all.add(p, lampLabel);
+    else if (p.tint) all.add(p, filterLabel);
+    else if (filtered && p.bulbs) all.add(p, reversingLabel);
     else all.add(p, `col:${colorOf(p.name)}`);
   }
   const full = { paint: paintTris, parts: all.tris - paintTris };

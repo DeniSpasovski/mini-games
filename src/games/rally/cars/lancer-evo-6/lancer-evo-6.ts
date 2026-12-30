@@ -84,8 +84,8 @@ const GRAVEL_BRAKES: BrakeSet = {
 };
 
 /**
- * Lancer EVO VI (`lancer_evo_6`) - the 1999 World Rally Car's road-car base: the imported CC BY "Mitsubishi Lancer Evolution 6"
- * body with its own cockpit (visible through the glass) and its own rim, converted by glb-to-parts-stl.py + stl-to-glb.mjs
+ * Lancer EVO VI (`lancer_evo_6`) - the 1999 World Rally Car's road-car base: the imported CC BY "Mitsubishi Lancer Evolution VI"
+ * body with its own cockpit (visible through the glass), converted by glb-to-parts-stl.py + stl-to-glb.mjs
  * (model.source.json) and painted at runtime (livery.ts). Released (release.ts).
  */
 export const lancerEvo6: CarDef = {
@@ -97,9 +97,9 @@ export const lancerEvo6: CarDef = {
     'The car that carried Tommi Makinen to his fourth title: 2.0 turbo four, 300 hp, 5-speed, active rear diff. Narrow, short and quick to change direction, with a big wing on the boot.',
   sources: [
     {
-      label: '"Mitsubishi Lancer Evolution 6" by vecarz (Sketchfab)',
-      url: 'https://sketchfab.com/3d-models/mitsubishi-lancer-evolution-6-wwwvecarzcom-c3d5dcd8ff724bc88c46760d92fc5188',
-      note: 'imported body, cockpit and rim (converted + repainted), CC BY 4.0',
+      label: '"Mitsubishi Lancer Evolution VI" by KYV_JERZY (Sketchfab)',
+      url: 'https://sketchfab.com/3d-models/mitsubishi-lancer-evolution-vi-8e2288bfe97e49e38dfe0250f8a1ab1f',
+      note: 'imported body and cockpit (converted + repainted), CC BY 4.0',
     },
     {
       label: 'RallyCars.com - Mitsubishi Lancer Evolution VI',
@@ -231,8 +231,7 @@ export const lancerEvo6: CarDef = {
       { name: 'Yellow and black', base: '#f2d312', design: 'blades' },
     ],
     rim: { color: '#c9ccd1', spokes: 10, style: 'spoke', caliper: '#d63a2f' },
-    // The model's own rim, de-cambered and centred on the hub (scripts/car-model/glb-rim-extract.py), rescaled per tyre
-    // size (stl-wheel.ts).
+    // Our own ten-spoke rally rim (scripts/car-model/rally-rim.py), rescaled per tyre size (stl-wheel.ts).
     wheelModel: 'lancer_evo_6_wheel.glb',
     suspensionStyle: 'evo',
     cornerSuspension: {
@@ -247,128 +246,73 @@ export const lancerEvo6: CarDef = {
     glass: { color: 0x141c24, opacity: 0.6 },
     // Seats, steering wheel and roof as modelled (scripts/car-model/cockpit.py): where the crew sits.
     cockpit: {
-      seat: { x: 0.33, cushion: 0.4, back: [-0.18, 0.5, -0.39, 1.0] },
-      wheel: { at: [0.334, 0.838, 0.278], r: 0.18, tilt: 29.1, pull: 0.04 },
-      roof: 1.33,
-      floor: 0.22,
+      seat: { x: 0.37, cushion: 0.4, back: [-0.15, 0.5, -0.29, 1.0] },
+      wheel: { at: [0.362, 0.796, 0.521], r: 0.188, tilt: 17, pull: 0.17 },
+      roof: 1.31,
+      floor: 0.2,
     },
     // Fallback body if the GLB can't load (and the street car of the city maps): profile.ts.
     profile,
     // Door plate by the rule (scripts/car-model/door-plate.py).
-    doorBadge: { z: 0.26, y: 0.65, tilt: 2.3 },
+    doorBadge: { z: 0.4, y: 0.65, tilt: 1.7 },
     // The model's own wipers, measured on it: they sweep (cars/shared/wipers.ts).
     wipers: {
       parts: ['trim:2s'],
       arms: [
         {
-          pivot: [-0.6, 0.877, 0.9],
-          axis: [-0.237, 0.745, 0.624],
+          pivot: [-0.085, 0.888, 1.018],
+          axis: [-0.03, 0.86, 0.51],
           lines: [
             [
-              [-0.505, 0.926],
-              [-0.633, 0.882],
+              [-0.075, 1.018],
+              [-0.33, 0.985],
+              [-0.39, 0.928],
+              [-0.459, 0.908],
             ],
             [
-              [-0.257, 0.94],
-              [-0.515, 0.904],
-            ],
-            [
-              [-0.101, 0.913],
-              [-0.159, 0.919],
-              [-0.258, 0.941],
-            ],
-            [
-              [-0.249, 0.903],
-              [-0.132, 0.915],
-              [0.015, 0.923],
-            ],
-            [
-              [-0.288, 0.917],
-              [0.053, 0.937],
-            ],
-            [
-              [-0.063, 0.92],
-              [0.006, 0.922],
-              [0.076, 0.922],
-            ],
-            [
-              [-0.31, 0.894],
-              [-0.241, 0.903],
-              [-0.172, 0.912],
-            ],
-            [
-              [0.129, 0.917],
-              [-0.108, 0.904],
-              [-0.359, 0.88],
-            ],
-            [
-              [-0.6, 0.9],
-              [-0.633, 0.882],
+              [-0.242, 0.958],
+              [-0.624, 0.878],
             ],
           ],
           blade: [
-            [-0.359, 0.884],
-            [0.129, 0.917],
-          ],
-          sweep: 75,
-        },
-        {
-          pivot: [-0.04, 0.916, 0.96],
-          axis: [-0.009, 0.768, 0.64],
-          lines: [
-            [
-              [-0.098, 0.945],
-              [-0.058, 0.981],
-              [0.015, 0.985],
-            ],
-            [
-              [0, 0.967],
-              [0.255, 0.939],
-            ],
-            [
-              [0.256, 0.942],
-              [0.353, 0.919],
-              [0.479, 0.849],
-            ],
-            [
-              [0.572, 0.83],
-              [0.467, 0.86],
-              [0.341, 0.891],
-            ],
-            [
-              [0.649, 0.786],
-              [0.479, 0.848],
-              [0.241, 0.916],
-            ],
-            [
-              [0.648, 0.784],
-              [0.478, 0.846],
-              [0.239, 0.911],
-            ],
-            [
-              [0.256, 0.908],
-              [0.349, 0.892],
-            ],
-            [
-              [-0.04, 0.96],
-              [-0.058, 0.981],
-            ],
-          ],
-          blade: [
-            [0.649, 0.786],
-            [0.241, 0.916],
+            [-0.624, 0.878],
+            [-0.242, 0.958],
           ],
           sweep: 95,
+        },
+        {
+          pivot: [0.54, 0.888, 0.93],
+          axis: [0.15, 0.84, 0.52],
+          lines: [
+            [
+              [0.553, 0.93],
+              [0.295, 0.975],
+              [0.23, 0.942],
+              [0.147, 0.944],
+            ],
+            [
+              [0.368, 0.922],
+              [-0.021, 0.967],
+            ],
+          ],
+          blade: [
+            [-0.021, 0.967],
+            [0.368, 0.922],
+          ],
+          sweep: 85,
         },
       ],
     },
     // No procedural suspension: the chassis keeps its own parts (trim).
     gltf: {
-      // The lamp sheet is lit over most of its box: a lighter halo than the default.
-      tailHalo: 0.6,
+      // One bulb in the oval dish (lamps.py); the indicator beside it stays dark.
+      headBowls: [0.36, 0.64, 0.53, 0.67],
+      headBulbs: [[0.506, 0.603, 1.87]],
+      headScatter: ['headbowl'],
+      bulbGlares: true,
       file: 'lancer_evo_6.glb',
       credit:
-        '"Mitsubishi Lancer Evolution 6" by vecarz, sketchfab.com/3d-models/mitsubishi-lancer-evolution-6-wwwvecarzcom-c3d5dcd8ff724bc88c46760d92fc5188, CC BY 4.0 (converted + repainted)',
+        '"Mitsubishi Lancer Evolution VI" by KYV_JERZY, sketchfab.com/3d-models/mitsubishi-lancer-evolution-vi-8e2288bfe97e49e38dfe0250f8a1ab1f, CC BY 4.0 (converted + repainted)',
       autoFit: false,
       matte: false,
       atlas: lancerEvo6Livery,

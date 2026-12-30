@@ -92,17 +92,12 @@ const SILL: Pt[] = [
   [0.6, 0.304],
   [0.9, 0.302],
 ];
-/** Front diffuser lip top ([|x|, y] front: dips under the side intakes, back up at the corners, which stop at the same ledge on the sides). */
+/** Front lip top ([|x|, y] front): level all round, over the slots at its ends. */
 const LIP_F: Pt[] = [
-  [0, 0.236],
-  [0.3, 0.234],
-  [0.45, 0.221],
-  [0.6, 0.205],
-  [0.7, 0.193],
-  [0.74, 0.238],
-  [1.05, 0.238],
+  [0, 0.242],
+  [1.05, 0.242],
 ];
-const LIP_F_SIDE = 0.238;
+const LIP_F_SIDE = 0.242;
 /** Rear bumper bottom lip: up to the groove that runs under the vent slot and round the corners ([|x|, y] rear, [z, y] sides). */
 const LIP_R: Pt[] = [
   [0, 0.459],
@@ -308,10 +303,10 @@ function paint(ctx: CanvasRenderingContext2D, info: LiveryInfo): void {
       ctx,
       'top',
       [
-        // from the cowl to the bonnet's front edge; the bumper's ledge under the lamps starts 1-2 cm further on
+        // from the cowl over the bonnet's front edge (it ends the stripe); the bumper's ledge under the lamps starts 2-3 cm further on
         [0.8, side * 0.34],
-        [1.94, side * 0.34],
-        [1.885, side * 0.5],
+        [1.965, side * 0.34],
+        [1.915, side * 0.5],
         [0.8, side * 0.5],
       ],
       white,
