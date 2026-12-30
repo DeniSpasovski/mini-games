@@ -52,6 +52,8 @@ const LIP_ROAD_W = 7;
 const CELL = 2;
 /** Pavings are looked up in cells this large (m) when the ground near them is asked for. */
 const LAY_CELL = 64;
+/** The squares (m) an edge point is within WASH_REACH of are listed: most of the ground is in none of them. */
+const REACH_CELL = 4;
 
 const cellKey = (cx: number, cz: number): number =>
   ((cx + 16384) << 15) | (cz + 16384);
@@ -89,11 +91,12 @@ const FIELDS = 8;
 export class WornEdges {
   /** The pavings with a worn edge, by their place in the network, and which of them reach each `LAY_CELL`. */
   private readonly rank = new Map<Way | Junction, number>();
-  private readonly cells = new Map<string, Set<Way | Junction>>();
+  private readonly cells = new Map<number, Set<Way | Junction>>();
   private readonly laid = new Map<Way | Junction, EdgeRun[]>();
   /** Laid by a worker, not asked for here yet (by rank). */
   private readonly given = new Map<number, Float64Array[]>();
   private readonly grid = new Map<number, EdgePoint[]>();
+  private readonly reached = new Set<number>();
   private readonly noise = new Noise2D(7360);
   private readonly rq = newRoadQuery();
   private readonly pq = newPathQuery();
@@ -144,7 +147,7 @@ export class WornEdges {
     const at = (v: number) => Math.floor(v / LAY_CELL);
     for (let cx = at(minX - m); cx <= at(maxX + m); cx++)
       for (let cz = at(minZ - m); cz <= at(maxZ + m); cz++) {
-        const k = `${cx},${cz}`;
+        const k = cellKey(cx, cz);
         const l = this.cells.get(k);
         if (l) l.add(of);
         else this.cells.set(k, new Set([of]));
@@ -204,11 +207,15 @@ export class WornEdges {
     const l = this.grid.get(key);
     if (l) l.push(e);
     else this.grid.set(key, [e]);
+    const at = (v: number) => Math.floor(v / REACH_CELL);
+    for (let cx = at(e.x - WASH_REACH); cx <= at(e.x + WASH_REACH); cx++)
+      for (let cz = at(e.z - WASH_REACH); cz <= at(e.z + WASH_REACH); cz++)
+        this.reached.add(cellKey(cx, cz));
   }
 
   /** Lays the edges the ground at (x, z) can ask for. */
   layNear(x: number, z: number): void {
-    const k = `${Math.floor(x / LAY_CELL)},${Math.floor(z / LAY_CELL)}`;
+    const k = cellKey(Math.floor(x / LAY_CELL), Math.floor(z / LAY_CELL));
     const here = this.cells.get(k);
     if (!here) return;
     this.cells.delete(k);
@@ -357,7 +364,7 @@ export class WornEdges {
     );
   }
 
-  /** The nearest open edge point (of the paving `of`) within `r` m of (x, z), and the distance to its edge (m). */
+  /** The nearest open edge point (of the paving `of`) within `r` m (WASH_REACH at most) of (x, z), and the distance to its edge (m). */
   private near(
     x: number,
     z: number,
@@ -366,6 +373,12 @@ export class WornEdges {
   ): [EdgePoint, number] | null {
     if (of) this.lay(of);
     else this.layNear(x, z);
+    if (
+      !this.reached.has(
+        cellKey(Math.floor(x / REACH_CELL), Math.floor(z / REACH_CELL)),
+      )
+    )
+      return null;
     let best: EdgePoint | undefined;
     let d2 = r * r;
     for (let cx = Math.floor((x - r) / CELL); cx <= (x + r) / CELL; cx++)

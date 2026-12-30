@@ -4927,15 +4927,32 @@ export class Network {
     const out = new Map<number, number[]>();
     if (!this.stageBridges.length) return out;
     const { n, x, z, s } = w.al;
+    // (w's box, 0.1 m wider: a line's segments outside it cannot cross w)
+    let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < n; i++) {
+      x0 = Math.min(x0, x[i] - 0.1);
+      z0 = Math.min(z0, z[i] - 0.1);
+      x1 = Math.max(x1, x[i] + 0.1);
+      z1 = Math.max(z1, z[i] + 0.1);
+    }
     // every crossing of w's line with q's: [station on w, x, z, station on q]
     const hits = (q: Way): [number, number, number, number][] => {
       const r: [number, number, number, number][] = [];
       if (this.sharesNode(w, q)) return r;
       const a = q.al;
+      const near: number[] = [];
+      for (let k = 0; k + 1 < a.n; k++)
+        if (
+          Math.max(a.x[k], a.x[k + 1]) >= x0 &&
+          Math.min(a.x[k], a.x[k + 1]) <= x1 &&
+          Math.max(a.z[k], a.z[k + 1]) >= z0 &&
+          Math.min(a.z[k], a.z[k + 1]) <= z1
+        )
+          near.push(k);
       for (let i = 0; i + 1 < n; i++) {
         const ex = x[i + 1] - x[i];
         const ez = z[i + 1] - z[i];
-        for (let k = 0; k + 1 < a.n; k++) {
+        for (const k of near) {
           const fx = a.x[k + 1] - a.x[k];
           const fz = a.z[k + 1] - a.z[k];
           const det = ex * fz - ez * fx;
