@@ -362,7 +362,12 @@ export function turnTest(
   const sides = runs.flatMap(turnsOf);
   const onward = runs.flatMap(onwardOf);
   return (x, z, m) =>
-    onward.some((line) => offLine(line, x, z) < 0.12 + m) ||
+    onward.some((line) => {
+      const [x0, z0, x1, z1] = boxOf(line);
+      const r = 0.12 + m;
+      if (x < x0 - r || x > x1 + r || z < z0 - r || z > z1 + r) return false;
+      return offLine(line, x, z) < r;
+    }) ||
     sides.some(({ a, b, back }) => {
       const reach = 15 + m;
       if (Math.abs(x - back[0]) > reach || Math.abs(z - back[1]) > reach)
@@ -987,37 +992,60 @@ export const HEDGES: [1 | -1, number, number][] = [[1, 44, 51]];
 /** The steel frame before the house on the left where its cars stand: from, to (m along), near, far (m off the line). */
 export const CARPORT = { from: 174.4, to: 186.1, near: 5, far: 9.2, h: 2.6 };
 
-/** Is (x, z) within `m` of the polygon? */
-export function nearPolygon(poly: P[], x: number, z: number, m: number) {
-  let inside = false;
-  let d = Infinity;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [ax, az] = poly[j];
-    const [bx, bz] = poly[i];
-    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax)
-      inside = !inside;
-    const ex = bx - ax;
-    const ez = bz - az;
-    const k = Math.max(
-      0,
-      Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)),
-    );
-    d = Math.min(d, Math.hypot(ax + ex * k - x, az + ez * k - z));
+/** Each outline's box (x0, z0, x1, z1): most points asked for are far from it. */
+const boxes = new WeakMap<P[], [number, number, number, number]>();
+function boxOf(poly: P[]): [number, number, number, number] {
+  let b = boxes.get(poly);
+  if (!b) {
+    b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, z] of poly) {
+      b[0] = Math.min(b[0], x);
+      b[1] = Math.min(b[1], z);
+      b[2] = Math.max(b[2], x);
+      b[3] = Math.max(b[3], z);
+    }
+    boxes.set(poly, b);
   }
-  return inside || d < m;
+  return b;
+}
+
+/** Metres from (x, z) to the stretch a -> b. */
+function offStretch(a: P, b: P, x: number, z: number): number {
+  const ex = b[0] - a[0];
+  const ez = b[1] - a[1];
+  const k = ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez);
+  const u = Math.max(0, Math.min(1, k));
+  return Math.hypot(a[0] + ex * u - x, a[1] + ez * u - z);
+}
+
+/** Is (x, z) within `m` of the polygon? (asked for every point of the ground: the box first, the edges last) */
+export function nearPolygon(poly: P[], x: number, z: number, m: number) {
+  const [x0, z0, x1, z1] = boxOf(poly);
+  const r = Math.max(0, m);
+  if (x < x0 - r || x > x1 + r || z < z0 - r || z > z1 + r) return false;
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[j];
+    const b = poly[i];
+    if (
+      a[1] > z !== b[1] > z &&
+      x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]
+    )
+      inside = !inside;
+  }
+  if (inside || m <= 0) return inside;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++)
+    if (offStretch(poly[j], poly[i], x, z) < m) return true;
+  return false;
 }
 
 /** Metres from the line. */
-export const offLine = (line: P[], x: number, z: number): number =>
-  Math.min(
-    ...line.slice(1).map((b, i) => {
-      const a = line[i];
-      const [ex, ez] = [b[0] - a[0], b[1] - a[1]];
-      const k = ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez);
-      const u = Math.max(0, Math.min(1, k));
-      return Math.hypot(a[0] + ex * u - x, a[1] + ez * u - z);
-    }),
-  );
+export function offLine(line: P[], x: number, z: number): number {
+  let d = Infinity;
+  for (let i = 1; i < line.length; i++)
+    d = Math.min(d, offStretch(line[i - 1], line[i], x, z));
+  return d;
+}
 /** More than 0.6 m inside the outline `p` (for a point in it). */
 export const wellInside = (p: P[], x: number, z: number): boolean =>
   p.every((b, i) => {

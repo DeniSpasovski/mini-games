@@ -97,21 +97,33 @@ const MIN_PAVED = 8;
 /** A dirt gap shorter than this (m) between two paved stretches stays paved (a lane leaving the apron and back). */
 const MIN_DIRT = 20;
 
+/** The stage road's segments: from (ax, az), (dx, dz) long, `along` metres from the road's start. */
+const LEGS = (() => {
+  const route = data.route as [number, number][];
+  let along = 0;
+  return route.slice(1).map(([bx, bz], i) => {
+    const [ax, az] = route[i];
+    const [dx, dz] = [bx - ax, bz - az];
+    const len = Math.hypot(dx, dz);
+    const leg = { ax, az, dx, dz, len, along };
+    along += len;
+    return leg;
+  });
+})();
+
 /** The nearest point of the stage road to (x, z): how far off (m) and how far along it (m). */
 function nearStage(x: number, z: number): { off: number; along: number } {
-  const route = data.route as [number, number][];
   const best = { off: Infinity, along: 0 };
-  let along = 0;
-  for (let i = 1; i < route.length; i++) {
-    const [ax, az] = route[i - 1];
-    const dx = route[i][0] - ax;
-    const dz = route[i][1] - az;
-    const len = Math.hypot(dx, dz);
+  for (const { ax, az, dx, dz, len, along } of LEGS) {
+    // (starts further off than the best and its own length together: no point of it is nearer)
+    const out = best.off + len + 0.01;
+    if (Math.abs(ax - x) > out || Math.abs(az - z) > out) continue;
     const t = ((x - ax) * dx + (z - az) * dz) / (len * len || 1);
     const k = Math.min(1, Math.max(0, t));
     const off = Math.hypot(ax + dx * k - x, az + dz * k - z);
-    if (off < best.off) Object.assign(best, { off, along: along + len * k });
-    along += len;
+    if (off >= best.off) continue;
+    best.off = off;
+    best.along = along + len * k;
   }
   return best;
 }

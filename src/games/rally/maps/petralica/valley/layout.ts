@@ -88,20 +88,47 @@ const AREA = LEGS.reduce(
   [Infinity, Infinity, -Infinity, -Infinity],
 );
 
+/** The legs within 60 m of each `CELL` metres square of the area, listed when first asked for (the ground asks for every point). */
+const CELL = 16;
+const COLS = Math.ceil((AREA[2] - AREA[0]) / CELL) + 1;
+const cells = new Map<number, typeof LEGS>();
+function legsNear(x: number, z: number): typeof LEGS {
+  const i = Math.floor((x - AREA[0]) / CELL);
+  const j = Math.floor((z - AREA[1]) / CELL);
+  const key = j * COLS + i;
+  let near = cells.get(key);
+  if (near) return near;
+  const cx = AREA[0] + (i + 0.5) * CELL;
+  const cz = AREA[1] + (j + 0.5) * CELL;
+  near = LEGS.filter(({ a, tx, tz, l }) => {
+    const u = Math.max(0, Math.min(l, (cx - a[0]) * tx + (cz - a[1]) * tz));
+    return Math.hypot(cx - a[0] - tx * u, cz - a[1] - tz * u) < 60 + CELL;
+  });
+  cells.set(key, near);
+  return near;
+}
+
 /** Where a point lies along the stage here: `null` further than 60 m off it. */
 export function stageOf(x: number, z: number): { s: number; t: number } | null {
   if (x < AREA[0] || z < AREA[1] || x > AREA[2] || z > AREA[3]) return null;
   let best = 60;
-  let at: { s: number; t: number } | null = null;
-  for (const { a, tx, tz, l, s } of LEGS) {
-    const [dx, dz] = [x - a[0], z - a[1]];
+  let on = -1;
+  let along = 0;
+  let side = 1;
+  const near = legsNear(x, z);
+  for (let i = 0; i < near.length; i++) {
+    const { a, tx, tz, l } = near[i];
+    const dx = x - a[0];
+    const dz = z - a[1];
     const u = Math.max(0, Math.min(l, dx * tx + dz * tz));
     const d = Math.hypot(dx - tx * u, dz - tz * u);
     if (d >= best) continue;
     best = d;
-    at = { s: s + u, t: (dx * tz - dz * tx > 0 ? 1 : -1) * d };
+    on = i;
+    along = u;
+    side = dx * tz - dz * tx > 0 ? 1 : -1;
   }
-  return at;
+  return on < 0 ? null : { s: near[on].s + along, t: side * best };
 }
 
 /** The point `s` metres along and `t` left of the middle line. */

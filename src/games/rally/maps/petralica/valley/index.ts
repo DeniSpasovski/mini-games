@@ -150,7 +150,11 @@ export const valleyLandmark: Landmark = {
   occupies: (x, z, m) =>
     built(x, z, m) ||
     DRIVE_HOUSES.some(({ b }) => inside(b, x, z, m + 0.5)) ||
-    (m > 0.4 && TREES.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < m + 0.8)),
+    (m > 0.4 &&
+      TREES.some(
+        ([tx, tz]) =>
+          Math.abs(x - tx) < m + 0.8 && Math.hypot(x - tx, z - tz) < m + 0.8,
+      )),
 
   replaces: (b) => DRIVE_HOUSES.some((h) => h.b.id === b.id),
 

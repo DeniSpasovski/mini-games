@@ -51,13 +51,14 @@ function cover(big: Noise2D, fine: Noise2D, x: number, z: number): number {
   const t = (x - o.x) * o.tz - (z - o.z) * o.tx - 2.7;
   const ragged = big.noise2(x * 0.45, z * 0.45);
   const small = fine.noise2(x * 2.6, z * 2.6);
+  // The newer strip along the street ends in a crumbled edge with soil in it; past it the old asphalt.
+  const past = t - 3.1 - ragged * 1.3 - small * 0.25;
+  const old = smoothstep(-0.1, 0.35, past);
+  if (!old) return 0;
   const speck =
     0.5 +
     0.3 * fine.noise2(x * 5.5, z * 5.5) +
     0.3 * fine.noise2(x * 14 + 9, z * 14);
-  // The newer strip along the street ends in a crumbled edge with soil in it; past it the old asphalt.
-  const past = t - 3.1 - ragged * 1.3 - small * 0.25;
-  const old = smoothstep(-0.1, 0.35, past);
   const edge = smoothstep(-0.15, 0.1, past) * (1 - smoothstep(0.35, 1.2, past));
   // Thin veins where it has broken up, not everywhere.
   const vein =
