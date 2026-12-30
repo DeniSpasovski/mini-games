@@ -71,6 +71,12 @@ def raised(tris):
     return tris
 
 
+def smooth_gap(tris):
+    """Without the shell's ragged strip between the quarter panel and the tail lamp: the kit's own runs there."""
+    c = np.abs(tris.mean(1))
+    return tris[~((c[:, 0] > 0.72) & (c[:, 1] > 0.54) & (c[:, 1] < 0.709) & (c[:, 2] > 2.77) & (c[:, 2] < 2.83) & (tris[..., 2].mean(1) < 0))]
+
+
 def build():
     names = json.load(open(CONFIG, encoding='utf8'))['parts']['materials']
     src = clio.shell()
@@ -82,7 +88,7 @@ def build():
     body = raised(cut_away(shut))
     trim = maxi_kit.without_rear_bumper(maxi_kit.without_bumper(maxi_kit.opened(src['trim'])))
     c = trim.mean(1)
-    trim = trim[~((np.abs(c[:, 0]) > 0.4) & (c[:, 1] < 0.545) & (c[:, 2] > 0.42))]  # under the lamps runs the kit's painted strip
+    trim = trim[~((np.abs(c[:, 0]) > 0.39) & (c[:, 1] < 0.545) & (c[:, 2] > 0.42))]  # under the lamps runs the kit's painted strip
     u = src['under']
     under = u[~((u[..., 2].min(1) > 0.36) & (u[..., 1].max(1) > 0.215) & (u[..., 1].mean(1) < 0.52))]  # the plate behind the road car's intakes
     # the panels' edges turned in beside a lamp lie in the dark of the gap
@@ -95,18 +101,19 @@ def build():
     out = {
         'body': [body, maxi_kit.without_rear_bumper(src['plate'])],
         'glass': [src['glass']],
-        'trim': [raised(trim), raised(under), maxi_kit.sunk(cut_away(dark, 0.0005)), edges],
+        'trim': [raised(trim), raised(under), smooth_gap(maxi_kit.sunk(cut_away(dark, 0.0005))), smooth_gap(edges)],
         'gloss': [src['exhaust'][src['exhaust'][..., 2].min(1) > -2.85]],  # its end is the kit's wider pipe
         'interior': [maxi_kit.lining(body)],
     }
     for m, t in clio.cabin().items():
-        out.setdefault(m, []).append(inside(t, skin))
+        t = inside(t, skin)
+        out.setdefault('cabinsatin' if m == 'satin' else m, []).append(t)  # (thinned more than the kit's)
     for m, ts in maxi_kit.build(skin, src).items():
         out.setdefault(m, []).extend(ts)
     tris, part = [], []
     for m, ts in out.items():
         t = np.concatenate([np.asarray(q, np.float32) for q in ts])
-        if m in ('body', 'trim', 'satin', 'cagedark'):
+        if m in ('body', 'trim', 'cabinsatin', 'cagedark'):
             t = lamps.cleared(t, src, m == 'body').astype(np.float32)
         tris.append(t)
         part.append(np.full(len(t), names.index(m), np.uint16))

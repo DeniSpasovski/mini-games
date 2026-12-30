@@ -1207,6 +1207,8 @@ function lensPrisms(): { shade: CanvasTexture; normal: CanvasTexture } {
         },
         color,
       );
+      // Plain ribs do not change along v: sharper sampling would only see that way and leave them dotted from a few metres.
+      c.anisotropy = 1;
       return tiling(c, 0.024);
     };
     prismTiles = {

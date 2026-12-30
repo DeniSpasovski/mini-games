@@ -113,20 +113,29 @@
       "gloss",
       "rubber",
       "cagedark",
-      "flagred"
+      "flagred",
+      "cabinsatin"
     ],
-    "exact": ["headbulb", "headchrome", "glass", "reverselamp"],
+    "mergeInto": { "cabinsatin": "satin" },
+    "exact": ["headbulb", "headchrome", "glass", "satin", "reverselamp"],
     "maxTriangles": {
       "cagedark": 7000,
       "interior": 21000,
       "trim": 27000,
-      "satin": 11000
+      "cabinsatin": 8000
     },
     "freeBorders": true,
     "blocks": {
       "size": 0.4,
       "error": 0.0005,
       "fine": [
+        {
+          "$": "the wing beside the head lamp: thinned, a needle triangle glints in the paint",
+          "x": [0.68, 0.86],
+          "y": [0.5, 0.72],
+          "z": [1.2, 1.5],
+          "error": 0
+        },
         {
           "$": "the front bumper round its openings",
           "x": [0, 0.9],

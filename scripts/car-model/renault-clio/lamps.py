@@ -138,8 +138,8 @@ class Part:
             total += 1 / (1 + slope**2)
         return np.split(total / 16, np.cumsum([len(m[1]) for m in self.meshes])[:-1])
 
-    def triangles(self, lens, dim, flutes):
-        """{part: corner rows}, shaded; `dim` = the shade of a point that sees nothing outside, `flutes` = pitch of the glass's."""
+    def triangles(self, lens, dim):
+        """{part: corner rows}, shaded; `dim` = the shade of a point that sees nothing outside."""
         out = {}
         for (name, v, f, color, glow, white, closed, turn), sky in zip(self.meshes, self.openness(lens)):
             n = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
@@ -165,8 +165,7 @@ class Part:
             corner = unit(corner.reshape(-1, 3)) * (1 - turn) + np.array([0, 0, self.front]) * turn
             tint = color * (dim + (1 - dim) * sky**1.6)[:, None]
             r = shared.rows(v[f].reshape(-1, 3), unit(corner), tint[f].reshape(-1, 3), glow[f].ravel(), white[f].ravel())
-            # what shows through the fluted glass is drawn out in strips; the frame (no light, no colour) is plain
-            r[:, 6:8] = [TILE / 2, 0] if color.max() <= SEAL else v[f.ravel(), :2] * TILE / flutes
+            r[:, 6:8] = [TILE / 2, 0]  # plain: the material's own flutes would beat against the glass's ribs
             out.setdefault(name, []).append(r.reshape(-1, 3, 13))
         return out
 
@@ -259,7 +258,7 @@ def frame(part, name, lens, holes, deep=0.0004):
     # its edge back into the car
     z = lens.z(border[:, 0], border[:, 1])
     a, b = np.c_[border, z - lens.front * 0.0004], np.c_[border, z - lens.front * 0.03]
-    part.add(name, np.vstack([a, b]), stitch(a, b), [SEAL * 0.2] * 3, closed=True, turn=0.8 if lens.front > 0 else 0)
+    part.add(name, np.vstack([a, b]), stitch(a, b), [SEAL * 0.2] * 3, closed=True, turn=0.8)
     if lens.front < 0:
         return
     # and out behind the gap to the bonnet, which would let the cabin show
@@ -332,7 +331,7 @@ def head(tris):
 
     holes.append(chamber(part, 'headbowl', lens, CORNER, rim, floor, amber, 0.005))
     frame(part, 'headbowl', lens, holes)
-    out = part.triangles(lens, 0.16, 0.0026)
+    out = part.triangles(lens, 0.16)
     low = 0.5665  # below this the ribs are cut across too
     main_glass = Polygon(MAIN).buffer(-0.0045).buffer(0.0045)
     cover(out, lens, main_glass.intersection(shapely_box(0, low, 1, 1)), CLEAR_GLASS, 0.0027, None)
@@ -366,10 +365,10 @@ def tail(tris):
     step = lambda v, a, b: np.clip((v - a) / (b - a), 0, 1)  # noqa: E731
     # the tail and stop light share a bulb with two filaments: a bright edge beside the reflector, then brighter towards the corner
     room('brakebowl', TAIL, (0.706, 0.655), 9, 9, 0.03, lambda x, y: 0.75 + 0.6 * step(x, 0.7, 0.735) + 1.3 * (1 - step(x, 0.6735, 0.6765)), glow=0.75, reach=0.04)
-    room('brakebowl', FOG, (0.54, 0.64), 7, 9, 0.036, lambda x, y: 0.16 + 1.1 * spot(x, y, (0.55, 0.63), (0.022, 0.013)), glow=0.07, reach=0.05)
+    room('brakebowl', FOG, (0.54, 0.64), 7, 9, 0.036, lambda x, y: 0.16 + 1.1 * spot(x, y, (0.55, 0.63), (0.022, 0.013)), glow=0.03, reach=0.05)
     # the reflector lies close under the glass
     plate = lambda x, y: lens.z(x, y) + 0.0035  # noqa: E731
-    shine = lambda x, y: (np.repeat((1.15 + 0.4 * step(x, 0.6, 0.65))[:, None], 3, 1), np.full(len(x), 0.05), np.zeros(len(x)))  # noqa: E731
+    shine = lambda x, y: (np.repeat((1.15 + 0.4 * step(x, 0.6, 0.65))[:, None], 3, 1), np.full(len(x), 0.02), np.zeros(len(x)))  # noqa: E731
     holes.append(chamber(part, 'brakebowl', lens, RETRO, rim[:2], plate, shine, 0.012))
 
     room('tailbowl', REVERSE, (0.526, 0.58), 7, 16, 0.036, lambda x, y: 0.1 + 0.45 * spot(x, y, (0.5, 0.585), (0.012, 0.016)), white=1, reach=0.03, edge=dark, walls=0.05)
@@ -380,16 +379,18 @@ def tail(tris):
 
     room('tailbowl', TURN, (0.676, 0.58), 5, 16, 0.036, smoky, edge=dark, walls=0.05)
     frame(part, 'tailbowl', lens, holes)
-    out = part.triangles(lens, 0.3, TILE)
+    out = part.triangles(lens, 0.3)
     cover(out, lens, Polygon(RED), RED_GLASS, 0.0036, 0.0019)
     cover(out, lens, Polygon(SMOKED), SMOKED_GLASS, 0.0035, 0.0032)
     # both glasses run on round the corner, to the wing
     for poly, color, wide, high, level in ((RED, RED_GLASS, 0.0036, 0.0019, 0.9), (SMOKED, SMOKED_GLASS, 0.0035, 0.0032, 0.06)):
         y = np.array([q[1] for q in poly])
         at, f = side_panel(tris, y.min(), y.max())
-        p, n = at(0.0012), np.tile([1.0, 0, 0], (len(at(0)), 1))
+        p = at(0.0012)
+        # its face turns to the back at the corner, as the real glass does
+        n = unit(np.c_[np.ones(len(p)), np.zeros(len(p)), -0.9 * np.clip(1 - (p[:, 2] - p[:, 2].min()) / 0.045, 0, 1)])
         out['tailbowl'].append(shared.rows(p, n, [level] * 3)[f])
-        for name, r in glass(at(0.0018), n, color, -p[:, 2], p[:, 1], wide, high).items():
+        for name, r in glass(at(0.0012), n, color, -p[:, 2], p[:, 1], wide, high).items():
             out[name].append(r[f])
     return out
 
