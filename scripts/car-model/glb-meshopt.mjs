@@ -33,6 +33,7 @@ export const NO_UV = [
   'interior',
   'interiorgrey',
   'cage',
+  'cagedark',
   'chrome',
   'headchrome',
   'headbulb',

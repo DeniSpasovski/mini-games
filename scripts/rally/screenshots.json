@@ -429,5 +429,12 @@
     "car": "yugo_rally",
     "file": "src/games/rally/cars/yugo-rally/screenshots",
     "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-renault_clio",
+    "kind": "car",
+    "car": "renault_clio",
+    "file": "src/games/rally/cars/renault-clio/screenshots",
+    "views": ["front-34", "rear-34", "side"]
   }
 ]

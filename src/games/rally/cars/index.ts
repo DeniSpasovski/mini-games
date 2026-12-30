@@ -12,6 +12,7 @@ import { peugeot206 } from './peugeot-206/peugeot-206';
 import { normaM20Fc } from './norma-m20-fc/norma-m20-fc';
 import { pezetka } from './pezetka/pezetka';
 import { porsche911930 } from './porsche-911-930/porsche-911-930';
+import { renaultClio } from './renault-clio/renault-clio';
 import type { CarDef } from './shared/types';
 import { skodaRally } from './skoda-rally/skoda-rally';
 import { subie22b } from './subie-22b/subie-22b';
@@ -32,6 +33,7 @@ export const ALL_CARS: CarDef[] = [
   subieWrxSti,
   // FWD, by name
   peugeot206,
+  renaultClio,
   zastava101,
   zastavaRally,
   yugoRally,

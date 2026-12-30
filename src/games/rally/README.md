@@ -65,6 +65,7 @@ The stages run at any time of day, night included:
 | [Zastava 101](cars/zastava-101/)                 | FWD   | hand-built from a blueprint                                                    |
 | [Zastava 101 Rally Edition](cars/zastava-rally/) | FWD   | the Zastava as a two-door wide-arch rally car                                  |
 | [Zastava Yugo Rally](cars/yugo-rally/)           | FWD   | wide-arch Yugo rally car on the shell of a CC BY Sketchfab model               |
+| [Renault Clio](cars/renault-clio/)               | FWD   | 1990s Maxi kit car: own wide-body kit on two Sketchfab models (test)           |
 | [Fiesta WRC](cars/fiesta/)                       | AWD   | WRC Fiesta with a visible cockpit                                              |
 | [Citroen C4 WRC](cars/citroen-c4/)               | AWD   | 2007 WRC C4 with a visible cockpit                                             |
 | [Lancer EVO VI](cars/lancer-evo-6/)              | AWD   | 1999-style Lancer with a visible cockpit                                       |

@@ -15,6 +15,7 @@ import {
   type Matrix4,
   type Vector3,
   NearestFilter,
+  Vector2,
 } from 'three';
 import { Rng } from '../../../../shared/rng';
 import { gpuAlso, gpuMaterial } from '../../engine/gpu/switch';
@@ -58,12 +59,14 @@ export type PartName =
   | 'lensclear'
   | 'chrome'
   | 'headchrome'
+  | 'headbowl'
   | 'headbulb'
   | 'satin'
   | 'heatshield'
   | 'steel'
   | 'hotsteel'
   | 'amber'
+  | 'amberdeep'
   | 'tail'
   | 'tailc'
   | 'seal'
@@ -79,6 +82,7 @@ export type PartName =
   | 'brakebowl'
   | 'tailred'
   | 'tailgloss'
+  | 'lampflutes'
   | 'runningled'
   | 'brakeled'
   | 'redhousing'
@@ -99,6 +103,7 @@ export type PartName =
   | 'interior'
   | 'interiorgrey'
   | 'cage'
+  | 'cagedark'
   | 'cabin'
   | 'coilover'
   | 'lampcup'
@@ -1086,6 +1091,27 @@ function lampInside(): MeshPhysicalMaterial {
   // The halo sits round the part the bulb lights, not round the whole lamp.
   m.userData.haloFrom = 0.15;
   return m;
+}
+
+/**
+ * Polished inside of a head lamp with its bulb, by day clear and dark where it is deep. COLOR_0 = colour and shade, the
+ * second UV set = how much of the bulb each point shows, as in `lampInside`.
+ */
+function headInside(): MeshPhysicalMaterial {
+  return headLamp(
+    new MeshPhysicalMaterial({
+      color: 0xd4d8dc,
+      vertexColors: true,
+      // (through the flutes of its glass everything is drawn out in upright strips; UVs as for `lampflutes`)
+      normalMap: lensRibs().normal,
+      normalScale: new Vector2(0.3, 0.3),
+      roughness: 0.24,
+      metalness: 0.85,
+      emissive: 0xfff0d2,
+      emissiveMap: bulbLevels(0),
+    }),
+    5,
+  );
 }
 
 let ribTiles: { map: CanvasTexture; normal: CanvasTexture } | undefined;
@@ -2636,6 +2662,8 @@ const BUILDERS: Record<PartName, () => Material> = {
       }),
       0.4,
     ),
+  /** Everything behind a head lamp's glass, shaded (`headInside`; scripts/car-model/renault-clio/lamps.py). */
+  headbowl: () => headInside(),
   /** A head lamp's bulb or projector lens (`gltf.headBulbs`): polished metal / glass by day, the brightest part with the lights on. */
   headbulb: () =>
     headLamp(
@@ -2703,6 +2731,15 @@ const BUILDERS: Record<PartName, () => Material> = {
       roughness: 0.2,
       clearcoat: 1,
       clearcoatRoughness: 0.05,
+    }),
+  /** Deep orange, ribbed side repeater of an older car: as dark as the real lens is while unlit. */
+  amberdeep: () =>
+    new MeshPhysicalMaterial({
+      color: 0xb04a12,
+      normalMap: lensRibs().normal,
+      normalScale: new Vector2(0.5, 0.5),
+      roughness: 0.3,
+      specularIntensity: 0.6,
     }),
   /** Round lamp cup behind a see-through lens (chrome reflector seen through red), glows with the tail / brake light. */
   lampcup: () =>
@@ -2803,6 +2840,13 @@ const BUILDERS: Record<PartName, () => Material> = {
     new MeshStandardMaterial({
       color: 0xd6d8db,
       roughness: 0.45,
+      metalness: 0.2,
+    }),
+  /** The same cage and stripped floor in dark grey (Renault Clio). */
+  cagedark: () =>
+    new MeshStandardMaterial({
+      color: 0x25272b,
+      roughness: 0.5,
       metalness: 0.2,
     }),
   /** Fabia R5 tail lamp: even red lens + white reversing square, see tailCMaps - needs `parts.wrap` 'corner'. */
@@ -2924,6 +2968,24 @@ const BUILDERS: Record<PartName, () => Material> = {
       depthWrite: false,
     });
     m.defines!.RALLY_ADDITIVE = 1; // fades into the fog, does not take its colour (engine/world-shading.ts)
+    return m;
+  },
+  /** `tailgloss` with upright flutes moulded in the glass (UVs = its width and height in metres, stretched for another pitch than 6 mm): any clear lamp cover. */
+  lampflutes: () => {
+    const m = new MeshPhysicalMaterial({
+      color: 0x000000,
+      roughness: 0.05,
+      metalness: 0,
+      ior: 1.65, // both faces of the glass reflect
+      specularIntensity: 0.6, // (at 1 a lamp facing the sun washes out white)
+      normalMap: lensRibs().normal,
+      normalScale: new Vector2(0.5, 0.5),
+      envMapIntensity: 1.4,
+      blending: AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    });
+    m.defines!.RALLY_ADDITIVE = 1;
     return m;
   },
   /** `tailled` for a large lamp area: its daytime brake glow stays red (more of it turns orange). */
