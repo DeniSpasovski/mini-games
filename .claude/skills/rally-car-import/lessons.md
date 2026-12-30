@@ -139,6 +139,10 @@ lens read as dark boxes. An amber indicator that turns into black speckle at nig
   cover turns it pink: `lamphousing` behind red, chrome only behind the clear reversing lens.
 - Clear cover over a red tail lamp: `tailgloss` (reflections only), not `lensclear`, which whitens the red; `redhousing` round the lenses,
   `tailled` for the lenses.
+- A clear head lamp cover has to be seen: `lensclear` shows only 12 % of its reflection (normal blending multiplies it by the opacity).
+  Draw the glass as reflections only (black, additive), like `tailgloss`.
+- A tail lamp needs depth: chambers with a dish and a bulb behind see-through glass, shaded by how open they are (`glb-tail-lamp.py`),
+  not a colour painted on one lens. Neighbouring lamps (wing and boot lid) line up from straight behind.
 - Lamp without its dark mask: the frame round the bowls was mapped to chrome. Frame `gloss`, only the bowl `headchrome`. Red bowls of a tail
   lamp: `tailred` over them, since `redcover` turns pink and disappears on a red car.
 - `src:lamp:<png>`: head lamp, bright pixels glow. Add `:mirror` for modelled bowls with a plain sheet, then run `bake-lamp-ao.py` (`lampAo`), or they wash out.
