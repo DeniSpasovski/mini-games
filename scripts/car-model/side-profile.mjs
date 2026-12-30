@@ -73,6 +73,7 @@ const LAMPS = new Set([
   'reverselamp',
   'clearribs',
   'reverseribs',
+  'runningribs',
   'lampclear',
   'lampred',
   'brakestrip',

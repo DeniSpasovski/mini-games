@@ -69,6 +69,7 @@ export type PartName =
   | 'exhaust'
   | 'hotsteel'
   | 'amber'
+  | 'amberdeep'
   | 'tail'
   | 'tailc'
   | 'seal'
@@ -92,6 +93,7 @@ export type PartName =
   | 'reverselamp'
   | 'clearribs'
   | 'reverseribs'
+  | 'runningribs'
   | 'lampclear'
   | 'lampred'
   | 'tailc4'
@@ -106,6 +108,7 @@ export type PartName =
   | 'interior'
   | 'interiorgrey'
   | 'cage'
+  | 'cagedark'
   | 'cabin'
   | 'coilover'
   | 'lampcup'
@@ -1203,6 +1206,18 @@ function ribbedReflector(): MeshPhysicalMaterial {
     clearcoat: 1,
     clearcoatRoughness: 0.04,
   });
+}
+
+/** `ribbedReflector` that lights red with the brake (`on`) and at night (`night`), dark by day. */
+function redRibs(on: number, night: LampNight): MeshPhysicalMaterial {
+  const m = ribbedReflector();
+  m.emissive.set(0xff0000);
+  m.emissiveMap = lensRibs().map;
+  m.emissiveIntensity = 0;
+  // The night glow: round this bowl alone, not cut by the bumper behind it.
+  m.userData.haloFrom = 0.15;
+  m.userData.haloPull = 0.2;
+  return lamp(m, on, undefined, night);
 }
 
 /**
@@ -2787,6 +2802,15 @@ const BUILDERS: Record<PartName, () => Material> = {
       clearcoat: 1,
       clearcoatRoughness: 0.05,
     }),
+  /** Deep orange, ribbed side repeater of an older car: as dark as the real lens is while unlit. */
+  amberdeep: () =>
+    new MeshPhysicalMaterial({
+      color: 0xb04a12,
+      normalMap: lensRibs().normal,
+      normalScale: new Vector2(0.5, 0.5),
+      roughness: 0.3,
+      specularIntensity: 0.6,
+    }),
   /** Round lamp cup behind a see-through lens (chrome reflector seen through red), glows with the tail / brake light. */
   lampcup: () =>
     lamp(
@@ -2896,6 +2920,13 @@ const BUILDERS: Record<PartName, () => Material> = {
     new MeshStandardMaterial({
       color: 0xd6d8db,
       roughness: 0.45,
+      metalness: 0.2,
+    }),
+  /** The same cage and stripped floor in dark grey (Renault Clio). */
+  cagedark: () =>
+    new MeshStandardMaterial({
+      color: 0x25272b,
+      roughness: 0.5,
       metalness: 0.2,
     }),
   /** Fabia R5 tail lamp: even red lens + white reversing square, see tailCMaps - needs `parts.wrap` 'corner'. */
@@ -3078,6 +3109,8 @@ const BUILDERS: Record<PartName, () => Material> = {
   clearribs: () => ribbedReflector(),
   /** `clearribs` as the reversing lamp: lights white in reverse gear only, like `reverselamp`. */
   reverseribs: () => reverseLens(ribbedReflector(), lensRibs().map),
+  /** `clearribs` behind a red cover (`tailred`), lit red by its bulb: tail and brake light. */
+  runningribs: () => redRibs(0.9, RED_NIGHT),
   /**
    * Peugeot 206 LED tail-lamp body (the lens behind the tubes): glossy deep red with smoked LED pockets, see lampClearMaps -
    * needs `parts.wrap` 'corner'. The smoked strip along the bottom lights white in reverse gear only, like `reverselamp`.
