@@ -144,6 +144,7 @@ lens read as dark boxes. An amber indicator that turns into black speckle at nig
 - `src:lamp:<png>`: head lamp, bright pixels glow. Add `:mirror` for modelled bowls with a plain sheet, then run `bake-lamp-ao.py` (`lampAo`), or they wash out.
 - `src:tail:<png>`: brake lamp, red pixels brake, neutral white reverses. `:<x>,<y>` limits the reversing glow to that lens (`cars/subie-wrx-sti/`).
 - `src:reverse:<png>`: reversing lamp behind red glass (`cars/audi-rs6/`).
+- Modelled reversing lens: `reverselamp` (bright white with a glow), or wrap its own material in `reversing()` (`part-materials.ts`).
 - `src:int:<png>`: matt, double-sided: seat fabric, a weathered bumper.
 - `src:tile:<colour>.png:<normal>.png`: a repeating grille texture; list the material in `srcParts.textures` with `out` + `normalOut` (`cars/audi-rs6/`).
 
