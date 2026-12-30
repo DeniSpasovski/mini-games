@@ -494,7 +494,9 @@ const NO_SHADOW_PARTS = new Set([
   'brakebowl',
   'tailred',
   'tailgloss',
+  'lampfilter',
   'lampflutes',
+  'lampgloss',
   'runningled',
   'brakeled',
   'redhousing',
@@ -2167,18 +2169,12 @@ export class CarModel {
   ): MeshStandardMaterial {
     const lamp = m.userData.brakeLamp as {
       night: LampNight;
-      solidCentre?: boolean;
       [k: string]: unknown;
     };
     const c = m.clone();
     gpuCopy(c, m);
     c.onBeforeCompile = m.onBeforeCompile;
     c.customProgramCacheKey = m.customProgramCacheKey;
-    // A sheet whose third brake light is a speckled texture: the whole strip glows by the sheet's own red, without holes.
-    if (lamp.solidCentre && !reverse) {
-      c.emissive.set(0xff0000);
-      c.emissiveMap = c.map;
-    }
     c.userData = {
       ...m.userData,
       brakeOwner: this,

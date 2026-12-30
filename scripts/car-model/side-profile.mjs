@@ -62,6 +62,7 @@ const LAMPS = new Set([
   'headbowl',
   'tailbowl',
   'brakebowl',
+  'lampfilter',
   'lamphousing',
   'headled',
   'tail',
