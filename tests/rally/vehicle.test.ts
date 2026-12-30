@@ -103,6 +103,12 @@ const BANDS: Record<
     top: [150, 210],
     drift: 2.5,
   },
+  renault_clio: {
+    zeroTo100: [4, 10],
+    brake100: [20, 75],
+    top: [160, 230],
+    drift: 2.5,
+  },
   bimmer_m3: { zeroTo100: [3, 10], brake100: [25, 75], top: [150, 290] },
   // GT2: slicks on raw gravel with no steering: the rear axle (grip 1, like the front) fishtails past ~130 km/h.
   bimmer_gt2: { zeroTo100: [3, 10], brake100: [25, 75], top: [120, 290] },
