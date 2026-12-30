@@ -60,6 +60,16 @@ describe('road paint', () => {
     }
   });
 
+  test('a centre line stays on the middle where the road widens', () => {
+    const { lines } = roadPaint(
+      { at: (x) => ({ x, z: 0, tx: 1, tz: 0, halfWidth: 4 + x / 10 }) },
+      [{ kind: 'line', from: 0, to: 10, edge: 'centre', offset: 0 }],
+      flat,
+    );
+    for (let i = 0; i < lines.pos.length; i += 6)
+      expect((lines.pos[i + 2] + lines.pos[i + 5]) / 2).toBeCloseTo(0, 5);
+  });
+
   test('paint lies just above the ground and follows its height', () => {
     const { lines } = roadPaint(
       road,
