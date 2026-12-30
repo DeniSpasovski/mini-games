@@ -117,7 +117,8 @@ cambered: de-camber before centring (`stl-wheel-extract.py` `axis`).
 A GLB rim's barrel is often a one-sided tube: it vanishes from the axle side and the rim looks see-through (ground shows
 between the spokes). Look into the dish from an angle; fix with `wheel-stl-to-glb.mjs --two-sided 20` (back faces for open
 shells) and `--bridge x0,r0,x1,r1` when the barrel stops short of the lip (worked example `cars/peugeot-206/`).
-Lamps: check them in the dark too - `&tod=1&beam=0&view=rear&lamps=on` (running lamps; `off` = dark), `lamps=brake`, `lamps=reverse`, and `tod=17.5`
+Lamps: `node scripts/rally/lamp-sheet.mjs --car <id>` (dev server running) pictures them off, lit, braking and reversing, and prints CHECK for a dark
+or one-sided one. Then check them in the dark too - `&tod=1&beam=0&view=rear&lamps=on` (running lamps; `off` = dark), `lamps=brake`, `lamps=reverse`, and `tod=17.5`
 (evening). A bright red glow turns salmon pink under the night tone mapping (AgX): glow maps in pure red, and a `LampNight` (`RED_NIGHT`,
 `LENS_NIGHT`...) on every red lamp material in `part-materials.ts`; that also gives the lamp its halo (`lamp-halo.ts`).
 Also check brake and reverse together, from straight ahead and straight behind. A dim or flat head lamp: hide its lens and look for a
