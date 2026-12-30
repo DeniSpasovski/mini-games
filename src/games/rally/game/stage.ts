@@ -410,6 +410,7 @@ export const CAR_TIMES_VERSIONS: Record<string, number> = {
   norma_m20_fc: 1,
   zastava_rally: 1,
   yugo_rally: 1,
+  citroen_saxo: 1,
 };
 /** Current version of a map / car (unknown ids count as 1). */
 export const timesVersion = (stageId: string): number =>

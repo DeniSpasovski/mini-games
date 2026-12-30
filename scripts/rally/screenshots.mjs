@@ -28,7 +28,8 @@
  * `kind`: `play` (default), `stage-select` (the stage screen of the menu, 1280x720), `thumbnail` (the portal cover:
  * thumbnail.jpg 1280x720 + thumbnail-640.jpg of a play view), `og` (public/og-image.jpg from the portal page) and `car`
  * (a car's README pictures, 1280x720: the car viewer's short road, gravel or tarmac as the car's `pictureRoad` says, one
- * file per name in `views` under `file`; `fov` overrides a view's field of view).
+ * file per name in `views` under `file`; `fov` overrides a view's field of view,
+ * `livery` picks a paint, `prefix` goes in front of the file names).
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -272,6 +273,7 @@ async function carViews(e) {
     clean: '1',
     mute: '1',
     quality,
+    ...(e.livery != null && { livery: e.livery }),
   });
   await page.goto(`${base}/games/rally/car-viewer.html?${query}`, {
     waitUntil: 'load',
@@ -310,7 +312,7 @@ async function carViews(e) {
       s.paused = false;
       return url;
     }, view);
-    save(`${e.file}/${name}.jpg`, data);
+    save(`${e.file}/${e.prefix ?? ''}${name}.jpg`, data);
   }
   await page.close();
 }

@@ -429,5 +429,21 @@
     "car": "yugo_rally",
     "file": "src/games/rally/cars/yugo-rally/screenshots",
     "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-citroen_saxo",
+    "kind": "car",
+    "car": "citroen_saxo",
+    "file": "src/games/rally/cars/citroen-saxo/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-citroen_saxo-blue",
+    "kind": "car",
+    "car": "citroen_saxo",
+    "livery": 1,
+    "prefix": "blue-",
+    "file": "src/games/rally/cars/citroen-saxo/screenshots",
+    "views": ["front-34", "rear-34"]
   }
 ]

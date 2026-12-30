@@ -1,0 +1,803 @@
+{
+  "$comment": "Input for glb-to-parts-stl.py + stl-to-glb.mjs. Source: Sketchfab 4b5c440854be4053af333c2d47be0124 (+x left, +y up, +z nose). Scale 0.9525 puts its wheelbase (2.504) on the real 2.385 m; the offset puts the front hub on physics front.z 0.91 and the hubs at the tyre radius 0.305. The atlas block is also read by livery.ts.",
+  "source": "sources/cars/citroen-saxo/01-saxo-merc-tv.glb -> glb-to-parts-stl.py -> sources/cars/citroen-saxo/parts.stl -> stl-to-glb.mjs",
+  "output": "public/models/cars/citroen_saxo.glb",
+  "axes": ["x", "y", "z"],
+  "scale": 0.9525,
+  "offset": [0, 0.02, -0.2616],
+  "groundAtMin": false,
+  "targetTriangles": 110000,
+  "creaseDeg": 40,
+  "wheels": {
+    "radius": 0,
+    "minAbsX": 9,
+    "centres": []
+  },
+  "atlas": {
+    "pxPerMetre": 256,
+    "width": 4.15,
+    "height": 8.75,
+    "bounds": {
+      "x": [-1.0, 1.0],
+      "y": [0, 1.5],
+      "z": [-2.15, 1.75]
+    },
+    "charts": {
+      "left": [0, 0],
+      "right": [0, 1.55],
+      "top": [0, 3.1],
+      "front": [0, 5.15],
+      "rear": [2.05, 5.15],
+      "bottom": [0, 6.7]
+    },
+    "chartBoxes": [
+      {
+        "$comment": "low ledges and lips (splitter steps, fog lamp openings): the nose's paint, not the white top / bottom charts",
+        "chart": "front",
+        "any": true,
+        "x": [0, 0.95],
+        "y": [0, 0.4],
+        "z": [1.15, 1.75]
+      },
+      {
+        "$comment": "sill and lower door ledges: the side's paint",
+        "chart": "side",
+        "maxNy": 1.01,
+        "minNy": -1.01,
+        "x": [0.55, 1.05],
+        "y": [0, 0.4],
+        "z": [-1.15, 1.15]
+      },
+      {
+        "$comment": "rear bumper and its ledges: one paint",
+        "chart": "rear",
+        "any": true,
+        "x": [0, 0.95],
+        "y": [0, 0.75],
+        "z": [-2.15, -1.75]
+      },
+      {
+        "$comment": "rear wing: rear chart, not the windscreen's band on the front chart",
+        "chart": "rear",
+        "any": true,
+        "x": [0, 0.53],
+        "y": [1.15, 1.45],
+        "z": [-1.95, -1.52]
+      },
+      {
+        "$comment": "tailgate recess: one paint all over",
+        "chart": "rear",
+        "any": true,
+        "x": [0, 0.55],
+        "y": [0.45, 0.95],
+        "z": [-2.15, -1.75]
+      },
+      {
+        "$comment": "mirrors: the side's paint all round",
+        "chart": "side",
+        "x": [0.74, 1.05],
+        "y": [0.8, 1.05],
+        "z": [0.15, 0.62],
+        "maxNy": 1.01,
+        "minNy": -1.01
+      },
+      {
+        "$comment": "flanks and arch flares: every face takes its side's paint (ledges and tops fell on the white top chart as saw teeth)",
+        "chart": "side",
+        "x": [0.66, 1.05],
+        "y": [0, 0.9],
+        "z": [-2.0, 1.5],
+        "maxNy": 1.01,
+        "minNy": -1.01
+      },
+      {
+        "$comment": "rear pillar and the tailgate's edges beside it: the side's paint",
+        "chart": "side",
+        "x": [0.56, 0.8],
+        "y": [0.78, 1.3],
+        "z": [-1.95, -1.3],
+        "maxNy": 1.01,
+        "minNy": -1.01
+      },
+      {
+        "$comment": "feet of the rear wing: the wing's paint",
+        "chart": "rear",
+        "any": true,
+        "x": [0, 0.53],
+        "y": [1.12, 1.15],
+        "z": [-1.6, -1.55]
+      },
+      {
+        "$comment": "walls of the shut line up the rear pillar: the side's paint",
+        "chart": "side",
+        "x": [0.495, 0.56],
+        "y": [1.05, 1.3],
+        "z": [-1.5, -1.3],
+        "maxNy": 1.01,
+        "minNy": -1.01
+      }
+    ]
+  },
+  "gltf": {
+    "parts": [
+      {
+        "$comment": "the maker's chevrons on the grille (they sit on the moved bonnet's mesh): no logos",
+        "mat": "RRpbrAluminumPolish",
+        "x": [-1.9, -1.73],
+        "material": "logo"
+      },
+      {
+        "$comment": "grille slats black (region coords: source metres + offset)",
+        "mat": "RRpbrPaintPrimary",
+        "region": {
+          "view": "front",
+          "poly": [
+            [0, 0.54],
+            [0.262, 0.555],
+            [0.315, 0.603],
+            [0.252, 0.627],
+            [0, 0.631]
+          ],
+          "depth": [1.3, 1.9],
+          "mirror": true
+        },
+        "material": "trim"
+      },
+      {
+        "mat": "RRpbrPaintPrimary",
+        "region": {
+          "view": "front",
+          "poly": [
+            [0, 0.242],
+            [0.3, 0.243],
+            [0.375, 0.247],
+            [0.394, 0.256],
+            [0.396, 0.28],
+            [0.39, 0.33],
+            [0.375, 0.357],
+            [0.345, 0.371],
+            [0.31, 0.3755],
+            [0, 0.376]
+          ],
+          "depth": [1.3, 1.9],
+          "mirror": true
+        },
+        "material": "trim",
+        "$comment": "lower opening with its slats and inner walls: black to the edge"
+      },
+      {
+        "$comment": "the chevrons' painted backing: no logos",
+        "mat": "RRpbrPaintPrimary",
+        "whole": true,
+        "x": [-1.9, -1.73],
+        "y": [0.515, 0.595],
+        "z": [1.89, 1.975],
+        "material": "logo"
+      },
+      {
+        "$comment": "upper grille slats (part of the moved bonnet) black",
+        "mat": "RRpbrPaintPrimary",
+        "whole": true,
+        "x": [-2.13, -1.5],
+        "y": [0.52, 0.61],
+        "z": [1.86, 1.975],
+        "move": [1.815, 0, 0],
+        "material": "trim"
+      },
+      {
+        "$comment": "the source exports the bonnet beside the car: move it back",
+        "mat": "RRpbrPaintPrimary",
+        "x": [-2.6, -1.05],
+        "move": [1.815, 0, 0],
+        "material": "body"
+      },
+      {
+        "mat": "r2sax_chassis",
+        "x": [-2.6, -1.05],
+        "move": [1.815, 0, 0],
+        "material": "trim"
+      },
+      {
+        "mat": "bolide_baremetal",
+        "x": [-2.6, -1.05],
+        "move": [1.815, 0, 0],
+        "material": "trim"
+      },
+      {
+        "mat": "bolide_plastic",
+        "x": [-2.6, -1.05],
+        "move": [1.815, 0, 0],
+        "material": "trim"
+      },
+      {
+        "mat": "RRpbrAluminumPolish",
+        "x": [-2.6, -1.05],
+        "move": [1.815, 0, 0],
+        "material": "satin"
+      },
+      {
+        "mat": "RRpbrAluminumSemiPolish",
+        "x": [-2.6, -1.05],
+        "move": [1.815, 0, 0],
+        "material": "satin"
+      },
+      {
+        "mat": "RRpbrAluminumSemiPolish",
+        "x": [0.02, 0.09],
+        "y": [-0.1, 0.1],
+        "z": [-0.1, 0.1],
+        "material": "logo"
+      },
+      {
+        "mat": "bolide_baremetal",
+        "y": [0, 0.45],
+        "z": [-1.65, -0.85],
+        "material": "logo"
+      },
+      {
+        "mat": "vts_wheel_rims",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_badge_door",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_badge_trunk",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_badge_motor",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_bride_logo",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_steer_badge",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_symb_em",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_needles_em",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_gauges_b",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_gauges_sL",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_gauges_sR",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_motor",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_details_motor_a",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_details_motor_b",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_details_motor_c",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_details_motor_d",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_details_motor_e",
+        "material": "logo"
+      },
+      {
+        "mat": "r2sax_mechanical",
+        "material": "logo"
+      },
+      {
+        "mat": "RRpbrCandyRed",
+        "material": "logo"
+      },
+      {
+        "mat": "RRpbrPaintPrimary",
+        "material": "body"
+      },
+      {
+        "mat": "CT5_glass",
+        "material": "glass"
+      },
+      {
+        "mat": "r2sax_int_chassis",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_ciel",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_int_carpet",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_plastic_int",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_seat_cuir",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_seat_sparco",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_seat_cuir_a",
+        "material": "interior"
+      },
+      {
+        "mat": "lkrl_alcantara_new",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_details_int_door",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_steer_stitch",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_interior_a",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_interior_b",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_interior",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_shifter_boot",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_gauges",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_belt",
+        "material": "flagred"
+      },
+      {
+        "mat": "r2sax_carbon",
+        "z": [-2.5, -1.5],
+        "material": "carbonmatte"
+      },
+      {
+        "mat": "r2sax_carbon",
+        "material": "interior"
+      },
+      {
+        "mat": "r2sax_headlight",
+        "material": "gloss",
+        "$comment": "black mask round the bowls"
+      },
+      {
+        "$comment": "reflector bowl",
+        "mat": "r2sax_headlight_em",
+        "whole": true,
+        "islandTris": [150, 260],
+        "material": "headchrome"
+      },
+      {
+        "mat": "r2sax_headlight_em",
+        "material": "headbulb"
+      },
+      {
+        "mat": "r2sax_gls_light",
+        "material": "lensclear"
+      },
+      {
+        "mat": "r2sax_headlight_sign_L",
+        "material": "amber"
+      },
+      {
+        "mat": "r2sax_headlight_sign_R",
+        "material": "amber"
+      },
+      {
+        "mat": "r2sax_light_glass",
+        "z": [0.5, 1.1],
+        "material": "amber"
+      },
+      {
+        "mat": "r2sax_light_glass",
+        "material": "tailgloss",
+        "$comment": "outer cover: reflections at full strength (lensclear shows 12 % of them)"
+      },
+      {
+        "$comment": "front row of that wall: lit with its bowl",
+        "mat": "r2sax_taillight",
+        "y": [0.55, 0.65],
+        "|x|": [0.69, 0.775],
+        "z": [-1.7, -1.57],
+        "facing": {
+          "|x|": [0.8, 1]
+        },
+        "material": "runningribs"
+      },
+      {
+        "$comment": "outer end of the red chamber, wall and floor: lit with its bowl",
+        "mat": "r2sax_taillight",
+        "y": [0.55, 0.65],
+        "|x|": [0.6, 0.775],
+        "z": [-1.668, -1.57],
+        "material": "runningribs"
+      },
+      {
+        "$comment": "outer side walls of the lamp's chambers: silver like the bowls",
+        "mat": "r2sax_taillight",
+        "y": [0.65, 0.722],
+        "|x|": [0.6, 0.775],
+        "z": [-1.668, -1.57],
+        "material": "clearribs",
+        "facing": {
+          "|x|": [0.7, 1]
+        }
+      },
+      {
+        "mat": "r2sax_taillight",
+        "material": "gloss"
+      },
+      {
+        "$comment": "tail and brake light bowl (its bulb stays plain red)",
+        "mat": "r2sax_taillight_em",
+        "whole": true,
+        "islandTris": [100, 400],
+        "material": "runningribs"
+      },
+      {
+        "mat": "r2sax_taillight_em",
+        "material": "tailled"
+      },
+      {
+        "mat": "r2sax_taillight_brake_em",
+        "material": "clearribs",
+        "$comment": "inner red chambers: rear fog lamp and reflector on the real car, never lit here (the outer bulb is tail and brake light)"
+      },
+      {
+        "$comment": "reversing bowl (its bulb stays plain)",
+        "mat": "r2sax_tailreverse",
+        "whole": true,
+        "islandTris": [150, 400],
+        "material": "reverseribs"
+      },
+      {
+        "mat": "r2sax_tailreverse",
+        "material": "reverselamp"
+      },
+      {
+        "$comment": "silver indicator bowl round an amber bulb",
+        "mat": "r2sax_tailsign_L",
+        "whole": true,
+        "z": [-2, -1],
+        "islandTris": [150, 350],
+        "material": "clearribs"
+      },
+      {
+        "mat": "r2sax_tailsign_L",
+        "material": "amber"
+      },
+      {
+        "$comment": "silver indicator bowl round an amber bulb",
+        "mat": "r2sax_tailsign_R",
+        "whole": true,
+        "z": [-2, -1],
+        "islandTris": [150, 350],
+        "material": "clearribs"
+      },
+      {
+        "mat": "r2sax_tailsign_R",
+        "material": "amber"
+      },
+      {
+        "mat": "r2sax_tailglass_b_signL",
+        "z": [0.5, 1.1],
+        "material": "amber"
+      },
+      {
+        "mat": "r2sax_tailglass_b_signL",
+        "material": "lensclear"
+      },
+      {
+        "mat": "r2sax_tailglass_b_signR",
+        "z": [0.5, 1.1],
+        "material": "amber"
+      },
+      {
+        "mat": "r2sax_tailglass_b_signR",
+        "material": "lensclear"
+      },
+      {
+        "mat": "r2sax_tailglass",
+        "material": "tailgloss",
+        "$comment": "outer cover: reflections at full strength (lensclear shows 12 % of them)"
+      },
+      {
+        "mat": "r2sax_tailglass_b",
+        "material": "tailred"
+      },
+      {
+        "mat": "r2sax_tailglass_b_brake",
+        "material": "tailred"
+      },
+      {
+        "mat": "r2sax_tailglass_b_reverse",
+        "material": "lensclear"
+      },
+      {
+        "mat": "r2sax_chmsl",
+        "material": "brakeled"
+      },
+      {
+        "mat": "r2sax_chmsl_glass",
+        "material": "lensclear"
+      },
+      {
+        "mat": "r2sax_platelight_em",
+        "material": "trim"
+      },
+      {
+        "mat": "r2sax_platelight_glass",
+        "material": "lensclear"
+      },
+      {
+        "mat": "mirror",
+        "material": "mirror"
+      },
+      {
+        "mat": "r2sax_exhaust",
+        "material": "satin"
+      },
+      {
+        "mat": "r2sax_weld_exhaust",
+        "material": "satin"
+      },
+      {
+        "mat": "RRpbrSteel",
+        "material": "steel"
+      },
+      {
+        "mat": "r2sax_details_radiator",
+        "material": "meshdark"
+      },
+      {
+        "mat": "rallyparts",
+        "material": "rubber"
+      },
+      {
+        "mat": "r2sax_lockdoor",
+        "material": "satin"
+      },
+      {
+        "mat": "RRpbrAluminumPolish",
+        "material": "satin"
+      },
+      {
+        "mat": "RRpbrAluminumSemiPolish",
+        "material": "satin"
+      },
+      {
+        "mat": "RRpbrGlossBlack",
+        "material": "gloss"
+      },
+      {
+        "mat": "RRpbrMatteRed",
+        "material": "flagred"
+      },
+      {
+        "mat": "RRpbrMatteRedDark",
+        "material": "flagred"
+      },
+      {
+        "mat": "RRpbrMatteBlack",
+        "material": "trim"
+      },
+      {
+        "mat": "bolide_plastic",
+        "material": "trim"
+      },
+      {
+        "mat": "bolide_baremetal",
+        "material": "trim"
+      },
+      {
+        "mat": "r2sax_chassis",
+        "material": "trim"
+      }
+    ],
+    "default": "trim",
+    "bridge": [
+      {
+        "$comment": "the maker's badge pressed into the grille surround's top edge: the plain edge beside it runs across",
+        "mat": "RRpbrPaintPrimary",
+        "centre": -1.8146,
+        "x": 0.0785,
+        "y": [0.575, 0.68],
+        "z": [1.55, 1.75],
+        "bow": 0.0026,
+        "skin": 0.66
+      }
+    ]
+  },
+  "parts": {
+    "materials": [
+      "body",
+      "trim",
+      "gloss",
+      "glass",
+      "interior",
+      "flagred",
+      "carbonmatte",
+      "headchrome",
+      "headbulb",
+      "lensclear",
+      "amber",
+      "tailled",
+      "brakeled",
+      "reverselamp",
+      "mirror",
+      "steel",
+      "meshdark",
+      "rubber",
+      "satin",
+      "logo",
+      "tailred",
+      "tailgloss",
+      "clearribs",
+      "reverseribs",
+      "runningribs"
+    ],
+    "drop": ["logo"],
+    "maxTriangles": {
+      "interior": 20000,
+      "steel": 3000,
+      "trim": 18000,
+      "satin": 9000
+    },
+    "preview": {
+      "body": "#c84438",
+      "trim": "#404248",
+      "glass": "#5a96dc",
+      "interior": "#8a7a50",
+      "headchrome": "#e8e8f0",
+      "lensclear": "#f0f0ff",
+      "amber": "#ffa000",
+      "tailled": "#c000c0",
+      "brakeled": "#ff0080",
+      "reverselamp": "#ffffff",
+      "steel": "#b08040",
+      "satin": "#c0c4c8",
+      "rubber": "#30c060",
+      "mirror": "#80e0e0",
+      "tailred": "#800000",
+      "tailgloss": "#a0f0ff",
+      "clearribs": "#c0c0c0",
+      "reverseribs": "#f0f0f0",
+      "runningribs": "#ff8080"
+    },
+    "solids": [
+      {
+        "material": "trim",
+        "poly": [
+          [-0.08, 0.565],
+          [0.08, 0.565],
+          [0.08, 0.5682],
+          [-0.08, 0.5682]
+        ],
+        "w": [1.537, 1.5865]
+      },
+      {
+        "material": "trim",
+        "poly": [
+          [-0.075, 0.5399],
+          [0.075, 0.5399],
+          [0.075, 0.5432],
+          [-0.075, 0.5432]
+        ],
+        "w": [1.5455, 1.595]
+      },
+      {
+        "material": "trim",
+        "poly": [
+          [-0.0019, 0.524],
+          [0.0019, 0.524],
+          [0.0019, 0.594],
+          [-0.0019, 0.594]
+        ],
+        "w": [1.538, 1.576]
+      },
+      {
+        "$comment": "wire mesh behind the lower opening",
+        "material": "meshdark",
+        "frame": {
+          "origin": [0, 0.3, 1.58],
+          "tilt": 0
+        },
+        "poly": [
+          [-0.37, -0.08],
+          [0.37, -0.08],
+          [0.37, 0.075],
+          [-0.37, 0.075]
+        ],
+        "w": [-0.002, 0]
+      },
+      {
+        "$comment": "wire mesh behind the fog lamp openings",
+        "material": "meshdark",
+        "frame": {
+          "origin": [0.548, 0.301, 1.556],
+          "tilt": 0,
+          "yaw": 20
+        },
+        "poly": [
+          [-0.115, -0.055],
+          [0.05, -0.055],
+          [0.125, 0],
+          [0.125, 0.05],
+          [-0.115, 0.05]
+        ],
+        "w": [-0.002, 0]
+      },
+      {
+        "$comment": "wire mesh behind the fog lamp openings",
+        "material": "meshdark",
+        "frame": {
+          "origin": [-0.548, 0.301, 1.556],
+          "tilt": 0,
+          "yaw": -20
+        },
+        "poly": [
+          [0.115, 0.05],
+          [-0.125, 0.05],
+          [-0.125, 0],
+          [-0.05, -0.055],
+          [0.115, -0.055]
+        ],
+        "w": [-0.002, 0]
+      }
+    ],
+    "wrap": {
+      "clearribs": [1, -1],
+      "reverseribs": [1, -0.5],
+      "runningribs": [1, -0.5]
+    },
+    "normalWeight": 0.5,
+    "keep": [
+      [
+        [-0.09, 0.09],
+        [0.55, 0.68],
+        [1.45, 1.8]
+      ],
+      [
+        [-0.45, -0.36],
+        [0.22, 0.27],
+        [1.55, 1.75]
+      ]
+    ]
+  }
+}
