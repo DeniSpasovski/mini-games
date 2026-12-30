@@ -692,8 +692,8 @@ class MainMenu {
       this.root.append(this.stagePlate());
     if (screen === 'options')
       this.panel.append(
-        header('Options'),
         buildOptions({
+          heading: header('Options'),
           tractionControl: !this.car.physics.noTractionControl,
           abs: !this.car.physics.noAbs,
           menuMusic: true,
@@ -736,7 +736,7 @@ class MainMenu {
     this.panel
       .querySelector<HTMLElement>(
         screen === 'options'
-          ? '.menu-opt button.on'
+          ? OPTIONS_FOCUS
           : screen === 'setup'
             ? '.setup-tune.active .setup-tune-main'
             : '[data-primary]',
@@ -1848,12 +1848,26 @@ class MainMenu {
   }
 }
 
+type OptionsTab = 'game' | 'graphics';
+const OPTIONS_TABS: readonly [OptionsTab, string][] = [
+  ['game', 'Game'],
+  ['graphics', 'Graphics'],
+];
+/** The tab the options form opens on: the one last shown on this page. */
+let optionsTab: OptionsTab = 'game';
+
+/** What takes the focus when the options open: the picked choice of the shown tab's first setting. */
+export const OPTIONS_FOCUS =
+  '.menu-tab-panel:not([hidden]) .menu-opt button.on';
+
 /**
- * Options form, shared by the main menu and the pause menu. Every change is
+ * Options form (Game / Graphics tabs), shared by the main menu and the pause menu. Every change is
  * saved immediately; `onChange` lets a running game apply it live. Graphics
  * changes call `onQuality` (the game needs a reload to rebuild the renderer).
  */
 export function buildOptions(opts: {
+  /** The screen's title, on one line with the tabs. */
+  heading: HTMLElement;
   /** false = the selected car has no traction control: the option is hidden. */
   tractionControl?: boolean;
   /** false = the selected car has no ABS: the option is hidden. */
@@ -1872,11 +1886,44 @@ export function buildOptions(opts: {
     opts.onChange?.(s);
   };
 
-  const row = (label: string, control: HTMLElement, note = '') => {
+  const head = div('menu-opt-head');
+  const tabs = div('menu-tabs');
+  tabs.setAttribute('role', 'tablist');
+  head.append(opts.heading, tabs);
+  el.append(head);
+  const panels = {} as Record<OptionsTab, HTMLElement>;
+  const showTab = (tab: OptionsTab) => {
+    optionsTab = tab;
+    for (const b of tabs.querySelectorAll<HTMLElement>('button')) {
+      const on = b.dataset.tab === tab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    }
+    for (const [id] of OPTIONS_TABS) panels[id].hidden = id !== tab;
+  };
+  for (const [id, label] of OPTIONS_TABS) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.dataset.tab = id;
+    b.setAttribute('role', 'tab');
+    b.addEventListener('click', () => showTab(id));
+    tabs.append(b);
+    panels[id] = div('menu-tab-panel');
+    panels[id].setAttribute('role', 'tabpanel');
+    el.append(panels[id]);
+  }
+  showTab(optionsTab);
+
+  const row = (
+    tab: OptionsTab,
+    label: string,
+    control: HTMLElement,
+    note = '',
+  ) => {
     const r = div('menu-opt');
     r.innerHTML = `<span>${label}${note ? `<small>${note}</small>` : ''}</span>`;
     r.append(control);
-    el.append(r);
+    panels[tab].append(r);
   };
   const choice = <T extends string | boolean>(
     values: [T, string][],
@@ -1899,7 +1946,8 @@ export function buildOptions(opts: {
   };
 
   row(
-    'Graphics',
+    'graphics',
+    'Quality',
     choice(
       (Object.keys(QUALITY) as QualityName[]).map((q) => [q, cap(q)]),
       quality,
@@ -1924,6 +1972,7 @@ export function buildOptions(opts: {
   let distanceRow: HTMLElement | undefined;
   let displayRow: HTMLElement | undefined;
   row(
+    'graphics',
     'Object distance',
     (distanceRow = choice(
       [
@@ -1934,9 +1983,10 @@ export function buildOptions(opts: {
       s.objectDistance,
       (v) => set({ objectDistance: v }),
     )),
-    'trees, houses and props pop in further away · Max costs GPU',
+    'trees and props appear further out · Max costs GPU',
   );
   row(
+    'graphics',
     'Render scale',
     choice(
       [
@@ -1949,9 +1999,10 @@ export function buildOptions(opts: {
       s.renderScale,
       (v) => set({ renderScale: v }),
     ),
-    'fewer pixels, more frames per second · Auto keeps as many as 60 frames a second allow',
+    'fewer pixels, more fps · Auto aims for 60',
   );
   row(
+    'graphics',
     'Frame rate limit',
     choice(
       [
@@ -1963,9 +2014,10 @@ export function buildOptions(opts: {
       s.frameLimit,
       (v) => set({ frameLimit: v }),
     ),
-    'frames per second · a limit keeps a phone or laptop cooler and its battery longer',
+    'fps · a limit saves heat and battery',
   );
   row(
+    'graphics',
     'Display',
     (displayRow = choice(
       DISPLAY_MODES.map((m): [typeof m, string] => [
@@ -1975,9 +2027,10 @@ export function buildOptions(opts: {
       loadDisplayMode(),
       (m) => saveDisplayMode(m),
     )),
-    `HDR screens look washed out otherwise · auto = ${isHdrDisplay() ? 'HDR' : 'SDR'} here`,
+    `fixes a washed-out HDR screen · auto = ${isHdrDisplay() ? 'HDR' : 'SDR'}`,
   );
   row(
+    'graphics',
     'Bloom',
     choice(
       [
@@ -1988,9 +2041,10 @@ export function buildOptions(opts: {
       s.bloom,
       (v) => set({ bloom: v }),
     ),
-    'glow from the sun and bright sky · High graphics only',
+    'sun and sky glow · High quality only',
   );
   row(
+    'graphics',
     'Ambient occlusion',
     choice(
       [
@@ -2000,9 +2054,10 @@ export function buildOptions(opts: {
       s.ambientOcclusion,
       (v) => set({ ambientOcclusion: v }),
     ),
-    'soft shadows in corners and under cars · High graphics only · costs GPU',
+    'contact shadows · High only · costs GPU',
   );
   row(
+    'graphics',
     'Motion blur',
     choice(
       [
@@ -2013,9 +2068,10 @@ export function buildOptions(opts: {
       s.motionBlur,
       (v) => set({ motionBlur: v }),
     ),
-    'the road and trees streak with speed, the car stays sharp · High graphics only · costs GPU',
+    'speed streaks · High only · costs GPU',
   );
   row(
+    'graphics',
     'Stage cache',
     choice(
       [
@@ -2029,27 +2085,10 @@ export function buildOptions(opts: {
         else clearGenCache();
       },
     ),
-    'a stage played before loads faster · keeps up to ~300 MB on this device · Off deletes it',
+    'faster reloads · up to ~300 MB · Off deletes',
   );
-  const vol = document.createElement('input');
-  vol.type = 'range';
-  vol.min = '0';
-  vol.max = '100';
-  vol.value = String(Math.round(s.volume * 100));
-  vol.addEventListener('input', () => set({ volume: Number(vol.value) / 100 }));
-  row('Volume', vol, 'M mutes in game');
-  if (opts.menuMusic) {
-    const music = document.createElement('input');
-    music.type = 'range';
-    music.min = '0';
-    music.max = '100';
-    music.value = String(Math.round(s.musicVolume * 100));
-    music.addEventListener('input', () =>
-      set({ musicVolume: Number(music.value) / 100 }),
-    );
-    row('Menu music', music, 'main menu only · 0 = off');
-  }
   row(
+    'game',
     'Gearbox',
     choice(
       [
@@ -2063,6 +2102,7 @@ export function buildOptions(opts: {
   );
   if (opts.tractionControl !== false)
     row(
+      'game',
       'Traction assist',
       choice(
         [
@@ -2076,6 +2116,7 @@ export function buildOptions(opts: {
     );
   if (opts.abs !== false)
     row(
+      'game',
       'ABS',
       choice(
         [
@@ -2108,12 +2149,9 @@ export function buildOptions(opts: {
     numLabel,
     numBtn('›', 1, `up to ${MAX_CAR_NUMBER}`),
   );
+  row('game', 'Car number', num, 'on the doors and some bonnets');
   row(
-    'Car number',
-    num,
-    'on both doors, and on the bonnet of some race liveries',
-  );
-  row(
+    'game',
     'Camera',
     choice(
       CAMERA_MODES.map((m): [CameraMode, string] => [m, cameraLabel(m)]),
@@ -2123,6 +2161,7 @@ export function buildOptions(opts: {
     'C in game',
   );
   row(
+    'game',
     'Pad steering',
     choice(
       PAD_STEER_MODES.map((m): [PadSteerMode, string] => [
@@ -2136,6 +2175,7 @@ export function buildOptions(opts: {
   );
   if (isTouchDevice())
     row(
+      'game',
       'Touch steering',
       choice(
         [
@@ -2147,6 +2187,24 @@ export function buildOptions(opts: {
       ),
       'stick floats under the left thumb',
     );
+  const vol = document.createElement('input');
+  vol.type = 'range';
+  vol.min = '0';
+  vol.max = '100';
+  vol.value = String(Math.round(s.volume * 100));
+  vol.addEventListener('input', () => set({ volume: Number(vol.value) / 100 }));
+  row('game', 'Volume', vol, 'M mutes in game');
+  if (opts.menuMusic) {
+    const music = document.createElement('input');
+    music.type = 'range';
+    music.min = '0';
+    music.max = '100';
+    music.value = String(Math.round(s.musicVolume * 100));
+    music.addEventListener('input', () =>
+      set({ musicVolume: Number(music.value) / 100 }),
+    );
+    row('game', 'Menu music', music, 'main menu only · 0 = off');
+  }
   el.append(buttons(['Back', opts.onBack, true]));
   return el;
 }

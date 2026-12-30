@@ -11,7 +11,7 @@ import {
   Vector3,
 } from 'three';
 import type { CarPhysicsDef, SetupPreset } from '../../physics/types';
-import { joinPieces } from './join-parts';
+import { joinKinds, type Piece } from './join-parts';
 import { buildCoilover, SUSPENSION_STYLE_COLORS } from './suspension-mesh';
 import type { SuspensionStyle } from './suspension-mesh';
 
@@ -56,6 +56,74 @@ const chromeMat = new MeshStandardMaterial({
   metalness: 0.9,
 });
 
+/** The copies of a few things, each kind of thing up to its own count: one draw for them all where the renderer can. */
+class Copies {
+  readonly meshes: InstancedMesh[];
+  private joined: InstancedMesh | null;
+  private used: number[];
+  private total = 0;
+
+  constructor(kinds: { pieces: Piece[]; most: number }[]) {
+    this.used = kinds.map(() => 0);
+    this.joined = joinKinds(
+      kinds.map((k) => k.pieces),
+      kinds.reduce((n, k) => n + k.most, 0),
+    );
+    this.byKind = this.joined
+      ? []
+      : kinds.map((k) =>
+          k.pieces.map(([g, m]) => new InstancedMesh(g, m, k.most)),
+        );
+    this.meshes = this.joined ? [this.joined] : this.byKind.flat();
+    for (const im of this.meshes) {
+      im.castShadow = true;
+      im.frustumCulled = false;
+    }
+  }
+
+  private byKind: InstancedMesh[][];
+
+  start(): void {
+    this.used.fill(0);
+    this.total = 0;
+  }
+
+  add(kind: number, m: Matrix4): void {
+    const at = this.used[kind]++;
+    if (!this.joined) {
+      for (const im of this.byKind[kind]) im.setMatrixAt(at, m);
+      return;
+    }
+    const kinds = this.joined.geometry.getAttribute('instVariant');
+    if (kinds.getX(this.total) !== kind) {
+      kinds.setX(this.total, kind);
+      kinds.needsUpdate = true;
+    }
+    this.joined.setMatrixAt(this.total++, m);
+  }
+
+  end(): void {
+    if (this.joined) this.joined.count = this.total;
+    else
+      this.byKind.forEach((set, k) => {
+        for (const im of set) im.count = this.used[k];
+      });
+    for (const im of this.meshes) im.instanceMatrix.needsUpdate = true;
+  }
+
+  /** (the pieces' own geometries stay with who made them) */
+  dispose(): void {
+    for (const im of this.meshes) im.dispose();
+    if (!this.joined) return;
+    this.joined.geometry.dispose();
+    (this.joined.material as MeshStandardMaterial).dispose();
+  }
+}
+
+const ROD = 0;
+const UPRIGHT = 1;
+const JOINT = 2;
+
 /**
  * Visible suspension for the four wheels of an imported car whose model has empty wheel wells: a real coil-over
  * (`buildCoilover`, the setup screen's unit, in the car's hardware style) between a fixed body point and the
@@ -63,14 +131,10 @@ const chromeMat = new MeshStandardMaterial({
  */
 export class CornerSuspension {
   readonly group = new Object3D();
-  private rods: InstancedMesh;
-  private uprights: InstancedMesh;
-  private joints: InstancedMesh;
-  private jointCount = 0;
-  private front: InstancedMesh[];
-  private rear: InstancedMesh[];
-  /** (`joinPieces`) */
-  private materials: MeshStandardMaterial[] = [];
+  /** Rods, uprights and ball joints. */
+  private arms: Copies;
+  /** The coil-overs, front and rear. */
+  private units: Copies;
   private geoms: BufferGeometry[] = [];
   private unitLength: [number, number];
   private m = new Matrix4();
@@ -84,7 +148,6 @@ export class CornerSuspension {
   private top = new Vector3();
   private chassis = new Vector3();
   private tmp = new Vector3();
-  private rodCount = 0;
 
   constructor(
     private def: CornerSuspensionDef,
@@ -109,51 +172,25 @@ export class CornerSuspension {
         roughness: 0.45,
         metalness: 0.5,
       });
-      // One draw a pair of units instead of three.
-      const joined = joinPieces([
+      const pieces: Piece[] = [
         [u.body, body],
         [u.chrome, chromeMat],
         [u.spring, spring],
-      ]);
-      if (joined) {
-        this.geoms.push(joined.geometry);
-        this.materials.push(joined.material);
-        return {
-          length: u.length,
-          meshes: [this.mesh(joined.geometry, joined.material, 2)],
-        };
-      }
-      return {
-        length: u.length,
-        meshes: [
-          this.mesh(u.body, body, 2),
-          this.mesh(u.chrome, chromeMat, 2),
-          this.mesh(u.spring, spring, 2),
-        ],
-      };
+      ];
+      return { length: u.length, pieces, most: 2 };
     };
     const f = unit('front');
     const r = unit('rear');
-    this.front = f.meshes;
-    this.rear = r.meshes;
     this.unitLength = [f.length, r.length];
-    this.rods = this.mesh(rod, armMat, 4 * RODS_PER_CORNER + 12);
-    this.uprights = this.mesh(knuckle, armMat, 4);
+    this.units = new Copies([f, r]);
     const ball = new SphereGeometry(1, 8, 6);
     this.geoms.push(ball);
-    this.joints = this.mesh(ball, chromeMat, 48);
-  }
-
-  private mesh(
-    g: BufferGeometry,
-    mat: MeshStandardMaterial,
-    n: number,
-  ): InstancedMesh {
-    const im = new InstancedMesh(g, mat, n);
-    im.castShadow = true;
-    im.frustumCulled = false;
-    this.group.add(im);
-    return im;
+    this.arms = new Copies([
+      { pieces: [[rod, armMat]], most: 4 * RODS_PER_CORNER + 12 },
+      { pieces: [[knuckle, armMat]], most: 4 },
+      { pieces: [[ball, chromeMat]], most: 48 },
+    ]);
+    this.group.add(...this.units.meshes, ...this.arms.meshes);
   }
 
   private rod(a: Vector3, b: Vector3, r: number): void {
@@ -165,13 +202,13 @@ export class CornerSuspension {
       this.q,
       this.scale.set(r, len, r),
     );
-    this.rods.setMatrixAt(this.rodCount++, this.m);
+    this.arms.add(ROD, this.m);
   }
 
   /** Ball joint / bushing / strut-top dome: a small sphere. */
   private joint(at: Vector3, r: number): void {
     this.m.compose(at, this.q.identity(), this.scale.set(r, r, r));
-    this.joints.setMatrixAt(this.jointCount++, this.m);
+    this.arms.add(JOINT, this.m);
   }
 
   /** One coil-over from `low` (hub / arm) to `top` (body); the spring squashes and stretches with the travel. */
@@ -187,14 +224,13 @@ export class CornerSuspension {
       this.q,
       this.scale.set(GIRTH, len / this.unitLength[rear ? 1 : 0], GIRTH),
     );
-    const k = idx % 2;
-    for (const im of rear ? this.rear : this.front) im.setMatrixAt(k, this.m);
+    this.units.add(rear ? 1 : 0, this.m);
   }
 
   /** Move everything to the current hub positions (root frame) and wheel orientations. */
   sync(hub: Vector3[], hubQuat: Quaternion[]): void {
-    this.rodCount = 0;
-    this.jointCount = 0;
+    this.arms.start();
+    this.units.start();
     const p = this.p;
     const restY = p.wheelRadius - p.comHeight;
     const { topY, topIn } = this.def;
@@ -209,7 +245,7 @@ export class CornerSuspension {
       const q = hubQuat[i];
       const axleX = (isRear ? p.rear.track : p.front.track) / 2;
       this.m.compose(h, q, this.one);
-      this.uprights.setMatrixAt(i, this.m);
+      this.arms.add(UPRIGHT, this.m);
       lower
         .set(inner, -p.wheelRadius * 0.36, 0)
         .applyQuaternion(q)
@@ -280,16 +316,8 @@ export class CornerSuspension {
       }
     }
     if (this.def.rear === 'axle') this.rod(hub[2], hub[3], 0.04);
-    this.rods.count = this.rodCount;
-    this.joints.count = this.jointCount;
-    for (const im of [
-      this.rods,
-      this.uprights,
-      this.joints,
-      ...this.front,
-      ...this.rear,
-    ])
-      im.instanceMatrix.needsUpdate = true;
+    this.arms.end();
+    this.units.end();
   }
 
   /** Lower end of a wishbone corner's coil-over: on the lower arm, or on top of the upright. */
@@ -326,6 +354,7 @@ export class CornerSuspension {
 
   dispose(): void {
     for (const g of this.geoms) g.dispose();
-    for (const m of this.materials) m.dispose();
+    this.arms.dispose();
+    this.units.dispose();
   }
 }

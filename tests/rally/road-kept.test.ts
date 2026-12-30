@@ -56,14 +56,15 @@ function keepsDrive(map: MapDef, v1: World, v2: World): void {
   test('nothing solid is new or gone within 8 m of the stage road', () => {
     // (by place, within a metre: a tree's branches are many capsules, and its variant may be drawn differently)
     const near = (w: World) => {
-      const found: StaticCollider[] = [];
+      // (each once: it is near several of the points)
+      const found = new Set<StaticCollider>();
       const out: StaticCollider[] = [];
       for (let d = 0; d < w.road.length; d += 4) {
         const s = w.road.at(d);
         const n = w.queryColliders(s.x, s.z, 8, out);
-        found.push(...out.slice(0, n));
+        for (let i = 0; i < n; i++) found.add(out[i]);
       }
-      return found;
+      return [...found];
     };
     const lone = (a: StaticCollider[], b: StaticCollider[]) =>
       a.filter((c) => !b.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 1));

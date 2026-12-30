@@ -48,7 +48,12 @@ import {
   loadImportedCar,
   splitRecolor,
 } from './car-gltf';
-import { joinPieceGeometry, joinPieces, joinPlainParts } from './join-parts';
+import {
+  joinPieceGeometry,
+  joinPieces,
+  joinPlainParts,
+  type Piece,
+} from './join-parts';
 import { cutWipers, turnWipers, wiperSweep, type Wiper } from './wipers';
 import {
   crewLivery,
@@ -910,7 +915,10 @@ export class CarModel {
             this.body.add(obj);
             this.brakeLamps = undefined;
             this.setBrake(Math.max(0, this.brakeLevel), this.reversing); // keep the lamp state set before the import landed
-            this.owned.push(...joinPlainParts(obj)); // (after the lamps took their pieces)
+            // (after the lamps took their pieces)
+            this.owned.push(...joinPlainParts(obj));
+            for (const o of [this.steering, ...(this.wipers ?? [])])
+              if (o) this.owned.push(...joinPlainParts(o.pivot));
             for (const m of procedural) m.visible = false;
             return true;
           })
@@ -1575,18 +1583,16 @@ export class CarModel {
 
   /** The disc onto the caliper of a wheel set, where the renderer can draw them as one (they turn together: neither spins). */
   private joinBrakes(w: WheelSet): void {
-    const parts = w.disc ? [w.caliper, w.disc] : [w.caliper];
+    const parts: Piece[] = [[w.caliper, this.calMat]];
+    if (w.disc) parts.push([w.disc, discMat]);
     if (!this.brakeMat) {
-      const joined = joinPieces([
-        [w.caliper, this.calMat],
-        [w.disc!, discMat],
-      ]);
+      const joined = joinPieces(parts);
       if (!joined) return;
       this.brakeMat = joined.material;
       this.owned.push(joined.material);
       w.caliper = joined.geometry;
     } else w.caliper = joinPieceGeometry(parts);
-    for (const g of parts) g.dispose();
+    for (const [g] of parts) g.dispose();
     w.disc = undefined;
   }
 

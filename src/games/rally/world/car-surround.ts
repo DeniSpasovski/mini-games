@@ -19,7 +19,14 @@ const TREE_REACH = 70;
 const TERRAIN_D = [6, 10, 15, 22, 31, 43, 60, 82, 110, 150, 205, 280, 380];
 /** Up to here the ground is the near heightfield (road cuts and banks), past it the analytic terrain. */
 const NEAR_GROUND = 40;
-/** Azimuths whose near / far terrain horizon is re-measured per update (the far one is ~10x the cost per sample). */
+/** From here on the far forest's stored ground is close enough: less off than the horizon changes between two sweeps. */
+const STORED_GROUND = 100;
+/** Between the two: heights this far apart (m), as many each way as reach round the car (`Heights`). */
+const GRID_STEP = 8;
+const GRID = 32;
+/** The near ground's: the heightfield's own points. */
+const NEAR_GRID = 64;
+/** Azimuths whose near / far terrain horizon is re-measured per update. */
 const NEAR_SLICE = 32;
 const FAR_SLICE = 3;
 /** Time constant (s) the reflection eases to a new surrounding with: trees slide through it, never pop. */
@@ -51,6 +58,49 @@ export interface SurroundLight {
 }
 
 /**
+ * Ground heights at the points of a grid, straight in between, kept for the square round the car (it wraps: a point new to
+ * the square takes the place of one left behind). So a drive asks for a few new points a frame, a parked car for none.
+ */
+class Heights {
+  private h: Float32Array;
+  private at: Float64Array;
+
+  constructor(
+    private step: number,
+    /** Points each way (a power of two), more than the square's side in steps. */
+    private n: number,
+    /** NaN: not known yet, asked again next time. */
+    private source: (x: number, z: number) => number,
+  ) {
+    this.h = new Float32Array(n * n);
+    this.at = new Float64Array(n * n * 2).fill(NaN);
+  }
+
+  height(x: number, z: number): number {
+    const u = x / this.step;
+    const v = z / this.step;
+    const i = Math.floor(u);
+    const j = Math.floor(v);
+    const f = u - i;
+    const a = this.point(i, j);
+    const b = this.point(i, j + 1);
+    const near = a + (this.point(i + 1, j) - a) * f;
+    const next = b + (this.point(i + 1, j + 1) - b) * f;
+    return near + (next - near) * (v - j);
+  }
+
+  private point(i: number, j: number): number {
+    const { n, at, step } = this;
+    const k = (j & (n - 1)) * n + (i & (n - 1));
+    if (at[k * 2] === i && at[k * 2 + 1] === j) return this.h[k];
+    const h = this.source(i * step, j * step);
+    at[k * 2] = h === h ? i : NaN;
+    at[k * 2 + 1] = j;
+    return (this.h[k] = h);
+  }
+}
+
+/**
  * The car's surroundings for its reflections (engine/car-reflections.ts): per azimuth round the car, the elevation
  * bands its trees (crowns, trunks), the far forest's canopy and the terrain cover, their colour lit like the env map's
  * ground, and the forest floor's shade; eased over time, blurred into rows per roughness, uploaded as one small
@@ -79,6 +129,15 @@ export class CarSurround {
   private prefix = new Float64Array(N + 1);
   private prefixW = new Float64Array(N + 1);
   private canopy = new Float32Array(4);
+  private nearGround = new Heights(1, NEAR_GRID, (x, z) =>
+    // (ground that has not streamed in is not built for this, 0.2 s in one frame)
+    this.primed && !this.world.heightfield.has(x, z)
+      ? NaN
+      : this.world.heightAt(x, z),
+  );
+  private midGround = new Heights(GRID_STEP, GRID, (x, z) =>
+    this.world.analytic.height(x, z),
+  );
   private at = { x: NaN, z: NaN };
   private primed = false;
   /** Time since the last rebuild (s). */
@@ -266,7 +325,7 @@ export class CarSurround {
   }
 
   /**
-   * Re-measure the terrain horizon of `count` bins (from the cursor on): `far` = the analytic terrain and the far forest's
+   * Re-measure the terrain horizon of `count` bins (from the cursor on): `far` = the ground and the far forest's
    * canopy past NEAR_GROUND, else the near heightfield (road cuts and banks).
    */
   private measureTerrain(
@@ -277,7 +336,6 @@ export class CarSurround {
     lamb: number,
     ground: Color,
   ): void {
-    const w = this.world;
     const ff = this.farForest;
     const cbuf = this.canopy;
     const els = far ? this.farEl : this.nearEl;
@@ -297,12 +355,11 @@ export class CarSurround {
         if (far !== d > NEAR_GROUND) continue;
         const x = pos.x + ux * d;
         const z = pos.z + uz * d;
-        // (ground that has not streamed in is not built for this, 0.2 s in one frame: the bin keeps its last answer)
-        if (!far && this.primed && !w.heightfield.has(x, z)) {
-          best = els[i];
+        let h = this.groundAt(x, z, d);
+        if (h !== h) {
+          best = els[i]; // (its last answer)
           break;
         }
-        let h = far ? w.analytic.height(x, z) : w.heightAt(x, z);
         let isForest = 0;
         // Past the scatter trees: the far forest's canopy on the ground.
         if (ff && d > TREE_REACH * 0.8) {
@@ -332,6 +389,14 @@ export class CarSurround {
       this.farCol[i * 3 + 1] = ground.g + (fg * fl - ground.g) * forest;
       this.farCol[i * 3 + 2] = ground.b + (fb * fl - ground.b) * forest;
     }
+  }
+
+  /** The ground `d` m from the car; NaN where it has not streamed in. */
+  private groundAt(x: number, z: number, d: number): number {
+    if (d <= NEAR_GROUND) return this.nearGround.height(x, z);
+    if (d < STORED_GROUND) return this.midGround.height(x, z);
+    const h = this.farForest?.sampleGround(x, z) ?? NaN;
+    return h === h ? h : this.world.analytic.height(x, z);
   }
 
   /**

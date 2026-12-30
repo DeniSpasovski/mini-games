@@ -102,8 +102,10 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands on the stages' gravel in a 3D showroom (`game/showroom.ts`, `groundFirst`): car
   screens add studio strip lights to the env map (`Environment` `studio`) and a shallow depth of field
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
-- **Options** (main and pause menu): quality, object distance, volume, gearbox, traction assist and ABS (each hidden for
-  cars with `physics.noTractionControl` / `noAbs`), car number (doors, some bonnets), start camera, stage cache. Saved in localStorage (`game/settings.ts`).
+- **Options** (main and pause menu, `buildOptions`): **Game** tab = gearbox, traction assist and ABS (each hidden for cars
+  with `physics.noTractionControl` / `noAbs`), car number (doors, some bonnets), start camera, steering, volume, menu music;
+  **Graphics** tab = quality, object distance, render scale, frame limit, display, post effects, stage cache. Saved in
+  localStorage (`game/settings.ts`).
 - **Auto quality**: with no `?quality`, saved choice or earlier measurement, the first Select car / stage screen measures the median
   frame time for 2.5 s (`Showroom.measureFrameTime`) and saves a preset under its own key (`engine/quality.ts`); an integrated GPU (`isIntegratedGpu`) always gets Low; phones and tablets (`onPhone`) start on Low unmeasured; a manual choice always wins. High (picked or measured) also sets object distance Far and Display HDR.
 - **Menu music** (main menu only): `game/menu-music.ts` loops `sources/music/*.mp3` (git-ignored, copied on build; only files present then
@@ -312,7 +314,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   `?surround=0..1`): per 2.8 deg of azimuth round the car, how much of 8 elevation bands its scatter trees (crowns as
   cylinders, trunks), the far forest's canopy map and the terrain horizon cover, in their colour lit like the env map's
   ground, plus the shade of the forest floor; eased, blurred per roughness row, one 128 x 12 texture, made on the CPU (a
-  cube-map probe costs milliseconds a face). The covered
+  cube-map probe costs milliseconds a face). Its terrain heights are kept in grids that move with the car (`Heights`), past
+  100 m read from the far forest's stored ground: a new lookup is only for ground the car has not been near. The covered
   share of the sky also dims the car's diffuse sky light (`wsSurroundOn.y`). The showroom / car viewer turn it off.
 - **World shading** (tune live with `__worldShading`): cloud shadows, a canopy shadow texture that keeps woods dark where
   neither shadow map reaches (`world/canopy-shadows.ts`: a coarse whole-map texture plus a 1.5 m local window of 768 m
@@ -1016,8 +1019,10 @@ between carriageways, colliders off other pavements), the generic world / stage 
   `street-pack-extract.py --images`, then `bake-trucks.mjs`); the hub-cap emblem is blanked there.
 - Car GLBs are committed plain (the model scripts and `hull-fit.test.ts` read them); the build copies them meshopt-compressed, without
   the uvs of parts whose material has no picture (`NO_UV`, `scripts/car-model/glb-meshopt.mjs`; `car-glb-meshopt.test.ts`).
-- **Draws, not triangles, are a car's cost** (page thread). `join-parts.ts` (WebGPU) joins a body's plain parts, a brake and a coil-over, each part
-  with its own finish in a table; `castSolid` casts the body as one mesh. What turns on the body gets `userData.moves`.
+- **Draws, not triangles, are a car's cost** (page thread). `join-parts.ts` (WebGPU) joins a body's plain parts, those of
+  a steering wheel or wiper and a brake (each corner carries its part's finish, so all cars share the shader), and draws the
+  corner suspension in two (`joinKinds`). `castSolid` casts the body as one mesh. What turns on the body gets
+  `userData.moves`; a material with `userData.noShadow` (tyre lettering) casts nothing.
 - **Crew** (`game/car-crew.ts`, `assets/builders/crew.ts` + `crew-*.ts`): a driver and co-driver in every car whose cockpit shows through its
   glass, built for it in the people worker from `model.cockpit` (seat, wheel, roof and floor as modelled; `rhd` swaps the seats; measured with
   `scripts/car-model/cockpit.py`). A mid level by default, the full one within a few metres. `game/car-crew.ts` moves both with the car, takes
@@ -1307,13 +1312,16 @@ colder at the top. Select stage shows "At the top" for climbs of 50 m or more (`
 
 ## Screenshots
 
-README / map / car / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some, `--settle <s>`
-for the wait that lets trees stream in, default 60; ids and every setting in `scripts/rally/screenshots.json`). Cars stand on their `pictureRoad`; a stage one is the WebGPU game canvas at 1536x864 (no HUD), `quality=high` (night `medium`), car on
+README / map / car / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some; ids and every
+setting in `scripts/rally/screenshots.json`). Cars stand on their `pictureRoad`; a stage one is the WebGPU game canvas at 1536x864 (no HUD), `quality=high` (night `medium`), car on
 the road at `?spawn=<m>` (`start` = the stage start) in free drive, chase camera, dry, default livery, the stage's
 own season and hour unless the row says otherwise. The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
 
 `scripts/rally/verify.mjs` (`npm run verify:rally`) takes the same views as evidence for a change: `--spot <id>` (any id of `screenshots.json` or `verify-spots.json`, `--list`) on the running dev server, and with `--vs <url>` also on a second one (a checkout of `main`), then prints per spot the console errors, draw calls and triangles of one frame (compare counts on road spots: at a `start` they vary by load) and writes a before | after sheet to `.verify/` (git-ignored; attach it to the PR thread). Exit code 1 on a console error.
+While working, `--view "<play link or its query>&at=3,1.6,-7&look=0,0.5,4"` takes any view (`at` / `look` = right, up, forward of the car in metres; none = chase camera; repeat it for more views in one go). Give several views to one call, `--size 960x540` for a quick look.
+
+Both scripts share a headless browser that stays open (`scripts/rally/browser.mjs`): a stage loads once, further pictures of it (same car, season, hour) skip the load, and it loads again by itself after a source file changed here (another checkout's server moved, main's `--vs` too: `--fresh`). A second run waits for the first. It closes after 20 idle minutes, or with `node scripts/rally/browser.mjs close`.
 
 | Picture                        | Stage            | Car             | Position | Season, time  | Shows                                                                    |
 | ------------------------------ | ---------------- | --------------- | -------- | ------------- | ------------------------------------------------------------------------ |

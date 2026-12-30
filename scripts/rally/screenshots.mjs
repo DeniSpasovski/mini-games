@@ -11,18 +11,18 @@
  *
  * `--manifest <file>` takes another list (scripts/rally/verify.mjs uses it), `--report <file.json>` writes per picture the console errors, draw calls and
  * triangles of one frame and the stage load time.
- * Options: `--settle <s>` (seconds to let trees stream in before each picture, default 60), `--base <url>` (dev server), `--out <dir>` (write the pictures there under their names instead of over the
+ * Options: `--settle <s>` (seconds the car viewer gets before a car's pictures, default 60), `--base <url>` (dev server), `--out <dir>` (write the pictures there under their names instead of over the
  * repo's files, for a trial), `--quality high|medium|low` (for the repo's pictures an entry's own `quality` wins: night ones are `medium`, the software
- * GPU cannot draw the ground at night on high), `--renderer webgl|webgpu` (default `webgpu`, what players get; `webgl` with
- * `--manifest`). Headless Chromium with the software GPU (webgpu-canvas.mjs): with WebGPU a stage loads in about 5 minutes and a
- * picture takes 1-8 (the first of a page longest); keep the dev server up for hours. Car pictures are WebGL.
+ * GPU cannot draw the ground at night on high), `--renderer webgl|webgpu` (default `webgpu`, what players get), `--size <w>x<h>`
+ * (stage pictures, default 1536x864), `--fresh` (load the stage again). Headless Chromium with the software GPU (webgpu-canvas.mjs); stages stay
+ * loaded in a browser that stays open (browser.mjs, with how long things take). Car pictures are WebGL.
  * `PLAYWRIGHT_MODULE` / `CHROMIUM_PATH` as in scripts/asphalt/bake.mjs.
  * Entries with the same stage, car, season, time and weather share one page load. Each play picture is the game canvas
- * (no HUD) rendered at 1536x864 after the streaming has settled; the car is dropped on the road at `spawn` (free drive,
+ * (no HUD) rendered once everything round the camera is loaded; the car is dropped on the road at `spawn` (free drive,
  * no clock) and the camera is the game's chase camera unless `cam` says otherwise:
  *   cam.at / cam.look   camera and target in the car frame, metres (right, up, forward)
  *   cam.atWorld         camera as world [x, z, metres above the ground] instead of `at`; the car is parked just behind it
- *                       so the stage streams its terrain and trees there
+ *                       so the stage loads its terrain and trees there
  *   cam.lookWorld       target as world [x, z] + `cam.lookUp` metres above the ground (the car frame `at` stays)
  *   cam.fov             vertical field of view (deg)
  * `kind`: `play` (default), `stage-select` (the stage screen of the menu, 1280x720), `thumbnail` (the portal cover:
@@ -33,6 +33,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium, openBrowser, stagePage, stageView } from './browser.mjs';
 import { GPU_ARGS, readableCanvas } from './webgpu-canvas.mjs';
 
 const root = path.resolve(
@@ -47,12 +48,9 @@ const opt = (name, def) => {
 const base = opt('base', 'http://localhost:3000').replace(/\/$/, '');
 const outDir = opt('out');
 const quality = opt('quality', 'high');
-// The repo's pictures are what players get (WebGPU); another list (verify.mjs) wants quick WebGL ones.
-const renderer = opt(
-  'renderer',
-  args.includes('--manifest') ? 'webgl' : 'webgpu',
-);
-// Seconds of real time to let trees and terrain stream in before each picture (a short wait left the Petralica forest out).
+// (what players get)
+const renderer = opt('renderer', 'webgpu');
+// Seconds of real time the car viewer gets before a car's pictures (a stage loads what a view needs at once).
 const settleSeconds = Number(opt('settle', '60'));
 const only = opt('only')?.split(',');
 const reportFile = opt('report');
@@ -68,8 +66,7 @@ if (args.includes('--list')) {
   for (const e of entries) console.log(`${e.id.padEnd(24)} ${e.file}`);
   process.exit(0);
 }
-const W = 1536;
-const H = 864;
+const [width, height] = opt('size', '1536x864').split('x').map(Number);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const target = (file) =>
   outDir
@@ -88,12 +85,17 @@ const save = (file, dataUrl) => {
   console.log(`  saved ${path.relative(root, out)}`);
 };
 
-const playwright = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
-const chromium = playwright.chromium ?? playwright.default.chromium;
-const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH,
-  args: GPU_ARGS,
-});
+/** A browser of its own for the menu, portal and car pages (stages share one that stays open, browser.mjs). */
+let pages;
+const newPage = async (options) => {
+  pages ??= await (
+    await chromium()
+  ).launch({
+    executablePath: process.env.CHROMIUM_PATH,
+    args: GPU_ARGS,
+  });
+  return pages.newPage(options);
+};
 
 const playUrl = (e) => {
   const p = new URLSearchParams({
@@ -112,183 +114,60 @@ const playUrl = (e) => {
   p.set('spawn', String(e.spawn));
   return `${base}/games/rally/?${p}`;
 };
+/** Pictures with the same key share a loaded page: the same address but for the metre on the road. */
 const groupKey = (e) =>
-  [
-    e.stage,
-    e.car,
-    e.livery,
-    e.season,
-    e.tod,
-    e.weather,
-    e.spawn === 'start' ? 'start' : 'road',
-  ].join('|');
+  playUrl({ ...e, spawn: e.spawn === 'start' ? 'start' : 'road' });
 
 /** Plays a stage and takes every view of the group. */
 async function playGroup(group) {
-  const page = await browser.newPage({
-    viewport: { width: W, height: H },
-    deviceScaleFactor: 1,
+  console.log(group[0].stage);
+  const { page, errors } = await stagePage(browser, playUrl(group[0]), {
+    key: groupKey(group[0]),
+    width,
+    height,
+    fresh: args.includes('--fresh'),
   });
-  const errors = [];
-  await page.addInitScript(readableCanvas);
-  page.on('pageerror', (err) => {
-    console.log('  pageerror', String(err).slice(0, 200));
-    errors.push(`pageerror: ${String(err).slice(0, 200)}`);
-  });
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text().slice(0, 200));
-  });
-  await page.goto(playUrl(group[0]), { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction('!!(window.__rally && __rally.loadMs > 0)', null, {
-    timeout: 1500000,
-    polling: 1000,
-  });
-  console.log(`  loaded ${group[0].stage}`);
   if (
     renderer === 'webgpu' &&
     !(await page.evaluate(() => window.__rally.renderer.isWebGPURenderer))
   )
     console.log('  warning: WebGPU did not start, this picture is WebGL');
   for (const e of group) {
-    console.log(`${e.id}`);
+    const start = Date.now();
+    await page.evaluate(stageView, e);
     const data = await page.evaluate(
-      async ({ view, settle, count }) => {
+      async ({ kind, count }) => {
         const g = window.__rally;
-        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-        g.stop(); // the game's own frame loop would render nonstop on the software GPU: step the frames here
-        if (view.spawn !== 'start') {
-          if (!g.freeDrive) {
-            g.freeDrive = true;
-            g.stage.freeDrive();
-          }
-          const s = g.world.roadSpawn(Number(view.spawn));
-          g.vehicle.reset(s.position, s.heading);
-          g.tyreMarks.breakStrips();
-          g.rig.snap();
-          for (let i = 0; i < 60; i++) {
-            if (g.terrain.update(s.position, 300) || g.terrain.pending === 0)
-              break;
-            await wait(50);
-          }
-          g.streamer.updateNow(s.position);
-        }
-        if (view.cam?.atWorld) {
-          // The stage streams (terrain detail, trees) round the car: park it just behind the camera, out of the view.
-          const [x, z] = view.cam.atWorld;
-          const to = view.cam.lookWorld ?? [x, z + 1];
-          const len = Math.hypot(to[0] - x, to[1] - z) || 1;
-          const bx = x - ((to[0] - x) / len) * 14;
-          const bz = z - ((to[1] - z) / len) * 14;
-          const car = g.world.roadSpawn(0);
-          const p = car.position
-            .clone()
-            .set(bx, g.world.heightAt(bx, bz) + 1, bz);
-          if (!g.freeDrive) {
-            g.freeDrive = true;
-            g.stage.freeDrive();
-          }
-          g.vehicle.reset(p, car.heading);
-          g.tyreMarks.breakStrips();
-          g.rig.snap();
-          for (let i = 0; i < 80; i++) {
-            if (g.terrain.update(p, 300) || g.terrain.pending === 0) break;
-            await wait(50);
-          }
-          g.streamer.updateNow(p);
-        }
-        const noRender = (fn) => {
-          const r0 = g.renderer.render;
-          const p0 = g.post && g.post.render;
-          const c0 = g.renderer.compute;
-          g.renderer.render = () => {};
-          if (g.post) g.post.render = () => {};
-          // (WebGPU's tree culling: seconds a frame on the software GPU, and only a drawn frame needs it)
-          if (c0) g.renderer.compute = () => {};
-          try {
-            fn();
-          } finally {
-            g.renderer.render = r0;
-            if (g.post) g.post.render = p0;
-            if (c0) g.renderer.compute = c0;
-          }
-        };
-        const rig = g.rig;
-        const cam = g.camera;
-        if (!rig.__orig) {
-          rig.__orig = rig.update.bind(rig);
-          g.__fov0 = cam.fov;
-        }
-        rig.update = (dt, v, pos, fwd, up) => {
-          rig.__orig(dt, v, pos, fwd, up);
-          const c = view.cam;
-          if (!c) return;
-          const right = fwd.clone().cross(up).normalize();
-          const at = (o) =>
-            pos
-              .clone()
-              .addScaledVector(right, o[0])
-              .addScaledVector(up, o[1])
-              .addScaledVector(fwd, o[2]);
-          if (c.atWorld)
-            cam.position.set(
-              c.atWorld[0],
-              g.world.heightAt(c.atWorld[0], c.atWorld[1]) + c.atWorld[2],
-              c.atWorld[1],
-            );
-          else if (c.at) cam.position.copy(at(c.at));
-          cam.up.set(0, 1, 0);
-          if (c.lookWorld)
-            cam.lookAt(
-              c.lookWorld[0],
-              g.world.heightAt(c.lookWorld[0], c.lookWorld[1]) +
-                (c.lookUp ?? 0),
-              c.lookWorld[1],
-            );
-          else if (c.look) cam.lookAt(at(c.look));
-          cam.fov = c.fov ?? g.__fov0;
-          cam.updateProjectionMatrix();
-        };
-        if (!view.cam) {
-          cam.fov = g.__fov0;
-          cam.updateProjectionMatrix();
-        }
-        // Settle: streaming, tree workers and fades on cheap simulation frames, then real ones.
-        for (let k = 0; k < Math.max(4, (settle * 1000) / 700); k++) {
-          noRender(() => {
-            for (let i = 0; i < 6; i++) g.frame(0.05);
-          });
-          await wait(700);
-        }
-        // The ground's contact shade was moved here without being drawn (`noRender`): the next frame draws it anew.
-        if (g.groundAO) g.groundAO.cx = Number.NaN;
-        // (a second each: a tree picked in one frame has faded in by the next, or the picture keeps its dither)
-        g.frame(1);
-        await wait(1500);
-        g.frame(1);
-        await wait(500);
-        // One frame's cost: count over every pass of it (the renderer resets its counters on each render call).
-        // A WebGL canvas is also only readable in the task that drew it, so this frame is its picture; WebGPU is read back
-        // from a texture and skips it without --report (a frame takes minutes on the software GPU).
-        let cost = null;
-        if (count || !g.renderer.isWebGPURenderer) {
-          const info = g.renderer.info;
-          info.autoReset = false;
+        // The picture is the last frame drawn, and `cost` its cost: counted over every pass (the renderer resets its
+        // counters on each render call). Two at least, a second each (a tree picked in one has faded in by the next, or
+        // the picture keeps its dither), and one more while the last one still had shaders to compile (WebGPU).
+        // A WebGL canvas is only readable in the task that drew it; WebGPU is read back from a texture, after every
+        // frame: the software GPU has to be through with one before the next.
+        const info = g.renderer.info;
+        const meter = g.post?.real?.u.restart;
+        info.autoReset = false;
+        let shot;
+        for (let i = 0, left = 2; i < 6 && left > 0; i++) {
+          await new Promise((r) => setTimeout(r, 200));
+          const compiled = window.__compiled;
           info.reset();
-          g.frame(0);
-          cost = {
-            // (WebGPU counts `calls` since the page's start, a picture's in `drawCalls`)
-            calls: info.render?.drawCalls ?? info.render?.calls ?? null,
-            triangles: info.render?.triangles ?? null,
-          };
-          info.autoReset = true;
+          if (meter) meter.value = 1; // (the exposure of this view at once, not eased from the last one's)
+          g.frame(1);
+          shot = await window.__frame(g.renderer.domElement);
+          left = window.__compiled > compiled ? 1 : left - 1;
         }
-        const shot = await window.__frame(g.renderer.domElement);
+        const cost = count && {
+          // (WebGPU counts `calls` since the page's start, a picture's in `drawCalls`)
+          calls: info.render?.drawCalls ?? info.render?.calls ?? null,
+          triangles: info.render?.triangles ?? null,
+        };
+        info.autoReset = true;
         const out = {
           cost,
           loadMs: g.loadMs,
           full: shot.toDataURL('image/jpeg', 0.9),
         };
-        if (view.kind === 'thumbnail') {
+        if (kind === 'thumbnail') {
           // As src/shared/thumbnail.ts (F9): the 16:9 centre of the canvas at 1280 and 640 px.
           const crop = (w, q) => {
             const h = (w * 9) / 16;
@@ -313,8 +192,9 @@ async function playGroup(group) {
         }
         return out;
       },
-      { view: e, settle: settleSeconds, count: !!reportFile },
+      { kind: e.kind, count: !!reportFile },
     );
+    console.log(`${e.id} (${Math.round((Date.now() - start) / 1000)} s)`);
     save(e.file, data.full);
     report.push({
       id: e.id,
@@ -325,13 +205,12 @@ async function playGroup(group) {
     });
     if (data.small) save(e.file.replace('.jpg', '-640.jpg'), data.small);
   }
-  await page.close();
 }
 
 /** The menu's stage screen (the first stage highlighted), 1280x720. */
 async function stageSelect(e) {
   console.log(`${e.id}`);
-  const page = await browser.newPage({
+  const page = await newPage({
     viewport: { width: 1280, height: 720 },
     deviceScaleFactor: 1,
   });
@@ -380,7 +259,7 @@ async function carViews(e) {
     path.join(root, `src/games/rally/cars/${dir}/${dir}.ts`),
     'utf8',
   ).match(/pictureRoad: '(\w+)'/)[1];
-  const page = await browser.newPage({
+  const page = await newPage({
     viewport: { width: 1280, height: 720 },
     deviceScaleFactor: 1,
   });
@@ -443,13 +322,14 @@ for (const e of entries.filter(
   const k = groupKey(e);
   groups.set(k, [...(groups.get(k) ?? []), e]);
 }
+const browser = groups.size ? await openBrowser() : null;
 for (const group of groups.values()) await playGroup(group);
 for (const e of entries.filter((x) => x.kind === 'stage-select'))
   await stageSelect(e);
 for (const e of entries.filter((x) => x.kind === 'og')) {
   // The portal page as scripts/portal/og-image.mjs takes it (its Gravel Rally card shows thumbnail.jpg, so after the cover).
   console.log(`${e.id}`);
-  const page = await browser.newPage({
+  const page = await newPage({
     viewport: { width: 1200, height: 630 },
     deviceScaleFactor: 1,
   });
@@ -468,5 +348,6 @@ for (const e of entries.filter((x) => x.kind === 'og')) {
   await page.close();
 }
 for (const e of entries.filter((x) => x.kind === 'car')) await carViews(e);
-await browser.close();
+await pages?.close();
 if (reportFile) writeFileSync(reportFile, JSON.stringify(report, null, 2));
+process.exit(0); // (the stages' browser stays open, connected or not)
