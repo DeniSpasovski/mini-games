@@ -52,7 +52,7 @@ const LIP_ROAD_W = 7;
 const CELL = 2;
 /** Pavings are looked up in cells this large (m) when the ground near them is asked for. */
 const LAY_CELL = 64;
-/** The squares (m) an edge point is within WASH_REACH of are listed: most of the ground is in none of them. */
+/** Size (m) of the squares marked as having an edge point within WASH_REACH: most of the ground is in none. */
 const REACH_CELL = 4;
 
 const cellKey = (cx: number, cz: number): number =>
@@ -364,7 +364,10 @@ export class WornEdges {
     );
   }
 
-  /** The nearest open edge point (of the paving `of`) within `r` m (WASH_REACH at most) of (x, z), and the distance to its edge (m). */
+  /**
+   * The nearest open edge point (of the paving `of`) within `r` m of (x, z), and the distance to its edge (m).
+   * `r`: WASH_REACH at most (`reached`).
+   */
   private near(
     x: number,
     z: number,

@@ -100,6 +100,7 @@ export class FarRoads {
 
   private show(mesh: ChunkMesh): void {
     const g = new Group();
+    g.name = 'far-road';
     g.add(chunkMesh(mesh));
     // (as the roads built at load, batched: no shader is compiled for it on the way)
     for (const b of batchStatic(g, { transparent: true, single: true })) {

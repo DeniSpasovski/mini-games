@@ -62,7 +62,7 @@ export class DistanceCull {
       for (let p: Object3D | null = o; p && !hooked; p = p.parent)
         hooked = !!p.userData.beforeRender;
       if (b.isBatchedMesh && b.instanceCount! > 1 && !hooked) {
-        // Per instance (a tile), not the batch (one with a single tile is hidden whole: not looked at again till it shows).
+        // Per instance (a tile), not the batch. (a batch of one tile is hidden as an object: three then skips it)
         for (let i = 0; i < b.instanceCount!; i++) {
           b.getBoundingSphereAt!(b.getGeometryIdAt!(i), s);
           s.applyMatrix4(b.getMatrixAt!(i, at)).applyMatrix4(o.matrixWorld);
