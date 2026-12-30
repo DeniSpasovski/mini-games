@@ -911,8 +911,8 @@ function rearEnd(k: Kit): void {
   rearBumper(k);
   // A reversing lamp each side, let into the bumper's lower face.
   for (const x of [-0.42, 0.42]) {
-    k.trimParts.push(rbox(0.12, 0.052, 0.03, 0.008, x, 0.36, -2.214));
-    k.reverse.push(rbox(0.108, 0.04, 0.014, 0.005, x, 0.36, -2.226));
+    k.trimParts.push(box(0.12, 0.052, 0.03, x, 0.36, -2.214));
+    k.reverse.push(box(0.108, 0.04, 0.014, x, 0.36, -2.226));
   }
   // Diffuser: a floor with strakes on each side of the silencer.
   for (const s of [1, -1])
