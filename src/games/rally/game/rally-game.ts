@@ -1543,8 +1543,9 @@ export class RallyGame {
 
   setPaused(p: boolean): void {
     if (this.paused === p) return;
-    // No pause menu over a finished run: the finish screen's buttons are the only way on.
-    if (p && this.stage.phase === 'finished') return;
+    // No pause menu over a finished run: the finish screen's buttons are the only way on. (Free drive's stage
+    // phase is also 'finished', and it keeps the menu.)
+    if (p && this.stage.phase === 'finished' && !this.freeDrive) return;
     this.paused = p;
     this.input.enabled = !p;
     this.audio.setPaused(p || !this.running);
@@ -1692,7 +1693,12 @@ export class RallyGame {
         saveSettings({ camera: this.rig.mode });
         break;
       case 'restart':
-        if (this.stage.phase === 'finished' && !this.freeDrive)
+        // Input off = the results screen is up: it takes Enter itself (the focused button, else Drive again).
+        if (
+          this.input.enabled &&
+          this.stage.phase === 'finished' &&
+          !this.freeDrive
+        )
           void this.restart();
         break;
       case 'shiftUp':

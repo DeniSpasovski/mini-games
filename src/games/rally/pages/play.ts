@@ -605,7 +605,11 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     }, 1200);
   };
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Enter' && !replayUi.open) hideResults();
+    if (e.code !== 'Enter' || replayUi.open) return;
+    // A focused button on the results takes Enter itself; with none focused, Enter drives again.
+    if (results.classList.contains('hidden')) return;
+    if (results.contains(document.activeElement)) return;
+    results.querySelector<HTMLElement>('[data-a="again"]')!.click();
   });
 
   // --- gamepad: drive whichever overlay is open --------------------------------------------
