@@ -125,7 +125,7 @@ def parts():
 
     for name, mat, t in primitives():
         if name.startswith('Fari_Anteriori_Fendinebbia'):
-            continue  # the fog lamps: rally.py puts brake ducts there
+            continue  # the fog lamps: rally.py puts intakes there
         if mat == 'Car_Paint':
             add('body', open_mouth(t))
         elif mat == 'Glass_Windscreen':
@@ -153,7 +153,10 @@ def parts():
                 for p, lo, hi in pieces(t):
                     add('headbulb' if hi[0] - lo[0] < 0.1 else 'headchrome', p)
             else:
-                add('chrome', t)
+                for q, lo, hi in pieces(t):  # the door handles and the bar on the hatch are black on the rally car
+                    door = min(abs(lo[0]), abs(hi[0])) > 0.74 and 0.84 < lo[1] < 0.95
+                    hatch = hi[2] < -1.75 and lo[1] > 0.89 and hi[0] - lo[0] > 0.4
+                    add('gloss' if door or hatch else 'chrome', q)
         elif mat == 'Seat':
             for p, lo, hi in pieces(t):
                 if (lo[2] + hi[2]) / 2 - SHIFT_Z > -0.55:  # the front seats; the rear bench is stripped out

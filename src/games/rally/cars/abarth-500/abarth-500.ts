@@ -2,9 +2,8 @@ import { deriveSetups } from '../../physics/car-setup';
 import { bodyHull } from '../../physics/hull';
 import type { BrakeSet } from '../../physics/brakes';
 import type { AxleDef } from '../../physics/types';
-import type { BonnetNumber } from '../shared/rally-badge';
 import type { CarDef } from '../shared/types';
-import { abarth500Livery } from './livery';
+import { ABARTH_NAVY, abarth500Livery } from './livery';
 import { profile } from './profile';
 
 /** Wheelbase 2.309 m (the model's; the road car: 2.300 m); transverse engine ahead of the axle: ~61 % in front. */
@@ -65,14 +64,6 @@ const BRAKES: BrakeSet = {
   },
 };
 
-const BONNET_NUMBER: BonnetNumber = {
-  z: 1.04,
-  height: 0.15,
-  color: '#141517',
-  disc: '#f4f2ec',
-  ring: '#141517',
-};
-
 /**
  * Abarth 500 (`abarth_500`) - the road Abarth 500 made into a rally car after the Abarth 500 R3T: 1.4 turbo (180 hp,
  * 300 Nm), 6-speed sequential, plated differential, 1,080 kg. The body is a CC BY model with our rally kit on it
@@ -92,8 +83,8 @@ export const abarth500: CarDef = {
       note: 'body, glass, lamps and front seats (converted, badges removed, repainted), CC BY 4.0',
     },
     {
-      label: '"Ford Fiesta WRC" by kevin (Sketchfab)',
-      url: 'https://sketchfab.com/3d-models/ford-fiesta-wrc-8b3f0c6876c74c0480ca04e698582db3',
+      label: '"Skoda Fabia R5 Rally Car" by SenturyUK (Sketchfab)',
+      url: 'https://sketchfab.com/3d-models/skoda-fabia-r5-rally-car-fe062f0fd05e43a6a32a88a1aa39ef14',
       note: 'wheel rim (converted), CC BY 4.0',
     },
   ],
@@ -197,19 +188,12 @@ export const abarth500: CarDef = {
   },
   model: {
     paints: [
+      { name: 'White, green and red', base: '#efeee9', design: 'own' },
       {
-        name: 'Red and gold',
-        base: '#a8131b',
+        name: 'Blue and yellow',
+        base: ABARTH_NAVY,
         finish: 'metallic',
         design: 'own',
-        bonnetNumber: BONNET_NUMBER,
-      },
-      {
-        name: 'White and red',
-        base: '#eeebe4',
-        finish: 'metallic',
-        design: 'own',
-        bonnetNumber: BONNET_NUMBER,
       },
       { name: 'Pearl white', base: '#eeebe4', finish: 'metallic' },
       { name: 'Racing grey', base: '#7c8288' },
@@ -218,7 +202,7 @@ export const abarth500: CarDef = {
       { name: 'Black', base: '#17181b', finish: 'metallic' },
     ],
     rim: { color: '#e8e8e6', spokes: 14, style: 'spoke', caliper: '#c0141c' },
-    wheelModel: 'fiesta_wheel.glb',
+    wheelModel: 'skoda_rally_wheel.glb',
     glass: { color: 0x2a343c, opacity: 0.4 },
     // The road car's front seats with our harnesses and cage (rally.py).
     cockpit: {
@@ -242,7 +226,7 @@ export const abarth500: CarDef = {
     gltf: {
       file: 'abarth_500.glb',
       credit:
-        'Body: "Fiat 500 Abarth" by attix84work, sketchfab.com/3d-models/fiat-500-abarth-c14dac5368f94dc886dbdd78e0cd9644, CC BY 4.0 (converted, badges removed, rally kit added, repainted); wheel rim: "Ford Fiesta WRC" by kevin, sketchfab.com/3d-models/ford-fiesta-wrc-8b3f0c6876c74c0480ca04e698582db3, CC BY 4.0 (converted)',
+        'Body: "Fiat 500 Abarth" by attix84work, sketchfab.com/3d-models/fiat-500-abarth-c14dac5368f94dc886dbdd78e0cd9644, CC BY 4.0 (converted, badges removed, rally kit added, repainted); wheel rim: "Skoda Fabia R5 Rally Car" by SenturyUK, sketchfab.com/3d-models/skoda-fabia-r5-rally-car-fe062f0fd05e43a6a32a88a1aa39ef14, CC BY 4.0 (converted)',
       autoFit: false,
       atlas: abarth500Livery,
       headBowls: [0.44, 0.66, 0.68, 0.89],

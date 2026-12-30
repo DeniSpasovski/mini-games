@@ -24,12 +24,12 @@ const isRubber = (car: CarDef, [x, y, z]: P): boolean =>
       ([fz, , y1]) => Math.abs(z - shorten(fz)) < 0.05 && y < y1,
     )) ||
   (car.id === 'abarth_500' &&
-    Math.abs(Math.abs(x) - 0.715) < 0.14 &&
+    Math.abs(Math.abs(x) - 0.723) < 0.15 &&
     ABARTH_FLAPS.some(([fz, y1]) => Math.abs(z - fz) < 0.05 && y < y1));
 /** The Abarth's mud flaps (scripts/car-model/abarth-500/rally.py `mud_flaps`): [z, top]. */
 const ABARTH_FLAPS: [number, number][] = [
-  [0.5, 0.31],
-  [-1.8, 0.36],
+  [0.5, 0.34],
+  [-1.8, 0.38],
 ];
 
 /** Body vertices in model space (y = 0 = ground at the standard ride height, z forward). */

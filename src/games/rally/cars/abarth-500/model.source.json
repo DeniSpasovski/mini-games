@@ -41,6 +41,42 @@
         "z": [0.066, 0.42]
       },
       {
+        "$": "the roof's sides and the spoiler's ends: painted from the side, so the roof colour ends in one clean line",
+        "chart": "side",
+        "x": [0.42, 0.8],
+        "y": [1.3, 1.7],
+        "z": [-1.9, 0.15],
+        "minNy": -1.01,
+        "maxNy": 1.01
+      },
+      {
+        "$": "the sills' tops, under the mirrors' patch on the top chart",
+        "chart": "side",
+        "x": [0.76, 0.9],
+        "y": [0.25, 0.4],
+        "z": [-1.0, 0.5],
+        "minNy": -1.01,
+        "maxNy": 1.01
+      },
+      {
+        "$": "the tail's middle, ledges and all, painted whole from behind",
+        "chart": "rear",
+        "x": [0, 0.6],
+        "y": [0.55, 1.29],
+        "z": [-2.05, -1.42],
+        "minNy": -0.6,
+        "maxNy": 1.01
+      },
+      {
+        "$": "the shoulder under the rear side windows: its ledge painted from the side",
+        "chart": "side",
+        "x": [0.6, 0.85],
+        "y": [0.88, 1.22],
+        "z": [-1.9, -0.9],
+        "minNy": -1.01,
+        "maxNy": 1.01
+      },
+      {
         "$": "the front flares and the bumper corners they run into: painted whole from the side",
         "chart": "side",
         "x": [0.55, 0.98],
