@@ -101,6 +101,7 @@ const PART_COLORS = {
   flagblue: '#1d3a9e',
   flagwhite: '#f1f1f1',
   flagred: '#d3202c',
+  redrubber: '#8a2020',
   lamphousing: '#3a3b3e',
   headled: '#fff4d6',
   reverselamp: '#e4e6e8',
