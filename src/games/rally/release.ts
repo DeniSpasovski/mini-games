@@ -20,6 +20,7 @@ export const CARS_LIST: readonly ReleaseEntry[] = [
   { id: 'zastava_rally' },
   { id: 'yugo_rally' },
   { id: 'renault_clio', hideInProd: true },
+  { id: 'abarth_500', hideInProd: true },
   { id: 'bimmer_m3' },
   { id: 'bimmer_gt2' },
   { id: 'fiesta' },
