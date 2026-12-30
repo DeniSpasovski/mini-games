@@ -123,7 +123,7 @@ lens read as dark boxes. An amber indicator that turns into black speckle at nig
 | The model's lamp                                     | Do                                                                                                                                                                                     |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Own nodes with a photo texture                       | `corner`-wrap part, both sides' nodes in `lampSheet`, then `bake-lamp-sheet.py` (colour, emissive and normal rows: use all three, or it reads flat)                                    |
-| Look is all in the texture (reflectors, bulbs, ribs) | `gltf.drop` + `srcParts`, then `glb-src-parts.py` after every `stl-to-glb.mjs`: keeps the source UVs and sheet, names below (`cars/lancer-evo-6/`)                                     |
+| Look is all in the texture (reflectors, bulbs, ribs) | `gltf.drop` + `srcParts`, then `glb-src-parts.py` after every `stl-to-glb.mjs`: keeps the source UVs and sheet, names below (`cars/skoda-rally/`)                                      |
 | Painted into the body texture                        | `uv` rule per lamp, its art cut into a lamp sheet (check the orientation: `corner` u runs from the car's centre outwards, v down)                                                      |
 | Plain shells, no texture                             | stock parts `lenscover`, `headled`, `amber`, `brakecover`, `tailled`; with no housing behind, a `parts.solids` prism (`lamphousing`), or the ground shows through (`cars/bimmer-gt2/`) |
 | Modelled bowls                                       | keep them: `chrome` bowls, `amber` indicator, `lenscover` in front; a flat lamp gets real cups and bulbs from `gltf.lampCups`                                                          |
@@ -162,7 +162,7 @@ Worked example: `cars/fiesta/`.
   primitive), then `wheel-stl-to-glb.mjs --keep --barrel <tyre bore>`. Check with `wheels=1&wcam=FL&body=0`.
 - **Interior**: `interior` + `parts.maxTriangles`, and `model.glass` (tint + opacity), or the windows stay opaque. A model without a
   cockpit is an empty shell, right for opaque glass: look inside before promising one. Reads as one black mass: `interiorgrey`.
-- **Seats that are one open sheet**: closed backs from `srcParts.shells` (`cars/lancer-evo-6/`).
+- **Seats that are one open sheet**: closed backs from `srcParts.shells`.
 - **Holes where the source is double-sided**: name the part `<part>:2s` (`trim:2s`, `interior:2s`); exhaust pipes too. Bonnet vents need a plate
   under them, or the springs show.
 - **Bent badge outline in the grille**: `gltf.points` moves the corners back into line (source coordinates + `offset`). Cut away only what hangs
@@ -175,6 +175,8 @@ Worked example: `cars/fiesta/`.
   pillars and round the wheel wells. Source seats may lack a cushion.
 - **Wider arches**: draw the body's own panels out over the wheel with a smooth field and carry the width on into the bumper corner. A bolted-on
   flare leaves a seam and a hard edge.
+- **Dark dash or sliver on the paint**: often an inner part (door frame, radiator plate) poking 1 mm through, not a gap. Cast a ray at the spot,
+  see which part it hits first, and clip that corner with a `region` rule.
 - **Pale block inside a wheel arch**: a cage foot, floor or bulkhead of a code-built cabin sits in the wheel well; keep them inboard of the wheels.
 - **Parts nobody sees** (mud flaps sunk in the body) cost triangles and pass every test: look from low behind and from the side.
 - **Rebuild from the raw download before reporting**: a scratch script that skips a step leaves the config and the shipped GLB apart.
