@@ -438,7 +438,7 @@ export class TreeLibrary {
     };
     let done = 0;
     // Cache reads (with their impostors' mip chains) / generation run in the workers, in parallel; baking (GPU)
-    // one after another once all are in.
+    // once all are in, each drawn while the one before is read back.
     const results = await Promise.all(
       jobs.map(async ({ def, i }) => {
         const key = cacheKey(def, variantSeed(def, i));
@@ -528,8 +528,9 @@ export class TreeLibrary {
       v.slot = all[shared[k]].slot;
       v.id = id++;
     });
-    endBake();
     TreeLibrary.loading--;
+    // (another load may be reading a picture back)
+    if (!TreeLibrary.loading) endBake();
     await Promise.all(baked);
     if (!TreeLibrary.loading) endTreeWorkers();
     if (allPixels.length) {

@@ -602,7 +602,7 @@ function canopyShade(d: Uint8Array, w: number, h: number) {
  * Push colour into transparent texels so filtering never pulls in black at the card edges: six times over, every empty
  * texel takes the mean of its filled 4-neighbours. After the first pass only the texels beside newly filled ones change.
  */
-export function bleed(d: Uint8Array, w: number, h: number) {
+function bleed(d: Uint8Array, w: number, h: number) {
   const n = w * h;
   // (a rim of empty texels round the card: no neighbour is off the edge)
   const W = w + 2;

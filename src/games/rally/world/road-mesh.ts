@@ -379,7 +379,7 @@ export function buildRoadMesh(world: World): Group {
   return r.value;
 }
 
-/** The road network's geometry on its way from a worker (`TerrainJobs.network`); null = it could not make it. */
+/** What the terrain worker makes for the road mesh (`TerrainJobs`), on its way; null = it could not make it. */
 export interface NetFromWorker {
   network: Promise<NetGeometry<PackedGeometry> | null>;
   /** (undefined: the map has none a worker can build) */

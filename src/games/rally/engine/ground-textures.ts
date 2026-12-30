@@ -283,8 +283,11 @@ function loadArray(
     return canvas.getContext('2d', { willReadFrequently: true });
   };
   const layerBytes = size * size * channels;
-  const texels = async (url: string): Promise<Uint8Array | undefined> => {
-    const made = await groundTile({ url, size, channels });
+  const texels = async (
+    url: string,
+    worker: boolean,
+  ): Promise<Uint8Array | undefined> => {
+    const made = worker && (await groundTile({ url, size, channels }));
     if (made) return made;
     const img = new Image();
     img.src = url;
@@ -292,9 +295,15 @@ function loadArray(
     return groundPixels(img, { size, channels }, here);
   };
   // One upload once every layer asked for has decoded.
-  const load = (layers: number[], from = urls): Promise<unknown> =>
+  const load = (
+    layers: number[],
+    from = urls,
+    worker = true,
+  ): Promise<unknown> =>
     Promise.all(
-      layers.map(async (layer) => [await texels(from[layer]), layer] as const),
+      layers.map(
+        async (layer) => [await texels(from[layer], worker), layer] as const,
+      ),
     ).then(
       (made) => {
         for (const [px, layer] of made)
@@ -314,7 +323,8 @@ function loadArray(
     steps.push(urls);
     decoding.push(
       steps.reduce<Promise<unknown>>(
-        (done, from) => done.then(() => load([first], from)),
+        // (one picture at a time: here, sooner than a worker has started)
+        (done, from) => done.then(() => load([first], from, false)),
         Promise.resolve(),
       ),
     );
