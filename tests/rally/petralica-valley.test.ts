@@ -205,6 +205,53 @@ describe('petralica: from the village to the motorway bridge', () => {
     }
   });
 
+  test('the garden beds are planted from end to end, no fence through them', () => {
+    const maize = petralicaMap.scatter.find((r) => r.within)!.within!;
+    // (the first is the one by the street, laid by hand)
+    const beds = petralicaMap.terrain.tilled!.slice(1);
+    expect(beds.length).toBe(maize.length - 1);
+    expect(beds.length).toBeGreaterThan(30);
+    const lines = [...STREET_FENCES, ...FENCES].flatMap((f) => [
+      ...turnsOf(f).map(({ a, b }) => [a, b]),
+      ...onwardOf(f),
+    ]);
+    const cs = world.scatter.chunkSize;
+    for (const bed of beds) {
+      const [ax, az, bx, bz, cx, cz] = bed;
+      const [mx, mz] = [(ax + cx) / 2, (az + cz) / 2];
+      const [long, deep] = [
+        Math.hypot(bx - ax, bz - az),
+        Math.hypot(cx - bx, cz - bz),
+      ];
+      const plants = [-1, 0, 1]
+        .flatMap((i) =>
+          [-1, 0, 1].flatMap((j) => [
+            ...world.scatter.chunk(
+              Math.floor(mx / cs) + i,
+              Math.floor(mz / cs) + j,
+            ).instances,
+          ]),
+        )
+        .filter(
+          (p) => p.asset === 'corn_row' && Math.hypot(p.x - mx, p.z - mz) < 9,
+        );
+      const rows = Math.floor((deep - 0.8) / 0.9);
+      expect(plants.length).toBeGreaterThanOrEqual(
+        Math.floor(long / 3) * rows * 0.6,
+      );
+      for (const line of lines)
+        for (let i = -4; i <= 4; i++)
+          for (const j of [-0.5, 0, 0.5])
+            expect(
+              offLine(
+                line,
+                mx + ((bx - ax) * i) / 8 + (cx - bx) * j,
+                mz + ((bz - az) * i) / 8 + (cz - bz) * j,
+              ),
+            ).toBeGreaterThan(0.5);
+    }
+  });
+
   test('the bridge’s railings stand on its kerbs, past the guard rail', () => {
     expect(RAILING.off).toBeLessThan(KERB.out);
     expect(KERB.out).toBeGreaterThan(DECK_OVERHANG);

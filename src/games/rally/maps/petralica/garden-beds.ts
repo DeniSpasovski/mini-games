@@ -1,16 +1,19 @@
 import { hash3 } from '../../../../shared/rng';
 import type { BuildingDef, PathDef } from '../shared/types';
 import {
+  FENCES as START_FENCES,
   GREEN,
   HOUSES,
   LOT,
   nearPolygon,
   offLine,
+  onwardOf,
   REPLACED,
   TUNNELS,
+  turnsOf,
   YARD,
 } from './ginovci/layout';
-import { BEDS, beside, MAIZE, MAIZE_SOIL } from './valley/layout';
+import { BEDS, beside, FENCES, MAIZE, MAIZE_SOIL } from './valley/layout';
 
 /**
  * The villages' maize beds: dug rectangles beside every third house or so, where its plot has the room, their rows across
@@ -31,13 +34,23 @@ const SHARE = 0.4;
 const WALLS = 1.6;
 const STAGE = 7.5;
 const PATHS = 2.8;
-/** A row's clump is 3 m long: its middle stays this far inside the bed, along the rows and across them (m). */
-const INSET: P = [1.7, 0.5];
+const FENCE = 0.6;
+/** The maize's lattice (m): a clump is 3 m of a row, its middle this far inside the bed, along the rows and across. */
+export const CLUMPS: P = [3, 0.9];
+const INSET: P = [1.4, 0.4];
 
 const at = (x: number, z: number, u: number, v: number): P => [
   x + u * C - v * S,
   z + u * S + v * C,
 ];
+/** The nearest point with a clump of the lattice in its middle: a bed there is planted evenly from end to end. */
+const onLattice = (x: number, z: number): P =>
+  at(
+    0,
+    0,
+    Math.round((x * C + z * S) / CLUMPS[0]) * CLUMPS[0],
+    Math.round((z * C - x * S) / CLUMPS[1]) * CLUMPS[1],
+  );
 const rect = (x: number, z: number, u: number, v: number): P[] => [
   at(x, z, -u, -v),
   at(x, z, u, -v),
@@ -65,6 +78,12 @@ export function gardenBeds(
       ]),
       clear: p.width / 2 + PATHS,
     })),
+    // (the fences' sides, back along the plots)
+    ...[...START_FENCES, ...FENCES].flatMap((run) =>
+      [...turnsOf(run).map(({ a, b }) => [a, b]), ...onwardOf(run)].map(
+        (line) => ({ line, clear: FENCE }),
+      ),
+    ),
   ];
   const beds: P[][] = [
     MAIZE_SOIL,
@@ -96,7 +115,10 @@ export function gardenBeds(
     for (let k = 0; k < 4; k++) {
       const a = h.angle + ((turn + k) * Math.PI) / 2;
       const off = (((turn + k) % 2 ? h.d : h.w) + 2 * Math.max(u, v)) / 2 + 2;
-      const [x, z] = [h.x + Math.cos(a) * off, h.z + Math.sin(a) * off];
+      const [x, z] = onLattice(
+        h.x + Math.cos(a) * off,
+        h.z + Math.sin(a) * off,
+      );
       const free = [-1, -0.5, 0, 0.5, 1].every((i) =>
         [-1, 0, 1].every((j) => {
           const [px, pz] = at(x, z, i * u, j * v);

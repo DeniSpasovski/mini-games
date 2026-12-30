@@ -32,7 +32,7 @@ import {
   valleyPads,
   WORKS_COVER,
 } from './valley/layout';
-import { gardenBeds, ROWS_ANGLE } from './garden-beds';
+import { CLUMPS, gardenBeds, ROWS_ANGLE } from './garden-beds';
 import { Landcover } from '../../world/real-data';
 import { withProfile } from '../../world/v2/profiles';
 import type { NetworkData, NetworkPatch } from '../../world/v2/types';
@@ -519,7 +519,7 @@ export const petralicaMap: MapDef = {
       season: ['summer'],
       density: 0,
       within: beds.maize,
-      rows: { spacing: 3, rowSpacing: 0.9, face: true },
+      rows: { spacing: CLUMPS[0], rowSpacing: CLUMPS[1], face: true },
       scale: [0.9, 1.05],
     },
     // The maize strips of the fields, within sight of the road.

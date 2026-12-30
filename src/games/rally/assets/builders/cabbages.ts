@@ -15,6 +15,7 @@ const GAP = 0.5;
 /** Leaves round a plant and points along / across each, per level. */
 const LEVELS = [
   { outer: 8, inner: 5, along: 4, across: 4 },
+  { outer: 8, inner: 5, along: 3, across: 2 },
   { outer: 6, inner: 3, along: 2, across: 2 },
   { outer: 4, inner: 0, along: 2, across: 1 },
 ];

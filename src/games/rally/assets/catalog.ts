@@ -390,6 +390,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
       'A 3 m row of head cabbages for a kitchen garden, laid end to end. Drive-through.',
     variants: 3,
     lods: [
+      { maxDistance: 7, castShadow: true },
       { maxDistance: 22, castShadow: true },
       { maxDistance: 60, castShadow: false },
       { maxDistance: 160, castShadow: false },

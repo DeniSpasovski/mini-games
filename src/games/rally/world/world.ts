@@ -653,10 +653,11 @@ export class World implements GroundProvider {
             )))
       )
         continue;
-      // No crowd standing in a house (a crowd spot in a village).
+      // No crowd standing in a house or trampling a dug garden bed (a crowd spot in a village).
       if (
         PEOPLE_ASSETS.includes(inst.asset) &&
-        this.buildings.contains(inst.x, inst.z, 0.5)
+        (this.buildings.contains(inst.x, inst.z, 0.5) ||
+          this.gen.tilledAt(inst.x, inst.z))
       )
         continue;
       // No crowd standing on another carriageway / parkway lane beside the stage road.
