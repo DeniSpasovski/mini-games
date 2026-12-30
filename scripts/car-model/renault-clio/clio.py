@@ -5,7 +5,7 @@ the road, +z the nose, z = 0 at the front axle.
     shell  "Renault Clio Wiilliams" (sketchfab 7bf1d649376f4fe59e1e2a61a1cff95e): body, glass, black trim, lamps
     cabin  "Citroen Saxo race" (sketchfab 4b5c440854be4053af333c2d47be0124): stripped tub with its cage, seats, dash, belts
 
-Neither model's origin is confirmed: keep the files and anything built from them out of pushes.
+Neither model's origin is confirmed: the source files stay out of the repository, and the car stays a hidden test car until it is.
 """
 
 import os
@@ -16,7 +16,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, '..')]
+sys.path[:0] = [os.path.join(HERE, '..'), os.path.join(HERE, '..', 'yugo-rally')]
 from gltfio import load_glb, primitives  # noqa: E402
 
 SHELL = 'sources/cars/renault-clio/clio/model.glb'
@@ -133,6 +133,80 @@ def filled(body, cy, end):
     return np.concatenate(out)
 
 
+def unstripped(body):
+    """The sides without the seat of their rubbing strips: drawn flat between the paint under and over it."""
+    from shell import Heights
+
+    v = body.copy().reshape(-1, 3)
+    c = body.mean(1)
+    side = Heights(body[(c[:, 0] > 0.6) & (c[:, 1] < 0.7)], 2, 1, 0, (-2.4, 0.3), (-0.3, 0.7))
+    x, y, z = v.T
+    low, high = 0.4435 - 0.0246 * (z + 1.2), 0.4925 - 0.0292 * (z + 1.2)
+    seat = (np.abs(x) > 0.7) & (z < -0.36) & (z > -2.3) & (y > low) & (y < high)
+    at = np.clip(z[seat], -1.64, -0.4)  # not in the door's gaps
+    at = np.where(z[seat] < -1.65, np.minimum(z[seat], -1.67), at)
+    a, b = side(at, low[seat] - 0.001), side(at, high[seat] + 0.001)
+    flat = a + (b - a) * (y[seat] - low[seat]) / (high[seat] - low[seat])
+    deep = flat - np.abs(x[seat])
+    v[seat, 0] = np.sign(x[seat]) * (flat - np.where(deep > 0.0055, deep - 0.0046, 0))  # the door's turned-in edges stay so
+    return v.reshape(-1, 3, 3)
+
+
+def halved(tris, size, there):
+    """A finer mesh where `there` says so of an edge's middle. Neighbours split a shared edge alike: no pinholes, and nothing changes elsewhere."""
+    for _ in range(12):
+        a, b = tris, np.roll(tris, -1, 1)
+        mid = (a + b) / 2
+        cut_it = (np.linalg.norm(a - b, axis=2) > size) & there(mid.reshape(-1, 3)).reshape(-1, 3)
+        if not cut_it.any():
+            break
+        n, out = cut_it.sum(1), [tris[~cut_it.any(1)]]
+        full = n == 3
+        t, m = tris[full], mid[full]
+        out += [np.stack(q, 1) for q in ((t[:, 0], m[:, 0], m[:, 2]), (m[:, 0], t[:, 1], m[:, 1]), (m[:, 2], m[:, 1], t[:, 2]), (m[:, 0], m[:, 1], m[:, 2]))]
+        for i in range(3):  # turned so that the one edge to split, or the one to leave, comes first
+            r = lambda x, i=i: np.roll(x, -i, 1)  # noqa: E731
+            one, two = (n == 1) & cut_it[:, i], (n == 2) & ~cut_it[:, i]
+            t, m = r(tris[one]), r(mid[one])
+            out += [np.stack(q, 1) for q in ((t[:, 0], m[:, 0], t[:, 2]), (m[:, 0], t[:, 1], t[:, 2]))]
+            t, m = r(tris[two]), r(mid[two])
+            out += [np.stack(q, 1) for q in ((t[:, 0], t[:, 1], m[:, 1]), (t[:, 0], m[:, 1], m[:, 2]), (m[:, 2], m[:, 1], t[:, 2]))]
+        tris = np.concatenate(out)
+    return tris
+
+
+def eased(body):
+    """The bonnet's bulge with rounded folds: the model's are single hard edges that end in torn corners."""
+    from scipy.ndimage import gaussian_filter
+    from scipy.interpolate import RegularGridInterpolator
+    from shell import Heights
+
+    # the bonnet on its own, all of it: a finer mesh in its middle alone would leave pinholes along its border
+    lids, rest = [], []
+    for p in pieces(body, 3e-4):
+        lo, hi = p.reshape(-1, 3).min(0), p.reshape(-1, 3).max(0)
+        (lids if hi[2] > 0.5 and lo[2] < -0.3 and hi[1] < 0.95 and lo[1] > 0.5 else rest).append(p)
+    rest = np.concatenate(rest)
+    c = body.mean(1)
+    lid = body[(c[:, 1] > 0.62) & (c[:, 2] > -0.45) & (np.abs(c[:, 0]) < 0.72)]
+    x, z = np.arange(-0.62, 0.6201, 0.004), np.arange(-0.3, 0.5601, 0.004)
+    raw = Heights(lid, 0, 2, 1, (-0.64, -0.32), (0.64, 0.58))(*(g.ravel() for g in np.meshgrid(x, z, indexing='ij'))).reshape(len(x), len(z))
+    soft = RegularGridInterpolator((x, z), gaussian_filter(raw, 3.2, mode='nearest') - raw, bounds_error=False, fill_value=0)
+    body = halved(np.concatenate(lids), 0.015, lambda m: (np.abs(m[:, 0]) < 0.57) & (m[:, 2] > -0.26) & (m[:, 2] < 0.54) & (m[:, 1] > 0.66))
+    v = body.reshape(-1, 3)
+    n = np.cross(body[:, 1] - body[:, 0], body[:, 2] - body[:, 0])
+    up = np.repeat(np.abs(n[:, 1]) > 0.3 * np.linalg.norm(n, axis=1), 3)
+    way = lambda a, r: np.clip(a / r, 0, 1)  # noqa: E731
+    beside = np.maximum(way(v[:, 0] - 0.035, 0.02), way(-0.35 - v[:, 0], 0.02))  # not the scoop's mouth, further back
+    w = way(0.56 - np.abs(v[:, 0]), 0.05) * np.maximum(way(v[:, 2] + 0.01, 0.05), way(v[:, 2] + 0.24, 0.05) * beside) * way(0.525 - v[:, 2], 0.04) * way(v[:, 1] - 0.665, 0.02)
+    top = np.abs(v[:, 1] - RegularGridInterpolator((x, z), raw, bounds_error=False, fill_value=-1)(v[:, [0, 2]])) < 0.006
+    # a corner that several triangles share moves in all of them or in none, or the paint cracks open
+    _, same = np.unique(np.round(v, 5), axis=0, return_inverse=True)
+    lift = np.bincount(same.ravel(), weights=up & top) > 0
+    v[:, 1] += np.where(lift[same.ravel()], w * soft(v[:, [0, 2]]), 0)
+    return np.concatenate([rest, body])
+
+
 def unfinned(tris):
     """Without the small slivers of the road car's arch liners, which would stand up through the flares."""
     def fin(p):
@@ -153,7 +227,7 @@ def shell():
     """The road car's parts by name: body, plate, trim, glass, lens, under, exhaust."""
     src = {k: place(v) for k, v in load(SHELL).items()}
     out = {
-        'body': lifted(filled(src['Carroserie'], 0.589, 1), 0.677, -1, 0.62, 0.75),
+        'body': eased(unstripped(lifted(filled(src['Carroserie'], 0.589, 1), 0.677, -1, 0.62, 0.75))),
         'glass': src['Vitres'],
         'lens': src['Phares_AV'],
         'tail_lens': src['Phares'][src['Phares'][..., 2].max(1) < -2.5],

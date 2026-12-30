@@ -41,11 +41,12 @@ SEAL, EDGE = 0.04, 0.5  # shades of the rubber round a lamp and of its glass's o
 # Outlines on the car's left, x and y, off the photo as it lies on the shell.
 MAIN = [(0.407, 0.547), (0.4075, 0.58), (0.4105, 0.605), (0.416, 0.622), (0.425, 0.6345), (0.441, 0.6415), (0.48, 0.6432), (0.56, 0.6468), (0.629, 0.6507), (0.6355, 0.62), (0.643, 0.584), (0.6485, 0.547)]
 CORNER = [(0.6525, 0.546), (0.7165, 0.546), (0.7135, 0.575), (0.707, 0.603), (0.697, 0.63), (0.6855, 0.6535), (0.633, 0.6525), (0.6395, 0.617), (0.647, 0.58)]
-TAIL = [(0.6705, 0.6165), (0.7535, 0.6165), (0.7475, 0.696), (0.671, 0.698)]
+TAIL = [(0.6705, 0.6165), (0.7415, 0.6165), (0.7355, 0.696), (0.671, 0.698)]
 RETRO = [(0.5735, 0.6145), (0.6655, 0.6155), (0.6645, 0.6975), (0.577, 0.6972)]
 FOG = [(0.482, 0.613), (0.568, 0.6142), (0.572, 0.6962), (0.553, 0.6962), (0.541, 0.6925), (0.521, 0.673), (0.501, 0.647), (0.489, 0.628)]
 REVERSE = [(0.4785, 0.558), (0.567, 0.558), (0.5695, 0.6025), (0.4795, 0.6025)]
-TURN = [(0.584, 0.558), (0.7565, 0.558), (0.756, 0.6025), (0.584, 0.6025)]
+TURN = [(0.584, 0.558), (0.7455, 0.558), (0.743, 0.6025), (0.584, 0.6025)]
+SIDE = [(0.7505, 0.54), (0.7385, 0.712)]  # outside this line the tail lamp runs forward along the car's side: a plain moulding (maxi_kit.lamp_side)
 
 
 def grid(p):
@@ -87,6 +88,8 @@ class Lens:
         if self.outline.geom_type != 'Polygon':
             self.outline = max(self.outline.geoms, key=lambda g: g.area)
         self.outline = Polygon(self.outline.exterior).simplify(2e-4).intersection(shapely_box(0, 0.541 if front > 0 else 0, 1, 1))  # (the kit's strip runs below)
+        if front < 0:
+            self.outline = self.outline.intersection(Polygon([(0, 0), (SIDE[0][0], 0), *SIDE, (SIDE[1][0], 1), (0, 1)]))
         gx, gy = np.meshgrid(xs, ys)
         self.mid, self.half = (lo + hi)[:2] / 2, (hi - lo)[:2] / 2
         inner = ~np.isnan(z) & contains_xy(self.outline.buffer(-0.006), gx, gy)

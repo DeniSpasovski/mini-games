@@ -29,7 +29,23 @@ CONFIG = 'src/games/rally/cars/renault-clio/model.source.json'
 
 
 def inside(tris, skin):
-    """The cabin's triangles that stay within the shell."""
+    """The cabin's part within the shell: triangles across the border are cut ever smaller, or its panels end in shards."""
+    kept = []
+    for step in range(4):
+        ok = fits(tris, skin)
+        kept.append(tris[ok])
+        rest = tris[~ok]
+        cross = np.array([fits(np.repeat(rest[:, i : i + 1], 3, 1), skin) for i in range(3)]).any(0) if len(rest) else np.zeros(0, bool)
+        rest = rest[cross]
+        if step == 3 or not len(rest):
+            break
+        a, b, c = np.moveaxis(rest, 1, 0)
+        ab, bc, ca = (a + b) / 2, (b + c) / 2, (c + a) / 2
+        tris = np.concatenate([np.stack(q, 1) for q in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))])
+    return np.concatenate(kept)
+
+
+def fits(tris, skin):
     c = tris.mean(1)
     x = np.abs(c[:, 0])
     out = (c[:, 2] < -2.93) | (c[:, 2] > -0.2)
@@ -39,10 +55,11 @@ def inside(tris, skin):
     out |= ((v[:, 1] > 0.3) & (np.abs(v[:, 0]) > skin.x(v[:, 2], v[:, 1]) - margin)).reshape(-1, 3).any(1)
     out |= ((v[:, 1] > 0.75) & (v[:, 1] > skin.y(v[:, 0], v[:, 2]) - 0.012)).reshape(-1, 3).any(1)
     out |= x > 0.775
+    out |= ((v[:, 2] < -2.62) & (v[:, 1] < 1.1)).reshape(-1, 3).any(1)  # the kit's bulkhead ends it there
     in_well = (np.hypot(v[:, 2] - maxi_kit.AXLE_R, v[:, 1] - maxi_kit.HUB_Y) < maxi_kit.R_ARCH + 0.06) & (np.abs(v[:, 0]) > 0.44)
     out |= in_well.reshape(-1, 3).any(1)  # the tub's own arches and struts would show round the wheel
     out |= tris[..., 1].min(1) < 0.175  # nothing under the floor
-    return tris[~out]
+    return ~out
 
 
 def build():
@@ -52,7 +69,7 @@ def build():
     # the hatch's own glass frame (it runs 65 mm inside the hatch's edge) and what the kit covers keep their edges
     frame = lambda y: np.interp(y, [0.8, 0.86, 0.95, 1.07, 1.16, 1.25], [-2.44, -2.8, -2.735, -2.637, -2.557, -2.48])  # noqa: E731
     shut, dark = gaps.darkened(src['body'], src['lens'], skip=lambda p: ((p[:, 2] < frame(p[:, 1])) & (np.abs(p[:, 0]) < 0.6)) | (p[:, 1] < 0.24))
-    cut_away = lambda t: maxi_kit.without_rear_bumper(maxi_kit.without_bumper(maxi_kit.opened(t)))  # noqa: E731
+    cut_away = lambda t, inset=0.005: maxi_kit.without_rear_bumper(maxi_kit.without_bumper(maxi_kit.opened(t, inset)))  # noqa: E731
     body = cut_away(shut)
     trim = maxi_kit.without_rear_bumper(maxi_kit.without_bumper(maxi_kit.opened(src['trim'])))
     c = trim.mean(1)
@@ -62,7 +79,7 @@ def build():
     out = {
         'body': [body, maxi_kit.without_rear_bumper(src['plate'])],
         'glass': [src['glass']],
-        'trim': [trim, under, cut_away(dark)],
+        'trim': [trim, under, maxi_kit.sunk(cut_away(dark, 0.0005))],
         'gloss': [src['exhaust'][src['exhaust'][..., 2].min(1) > -2.85]],  # its end is the kit's wider pipe
         'interior': [maxi_kit.lining(body)],
     }
