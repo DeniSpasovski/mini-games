@@ -47,7 +47,7 @@ import {
   renderGroup,
 } from 'three/tsl';
 import { SKY_LUT_H, SKY_LUT_W } from '../atmosphere';
-import type { F, V2, V3, V4 } from './world';
+import { skyGap, type F, type V2, type V3, type V4 } from './world';
 
 /**
  * The sky dome for `WebGPURenderer`: three's `SkyNode` (examples/jsm/objects/SkyMesh.js, MIT) with what `patchSky`
@@ -675,13 +675,20 @@ export function skyMaterial(src: ShaderMaterial): NodeMaterial {
       });
     });
     const overcast = vec4u('skyOvercast');
+    const gaps = num('skyGaps');
+    const open = float(0).toVar();
+    If(gaps.greaterThan(0), () => {
+      open.assign(skyGap(dir as unknown as V3, pixelAngle).mul(gaps));
+    });
     out.assign(
       mix(
         out,
         overcast.rgb
           .mul(max(dir.y, 0).mul(0.5).add(0.5))
-          .mul(deckClouds(dir as unknown as V3, time)),
-        overcast.a,
+          .mul(deckClouds(dir as unknown as V3, time))
+          // (the thin edge of a gap glows)
+          .mul(open.mul(float(1).sub(open)).mul(1.6).add(1)),
+        overcast.a.mul(float(1).sub(open)),
       ),
     );
     out.mulAssign(num('skyGain'));

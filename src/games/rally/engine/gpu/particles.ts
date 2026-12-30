@@ -234,7 +234,8 @@ export class GpuParticles implements Particles {
       ).add(0.5);
       // This particle's puff in the 2 x 2 atlas (each cell fades to 0 at its border).
       const dens = puffs.sample(vCell.add(clamp(pc, 0, 1).mul(0.5))).a.toVar();
-      const a = dens.mul(vAlpha).toVar();
+      // (over 1 = water: a solid core with a crisp edge)
+      const a = min(dens.mul(vAlpha), 1).toVar();
       // Soft edge on the floor: this pixel's height above it on the camera-facing sprite.
       a.mulAssign(
         smoothstep(

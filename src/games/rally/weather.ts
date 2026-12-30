@@ -40,6 +40,12 @@ export interface WeatherLook {
   deck: number;
   /** Direct sun left under the clouds (x the map's sun). */
   sun: number;
+  /**
+   * Gaps in the clouds: patches of sun drifting over the land, the sky open above them. `sun` = the share of the map's
+   * sun in one, `level` = how much land they take (0.34 ~10 %, 0.37 ~15 %, 0.42 ~30 %), `far` = only from ~350 m on, never
+   * on the car. Null = none.
+   */
+  gaps: { sun: number; level: number; far: boolean } | null;
   /** How far the camera opens up by day (x the map's exposure): heavy rain is dark, a photo of it is not. */
   camera: number;
   /** Visibility (m) in the air (null = the map's own haze). */
@@ -74,6 +80,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: null,
     deck: 0,
     sun: 1,
+    gaps: null,
     camera: 1,
     visibility: null,
     wet: 0,
@@ -88,7 +95,8 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: 0.9,
     deck: 1.6,
     sun: 0.3,
-    camera: 1.21,
+    gaps: { sun: 0.8, level: 0.42, far: false },
+    camera: 1.5,
     visibility: 6000,
     wet: 0,
     rain: 0,
@@ -103,7 +111,8 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     deck: 1.05,
     // (a dark deck about to break: clearly darker than the overcast)
     sun: 0.1,
-    camera: 1.27,
+    gaps: { sun: 0.8, level: 0.37, far: true },
+    camera: 1.95,
     visibility: 2500,
     wet: 0,
     rain: 0,
@@ -117,6 +126,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: 1,
     deck: 1.2,
     sun: 0.2,
+    gaps: { sun: 0.45, level: 0.34, far: true },
     camera: 1.24,
     visibility: 2000,
     wet: 0.7,
@@ -131,6 +141,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: 1,
     deck: 0.9,
     sun: 0,
+    gaps: null,
     camera: 2.3,
     visibility: 250,
     wet: 1,
@@ -145,6 +156,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: 0.6,
     deck: 0,
     sun: 0.7,
+    gaps: null,
     camera: 1.09,
     visibility: 4000,
     wet: 0.6,
@@ -159,6 +171,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: null,
     deck: 0,
     sun: 1,
+    gaps: null,
     camera: 1,
     visibility: null,
     wet: 0,

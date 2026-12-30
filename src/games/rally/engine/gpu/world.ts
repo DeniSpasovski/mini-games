@@ -115,6 +115,7 @@ export const ws = {
   time: f('wsTime'),
   sunDir: v3('wsSunDir'),
   cloud: v4('wsCloud'),
+  sunGaps: v3('wsSunGaps'),
   wind: v4('wsWind'),
   /** The car the sitting crowd follows: x / z, on, how far it is seen from. */
   watch: v4('wsWatch'),
@@ -245,8 +246,8 @@ export function syncWorldTextures(): boolean {
 }
 export const worldMaps = maps;
 
-const lod = (t: (typeof maps)['macro'], uv: V2, level: number): V4 =>
-  t.sample(uv).level(float(level)) as unknown as V4;
+const lod = (t: (typeof maps)['macro'], uv: V2, level: number | F): V4 =>
+  t.sample(uv).level(float(level as number)) as unknown as V4;
 
 /**
  * The ground one pixel covers (m, world xz: right, then down). The maps of crowns and noise are read as blurred as that
@@ -290,7 +291,13 @@ export const terrainLight = Fn(([wp]: [V3]) => {
   inputs: [{ name: 'wp', type: 'vec3' }],
 });
 
-/** Sun visibility under the clouds, 1 = clear. */
+/** How open a cloud deck is where its noise is `n`, for ground `far` m from the camera (`GAP_GLSL`). */
+const deckGap = (n: F, far: F) =>
+  float(1)
+    .sub(smoothstep(ws.sunGaps.y.sub(0.06), ws.sunGaps.y.add(0.04), n))
+    .mul(smoothstep(ws.sunGaps.z, ws.sunGaps.z.add(450), far));
+
+/** Sun visibility under the clouds, 1 = clear; over 1 where a gap in a deck lets the full sun through. */
 export const cloudShadow = Fn(([wp]: [V3]) => {
   const p = wp.xz
     .add(ws.sunDir.xz.div(max(ws.sunDir.y, 0.2)).mul(ws.cloud.w))
@@ -300,8 +307,33 @@ export const cloudShadow = Fn(([wp]: [V3]) => {
     .r.mul(0.7)
     .add(lod(maps.macro, p.mul(ws.cloud.z).mul(3.7).add(0.37), 0).r.mul(0.3));
   const t = float(0.72).sub(ws.cloud.y.mul(0.4));
-  return float(1).sub(ws.cloud.x.mul(smoothstep(t.sub(0.05), t.add(0.07), n)));
+  const sun = float(1).sub(
+    ws.cloud.x.mul(smoothstep(t.sub(0.05), t.add(0.07), n)),
+  );
+  const gap = deckGap(n, length(wp.xz.sub(cameraPosition.xz)));
+  return mix(sun, ws.sunGaps.x, gap.mul(step(1e-4, ws.sunGaps.x)));
 });
+
+/** The sky dome's side of the gaps (`SKY_GAP` in engine/world-shading.ts). `pixel` = the angle of a pixel (the sky is far). */
+export const skyGap = (dir: V3, pixel: F): F => {
+  const dy = max(dir.y, 0.02).toVar();
+  const reach = dir.xz.div(dy).mul(ws.cloud.w).toVar();
+  const p = cameraPosition.xz
+    .add(reach)
+    .sub(ws.wind.xy.mul(ws.time))
+    .mul(ws.cloud.z)
+    .toVar();
+  const level = log2(
+    max(pixel.mul(ws.cloud.w).mul(ws.cloud.z).mul(256).div(dy.mul(dy)), 1),
+  ).toVar();
+  const n = lod(maps.macro, p, level)
+    .r.mul(0.7)
+    .add(lod(maps.macro, p.mul(3.7).add(0.37), level.add(1.89)).r.mul(0.3));
+  const sun = ws.sunDir.xz.div(max(ws.sunDir.y, 0.2)).mul(ws.cloud.w);
+  return deckGap(n, length(reach.sub(sun))).mul(
+    smoothstep(0.05, 0.2, dir.y),
+  ) as unknown as F;
+};
 
 /** Where the finer canopy window counts: its uv and weight (0 = not here). */
 const localWindow = (xz: V2) => {

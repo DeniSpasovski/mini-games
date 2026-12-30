@@ -13,8 +13,10 @@ import {
   abs,
   Break,
   clamp,
+  dot,
   float,
   Fn,
+  fract,
   If,
   int,
   length,
@@ -23,6 +25,7 @@ import {
   max,
   min,
   mix,
+  screenCoordinate,
   screenUV,
   smoothstep,
   sqrt,
@@ -48,9 +51,8 @@ import type { F, V2, V3, V4 } from './world';
 /** The kept picture: the same size on every screen (a road's reflection is never sharp), so nothing is bound anew. */
 const WIDTH = 960;
 const HEIGHT = 540;
-/** Steps along the mirrored ray (a puddle's: finer), halvings of the one that hit, and how far the ray goes (m). */
-const STEPS = 20;
-const FINE_STEPS = 32;
+/** Steps along the mirrored ray, halvings of the one that hit, and how far the ray goes (m). */
+const STEPS = 32;
 const REFINE = 4;
 const REACH = 160;
 /** Brightest light kept: one lamp's core would sparkle in every ripple. */
@@ -146,7 +148,7 @@ export const mirrored = (from: V3, dir: V3, blur: number, soft = false): V4 => {
           0,
         );
         const end = min(min(room.x, room.y), 1).toVar();
-        const step = end.div(soft ? STEPS : FINE_STEPS).toVar();
+        const step = end.div(STEPS).toVar();
         if (soft) {
           // (as wide as the steps are apart, or the gaps between them show)
           const least = log2(
@@ -157,7 +159,14 @@ export const mirrored = (from: V3, dir: V3, blur: number, soft = false): V4 => {
           const left = float(1).toVar();
           const sure = float(0).toVar();
           const sum = vec3(0).toVar();
-          const k = step.mul(0.5).toVar();
+          // Each pixel starts at its own place in the first step: from a common start, a thin thing overhead (the start arch)
+          // is hit from one row of the road and missed from the next, and bands lie across it.
+          const start = fract(
+            fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(
+              52.9829189,
+            ),
+          );
+          const k = step.mul(start).toVar();
           const before = s.z.toVar();
           Loop(STEPS, () => {
             // (all of it seen: what lies further back is hidden)
@@ -205,7 +214,7 @@ export const mirrored = (from: V3, dir: V3, blur: number, soft = false): V4 => {
         const k = step.toVar();
         const hit = float(0).toVar();
         const before = s.z.toVar();
-        Loop(FINE_STEPS, () => {
+        Loop(STEPS, () => {
           const q = at(k as unknown as F).toVar();
           const behind = q.z.sub(depth(q.xy as unknown as V2)).toVar();
           // Behind what is seen there, and not further than this step went or the thing is thick.

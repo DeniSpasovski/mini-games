@@ -71,6 +71,16 @@ describe('weather picker', () => {
         expect(shown('rain_heavy')).toBeGreaterThan(shown(w));
   });
 
+  test('sun gaps only under a deck that keeps some sun, brighter than it', () => {
+    for (const w of WEATHERS) {
+      const { gaps, sun, deck } = WEATHER_LOOKS[w];
+      if (!gaps) continue;
+      expect(deck).toBeGreaterThan(0);
+      expect(sun).toBeGreaterThan(0);
+      expect(gaps.sun).toBeGreaterThan(sun);
+    }
+  });
+
   test('tyres throw hardly any spray below 50 km/h, twice as much for 28 % more speed', () => {
     const at = (kmh: number) => sprayShare(kmh / 3.6);
     expect(at(20)).toBe(0);

@@ -83,6 +83,8 @@ export const worldUniforms = {
   wsSunDir: { value: new Vector3(0, 1, 0) },
   /** x strength (0 = off), y coverage 0..1, z noise frequency (1/m), w cloud layer height above the ground (m). */
   wsCloud: { value: new Vector4(0, 0.4, 1 / 1000, 1200) },
+  /** Sun through gaps in a cloud deck: x times the dimmed sun (0 = none), y the noise level they open under, z from how far (m). */
+  wsSunGaps: { value: new Vector3(0, 0.34, 0) },
   /** xy cloud drift (m/s), z foliage sway strength (0 = still), w sway frequency (rad/s). */
   wsWind: { value: new Vector4(4.2, 4.2, 0, 1.3) },
   /** xyz sun glow added to the fog colour towards the sun (linear, 0 = off), w height falloff (1/m, 0 = off). */
@@ -457,6 +459,8 @@ export interface WorldShadingSettings {
   /** 0..1 how dark cloud shadows get (0 = off). */
   cloudShadow: number;
   cloudCoverage: number;
+  /** Patches of sun under a cloud deck: times the scene's sun, their noise level, only far out (`WeatherLook.gaps`). */
+  sunGaps?: { times: number; level: number; far: boolean } | null;
   /** Cloud drift speed multiplier. */
   cloudSpeed: number;
   /** Foliage sway multiplier (0 = still). */
@@ -471,11 +475,58 @@ export interface WorldShadingSettings {
 /** The clouds' drift (m/s, world x / z): their shadows on the ground, and the clouds in the sky (`skyDrift`). */
 export const CLOUD_WIND = [4.2, 2.4] as const;
 
+/** Far gaps in a deck fade in over this many metres. */
+const GAP_FADE = 450;
+
+/** How open a cloud deck is where its noise is `n`, for ground `far` m from the camera: the land and the sky dome ask the same. */
+const GAP_GLSL = /* glsl */ `float wsGap( float n, float far ) {
+	return ( 1.0 - smoothstep( wsSunGaps.y - 0.06, wsSunGaps.y + 0.04, n ) ) * smoothstep( wsSunGaps.z, wsSunGaps.z + ${GAP_FADE}.0, far );
+}`;
+
+/**
+ * The sky dome's side of the gaps (WebGPU: `skyGap` in engine/gpu/world.ts): the clouds over the camera at the height
+ * whose shadows fall on the land, so a gap stands above the patch of sun it makes. None low over the horizon, where a
+ * deck hides its own gaps.
+ */
+export const SKY_GAP = /* glsl */ `
+uniform sampler2D wsMacro;
+uniform vec4 wsCloud;
+uniform vec3 wsSunGaps;
+uniform vec4 wsWind;
+uniform vec3 wsSunDir;
+uniform float wsTime;
+${GAP_GLSL}
+float skyGap( vec3 dir ) {
+	vec2 reach = dir.xz / max( dir.y, 0.02 ) * wsCloud.w;
+	vec2 p = ( cameraPosition.xz + reach - wsWind.xy * wsTime ) * wsCloud.z;
+	float n = texture2D( wsMacro, p ).r * 0.7 + texture2D( wsMacro, p * 3.7 + 0.37 ).r * 0.3;
+	return wsGap( n, length( reach - wsSunDir.xz / max( wsSunDir.y, 0.2 ) * wsCloud.w ) ) * smoothstep( 0.05, 0.2, dir.y );
+}`;
+
+/** The uniforms of `SKY_GAP`, shared with the land. */
+export const skyGapUniforms = () => ({
+  wsMacro: worldUniforms.wsMacro,
+  wsCloud: worldUniforms.wsCloud,
+  wsSunGaps: worldUniforms.wsSunGaps,
+  wsWind: worldUniforms.wsWind,
+  wsSunDir: worldUniforms.wsSunDir,
+  wsTime: worldUniforms.wsTime,
+});
+
 export function setWorldShading(s: WorldShadingSettings): void {
   const u = worldUniforms;
   u.wsSunDir.value.copy(s.sunDir).normalize();
   u.wsCloud.value.x = s.cloudShadow;
   u.wsCloud.value.y = s.cloudCoverage;
+  const gaps = s.sunGaps;
+  // (from -GAP_FADE on = everywhere)
+  u.wsSunGaps.value.set(
+    gaps?.times ?? 0,
+    gaps?.level ?? 0,
+    gaps?.far ? 350 : -GAP_FADE,
+  );
+  // The gaps of a deck are bigger than a fair day's cloud shadows (far ones less: several fit on a hillside).
+  u.wsCloud.value.z = 1 / (gaps ? (gaps.far ? 2200 : 3500) : 1000);
   u.wsWind.value.x = CLOUD_WIND[0] * s.cloudSpeed;
   u.wsWind.value.y = CLOUD_WIND[1] * s.cloudSpeed;
   u.wsWind.value.z = s.wind;
@@ -923,6 +974,7 @@ varying vec3 wsObjZ;
 uniform float wsTime;
 uniform vec3 wsSunDir;
 uniform vec4 wsCloud;
+uniform vec3 wsSunGaps;
 uniform vec4 wsWind;
 uniform vec4 wsFog;
 uniform float wsFogBase;
@@ -1292,14 +1344,17 @@ vec2 wsTerrainLight( vec3 wp ) {
 	float sun = clamp( ( wp.y - wsTerrainK.z - t.r ) / t.b + 0.5, 0.0, 1.0 );
 	return mix( vec2( 1.0 ), vec2( sun, t.g ), wsTerrainK.xy );
 }
-/** Sun visibility under the clouds at a world position, 1 = clear. */
+${GAP_GLSL}
+/** Sun visibility under the clouds at a world position, 1 = clear; over 1 where a gap in a deck lets the full sun through. */
 float wsCloudShadow( vec3 wp ) {
-	if ( wsCloud.x <= 0.0 ) return 1.0;
+	if ( wsCloud.x <= 0.0 && wsSunGaps.x <= 0.0 ) return 1.0;
 	// Follow the sun ray up to the cloud layer, then drift with the wind.
 	vec2 p = wp.xz + wsSunDir.xz / max( wsSunDir.y, 0.2 ) * wsCloud.w - wsWind.xy * wsTime;
 	float n = texture2D( wsMacro, p * wsCloud.z ).r * 0.7 + texture2D( wsMacro, p * wsCloud.z * 3.7 + 0.37 ).r * 0.3;
 	float t = 0.72 - wsCloud.y * 0.4;
-	return 1.0 - wsCloud.x * smoothstep( t - 0.05, t + 0.07, n );
+	float sun = 1.0 - wsCloud.x * smoothstep( t - 0.05, t + 0.07, n );
+	if ( wsSunGaps.x > 0.0 ) sun = mix( sun, wsSunGaps.x, wsGap( n, length( wp.xz - cameraPosition.xz ) ) );
+	return sun;
 }
 /** How dark the baked tree shadows are at a world position (0 = no shadow; the canopy strength x the baked shade). */
 float wsCanopyDark( vec3 wp ) {

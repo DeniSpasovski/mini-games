@@ -85,6 +85,8 @@ import {
   setPlants,
   setSkyHaze,
   setFogLayer,
+  SKY_GAP,
+  skyGapUniforms,
   setShadowBox,
   setSkyProbe,
   setSkyVis,
@@ -543,6 +545,9 @@ function patchSky(sky: Sky): Sky {
   const mat = sky.material;
   mat.uniforms.skyGain = { value: 1 };
   mat.uniforms.skyOvercast = { value: new Vector4(0, 0, 0, 0) };
+  // How much of the sky a gap in the deck shows (0 = no gaps; the env map's sky has none: its light is the whole deck's).
+  mat.uniforms.skyGaps = { value: 0 };
+  Object.assign(mat.uniforms, skyGapUniforms());
   mat.uniforms.skyFog = { value: new Vector4(0, 0, 0.05, 0) };
   mat.uniforms.skyFogColor = { value: new Color() };
   mat.uniforms.skyLut = { value: null };
@@ -557,15 +562,16 @@ function patchSky(sky: Sky): Sky {
   mat.fragmentShader = mat.fragmentShader
     .replace(
       'void main() {',
-      'uniform float skyGain;\nuniform vec4 skyOvercast;\nuniform vec4 skyFog;\nuniform vec3 skyFogColor;\n' +
+      'uniform float skyGain;\nuniform vec4 skyOvercast;\nuniform float skyGaps;\nuniform vec4 skyFog;\nuniform vec3 skyFogColor;\n' +
         SKY_V2_PARS +
         '\n' +
         DECK_CLOUDS +
+        SKY_GAP +
         '\nvoid main() {',
     )
     .replace(
       out,
-      'texColor = mix( texColor, skyOvercast.rgb * ( 0.5 + 0.5 * max( direction.y, 0.0 ) ) * deckClouds( direction ), skyOvercast.a );\n\t\t\tgl_FragColor = vec4( texColor * skyGain, 1.0 );\n' +
+      'float skyOpen = skyGaps > 0.0 ? skyGaps * skyGap( direction ) : 0.0;\n\t\t\ttexColor = mix( texColor, skyOvercast.rgb * ( 0.5 + 0.5 * max( direction.y, 0.0 ) ) * deckClouds( direction ) * ( 1.0 + 1.6 * skyOpen * ( 1.0 - skyOpen ) ), skyOvercast.a * ( 1.0 - skyOpen ) );\n\t\t\tgl_FragColor = vec4( texColor * skyGain, 1.0 );\n' +
         SKY_FOG_LAYER,
     );
   gpuMaterial(mat, 'sky');
@@ -855,7 +861,10 @@ export class Environment {
     const light = studio ? CLASSIC_LIGHT : DAY_LIGHT;
     this.weather = studio ? 'dry' : weatherParam(urlString('weather'));
     this.weatherLook = weatherLook(this.weather, this.stageWeather);
+    const own = def.cloudCoverage;
     def = weatherEnv(def, this.weatherLook);
+    // Behind a deck (seen through its gaps): the map's own sky.
+    const cover = (this.weatherLook.deck > 0 ? own : def.cloudCoverage) ?? 0.4;
     this.def = def;
     this.studio = studio;
     const u = this.sky.material.uniforms;
@@ -866,7 +875,6 @@ export class Environment {
     u.skyGain.value = def.skyBrightness ?? 1;
     u.mieDirectionalG.value = 0.82;
     // (r188's sky needs more to cover the same share of the sky as the ground's cloud shadows assume)
-    const cover = def.cloudCoverage ?? 0.4;
     u.cloudCoverage.value = cover && Math.min(1, 0.15 + 0.9 * cover);
     u.cloudDensity.value = def.cloudDensity ?? 0.4;
     u.cloudSpeed.value = skyDrift(
@@ -877,6 +885,8 @@ export class Environment {
     // A solid cloud deck (rain, overcast): the dome turns the deck's grey.
     const w = this.weatherLook;
     u.skyOvercast.value.set(w.deck, w.deck, w.deck * 1.04, w.deck > 0 ? 1 : 0);
+    // (the far gaps of a rain sky only thin the cloud: blue holes would make it a fair one)
+    u.skyGaps.value = w.gaps ? (w.gaps.far ? 0.35 : 1) : 0;
 
     // Time of day (map default, `?tod=` to try others) or the fixed angles. Night: the moon is the light.
     let elevation = def.sunElevation;
@@ -1108,6 +1118,14 @@ export class Environment {
       sunColor: this.sun.color,
       cloudShadow: this.night ? 0 : (def.cloudShadow ?? 0.5),
       cloudCoverage: def.cloudCoverage ?? 0.4,
+      sunGaps:
+        !this.night && this.weatherLook.gaps && this.weatherLook.sun > 0
+          ? {
+              times: this.weatherLook.gaps.sun / this.weatherLook.sun,
+              level: this.weatherLook.gaps.level,
+              far: this.weatherLook.gaps.far,
+            }
+          : null,
       cloudSpeed: def.cloudSpeed ?? 1,
       wind: def.wind ?? 1,
       fogSunGlow: this.night ? 0 : (def.fogSunGlow ?? 0.45),

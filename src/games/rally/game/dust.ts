@@ -196,7 +196,7 @@ export class ParticleSystem {
           vec2 pc = mat2( c, s, -s, c ) * ( gl_PointCoord - 0.5 ) + 0.5;
           // This particle's puff in the 2 x 2 atlas (each cell fades to 0 at its border).
           float dens = texture2D( map, vCell + clamp( pc, 0.0, 1.0 ) * 0.5 ).a;
-          float a = dens * vAlpha;
+          float a = min( dens * vAlpha, 1.0 );
           // Soft edge on the floor: this pixel's height above it on the camera-facing sprite (point y runs down).
           vec2 q = ( gl_PointCoord - 0.5 ) * vSize;
           a *= smoothstep( 0.0, min( 0.3 * vSize, 0.8 ), vFloor + q.x * vUpY.x - q.y * vUpY.y );

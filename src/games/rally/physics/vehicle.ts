@@ -1020,6 +1020,14 @@ export class Vehicle {
     }
   }
 
+  /** Depth (m) of the puddle a wheel stands in, 0 = none (a replay asks too: it runs no physics). */
+  puddleUnder(w: WheelState): number {
+    if (!w.contact || !(this.wet > 0) || !PUDDLE_SURFACES.has(w.surface.id))
+      return 0;
+    const { x, z } = w.contactPoint;
+    return this.ground.puddle?.(x, z, this.wet) ?? puddleDepth(x, z, this.wet);
+  }
+
   /**
    * Wading: hydrodynamic drag 0.5 * rho * Cd * A * v^2 on each tyre (A = tyre width x
    * depth) and on the submerged body (frontal / side / plan area x depth by direction),
@@ -1032,13 +1040,9 @@ export class Vehicle {
     const d = this.def;
     let deepest = 0;
     for (const w of this.wheels) {
-      w.puddle = 0;
-      if (!w.contact) continue;
       // A puddle on a wet road (puddles.ts: the same water the road shows) drags like shallow water.
-      if (this.wet > 0 && PUDDLE_SURFACES.has(w.surface.id))
-        w.puddle = ground.puddle
-          ? ground.puddle(w.contactPoint.x, w.contactPoint.z, this.wet)
-          : puddleDepth(w.contactPoint.x, w.contactPoint.z, this.wet);
+      w.puddle = this.puddleUnder(w);
+      if (!w.contact) continue;
       const level = ground.waterLevel
         ? ground.waterLevel(w.contactPoint.x, w.contactPoint.z)
         : -Infinity;
