@@ -141,6 +141,7 @@ lens read as dark boxes. An amber indicator that turns into black speckle at nig
   `tailled` for the lenses.
 - A clear head lamp cover has to be seen: `lensclear` shows only 12 % of its reflection (normal blending multiplies it by the opacity).
   Draw the glass as reflections only (black, additive), like `tailgloss`, on the outermost shell alone: on inner lenses too, it washes the lamp out.
+- Dark teeth at a lamp's corner: leftover wall faces in the dark part; split them off with rules on facing.
 - Red glass spreads the light: dark red with one soft bright spot. Keep a lamp's inside under the lens's rolled edge, or a grey line shows round it.
 - After adding lamp parts: new lamp materials go into `LAMPS` in `side-profile.mjs`, and look at the parked copy (`park-lods.mjs`) front and back,
   since it gives a whole part one colour (red head lamps on one car).
@@ -189,6 +190,7 @@ Worked example: `cars/fiesta/`.
   pillars and round the wheel wells. Source seats may lack a cushion.
 - **Wider arches**: draw the body's own panels out over the wheel with a smooth field and carry the width on into the bumper corner. A bolted-on
   flare leaves a seam and a hard edge.
+- **Small black shape on a bumper**: a small part (tow eye, thin strip) folded up when the car was thinned. Compare it with the source close up.
 - **Dark dash or sliver on the paint**: often an inner part (door frame, radiator plate) poking 1 mm through, not a gap. Cast a ray at the spot,
   see which part it hits first, and clip that corner with a `region` rule.
 - **Pale block inside a wheel arch**: a cage foot, floor or bulkhead of a code-built cabin sits in the wheel well; keep them inboard of the wheels.
