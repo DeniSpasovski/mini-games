@@ -96,6 +96,7 @@ export type PartName =
   | 'flagblue'
   | 'flagwhite'
   | 'flagred'
+  | 'redrubber'
   | 'interior'
   | 'interiorgrey'
   | 'leather'
@@ -992,6 +993,61 @@ function tiling(t: CanvasTexture, tile: number): CanvasTexture {
   t.wrapS = t.wrapT = RepeatWrapping;
   t.repeat.set(1 / tile, 1 / tile);
   return t;
+}
+
+/** Grained red rubber in metre UVs, 0.16 m a tile: colour with scuffs and a pebbled normal map. */
+function redRubberMaps(): { map: CanvasTexture; normal: CanvasTexture } {
+  const N = 256;
+  const rng = new Rng(500);
+  const wrapped = (g: CanvasRenderingContext2D, draw: () => void) => {
+    for (const dx of [-N, 0, N])
+      for (const dy of [-N, 0, N]) {
+        g.setTransform(1, 0, 0, 1, dx, dy);
+        draw();
+      }
+  };
+  const map = canvas(N, N, (g) => {
+    g.fillStyle = '#8a2020';
+    g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 90; i++) {
+      const [x, y, r] = [rng.next() * N, rng.next() * N, 8 + rng.next() * 26];
+      const dark = rng.next() < 0.5;
+      wrapped(g, () => {
+        const f = g.createRadialGradient(x, y, 0, x, y, r);
+        f.addColorStop(
+          0,
+          dark ? 'rgba(70,16,16,0.05)' : 'rgba(168,92,80,0.05)',
+        );
+        f.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = f;
+        g.fillRect(x - r, y - r, 2 * r, 2 * r);
+      });
+    }
+    for (let i = 0; i < 30; i++) {
+      const [x, y, len] = [rng.next() * N, rng.next() * N, 3 + rng.next() * 14];
+      const a = rng.next() * Math.PI;
+      const c = `rgba(190,130,118,${0.08 + rng.next() * 0.14})`;
+      wrapped(g, () => {
+        g.strokeStyle = c;
+        g.lineWidth = 0.8;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+        g.stroke();
+      });
+    }
+  });
+  const normal = canvas(N, N, (g) => {
+    g.fillStyle = '#8080ff';
+    g.fillRect(0, 0, N, N);
+    for (let i = 0; i < 9000; i++) {
+      const v = () => 128 + Math.round((rng.next() - 0.5) * 44);
+      g.fillStyle = `rgb(${v()},${v()},250)`;
+      g.fillRect(rng.next() * N, rng.next() * N, 2, 2);
+    }
+  });
+  normal.colorSpace = NoColorSpace;
+  return { map: tiling(map, 0.16), normal: tiling(normal, 0.16) };
 }
 
 let weaveTiles: { map: CanvasTexture; normal: CanvasTexture } | undefined;
@@ -2765,6 +2821,16 @@ const BUILDERS: Record<PartName, () => Material> = {
   flagwhite: () =>
     new MeshStandardMaterial({ color: 0xf1f1f1, roughness: 0.4 }),
   flagred: () => new MeshStandardMaterial({ color: 0xd3202c, roughness: 0.4 }),
+  /** Red mud flap (Abarth 500): dull moulded rubber, finely grained, greyed and scuffed by stones. */
+  redrubber: () => {
+    const { map, normal } = redRubberMaps();
+    return new MeshStandardMaterial({
+      map,
+      normalMap: normal,
+      roughness: 0.82,
+      envMapIntensity: 0.6,
+    });
+  },
   /** Modelled cockpit of an imported body (seats, dash, door cards): dark, matte - without it the cockpit got the livery. */
   interior: () => new MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.9 }),
   /** The same cockpit in a lighter grey-beige (Fiat 126p): the seats and floor read through tinted glass. */

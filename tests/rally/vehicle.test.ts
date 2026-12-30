@@ -85,6 +85,12 @@ const BANDS: Record<
     top: [150, 210],
     drift: 2.5,
   },
+  abarth_500: {
+    zeroTo100: [3.5, 9],
+    brake100: [20, 75],
+    top: [150, 230],
+    drift: 2.5,
+  },
   yugo_rally: {
     zeroTo100: [4, 10],
     brake100: [20, 75],

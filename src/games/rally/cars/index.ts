@@ -1,4 +1,5 @@
 import { CARS_LIST, released } from '../release';
+import { abarth500 } from './abarth-500/abarth-500';
 import { audiQuatroGto } from './audi-quatro-gto/audi-quatro-gto';
 import { audiRs6 } from './audi-rs6/audi-rs6';
 import { bimmerGt2 } from './bimmer-gt2/bimmer-gt2';
@@ -33,6 +34,7 @@ export const ALL_CARS: CarDef[] = [
   subie22b,
   subieWrxSti,
   // FWD, by name
+  abarth500,
   peugeot206,
   zastava101,
   zastavaRally,
