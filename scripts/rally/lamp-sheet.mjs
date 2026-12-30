@@ -53,7 +53,7 @@ const ROW = [
   'reversing',
 ];
 /** Lamps the real car has on one side only. */
-const ONE_SIDE = {};
+const ONE_SIDE = { zastava_101: ['reversing'], zastava_rally: ['reversing'] };
 /** Brighter by this much (0..255) = lit; a side with fewer lit pixels than this is dark; one side with this many times the other is uneven. */
 const BRIGHTER = 24;
 const FEW = 60;

@@ -38,6 +38,8 @@ export interface CarPartGeometry {
   /** Tinted lamps (hand-built bodies): faceted coloured reflector seen through a tinted clear lens. */
   redReflector?: BufferGeometry;
   redLens?: BufferGeometry;
+  /** Reversing lamp: white in reverse gear only. */
+  reverseLens?: BufferGeometry;
   amberReflector?: BufferGeometry;
   amberLens?: BufferGeometry;
 }
