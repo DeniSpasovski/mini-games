@@ -396,15 +396,16 @@ def plane(k, lead, trail, thick, half, droop=0.0):
 
 
 def rear_wing(k):
-    """The two-deck wing of a top gravel car: a lip under the roof spoiler with its side fins, and the main plane
-    above and behind it between two end plates."""
-    plane(k, (-1.34, 1.38), (-1.69, 1.4), 0.042, 0.575, 0.03)
-    plane(k, (-1.49, 1.5), (-1.81, 1.565), 0.04, 0.625)
+    """The two-deck wing of a top gravel car: a slim blade close under the roof spoiler, its tips curving down into
+    small fins on the pillars, and the main plane behind the roof edge between two end plates. The rear window stays
+    clear below both."""
+    plane(k, (-1.4, 1.432), (-1.645, 1.45), 0.03, 0.572, 0.05)
+    plane(k, (-1.53, 1.515), (-1.78, 1.565), 0.034, 0.625, 0.012)
     for s in (1, -1):
-        plate_x(k, 'carbonmatte', [(-1.45, 1.475), (-1.52, 1.57), (-1.84, 1.595), (-1.84, 1.5), (-1.74, 1.43), (-1.56, 1.43)], s * 0.632, 0.018)
-        plate_x(k, 'carbonmatte', [(-1.3, 1.385), (-1.69, 1.415), (-1.72, 1.36), (-1.6, 1.25), (-1.48, 1.26)], s * 0.578, 0.022)
-        plate_x(k, 'carbonmatte', [(-1.45, 1.39), (-1.6, 1.395), (-1.69, 1.53), (-1.58, 1.52)], s * 0.3, 0.012)
-        k.rivets([(s * 0.643, 1.53, -1.6), (s * 0.643, 1.53, -1.76)], [(s, 0, 0)] * 2, r=0.008, two=False)
+        plate_x(k, 'carbonmatte', [(-1.5, 1.49), (-1.56, 1.575), (-1.8, 1.595), (-1.8, 1.51), (-1.72, 1.455), (-1.57, 1.455)], s * 0.63, 0.014)
+        plate_x(k, 'carbonmatte', [(-1.34, 1.4), (-1.5, 1.412), (-1.655, 1.408), (-1.665, 1.37), (-1.57, 1.31), (-1.46, 1.3)], s * 0.574, 0.016)
+        plate_x(k, 'carbonmatte', [(-1.5, 1.44), (-1.6, 1.445), (-1.68, 1.538), (-1.6, 1.528)], s * 0.3, 0.01)
+        k.rivets([(s * 0.638, 1.53, -1.6), (s * 0.638, 1.53, -1.73)], [(s, 0, 0)] * 2, r=0.007, two=False)
 
 
 def reverse_lamp(k):

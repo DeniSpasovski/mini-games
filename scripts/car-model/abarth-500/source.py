@@ -184,6 +184,27 @@ def widen(tris):
     return np.concatenate(out)
 
 
+# where the tail lamp's red part meets the clear strip beside it
+LAMP_SPLIT = 0.547
+
+
+def bumper_slot(t):
+    """The body with the deep end of the vent moulded into each rear bumper corner cut free, and which triangles are it:
+    the vent's outer wall and the strip of floor beside it (black)."""
+    c = np.abs(t.mean(1) - (0, 0.525, -1.81))
+    near = (np.abs(c[:, 0] - 0.7) < 0.06) & (c[:, 1] < 0.12) & (c[:, 2] < 0.06)
+    q = t[near]
+    for axis, at in ((0, 0.683), (0, -0.683), (1, 0.455), (1, 0.598)):
+        q = cut(q, axis, at)
+    t = np.concatenate([t[~near], q])
+    c = t.mean(1)
+    n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+    out = n[:, 0] * np.sign(c[:, 0])
+    x = np.abs(c[:, 0])
+    box = (x > 0.683) & (x < 0.722) & (c[:, 1] > 0.455) & (c[:, 1] < 0.598) & (np.abs(c[:, 2] + 1.81) < 0.03)
+    return t, box & ((x < 0.699) | (out < 0))
+
+
 def parts():
     """{part material: triangles}"""
     out = {}
@@ -195,36 +216,46 @@ def parts():
         if name.startswith('Fari_Anteriori_Fendinebbia'):
             continue  # the fog lamps: rally.py puts intakes there
         if mat == 'Car_Paint':
-            add('body', open_mouth(t))
+            t, slot = bumper_slot(open_mouth(t))
+            add('body', t[~slot])
+            add('trim', t[slot])
         elif mat == 'Glass_Windscreen':
             add('glass', t)
-        elif mat == 'Glass':  # the covers: at the rear only their reflections, or the red behind reads washed out
-            add('tailgloss' if t[..., 2].mean() < 0 else 'lensclear', t)
+        elif mat == 'Glass':  # the lamp covers: clear ones only add their reflections, the tail lamps' red part is deep red
+            rear = t[..., 2].mean(1) < 0
+            add('tailgloss', t[~rear])
+            for side in (1, -1):
+                q = cut(t[rear & (t[..., 0].mean(1) * side > 0)], 0, side * LAMP_SPLIT)
+                red = np.abs(q[..., 0].mean(1)) > LAMP_SPLIT
+                add('smokedred', q[red])
+                add('tailgloss', q[~red])
         elif mat == 'Glass_Red':  # the round lenses: the lamp itself
             add('tailled', t)
         elif mat == 'Red_Chrome':  # the deep red round them, lit with the brake
             add('redhousing', t)
-        elif mat == 'Logo500_Back':  # a plate in the middle of the hatch handle: kept as plain chrome, no lettering
-            add('chrome', t)
+        elif mat == 'Logo500_Back':  # a plate in the middle of the hatch handle: kept, plain black, no lettering
+            add('gloss', t)
         elif mat == 'Satin_Metal':
             add('satin', t)
         elif mat == 'Chrome':
             if name.startswith('Specchietti'):
                 add('mirror', t)
             elif name.startswith('Cromature.001'):
-                # the hatch handle stays; the ring that framed the badge above it goes with the badge
+                # the hatch handle stays, black on the rally car; the ring that framed the badge above it goes with the badge
                 for q, lo, hi in pieces(t):
                     if not (hi[0] - lo[0] < 0.15 and lo[1] - LIFT > 0.95):
-                        add('chrome', q)
+                        add('gloss', q)
+            elif name.startswith('Fari_Posteriori'):  # the lamp's outer frame is black, the bowls inside stay bright
+                for q, lo, hi in pieces(t):
+                    add('gloss' if hi[0] - lo[0] > 0.15 else 'chrome', q)
             elif name.startswith('Fari_Anteriori_Principali'):
                 # the small disc in the middle of each head lamp is its bulb
                 for p, lo, hi in pieces(t):
                     add('headbulb' if hi[0] - lo[0] < 0.1 else 'headchrome', p)
             else:
-                for q, lo, hi in pieces(t):  # the door handles and the bar on the hatch are black on the rally car
+                for q, lo, hi in pieces(t):  # the door handles are black on the rally car
                     door = min(abs(lo[0]), abs(hi[0])) > 0.74 and 0.84 < lo[1] < 0.95
-                    hatch = hi[2] < -1.75 and lo[1] > 0.89 and hi[0] - lo[0] > 0.4
-                    add('gloss' if door or hatch else 'chrome', q)
+                    add('gloss' if door else 'chrome', q)
         elif mat == 'Seat':
             for p, lo, hi in pieces(t):
                 if (lo[2] + hi[2]) / 2 - SHIFT_Z > -0.55:  # the front seats; the rear bench is stripped out
