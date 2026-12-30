@@ -78,7 +78,7 @@ The stages run at any time of day, night included:
 | [Audi Quattro GTO](cars/audi-quatro-gto/)        | AWD   | 1989 IMSA GTO racer, five-cylinder turbo, our own model built in code          |
 | [Norma M20 FC](cars/norma-m20-fc/)               | RWD   | open hill-climb prototype, V8, our own model built in code                     |
 
-[![Skoda Rally](cars/skoda-rally/screenshots/front-34.jpg)](cars/skoda-rally/) [![Zastava](cars/zastava-101/screenshots/front-34.jpg)](cars/zastava-101/)
+[![Skoda Rally](cars/skoda-rally/screenshots/front-34.jpg)](cars/skoda-rally/) [![Zastava Yugo Rally](cars/yugo-rally/screenshots/front-34.jpg)](cars/yugo-rally/) [![Zastava 101 Rally Edition](cars/zastava-rally/screenshots/front-34.jpg)](cars/zastava-rally/)
 
 ## Documentation
 
