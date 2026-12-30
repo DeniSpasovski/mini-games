@@ -87,6 +87,11 @@ export const abarth500: CarDef = {
       url: 'https://sketchfab.com/3d-models/skoda-fabia-r5-rally-car-fe062f0fd05e43a6a32a88a1aa39ef14',
       note: 'wheel rim (converted), CC BY 4.0',
     },
+    {
+      label: 'Stellantis Media - Abarth unveils stunning new 500 rally car',
+      url: 'https://www.media.stellantis.com/uk-en/abarth/press/abarth-unveils-stunning-new-500-rally-car',
+      note: 'specification reference (Abarth 500 R3T)',
+    },
   ],
   headlights: {
     power: 1.15,
@@ -229,9 +234,10 @@ export const abarth500: CarDef = {
         'Body: "Fiat 500 Abarth" by attix84work, sketchfab.com/3d-models/fiat-500-abarth-c14dac5368f94dc886dbdd78e0cd9644, CC BY 4.0 (converted, badges removed, rally kit added, repainted); wheel rim: "Skoda Fabia R5 Rally Car" by SenturyUK, sketchfab.com/3d-models/skoda-fabia-r5-rally-car-fe062f0fd05e43a6a32a88a1aa39ef14, CC BY 4.0 (converted)',
       autoFit: false,
       atlas: abarth500Livery,
-      headBowls: [0.44, 0.66, 0.68, 0.89],
+      headBowls: [0.44, 0.69, 0.56, 0.89],
       headBulbs: [
         [0.5475, 0.774, 1.366, 0.03],
+        [0.631, 0.632, 1.385, 0.02],
         [0.092, 0.718, 1.61, 0.03],
         [0.262, 0.708, 1.6, 0.03],
       ],

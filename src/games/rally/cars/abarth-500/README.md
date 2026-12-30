@@ -34,11 +34,12 @@ Gear ratios, brake sizes, the track and most of the torque curve are estimates.
 
 ## Credits and licence
 
-| What                            | Source                                                                                                                                          | Licence         |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| Body, glass, lamps, front seats | ["Fiat 500 Abarth" by attix84work, Sketchfab](https://sketchfab.com/3d-models/fiat-500-abarth-c14dac5368f94dc886dbdd78e0cd9644)                 | **CC BY 4.0**   |
-| Wheel rim                       | ["Skoda Fabia R5 Rally Car" by SenturyUK, Sketchfab](https://sketchfab.com/3d-models/skoda-fabia-r5-rally-car-fe062f0fd05e43a6a32a88a1aa39ef14) | **CC BY 4.0**   |
-| Rally kit, cabin, paint, set-up | own work                                                                                                                                        | project licence |
+| What                            | Source                                                                                                                                                        | Licence         |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| Body, glass, lamps, front seats | ["Fiat 500 Abarth" by attix84work, Sketchfab](https://sketchfab.com/3d-models/fiat-500-abarth-c14dac5368f94dc886dbdd78e0cd9644)                               | **CC BY 4.0**   |
+| Wheel rim                       | ["Skoda Fabia R5 Rally Car" by SenturyUK, Sketchfab](https://sketchfab.com/3d-models/skoda-fabia-r5-rally-car-fe062f0fd05e43a6a32a88a1aa39ef14)               | **CC BY 4.0**   |
+| Specification                   | [Stellantis Media - Abarth unveils stunning new 500 rally car](https://www.media.stellantis.com/uk-en/abarth/press/abarth-unveils-stunning-new-500-rally-car) | reference only  |
+| Rally kit, cabin, paint, set-up | own work                                                                                                                                                      | project licence |
 
 ## Files
 

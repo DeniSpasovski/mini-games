@@ -273,6 +273,9 @@ def parts():
             add('trim', t[slot])
         elif mat == 'Glass_Windscreen':
             add('glass', t)
+        elif name.startswith('Fari_Anteriori_Secondari') and mat in ('Glass', 'Chrome'):
+            # the small lamp under each head lamp: the bead of glass in its bowl is the bulb
+            add('headbulb' if mat == 'Glass' else 'headchrome', t)
         elif mat == 'Glass':  # the lamp covers: they only add their reflections; the tail lamps' red glass is `red_glass`
             add('tailgloss', t)
             for q, _, hi in pieces(t):
