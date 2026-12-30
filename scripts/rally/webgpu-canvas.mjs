@@ -6,7 +6,7 @@
  *   await page.addInitScript(readableCanvas);             before the page loads
  *   await page.evaluate(() => __frame(canvas))            a canvas holding the last frame drawn (2D for WebGPU)
  *
- * Imported by scripts/rally/screenshots.mjs.
+ * Imported by the picture scripts in scripts/rally/.
  */
 export const GPU_ARGS = [
   '--enable-unsafe-webgpu',

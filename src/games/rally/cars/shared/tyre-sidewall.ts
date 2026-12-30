@@ -168,6 +168,7 @@ export function sidewallMaterial(c: TyreId): MeshStandardMaterial {
     polygonOffsetUnits: -2,
   });
   m.name = `tyre-sidewall-${c}`;
+  m.userData.noShadow = true; // (the tyre under it casts: engine/gpu/backend.ts)
   if (typeof document !== 'undefined') {
     const canvas = document.createElement('canvas');
     canvas.width = W;

@@ -505,8 +505,13 @@ body {
     margin-bottom: 8px;
     font-size: 28px;
   }
-  .overlay.pause .menu-options {
+  .overlay.pause .menu-options,
+  .overlay.pause .menu-tab-panel {
     gap: 6px;
+  }
+  .overlay.pause .menu-tabs button {
+    padding: 6px 14px 7px;
+    font-size: 16px;
   }
   .overlay.pause .menu-opt {
     gap: 3px;
@@ -517,7 +522,7 @@ body {
     font-size: 15px;
   }
 }
-.overlay button:not(.menu-btn, .menu-seg button),
+.overlay button:not(.menu-btn, .menu-seg button, .menu-tabs button),
 .overlay select,
 .overlay a.btn:not(.menu-btn) {
   font: inherit;
