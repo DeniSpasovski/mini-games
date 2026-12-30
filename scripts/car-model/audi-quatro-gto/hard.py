@@ -46,7 +46,8 @@ def louvres():
     """Nine flat blades over each bonnet opening: they rise toward the screen, and the air leaves under the raised edge."""
     out = []
     x = np.linspace(B.PAD[0] + 0.016, B.PAD[1] - 0.016, 5)
-    base = lambda z: B.top_y(x, np.full_like(x, z)) + 0.0085  # noqa: E731
+    # 1.5 mm proud of the plate: the thinned shell is off by up to 0.5 mm, and its black opening must stay under the blades
+    base = lambda z: B.top_y(x, np.full_like(x, z)) + 0.0095  # noqa: E731
     pitch = B.LOUVRES[1] - B.LOUVRES[0]
     for z1 in B.LOUVRES[1:]:
         rows = []
