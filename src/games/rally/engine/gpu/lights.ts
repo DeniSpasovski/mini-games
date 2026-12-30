@@ -58,7 +58,6 @@ import {
   type V3,
   type V4,
 } from './world';
-import { turningShadow } from './sun-shadow';
 
 /**
  * The lights of the world for `WebGPURenderer`: what `SUN_TERMS`, `SKY_PROBE_PARS` and `lightsEnd` add to three's
@@ -193,7 +192,6 @@ export class RallySunLightNode extends DirectionalLightNode {
       (b.renderer as unknown as { shadowMap: { enabled: boolean } }).shadowMap
         .enabled;
     if (casts) {
-      light.shadow.filterNode ??= turningShadow as never;
       self.shadowNode ??= shadow(light) as unknown as LightingNode;
     }
     const defs = definesOf(b.material);

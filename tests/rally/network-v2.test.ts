@@ -155,18 +155,14 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     const placed = new Set(
       world.landmarks.flatMap((l) => l.instances(world.analytic)).map(spot),
     );
+    const onPaving = (x: number, z: number) => field.onPaving(x, z);
     const bad: string[] = [];
     for (const key of chunks) {
       const [cx, cz] = key.split(',').map(Number);
-      for (const inst of [
-        ...world.scatter.chunk(cx, cz).instances,
-        ...world.scatter.detail(cx, cz),
-        ...world.scatter.nearDetail(cx, cz),
-      ])
+      for (const inst of world.scatter.standingOn(cx, cz, onPaving))
         if (
           natural.has(inst.asset) &&
           !placed.has(spot(inst)) &&
-          field.onPaving(inst.x, inst.z) &&
           // (a gravel road's grass tufts are its own)
           PAVED.test(field.top(inst.x, inst.z)?.surface ?? '') &&
           Math.abs(world.heightAt(inst.x, inst.z) - inst.y) < 0.5

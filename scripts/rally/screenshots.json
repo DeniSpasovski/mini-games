@@ -253,11 +253,12 @@
     "id": "rally-start",
     "file": "src/games/rally/screenshots/start.jpg",
     "stage": "ajvatovci",
-    "car": "zastava_101",
+    "car": "zastava_rally",
+    "livery": 5,
     "season": "summer",
     "tod": 7.5,
     "spawn": "start",
-    "note": "Zastava 101 at the start line of Ajvatovci Hill"
+    "note": "Zastava 101 Rally Edition (blue) at the start line of Ajvatovci Hill"
   },
   {
     "id": "ui-stage",

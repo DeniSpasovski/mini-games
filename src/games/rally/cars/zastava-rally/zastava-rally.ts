@@ -76,6 +76,13 @@ export const zastavaRally: CarDef = {
   pictureRoad: 'gravel',
   description:
     'The "Stojadin" in full war paint: two doors, wide arches, a big wing and a 1.6 16V on open throttle bodies that screams to 9,000 rpm.',
+  sources: [
+    {
+      label: '"Ford Fiesta WRC" by kevin (Sketchfab)',
+      url: 'https://sketchfab.com/3d-models/ford-fiesta-wrc-8b3f0c6876c74c0480ca04e698582db3',
+      note: 'wheel rim, converted to the in-game model; CC BY 4.0',
+    },
+  ],
   headlights: {
     power: 1.1,
     color: 0xffe2b0,

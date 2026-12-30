@@ -16,7 +16,7 @@ for a level, feel free to suggest it!
 | [Click Click Connect](src/games/click-click-connect/) | Join matching animal or car cards with a line until the board is empty                                                         |
 | [Ballistic Chess](src/games/ballistic-chess/)         | Chess where any piece may shoot instead of moving; a link to its own site, [ballistic-chess.com](https://ballistic-chess.com/) |
 
-[![Gravel Rally - Zastava at the Ajvatovci start](src/games/rally/screenshots/start.jpg)](src/games/rally/)
+[![Gravel Rally - Zastava 101 Rally Edition at the Ajvatovci start](src/games/rally/screenshots/start.jpg)](src/games/rally/)
 
 |                                                                                               |                                                                                        |
 | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |

@@ -78,6 +78,7 @@ import { GroundOcclusion } from './ground-ao';
 import { isScreen, outputKey, shareScreen } from './output';
 import { PlantBlades } from './blades';
 import { GpuDepthOfField, GpuPostFx } from './post';
+import { turningShadow } from './sun-shadow';
 import { gpuRecipe } from './switch';
 import {
   fogScene,
@@ -235,6 +236,8 @@ class RallyRenderer extends WebGPURenderer {
     const [, scene, , , material] = args;
     const over = scene.overrideMaterial as
       (Material & { isShadowPassMaterial?: boolean }) | null;
+    // (lies flat on what casts already: the tyres' lettering)
+    if (over?.isShadowPassMaterial && material.userData.noShadow) return;
     if (over?.isShadowPassMaterial && material.allowOverride)
       args[4] = shadowTwin(material) ?? material;
     if (this.unchanged?.draw(args)) return;
@@ -378,6 +381,9 @@ export function renderShadow(
   Object.assign(scene, { background, environment, fog });
   cam.layers.mask = mask;
 }
+
+/** How the sun's near shadow map is read. */
+export const sunFilter = turningShadow;
 
 export function newPmrem(renderer: WebGLRenderer): PMREMGenerator {
   return new PMREMGenerator(renderer as never);
