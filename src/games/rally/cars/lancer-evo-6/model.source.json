@@ -6,7 +6,7 @@
   "scale": 1.0,
   "offset": [0, 0, 0],
   "groundAtMin": false,
-  "targetTriangles": 101000,
+  "targetTriangles": 83000,
   "creaseDeg": 40,
   "wheels": {
     "$comment": "the wheels are separate nodes (dropped below) - nothing to cut",
@@ -441,15 +441,15 @@
     "drop": ["logo"],
     "exact": ["brakestripred", "mirror", "trim:2s", "interior:2s", "amber"],
     "maxTriangles": {
-      "trim:2s": 9000,
-      "interior:2s": 15000,
-      "interiorgrey": 1600,
+      "trim:2s": 6500,
+      "interior:2s": 11000,
+      "interiorgrey": 1000,
       "glass": 6000,
-      "satin:2s": 3400,
+      "satin:2s": 2400,
       "grille": 8000,
-      "wipers": 4500,
-      "frit": 2500,
-      "cowl": 2500
+      "wipers": 2500,
+      "frit": 1500,
+      "cowl": 1500
     },
     "normalWeight": 0.3,
     "mergeInto": {
