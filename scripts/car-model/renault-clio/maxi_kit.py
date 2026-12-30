@@ -265,7 +265,9 @@ def sunk(dark):
 def without_bumper(tris):
     """Without the road car's front bumper."""
     front = tris[..., 2].max(1) > 0.2
-    _, kept = cut.split(tris[front], lambda p: np.minimum(JOIN_Y + 0.005 - p[:, 1], p[:, 2] - 0.2))
+    # (the bonnet without its turned-in lower edge: the grille goes on from there)
+    over = lambda p: np.where((np.abs(p[:, 0]) < 0.3975) & (p[:, 2] > 0.57), BONNET_FOOT + 0.0006, JOIN_Y + 0.005)  # noqa: E731
+    _, kept = cut.split(tris[front], lambda p: np.minimum(over(p) - p[:, 1], p[:, 2] - 0.2))
     return np.concatenate([tris[~front], kept])
 
 
@@ -498,7 +500,7 @@ def apron(k):
     k.add('body', sheet(V([(-K, LOW), (K, LOW), (K, BAND), (-K, BAND)]), place, ref, 0.0065, [cooler, *ducts]))
     # the ribbed part in even rows, so that its edges are straight
     ur = u_of(0.278, 0.42)
-    half = np.unique(np.concatenate([np.linspace(0, 1, 90), np.linspace(u_of(GRILLE_X - 0.02, 0.49), u_of(GRILLE_X + 0.03, 0.49), 14), np.linspace(ur - 0.004, ur + 0.004, 5), np.linspace(0.94, 0.957, 5)]))
+    half = np.unique(np.concatenate([np.linspace(0, 1, 90), np.linspace(u_of(GRILLE_X - 0.02, 0.49), u_of(GRILLE_X + 0.03, 0.49), 26), np.linspace(ur - 0.004, ur + 0.004, 5), np.linspace(0.94, 0.957, 5)]))
     u = np.concatenate([-half[:0:-1], half])
     top = apron_top(apron_place(np.column_stack([u, np.full(len(u), 0.49)]))[:, 0])
     ys = [BAND, 0.366, 0.38, 0.392, 0.401, 0.405, 0.413, 0.421, 0.425, 0.43, 0.434, 0.44, 0.446, 0.45]
@@ -515,7 +517,8 @@ def apron(k):
     line = LineString(np.concatenate([LAMP, np.column_stack([seam_x(k, z), z])]))
     near = V([line.interpolate(line.project(Point(abs(x), z))).coords[0] for x, _, z in edge])
     gap = np.column_stack([near[:, 0] * np.sign(edge[:, 0] + 1e-12) - edge[:, 0], np.zeros(len(edge)), near[:, 1] - edge[:, 2]])
-    beside = np.clip((np.abs(edge[:, 0]) - GRILLE_X - 0.01) / 0.03, 0, 1)
+    # (not on the slope beside the grille: sideways from there is the bumper's own face)
+    beside = np.clip((np.abs(edge[:, 0]) - GRILLE_X - 0.01) / 0.03, 0, 1) * np.clip((edge[:, 1] - JOIN_Y + GAP + 0.003) / 0.0025, 0, 1)
     deep = 0.004 + np.maximum(np.linalg.norm(gap, axis=1) - 0.0075, 0) * beside
     way = into * 0.01 + gap * beside[:, None]
     way /= np.linalg.norm(way, axis=1, keepdims=True)
@@ -530,8 +533,8 @@ def apron(k):
         a, b, c = inner[part], (inner + way * 0.004)[part] - (0, 0.004, 0), wall[part] - (0, 0.004, 0)
         k.add('trim', strip([a, b, c], (0, 1, 0)))
         k.add('trim', strip([c, c + (0, 0.004, 0) + rise[part] * (0, 1, 0)], lambda c: c + (0, 0, 0.2)))
-    end = edge[(x > SLOT_END[0] - 0.006) & (x < SLOT_END[1] + 0.006)]
-    face, back = grille_at(-0.004)(end), grille_at(0.024)(end)
+    end = inner[(x > SLOT_END[0] - 0.003) & (x < SLOT_END[1] + 0.003)]
+    face, back = grille_at(0.002)(end), grille_at(0.024)(end)
     inwards = lambda c: np.column_stack([-c[:, 0], np.full(len(c), 0.1), np.zeros(len(c))])  # noqa: E731
     k.add('body', strip([end, face], inwards), True)
     k.add('trim', strip([face, back], inwards), True)
@@ -593,49 +596,59 @@ def splitter(k):
 # --- side repeater and the tailgate's lock ----------------------------------------------------------------------
 
 
+BONNET_FRONT = V([(0, 0.6169), (0.027, 0.6165), (0.073, 0.616), (0.132, 0.6148), (0.195, 0.6128), (0.261, 0.6092), (0.327, 0.6033), (0.394, 0.5963)])  # x, z of its lower front edge
+BONNET_FOOT = 0.5336  # and its height
+
+
 def grille_at(back):
-    """Puts points `back` behind the front edge of the bonnet, where the grille stands."""
-    lip_x, lip_z = [0, 0.1, 0.2, 0.3, 0.36, 0.385, 0.4, 0.42], [0.617, 0.616, 0.613, 0.606, 0.599, 0.5935, 0.5895, 0.586]
-    return lambda q: np.column_stack([q[:, 0], q[:, 1], np.interp(np.abs(q[:, 0]), lip_x, lip_z) - back])
+    """Puts points `back` behind the bonnet's front, which runs on down through the grille."""
+    return lambda q: np.column_stack([q[:, 0], q[:, 1], np.interp(np.abs(q[:, 0]), *BONNET_FRONT.T) + (BONNET_FOOT - q[:, 1]) * 0.26 - back])
 
 
 def grille(k):
-    """The slot under the bonnet's edge, between the lamps: a painted frame with one bright bar, a dark line all round it."""
+    """The grille, the lower end of the bonnet: painted in one with it, two slots round a bright bar. One gap runs from the lamp
+    down along the strip under it and the bumper's corner, and on under the grille."""
     half = GRILLE_X + 0.012
     on = grille_at
-    k.add('gloss', sheet(V([(-half, GRILLE_Y - 0.004), (half, GRILLE_Y - 0.004), (half, 0.536), (-half, 0.536)]), on(0.024), (0, 0, 1), 0.03))
-    # the dark floor of the line under the frame
+    behind = V([(-0.408, GRILLE_Y - 0.004), (0.408, GRILLE_Y - 0.004), (0.408, 0.545), (-0.408, 0.545)])
+    k.add('gloss', sheet(behind, on(0.024), (0, 0, 1), 0.03))
+    # the dark floor of the line under the grille
     x = np.linspace(-half, half, 61)
     edge = apron_place(np.column_stack([np.interp(x, *(lambda u: (apron_place(np.column_stack([u, np.full(400, GRILLE_Y)]))[:, 0], u))(np.linspace(-0.6, 0.6, 400))), apron_top(x)]))
     edge = edge[np.abs(edge[:, 0]) < SLOT_END[0]]  # past it: the slot's painted end, in apron()
     k.add('trim', strip([edge - (0, 0.0006, 0.004), on(0.024)(edge)], (0, 1, 0)))
-    # the frame follows the bumper's edge at an even distance
-    # and runs on into the strip under the lamp
-    xs = np.linspace(-0.406, 0.406, 100)
-    low = np.column_stack([xs, np.minimum(apron_top(xs) + 0.0075, JOIN_Y + GAP)])
-    ring = np.concatenate([low, [(0.406, 0.531), (-0.406, 0.531)]])
+    # as far from the bumper and the strip as the bonnet is from the lamp
+    end = 0.4
+    xs = np.linspace(-end, end, 161)
+    room = Polygon(np.concatenate([np.column_stack([xs, apron_top(xs)]), [(end, 0.6), (-end, 0.6)]])).buffer(-0.006)
+    ring = V(room.intersection(Polygon([(-1, 0), (1, 0), (1, BONNET_FOOT + 0.001), (-1, BONNET_FOOT + 0.001)])).exterior.coords)[:-1]
     hole = round_rect(-0.345, 0.345, 0.4865, 0.5235, 0.009)
-    face = on(-0.006)
+    face = on(0.0002)
     k.add('body', sheet(ring, face, (0, 0, 1), 0.01, [hole]))
     for r, sign in ((dense(ring, 0.01, True), 1), (dense(hole, 0.01, True), -1)):
         a = face(r)
         m = a.mean(0)
         k.add('body', strip([a, a - (0, 0, 0.014)], lambda c, m=m, sign=sign: sign * (c - m) * (0.1, 1, 0), True))
-    bar = on(-0.004)(np.column_stack([np.linspace(-0.345, 0.345, 60), np.full(60, 0.505)]))
+    bar = on(0.002)(np.column_stack([np.linspace(-0.345, 0.345, 60), np.full(60, 0.505)]))
     k.add('satin', tube(bar, 0.0042, ref=(0, 1, 0), sides=8))
 
 
-def lamp_side(k, lens):
-    """The tail lamp's run along the car's side, forward of its chambers: moulded red over smoked, in the lamp's black rim."""
+def tail_side(lens):
+    """The tail lamp's run along the car's side, forward of its rooms: its outline from height y0 to y1 and the surface there."""
     from lamps import SIDE, Lens
 
     side = cut.Heights(lens, 2, 1, 0, (-2.93, 0.54), (-2.77, 0.715))
     glass = Lens(lens, -1)
-    y = np.linspace(0.546, 0.7095, 40)
-    x = np.interp(y, [SIDE[0][1], SIDE[1][1]], [SIDE[0][0], SIDE[1][0]])
-    back = np.column_stack([glass.z(x, y) - 0.001, y])
-    front = np.column_stack([np.interp(-y, -TAIL_EDGE[:, 1], TAIL_EDGE[:, 0]) - 0.0035, y])
-    ring = np.concatenate([back, front[::-1]])
+    # (a smooth line: the lens's own edge has a dent there)
+    ys = np.linspace(0.65, 0.7095, 30)
+    ys = np.concatenate([np.linspace(0.546, 0.61, 30), ys])
+    corner = np.polyfit(ys, glass.z(np.interp(ys, [SIDE[0][1], SIDE[1][1]], [SIDE[0][0], SIDE[1][0]]), ys), 3)
+
+    def outline(y0, y1, back=0.001, front=0.0035):
+        y = np.linspace(y0, y1, 40)
+        a = np.column_stack([np.polyval(corner, y) - back, y])
+        b = np.column_stack([np.interp(-y, -TAIL_EDGE[:, 1], TAIL_EDGE[:, 0]) - front, y])
+        return np.concatenate([a, b[::-1]])
 
     def at(up):
         # towards the wing it runs straight to the gap: the lens's own folded edge there is ragged
@@ -649,12 +662,22 @@ def lamp_side(k, lens):
 
         return on
 
-    k.add('gloss', sheet(ring, at(0), (1, 0, 0), 0.006), True)
-    for y0, y1, m in ((0.6165, 0.697, 'flagred'), (0.6165, 0.697, 'smokedred'), (0.558, 0.6025, 'rubber')):
-        v = np.linspace(y0, y1, 12)
-        b, f = (np.column_stack([np.interp(v, y, e[:, 0]), v]) for e in (back, front))
-        panel = np.concatenate([b + (0.003, 0), (f - (0.005, 0))[::-1]])
-        k.add(m, sheet(round_poly(panel, 0.004), at(0.0013 if m == 'smokedred' else 0.0006), (1, 0, 0), 0.006), True)
+    return outline, at
+
+
+def side_panel(lens, y0, y1):
+    """One of the glasses there: (`up` -> its points that far out of the surface, faces)."""
+    outline, at = tail_side(lens)
+    ring = round_poly(outline(y0, y1, -0.0005, 0.0075), 0.003)
+    corners = sheet(ring, lambda q: np.column_stack([np.zeros(len(q)), q[:, 1], q[:, 0]]), (1, 0, 0), 0.008)
+    q = corners.reshape(-1, 3)[:, [2, 1]]
+    return (lambda up: at(up)(q)), np.arange(len(q)).reshape(-1, 3)
+
+
+def lamp_side(k, lens):
+    """The tail lamp's black housing along the car's side (its glass: lamps.py)."""
+    outline, at = tail_side(lens)
+    k.add('gloss', sheet(outline(0.546, 0.7095), at(-0.0004), (1, 0, 0), 0.006), True)
 
 
 # --- rear bumper ------------------------------------------------------------------------------------------------

@@ -86,6 +86,8 @@ export type PartName =
   | 'tailred'
   | 'tailgloss'
   | 'lampflutes'
+  | 'prismshade'
+  | 'prismglass'
   | 'runningled'
   | 'brakeled'
   | 'redhousing'
@@ -1193,6 +1195,57 @@ function lensRibs(): { map: CanvasTexture; normal: CanvasTexture } {
     };
   }
   return ribTiles;
+}
+
+let prismTiles: { shade: CanvasTexture; normal: CanvasTexture } | undefined;
+
+/**
+ * Small prisms moulded in the back of a lamp's glass, side by side and in rows, 6 mm each in the UVs' metres (a tile = 4 x 4): how
+ * much light each point lets through, and their slopes. UVs that stay at the middle of a row (3 mm) = plain upright ribs.
+ */
+function lensPrisms(): { shade: CanvasTexture; normal: CanvasTexture } {
+  if (!prismTiles) {
+    const S = 128;
+    const CELL = S / 4;
+    const tile = (
+      pixel: (s: number, t: number) => [number, number, number],
+      color: boolean,
+    ) => {
+      const c = canvas(
+        S,
+        S,
+        (g) => {
+          for (let y = 0; y < S; y++)
+            for (let x = 0; x < S; x++) {
+              const at = (v: number) => (2 * ((v + 0.5) % CELL)) / CELL - 1;
+              const [r, gr, b] = pixel(at(x), at(y)).map(Math.round);
+              g.fillStyle = `rgb(${r},${gr},${b})`;
+              g.fillRect(x, y, 1, 1);
+            }
+        },
+        color,
+      );
+      return tiling(c, 0.024);
+    };
+    prismTiles = {
+      shade: tile((s, t) => {
+        // (each gathers the light to one side of its middle, like the real ones)
+        const across = 1 - Math.min(1, Math.abs(s - 0.15)) ** 1.5;
+        const v = 255 * (0.08 + 0.92 * across * (1 - 0.65 * t ** 4));
+        return [v, v, v];
+      }, false),
+      normal: tile((s, t) => {
+        const nx = 0.55 * s;
+        const ny = -0.45 * t ** 3;
+        return [
+          (nx * 0.5 + 0.5) * 255,
+          (ny * 0.5 + 0.5) * 255,
+          (Math.sqrt(1 - nx * nx - ny * ny) * 0.5 + 0.5) * 255,
+        ];
+      }, false),
+    };
+  }
+  return prismTiles;
 }
 
 function ribbedReflector(): MeshPhysicalMaterial {
@@ -3061,6 +3114,38 @@ const BUILDERS: Record<PartName, () => Material> = {
       normalMap: lensRibs().normal,
       normalScale: new Vector2(0.5, 0.5),
       envMapIntensity: 1.4,
+      blending: AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    });
+    m.defines!.RALLY_ADDITIVE = 1;
+    return m;
+  },
+  /**
+   * The glass of a car's lamps, all in one part: a filter over the `*bowl` parts in its own colour (COLOR_0: red, smoked, clear), cut up
+   * by the prisms moulded in it (`lensPrisms`), so that a bulb behind it is a soft spot of light. `prismglass` goes over it.
+   */
+  prismshade: () =>
+    new MeshBasicMaterial({
+      vertexColors: true,
+      map: lensPrisms().shade,
+      blending: MultiplyBlending,
+      premultipliedAlpha: true,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      fog: false,
+    }),
+  /** What the same glass reflects: the sky in its smooth outside, glints in the prisms on its back. */
+  prismglass: () => {
+    const m = new MeshPhysicalMaterial({
+      color: 0x000000,
+      roughness: 0.22,
+      metalness: 0,
+      specularIntensity: 0.55,
+      normalMap: lensPrisms().normal,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.03,
       blending: AdditiveBlending,
       transparent: true,
       depthWrite: false,

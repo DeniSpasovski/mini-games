@@ -85,10 +85,17 @@ def build():
     trim = trim[~((np.abs(c[:, 0]) > 0.4) & (c[:, 1] < 0.545) & (c[:, 2] > 0.42))]  # under the lamps runs the kit's painted strip
     u = src['under']
     under = u[~((u[..., 2].min(1) > 0.36) & (u[..., 1].max(1) > 0.215) & (u[..., 1].mean(1) < 0.52))]  # the plate behind the road car's intakes
+    # the panels' edges turned in beside a lamp lie in the dark of the gap
+    n = np.cross(body[:, 1] - body[:, 0], body[:, 2] - body[:, 0])
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    c = np.abs(body.mean(1))
+    beside = (c[:, 0] > 0.38) & (c[:, 0] < 0.412) & (c[:, 1] > 0.536) & (c[:, 1] < 0.66) & (body[..., 2].mean(1) > 0.45) & (n[:, 0] * np.sign(body[..., 0].mean(1)) > 0.45)
+    above = (c[:, 0] > 0.4) & (c[:, 0] < 0.765) & (c[:, 1] > 0.7) & (c[:, 1] < 0.728) & (body[..., 2].mean(1) < -2.76) & (n[:, 1] < -0.45)
+    edges, body = body[beside | above], body[~(beside | above)]
     out = {
         'body': [body, maxi_kit.without_rear_bumper(src['plate'])],
         'glass': [src['glass']],
-        'trim': [raised(trim), raised(under), maxi_kit.sunk(cut_away(dark, 0.0005))],
+        'trim': [raised(trim), raised(under), maxi_kit.sunk(cut_away(dark, 0.0005)), edges],
         'gloss': [src['exhaust'][src['exhaust'][..., 2].min(1) > -2.85]],  # its end is the kit's wider pipe
         'interior': [maxi_kit.lining(body)],
     }

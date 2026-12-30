@@ -229,7 +229,7 @@ def eased(body):
     _, same = np.unique(np.round(v, 5), axis=0, return_inverse=True)
     lift = np.bincount(same.ravel(), weights=up & top) > 0
     v[:, 1] += np.where(lift[same.ravel()], w * soft(v[:, [0, 2]]), 0)
-    return np.concatenate([rest, unneedled(body)])
+    return unneedled(np.concatenate([rest, body]))
 
 
 def unfinned(tris):

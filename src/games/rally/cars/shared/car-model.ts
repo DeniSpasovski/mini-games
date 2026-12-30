@@ -495,6 +495,8 @@ const NO_SHADOW_PARTS = new Set([
   'tailred',
   'tailgloss',
   'lampflutes',
+  'prismshade',
+  'prismglass',
   'runningled',
   'brakeled',
   'redhousing',
