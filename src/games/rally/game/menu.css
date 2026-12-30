@@ -861,6 +861,7 @@ html.touch .menu-btn.big kbd {
 }
 .menu-board td.wx svg {
   display: block;
+  margin: 0 auto;
   width: 26px;
   height: 26px;
 }
