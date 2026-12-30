@@ -67,6 +67,11 @@ ratings from the `--ui-rate-*` set (its orange is not the accent). "Recommended"
 - **Card** (`.menu-card`): same as a button; the selected card gets the amber bar and a 20% amber tint (solid amber is for
   primary buttons only, so the second text line stays readable). All cards in a list have one height: tags stay on one row, long text truncates.
 - **Segmented control** (`.menu-seg`): slanted chips, the active one amber.
+- **Tabs** (`.menu-tabs`): split a screen whose settings no longer fit (Options: Game / Graphics). Condensed uppercase on
+  the title's line, over a hairline; the shown tab is white with a slanted amber underline, the rest `--ui-text-2`. Only the
+  shown tab's panel (`.menu-tab-panel`) is in the layout, and the last tab shown is the one that opens next.
+- **Options row** (`.menu-opt`): label and a note of one line at 1280x720, its control under them. A tab fits 720 px of height
+  without scrolling; one that no longer does gets its settings moved or a new tab.
 - **Step pips**: three slanted bars (Stage, Car, Go) under the screen title.
 - **Spec card** (`.menu-side-card`, `.menu-times-card`): the glass detail card of Select stage, Select car and Stage times,
   docked at the slab's edge with the amber left bar. The three screens share one placement, so a new menu screen with a

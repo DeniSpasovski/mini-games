@@ -645,10 +645,77 @@ html.touch .menu-btn.big kbd {
   flex: 1;
   gap: 10px;
 }
+/* title + tabs on one line, over a hairline */
+.menu-opt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+  border-bottom: 1px solid var(--ui-line);
+}
+.overlay .menu-opt-head h2 {
+  margin: 0 0 8px;
+}
+.menu-opt-head .menu-header {
+  padding-bottom: 8px;
+}
+.menu-tabs {
+  display: flex;
+  gap: 4px;
+}
+.menu-tabs button {
+  position: relative;
+  isolation: isolate;
+  padding: 9px 16px 10px;
+  font: 700 18px/1.1 var(--ui-font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ui-text-2);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  outline: none;
+}
+.menu-tabs button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-bottom: 3px solid transparent;
+  transform: skewX(var(--ui-slant));
+  transition:
+    background var(--ui-move),
+    border-color var(--ui-move);
+}
+.menu-tabs button:hover::before,
+.menu-tabs button:focus-visible::before {
+  background: var(--ui-raised-hover);
+}
+.menu-tabs button:focus-visible::before {
+  box-shadow: 0 0 0 2px var(--ui-text);
+}
+.menu-tabs button.on {
+  color: var(--ui-text);
+}
+.menu-tabs button.on::before {
+  border-bottom-color: var(--ui-accent);
+}
+.menu-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.menu-tab-panel[hidden] {
+  display: none;
+}
+.menu-options .menu-seg button {
+  padding-block: 6px;
+}
 .menu-opt {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   font-size: 14px;
   color: var(--ui-text-2);
 }
@@ -897,12 +964,14 @@ html.touch .menu-btn.big kbd {
 [data-input='pad'] :is(.menu-root, .overlay) .menu-btn:focus,
 [data-input='pad'] :is(.menu-root, .overlay) .menu-card:focus,
 [data-input='pad'] :is(.menu-root, .overlay) .menu-seg button:focus,
+[data-input='pad'] :is(.menu-root, .overlay) .menu-tabs button:focus,
 [data-input='pad'] .menu-root .setup-arrow:focus {
   outline: none;
 }
 [data-input='pad'] :is(.menu-root, .overlay) .menu-btn:focus::before,
 [data-input='pad'] :is(.menu-root, .overlay) .menu-card:focus::before,
 [data-input='pad'] :is(.menu-root, .overlay) .menu-seg button:focus::before,
+[data-input='pad'] :is(.menu-root, .overlay) .menu-tabs button:focus::before,
 [data-input='pad'] .menu-root .setup-arrow:focus::before {
   border-left-color: var(--ui-accent);
   box-shadow: 0 0 0 2px var(--ui-text);

@@ -780,17 +780,13 @@ export const reflectionOf = (node: NodeMaterial): typeof carReflection => {
     : carReflection;
 };
 
-/** Plain parts drawn as one mesh (cars/shared/join-parts.ts): two rows of `looks` per part, picked by its number. */
+/** Plain parts drawn as one mesh (cars/shared/join-parts.ts), each corner with its part's colour and finish. */
 export function joinedParts(
   node: NodeMaterial,
-  { looks }: { looks: Vector4[] },
+  { reflect }: { reflect: number },
 ): void {
-  const table = uniformArray(looks, 'vec4');
-  const row = int(attribute('part', 'float')).mul(2);
-  const at = (i: unknown, name: string) =>
-    (table.element(i as never) as unknown as V4).toVarying(name);
-  const colour = at(row, 'vPartColour');
-  const finish = at(row.add(1), 'vPartFinish');
+  const colour = attribute('look', 'vec4') as unknown as V4;
+  const finish = attribute('finish', 'vec4') as unknown as V4;
   const n = node as unknown as Record<string, unknown>;
   n.colorNode = colour.xyz;
   n.roughnessNode = finish.x;
@@ -799,7 +795,7 @@ export function joinedParts(
     n.clearcoatNode = finish.z;
     n.clearcoatRoughnessNode = finish.w;
   }
-  partShare.set(node, colour.w as unknown as F);
+  partShare.set(node, colour.w.mul(reflect) as unknown as F);
 }
 
 /** The share of the sky left over the car, for its diffuse light where the sky grid does not have it already. */
