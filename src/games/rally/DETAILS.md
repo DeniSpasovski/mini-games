@@ -127,6 +127,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
 - **Select stage**: the stage's description (`StageDef.description`: what the drive is like for the player, no data sources or build
   details), the recommended set-up and the **Season** / **Time of day** dropdowns (with the **Month** it is driven in) sit in the same
   card (phones: under the selected stage); left / right (or the pad) step the time; the list cards keep the route, tags and best time.
+  Leaving a run for the menu keeps its season, time and weather (`mainMenu` in `pages/play.ts` puts them in the menu's address).
 - **Time of day** (`game/time-of-day.ts`, the one config): early morning 07:00, mid day 12:00, afternoon 15:30, evening 17:30, night
   01:00, each a `?tod=<hours>` hour, so any stage of a map with `environment.timeOfDay` takes any of them. A stage keeps its own default
   hour on its nearest slot (Jackie opens on "Early morning · 08:00"); `StageDef.slotHours` moves a slot (Vodno's early morning is

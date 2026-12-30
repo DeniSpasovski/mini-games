@@ -456,17 +456,17 @@ class MainMenu {
   private time?: TimeOfDayId;
   /** Season picked on the stage screen (not remembered); missing = each stage's own. */
   private season?: Season;
-  /** Weather picked on the stage screen (not remembered); starts from `?weather=` (dev), else dry. */
+  /** Weather picked on the stage screen (not remembered); starts from `?weather=` (the run just left), else dry. */
   private weather: Weather = weatherParam(
     new URLSearchParams(location.search).get('weather'),
   );
-  /** `?season=` on the menu URL (dev): the season of every stage until one is picked. */
+  /** `?season=` on the menu URL (the run just left): the season of every stage until one is picked. */
   private readonly urlSeason = paramOneOf(
     new URLSearchParams(location.search).get('season'),
     SEASONS,
     undefined,
   );
-  /** `?tod=` on the menu URL (dev): the hour of every stage until a time is picked. */
+  /** `?tod=` on the menu URL (the run just left): the hour of every stage until a time is picked. */
   private readonly urlHour = paramNumber(
     new URLSearchParams(location.search).get('tod'),
     0,
@@ -846,20 +846,21 @@ class MainMenu {
     const times = loadTimes(m.id, CAR_IDS);
     const rows = times.filter((r) => !isOldRun(r, cur));
     const older = times.filter((r) => isOldRun(r, cur));
+    const wx = showsWeather(times);
     const row = (r: RunRecord, i: number) => {
       const old = isOldRun(r, cur);
-      return `<tr${old ? ' class="old"' : ''}${r.date ? ` data-date="${r.date}"` : ''}><td>${old ? oldRunLabel(r, cur) : i + 1}</td><td>${formatTime(r.time)}${r.penalty ? ` <span class="pen">(+${r.penalty}s)</span>` : ''}</td><td>${carName(r.car)}<small class="when">${runConditions(r, m.environment.timeOfDay)}</small></td><td class="set">${isTyreId(r.tyre) ? TYRES[r.tyre].name : '–'}</td><td>${!old && i ? `+${(r.time - rows[0].time).toFixed(2)}` : ''}</td></tr>`;
+      return `<tr${old ? ' class="old"' : ''}${r.date ? ` data-date="${r.date}"` : ''}><td>${old ? oldRunLabel(r, cur) : i + 1}</td><td>${formatTime(r.time)}${r.penalty ? ` <span class="pen">(+${r.penalty}s)</span>` : ''}</td><td>${carName(r.car)}<small class="when">${runConditions(r, m.environment.timeOfDay)}</small></td>${wx ? weatherCell(r, m.environment.timeOfDay) : ''}<td class="set">${isTyreId(r.tyre) ? TYRES[r.tyre].name : '–'}</td><td>${!old && i ? `+${(r.time - rows[0].time).toFixed(2)}` : ''}</td></tr>`;
     };
     const card = div('menu-times-card');
     card.innerHTML = `<h2>${m.name}</h2>
       <div class="menu-board">${
         times.length
-          ? `<table><thead><tr><th>#</th><th>Time</th><th>Car</th><th>Tyres</th><th>Gap</th></tr></thead>${rows
+          ? `<table><thead><tr><th>#</th><th>Time</th><th>Car</th>${wx ? '<th class="wx">Weather</th>' : ''}<th>Tyres</th><th>Gap</th></tr></thead>${rows
               .slice(0, 10)
               .map(row)
               .join('')}${
               older.length
-                ? `<tr class="divider"><td colspan="5">Older versions · set before a physics update</td></tr>${older
+                ? `<tr class="divider"><td colspan="${wx ? 6 : 5}">Older versions · set before a physics update</td></tr>${older
                     .slice(0, Math.max(3, 10 - rows.length))
                     .map(row)
                     .join('')}`
@@ -2241,6 +2242,25 @@ const SHORT_SCREEN_HEIGHT = 560;
 /** A stage that climbs less than this (m) shows no second, colder temperature on Select stage. */
 const MIN_RISE = 50;
 
+/** True when a results table gets a Weather column: this build offers more than dry, or one of the runs had it. */
+const showsWeather = (runs: readonly RunRecord[]): boolean =>
+  offeredWeathers().length > 1 ||
+  runs.some((r) => (r.weather ?? 'dry') !== 'dry');
+
+/** The Weather cell of a run (a dry night = the moon); `lines` = table rows it stands beside. */
+function weatherCell(
+  r: RunRecord,
+  ownHour: number | undefined,
+  lines = 1,
+): string {
+  const w = r.weather ?? 'dry';
+  const hour = r.hour ?? ownHour;
+  const night = hour !== undefined && slotFor(hour).id === 'night';
+  const icon = w === 'dry' && night ? TIME_ICONS.night : WEATHER_ICONS[w];
+  const name = WEATHER_LABELS[w];
+  return `<td class="wx${w === 'dry' ? ' dry' : ''}"${lines > 1 ? ` rowspan="${lines}"` : ''} title="${name}"><span role="img" aria-label="${name}">${icon}</span></td>`;
+}
+
 /** Livery name of a saved run (empty for a car that is gone). */
 function runLivery(r: RunRecord): string {
   const car = ALL_CARS.find((c) => c.id === r.car);
@@ -2260,6 +2280,8 @@ export function buildLeaderboard(
   ownHour?: number,
 ): HTMLElement {
   const el = div('menu-board');
+  const wx = showsWeather(board);
+  const cols = wx ? 8 : 7;
   let carOnly = false;
   const render = () => {
     const all = carOnly ? board.filter((r) => r.car === run.car) : board;
@@ -2289,13 +2311,14 @@ export function buildLeaderboard(
       return (
         `<tr${cls}><td rowspan="2">${old ? oldRunLabel(r, cur) : i + 1}</td><td>${formatTime(r.time)}${r.penalty ? ` <span class="pen">(+${r.penalty}s)</span>` : ''}</td>` +
         `<td>${r === run ? '<b>YOU</b> ' : ''}${carName(r.car)}${r.date ? ` <small>${runLivery(r)}</small>` : ''}</td>` +
+        (wx ? weatherCell(r, ownHour, 2) : '') +
         `<td class="set">${tyreCol(r)}</td><td class="set">${suspCol(r)}</td><td class="set">${gearCol(r)}</td>` +
         `<td>${i && !old ? `+${(r.time - lead).toFixed(2)}` : ''}</td></tr>` +
-        `<tr class="${r === run ? 'me ' : old ? 'old ' : ''}sec"><td colspan="6">${
+        `<tr class="${r === run ? 'me ' : old ? 'old ' : ''}sec"><td colspan="${wx ? 2 : 6}"><span>${
           sec.length
             ? sec.map((t, k) => `S${k + 1} ${t.toFixed(2)}`).join(' · ')
             : 'no sector times'
-        }<span class="when">${runConditions(r, ownHour)}</span></td></tr>`
+        }</span><span class="when">${runConditions(r, ownHour)}</span></td>${wx ? '<td colspan="4"></td>' : ''}</tr>`
       );
     };
     el.innerHTML = `
@@ -2303,13 +2326,13 @@ export function buildLeaderboard(
         <button data-f="all" class="${carOnly ? '' : 'on'}">All cars</button>
         <button data-f="car" class="${carOnly ? 'on' : ''}">${carName(run.car)}</button>
       </div>
-      <table><thead><tr><th>#</th><th>Time</th><th>Car</th><th>Tyres</th><th>Suspension</th><th>Gearing</th><th>Gap</th></tr></thead>${shown
+      <table><thead><tr><th>#</th><th>Time</th><th>Car</th>${wx ? '<th class="wx">Weather</th>' : ''}<th>Tyres</th><th>Suspension</th><th>Gearing</th><th>Gap</th></tr></thead>${shown
         .map(row)
         .join(
           '',
-        )}${rank >= MAX_ROWS ? `<tr class="gap"><td colspan="7">…</td></tr>${row(run, rank)}` : ''}${
+        )}${rank >= MAX_ROWS ? `<tr class="gap"><td colspan="${cols}">…</td></tr>${row(run, rank)}` : ''}${
         olderShown.length
-          ? `<tr class="divider"><td colspan="7">Older versions · set before a physics update</td></tr>${olderShown
+          ? `<tr class="divider"><td colspan="${cols}">Older versions · set before a physics update</td></tr>${olderShown
               .map(row)
               .join('')}`
           : ''

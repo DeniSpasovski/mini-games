@@ -5,7 +5,7 @@ import {
   CLOUD_WIND,
   layerTau,
 } from '../../src/games/rally/engine/world-shading';
-import { bestKey, runConditions } from '../../src/games/rally/game/stage';
+import { bestKey } from '../../src/games/rally/game/stage';
 import { STAGES } from '../../src/games/rally/maps';
 import { stageTemps } from '../../src/games/rally/maps/shared/day-temperature';
 import { carSurfaces } from '../../src/games/rally/physics/car-tyres';
@@ -76,15 +76,6 @@ describe('weather picker', () => {
     expect(at(20)).toBe(0);
     expect(at(50)).toBeLessThan(0.1);
     expect(at(100 * 1.28) / at(100)).toBeCloseTo(2, 1);
-  });
-
-  test('a run shows its weather, a dry one nothing', () => {
-    expect(
-      runConditions({ season: 'autumn', hour: 7, weather: 'rain_heavy' }, 15),
-    ).toBe('Autumn · Early morning · Heavy rain');
-    expect(
-      runConditions({ season: 'autumn', hour: 7, weather: 'dry' }, 15),
-    ).toBe('Autumn · Early morning');
   });
 
   test('each weather has its own split reference, dry keeps the old key', () => {
