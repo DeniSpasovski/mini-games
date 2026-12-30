@@ -36,11 +36,9 @@ The torque is there from standstill and falls off with speed, one gear does it a
 
 ## Stats (game engine configuration)
 
-Power, torque, mass, weight split, brake discs, top speed and tyre sizes are [Rimac's published figures](https://web-cdn.rimac-automobili.com/wp-content/uploads/2023/11/20171226/Nevera_Technical-specifications.pdf)
-([car page](https://www.rimac-automobili.com/nevera/)). Grip, brake force and the fall of the power at high speed are fitted to
-[its measured record runs](https://www.rimac-newsroom.com/press-releases/rimac-automobili/rimac-nevera-sets-23-performance-records-in-a-single-day).
-The gear ratio follows [an engineering analysis](https://insideevs.com/news/529724/rimac-nevera-engineering-analysis/), not Rimac; the
-motor speed and the feel of the recovery are estimates.
+Power, torque, mass, weight split, brake discs, top speed and tyre sizes are [Rimac's published figures](https://www.rimac-automobili.com/nevera/).
+Grip, brake force and the fall of the power at high speed are fitted to Rimac's measured record runs. The gear ratio, the motor speed
+and the feel of the recovery are estimates.
 
 The real times start after a foot of roll-out.
 
