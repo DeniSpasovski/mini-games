@@ -104,6 +104,10 @@ const CAR = 2.5;
 
 const nearJunction = (x: number, z: number): boolean =>
   x > -1380 && x < -1280 && z > 3840 && z < 3885;
+/** On paving the car can drive on. */
+const paved = (x: number, z: number): boolean =>
+  (nearJunction(x, z) && ASPHALT.some((p) => nearPolygon(p, x, z, 0))) ||
+  nearPolygon(YARD, x, z, 0);
 /** Beside the street or the main road, or on it. */
 const byRoad = (x: number, z: number): boolean => {
   if (Math.abs(z - mainRoadZ(x)) < MAIN_HALF + 1.2) return true;
@@ -174,20 +178,16 @@ export const ginovciLandmark: Landmark = {
 
   replaces: (b) => REPLACED.has(b.id),
 
-  surfaceAt: (x, z) =>
-    nearJunction(x, z) && ASPHALT.some((p) => nearPolygon(p, x, z, 0))
-      ? 'tarmac'
-      : undefined,
+  surfaceAt: (x, z) => (paved(x, z) ? 'tarmac' : undefined),
 
-  // (the drive's own asphalt joins on: no grit along the seam)
-  pavedBesideRoad: (x, z) =>
-    nearJunction(x, z) && ASPHALT.some((p) => nearPolygon(p, x, z, 0)),
+  // (the drive's own asphalt and the yard's concrete join on: no grit along the seam)
+  pavedBesideRoad: paved,
 
   // (right up to the roads, whose own paving covers the cut; short of the asphalt's edge on open ground)
   meshSink: () => (x, z) =>
     behindWalls(x, z) ||
-    (nearJunction(x, z) &&
-    ASPHALT.some(
+    (paved(x, z) &&
+    [...ASPHALT, YARD].some(
       (p) => nearPolygon(p, x, z, 0) && (wellInside(p, x, z) || byRoad(x, z)),
     )
       ? UNDER

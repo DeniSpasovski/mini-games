@@ -146,6 +146,9 @@ function marketHouse(): House {
 
 /** The street's asphalt ends this far from its middle line (m); the paving beside it starts a little under it. */
 const STREET_HALF = 2.7;
+/** The paved yard on the left, from the white fence to the shop (m along). */
+export const YARD_FROM = 110.7;
+export const YARD_TO = 121.4;
 /** The worn asphalt before the market, from the street to its front. */
 export const APRON: P[] = [
   [MARKET_FROM, STREET_HALF - 0.1],
@@ -305,7 +308,10 @@ export interface FenceRun {
   gate?: boolean;
   /** Mesh only: a shade net of this colour tied behind it. */
   net?: string;
-  /** Mesh only: no mesh but painted timber, two rails on posts with a cross of laths in every bay. */
+  /**
+   * Mesh only: no mesh but painted timber along the street, two rails on posts with a cross of laths in every bay, up to a
+   * concrete pillar at its end; its turned sides are wire.
+   */
   timber?: boolean;
   /**
    * Where it turns the corner at its start / its end and runs on back from the street, to here: metres along from the
@@ -414,17 +420,17 @@ export const FENCES: FenceRun[] = [
     gates: [59.5],
     turn: [null, [0, 3]],
   },
-  // (open grass under the walnut before this) White laths before the lawn, then the shop's own open front.
+  // (open grass under the walnut before this) White laths before the lawn up to a pillar, then the open yard.
   {
     side: 1,
     from: 101,
-    to: 112,
+    to: YARD_FROM - 0.3,
     kind: 'mesh',
     timber: true,
     paint: '#dcdad2',
     turn: [
       [0, 10.2],
-      [0, 8.9],
+      [0, 8.2],
     ],
   },
   { side: 1, from: 121.5, to: 139.5, kind: 'iron' },
@@ -861,13 +867,21 @@ export function ginovciPads(): PadDef[] {
   ];
 }
 
-/** The concrete yard before the long red-roofed house. */
-export const YARD: P[] = [
-  [-1276.8, 3764.6],
-  [-1266.6, 3764.8],
-  [-1270.4, 3778.6],
-  [-1278.4, 3777.6],
-];
+/** The concrete yard before the long red-roofed house and its shop, open to the street all along. */
+export const YARD: P[] = (
+  [
+    [YARD_FROM, STREET_HALF - 0.1],
+    [YARD_TO, STREET_HALF - 0.1],
+    [YARD_TO, 12.8],
+    [123.8, 15.2],
+    [YARD_FROM, 13.2],
+  ] as const
+).map(([s, t]): P => {
+  const p = streetAt(s, t);
+  return [p.x, p.z];
+});
+/** The drain across its mouth: m along, and off the street's middle line. */
+export const YARD_DRAIN = { from: 112, to: 116, t: 3.3 };
 
 /** The bus shelter (its open side to the road), the stop's sign, the containers. */
 export const SHELTER = { x: -1350.2, z: mainRoadZ(-1350.2) - 8.4 };

@@ -88,6 +88,8 @@ export interface ScatterContext {
   roadwayAt?: (x: number, z: number) => boolean;
   /** The crop standing at a point (rules with `crop`; world/terrain-gen.ts `cropAt`). */
   cropAt?: (x: number, z: number) => string | undefined;
+  /** In a dug garden bed (`terrain.tilled`): only rows (`rows`) are planted there. */
+  tilledAt?: (x: number, z: number) => boolean;
   /** Direction of the field strips (rad, `landcover.fields.angle`): `rows.fields` rules run along it. */
   fieldAngle?: number;
   /** Distance to the edge of the field parcel at a point (rules with `fieldEdge`; world/terrain-gen.ts `fieldEdgeAt`). */
@@ -719,6 +721,7 @@ export class ScatterField {
       !this.inBounds(x, z) ||
       this.onCut(x, z, this.q, rd) ||
       this.excluded(x, z) ||
+      this.ctx.tilledAt?.(x, z) ||
       this.nearPath(x, z, 0.4)
     ) {
       out.fill(0);
@@ -1430,6 +1433,7 @@ export class ScatterField {
           if (zone < 0 || !coverMask[zone]) continue;
         }
         if (rule.within && !isWithin(rule.within, x, z)) continue;
+        if (!rule.rows && this.ctx.tilledAt?.(x, z)) continue;
         if (rule.crop && this.ctx.cropAt?.(x, z) !== rule.crop) continue;
         if (rule.notCrop && this.ctx.cropAt?.(x, z) === rule.notCrop) continue;
         if (rule.fieldEdge) {

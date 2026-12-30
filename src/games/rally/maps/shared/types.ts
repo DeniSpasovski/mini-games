@@ -1070,6 +1070,11 @@ export interface TerrainDef {
    */
   lawns?: (number[] | { pts: number[]; wet: number; holes?: number[][] })[];
   /**
+   * Dug-over beds: closed polygons (flat [x0, z0, ...], world metres) of soil in furrows, drawn as ploughed fields are
+   * (`landcover.fields.ploughed`, needed); only crops in rows grow there.
+   */
+  tilled?: number[][];
+  /**
    * Dry ground: closed polygons (flat [x0, z0, ...], world metres) where the grass moisture is held at `moisture` (0 = dry
    * ridge, 0.5 = neutral, 1 = wet) instead of the baked hollows: unwatered meadows and lots a valley floor would paint lush.
    */

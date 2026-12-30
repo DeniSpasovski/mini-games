@@ -23,6 +23,7 @@ import { lotAsphalt } from '../../vodno/landmarks/gap-asphalt';
 import { canal } from './canal';
 import { meshFences } from './fences';
 import { lotDirt } from './lot-dirt';
+import { concrete } from './concrete';
 import { lotWear } from './lot-wear';
 import { kiosk, woodHeap, yardGround } from './market-yard';
 import { park } from './park';
@@ -54,6 +55,9 @@ import {
   STREET_END,
   streetAt,
   YARD,
+  YARD_DRAIN,
+  YARD_FROM,
+  YARD_TO,
   nearPolygon,
   HEAP,
   VERGE,
@@ -80,7 +84,6 @@ const EAVE_WIRE = 8;
 
 const tile = (x: number, z: number) =>
   `${Math.floor(x / 128)},${Math.floor(z / 128)}`;
-const v2 = (p: P[]) => p.map(([x, z]) => new Vector2(x, z));
 
 /** A structure's own frame: x along it (yaw as three.js turns it), y up from the ground at its middle. */
 function place(bucket: Bucket, x: number, z: number, yaw: number, y: number) {
@@ -530,6 +533,7 @@ function canopy(l: Local, w: number, d: number, h: number): void {
 
 /** How far the asphalt lies over the land (m); the drawn ground is lowered under it (index.ts `meshSink`). */
 const ASPHALT_LIFT = 0.03;
+const CONCRETE_LIFT = 0.045;
 
 /** The land rolled flat for paving: its small dips filled, its small bumps down by less than `ASPHALT_LIFT`, or they come through. */
 const rolled =
@@ -585,8 +589,17 @@ function verges(f: (x: number, z: number) => Frame, lift: Lift): void {
     for (let s = 22; s < STREET_END; s += 2) {
       // (the open field on the right keeps its grass verge)
       if (side < 0 && ((s > 128 && s < 202) || s < MARKET_END)) continue;
+      // (the paved yard comes right up to the street)
+      const [from, to] = [s, s + 2].map((k) =>
+        side > 0 && k > YARD_FROM && k < YARD_TO
+          ? s < YARD_FROM
+            ? YARD_FROM
+            : YARD_TO
+          : k,
+      );
+      if (from >= to) continue;
       const strip = [2.95, 3.9, FENCE_T].map((t) =>
-        [s, s + 2].map((k) => {
+        [from, to].map((k) => {
           const p = streetAt(k, side * t);
           return new Vector2(p.x, p.z);
         }),
@@ -600,6 +613,34 @@ function verges(f: (x: number, z: number) => Frame, lift: Lift): void {
           { lift },
         );
     }
+}
+
+/** The grating of the drain across the yard's mouth. */
+function yardDrain(bucket: Bucket, slab: Lift): void {
+  const { from, to, t } = YARD_DRAIN;
+  // (in short lengths, each on the slab's height: straight between the points of its grid)
+  const w = 0.25;
+  for (let s = from + w; s < to; s += 2 * w) {
+    const p = streetAt(s, t);
+    const [i, k] = [Math.floor(p.x), Math.floor(p.z)];
+    const [u, v] = [p.x - i, p.z - k];
+    const y =
+      (slab(i, k) * (1 - u) + slab(i + 1, k) * u) * (1 - v) +
+      (slab(i, k + 1) * (1 - u) + slab(i + 1, k + 1) * u) * v;
+    const l = new Local(
+      bucket,
+      tile(p.x, p.z),
+      { x: p.x, z: p.z, yaw: Math.atan2(p.tz, p.tx) },
+      y + CONCRETE_LIFT,
+    );
+    l.box('metal', [-w, -0.1, -0.2], [w, 0.004, 0.2], '#141515');
+    for (const z of [-0.2, 0.18])
+      l.box('metal', [-w, 0, z], [w, 0.014, z + 0.02], '#8a8d8b');
+    for (let n = 0; n < 6; n++) {
+      const x = -w + (n * w) / 3;
+      l.box('metal', [x, 0, -0.2], [x + 0.035, 0.012, 0.2], '#8a8d8b');
+    }
+  }
 }
 
 /** Service cable from the nearest pole to a house's eave. */
@@ -743,13 +784,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   meshFences(FENCES, frame, lift);
   yield;
 
-  // The junction: lay-by, the lot, the market's front, the long house's walk, the yard.
   const j = frame(-1340, 3868);
-  j.polygon('patchConcrete', v2(SHOP_WALK), 0.05, '#d6d2c8', { lift, step: 1 });
-  frame(YARD[0][0], YARD[0][1]).polygon('concrete', v2(YARD), 0.04, '#d8d4ca', {
-    lift,
-    step: 1,
-  });
   verges(frame, lift);
 
   yield;
@@ -780,6 +815,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   cornCrib(put(-1257.4, 3799, -0.17));
   cornCrib(put(-1283.4, 3758.4, 0.2));
   yield;
+  yardDrain(bucket, rolled(lotLand));
   const group = bucket.build('ginovci', { own: true });
   // The street's own scanned asphalt, one surface with the roads they open onto,
   // but the market's yard, which has kept its older, darker asphalt.
@@ -813,5 +849,21 @@ export function* buildGinovci(world: World): Generator<void, Group> {
     if (wear) group.add(wear);
   }
   group.add(lotDirt(world, ASPHALT_LIFT, rolled(lotLand)));
+  // The long house's walk, the yard before the shop.
+  for (const [name, outline] of [
+    ['ginovci walk', SHOP_WALK],
+    ['ginovci shop yard', YARD],
+  ] as const) {
+    const slab = concrete(
+      name,
+      [outline],
+      world,
+      CONCRETE_LIFT,
+      rolled(lotLand),
+    );
+    group.add(slab);
+    const wear = lotWear(`${name} wear`, [outline], slab);
+    if (wear) group.add(wear);
+  }
   return group;
 }

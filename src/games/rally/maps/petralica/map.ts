@@ -31,8 +31,9 @@ import {
   RAILS,
   valleyPads,
   WORKS_COVER,
-  MAIZE,
 } from './valley/layout';
+import { gardenBeds, ROWS_ANGLE } from './garden-beds';
+import { Landcover } from '../../world/real-data';
 import { withProfile } from '../../world/v2/profiles';
 import type { NetworkData, NetworkPatch } from '../../world/v2/types';
 import { forestEdge } from '../shared/forest-edge';
@@ -148,6 +149,24 @@ function roadPatches(): NetworkPatch[] {
   });
 }
 
+const buildings = villageBuildings(
+  buildingsFromData({ ...data.buildings, kinds: undefined }),
+  data.route as [number, number][],
+);
+/** The built-up land, `garden` in the map's land cover (its `paint`). */
+const land = new Landcover({
+  ...(data.landcover as Omit<LandcoverDef, 'splat' | 'fields'>),
+  splat: {},
+  paint: [...STRIPS.map((poly) => ({ cover: 'crop', poly })), ...WORKS_COVER],
+});
+const urban = land.zoneMask(['urban']);
+const beds = gardenBeds(
+  buildings,
+  paths,
+  data.route as [number, number][],
+  (x, z) => !!urban[land.zoneAt(x, z)],
+);
+
 export const petralicaMap: MapDef = {
   ...info,
   // Roads 2.5: the side roads, junctions and village streets are the road network's; the stage road keeps its line,
@@ -176,10 +195,7 @@ export const petralicaMap: MapDef = {
   }),
   country: 'mk',
   // Box houses (the newer bake's building kinds would switch them to mesh buildings); the villages are hand-placed.
-  buildings: villageBuildings(
-    buildingsFromData({ ...data.buildings, kinds: undefined }),
-    data.route as [number, number][],
-  ),
+  buildings,
   // Fenced hazelnut farm + yard, tall trees along the road through the hedge (properties/); the village street, shop and
   // old main road at the start (ginovci/); the roadside from there to past the motorway bridge (valley/).
   landmarks: ['petralica-properties', 'petralica-ginovci', 'petralica-valley'],
@@ -198,6 +214,7 @@ export const petralicaMap: MapDef = {
     pads: [...ginovciPads(), ...valleyPads()],
     flatAreas: [],
     lawns: villageLawns.map((l) => ({ ...l, holes: STRIPS })),
+    tilled: beds.soil,
   },
   landcover: {
     ...(data.landcover as Omit<LandcoverDef, 'splat' | 'fields'>),
@@ -205,7 +222,7 @@ export const petralicaMap: MapDef = {
     paint: [
       {
         cover: 'garden',
-        angle: 0.5,
+        angle: ROWS_ANGLE,
         poly: [-2500, -4900, 2500, -4900, 2500, 4900, -2500, 4900],
         over: ['urban'],
       },
@@ -501,19 +518,7 @@ export const petralicaMap: MapDef = {
       cover: ['garden'],
       season: ['summer'],
       density: 0,
-      rows: { spacing: 3, rowSpacing: 0.9, face: true },
-      mask: { scale: 24, threshold: 0.42 },
-      minRoadDist: 5,
-      minPathDist: 2.5,
-      scale: [0.85, 1],
-    },
-    // Right behind the street's edge (cut by autumn like the rest).
-    {
-      asset: 'corn_row',
-      cover: ['garden'],
-      season: ['summer'],
-      density: 0,
-      within: [MAIZE.flat()],
+      within: beds.maize,
       rows: { spacing: 3, rowSpacing: 0.9, face: true },
       scale: [0.9, 1.05],
     },

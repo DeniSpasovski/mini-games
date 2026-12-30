@@ -481,6 +481,7 @@ export class World implements GroundProvider {
             ? this.gen.channelBankHeight(ci, along)
             : undefined,
         cropAt: (x, z) => this.gen.cropAt(x, z),
+        tilledAt: map.terrain.tilled && ((x, z) => this.gen.tilledAt(x, z)),
         fieldEdgeAt: (x, z) => this.gen.fieldEdgeAt(x, z),
         fieldAngle: map.landcover?.fields?.angle,
         stageId: map.id,

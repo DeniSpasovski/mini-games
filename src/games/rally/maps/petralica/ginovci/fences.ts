@@ -1,4 +1,4 @@
-import { Matrix4, Vector2 } from 'three';
+import { BoxGeometry, Matrix4, Vector2 } from 'three';
 import type { StaticCollider } from '../../../physics/types';
 import type { TerrainSampler } from '../../../world/heightfield';
 import {
@@ -11,6 +11,7 @@ import {
 import type { Frame } from '../../ajvatovci/start-row/build/kit';
 import { meshFence } from '../../ajvatovci/start-row/build/props';
 import {
+  BLACK,
   FENCE_T,
   streetAt,
   onwardOf,
@@ -211,6 +212,14 @@ function lathFence(f: Frame, line: Vector2[], color: string, lift: Lift): void {
   }
 }
 
+/** A square concrete pillar at a fence's end. */
+function pillar(f: Frame, at: Vector2, lift: Lift): void {
+  const g = new BoxGeometry(0.34, 1.6, 0.34);
+  f.add('castPole', g, '#c4c1b8', {
+    matrix: new Matrix4().makeTranslation(at.x, lift(at.x, at.y) + 0.5, at.y),
+  });
+}
+
 export function meshFences(
   runs: FenceRun[],
   frame: (x: number, z: number) => Frame,
@@ -240,11 +249,15 @@ export function meshFences(
     const lines = [street, ...turnsOf(run).map(({ a, b }) => steps(a, b))];
     const old = typeof run.base === 'number' ? run.base : undefined;
     const bottom = old ?? (run.base ? 0.35 : 0.05);
+    const wire = run.timber ? BLACK : run.paint;
     for (const line of lines) {
       const f = frame(line[0].x, line[0].y);
       if (run.timber) {
-        lathFence(f, line, run.paint ?? '#dcdad2', lift);
-        continue;
+        if (line === street) {
+          lathFence(f, line, run.paint ?? '#dcdad2', lift);
+          pillar(f, line[line.length - 1], lift);
+          continue;
+        }
       }
       if (run.net)
         f.sweep(
@@ -267,8 +280,8 @@ export function meshFences(
             }),
         base: !!run.base,
         baseColor: old ? '#a89f92' : undefined,
-        post: run.paint ?? (run.base ? '#2f5f45' : '#c6c1b6'),
-        rail: run.paint,
+        post: wire ?? (run.base ? '#2f5f45' : '#c6c1b6'),
+        rail: wire,
         ...(run.piers && { post: run.piers, half: 0.14, postTop: 1.5 }),
         square: true,
         even: true,

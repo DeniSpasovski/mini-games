@@ -281,7 +281,7 @@ function cornerShop(l: Local, o: Outbuilding, foot: number): void {
     [near + 5.6, near + 8.8, 0.85, 2.15, 2],
     [near + 3.9, near + 4.9, floor, 2.15, 1],
     [near + 0.9, near + 2.5, 0.95, 2.05, 2],
-    [near + 9.4, near + 10.2, 1.2, 1.95, 1],
+    [near + 9.1, near + 9.8, 1.2, 1.95, 1],
   ]) {
     l.fan(
       'glass',
@@ -300,7 +300,7 @@ function cornerShop(l: Local, o: Outbuilding, foot: number): void {
       box(
         'paint',
         [x - 0.045, y0, z(front)],
-        [x + 0.045, y1, z(front - 0.07)],
+        [x + 0.045, y1, z(front - 0.05)],
         '#efeeea',
       );
     }
@@ -308,7 +308,7 @@ function cornerShop(l: Local, o: Outbuilding, foot: number): void {
       box(
         'paint',
         [a, y - 0.045, z(front)],
-        [b, y + 0.045, z(front - 0.07)],
+        [b, y + 0.045, z(front - 0.05)],
         '#efeeea',
       );
   }
@@ -490,9 +490,9 @@ export function outbuilding(l: Local, o: Outbuilding, foot: number): void {
         box('paint', [-w, y0, z0], [front, y0 + 0.06, z1], '#5a4636');
         box('paint', [-w, 2.4, z0], [front, 2.45, z1], '#5a4636');
       }
-      // The granite post before it.
+      // The concrete post before it.
       box(
-        'ashlar',
+        'castPole',
         [-w - 2.1, foot, road * (d + 0.1)],
         [-w - 1.75, 1.05, road * (d - 0.25)],
         '#b9b6b0',

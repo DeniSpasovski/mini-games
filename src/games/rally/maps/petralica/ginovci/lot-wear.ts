@@ -13,7 +13,14 @@ import {
   wearUv,
 } from '../../../world/stage-wear';
 import { netMaterial } from '../../../world/v2/net-material';
-import { LOT, nearPolygon, type P, YARD_DRIVE } from './layout';
+import {
+  LOT,
+  nearPolygon,
+  type P,
+  SHOP_WALK,
+  YARD,
+  YARD_DRIVE,
+} from './layout';
 
 /** Square metres of lot for each metre between two of a kind on a road (`COUNTRY_WEAR` `every`), at the lot's own wear. */
 const AREA = 9;
@@ -90,6 +97,13 @@ export function lotWear(
     for (const wear of COUNTRY_WEAR) {
       // (nobody mends a lot: no neat patches cut into it)
       if (wear.kind === 'patch') continue;
+      // (concrete only cracks)
+      if (
+        (lot === YARD || lot === SHOP_WALK) &&
+        wear.kind !== 'wander' &&
+        wear.kind !== 'cross'
+      )
+        continue;
       // (the scan of crumbled asphalt is pale: a light blot on the dark yard)
       if (wear.kind === 'spall' && lot === YARD_DRIVE) continue;
       const every =

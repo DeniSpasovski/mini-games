@@ -4192,6 +4192,7 @@ export class TerrainGenerator {
       if (near) this.paintSoftVerge(x, z, roadDist - roadHw, out);
       if (near) this.paintGravelVerge(x, z, roadDist - roadHw, out);
       this.markPloughed(x, z, out);
+      this.paintTilled(x, z, out);
       return;
     }
     let dirt = smoothstep(0.15, 0.55, n) * 0.85;
@@ -5015,6 +5016,44 @@ export class TerrainGenerator {
     for (let i = 0; i < 4; i++) out[i] *= 1 - k;
     out[SPLAT_DIRT] += k;
     out[SPLAT_GRASS] += 0.1 * k;
+  }
+
+  private tilledBeds?: { pts: Float64Array; box: number[] }[];
+
+  /** Distance (m) from (x, z) to the nearest garden bed (`terrain.tilled`), 0 in it; Infinity over a metre off. */
+  private bedDistance(x: number, z: number): number {
+    this.tilledBeds ??= (this.map.terrain.tilled ?? []).map((p) => {
+      const xs = p.filter((_, i) => i % 2 === 0);
+      const zs = p.filter((_, i) => i % 2 === 1);
+      return {
+        pts: Float64Array.from(p),
+        box: [
+          Math.min(...xs) - 1,
+          Math.max(...xs) + 1,
+          Math.min(...zs) - 1,
+          Math.max(...zs) + 1,
+        ],
+      };
+    });
+    let d = Infinity;
+    for (const { pts, box } of this.tilledBeds)
+      if (x > box[0] && x < box[1] && z > box[2] && z < box[3])
+        d = Math.min(d, polygonDistance(pts, x, z));
+    return d;
+  }
+
+  /** In a garden bed: nothing grows wild there. */
+  tilledAt(x: number, z: number): boolean {
+    return this.bedDistance(x, z) < 0.2;
+  }
+
+  /** The soil of the garden beds, marked as ploughed land is. */
+  private paintTilled(x: number, z: number, out: Float32Array | number[]) {
+    const w = 1 - smoothstep(0, 0.8, this.bedDistance(x, z));
+    if (w <= 0) return;
+    for (let i = 0; i < 4; i++) out[i] *= 1 - w;
+    out[SPLAT_DIRT] += w;
+    out[SPLAT_GRASS] += 0.1 * w;
   }
 
   /** Distance (m) from (x, z) to the edge of its field parcel (`landcover.fields`), undefined off the field covers. */

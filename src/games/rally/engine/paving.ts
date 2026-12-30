@@ -41,7 +41,8 @@ const SETS: Record<PavingId, Partial<Record<string, PavingImage>>> = {
   vodno: mkWear,
   ajvatovci: mkWear,
   galichica: mkWear,
-  petralica: mkWear,
+  // (its yards' concrete)
+  petralica: { ...mkWear, sidewalk: img(sidewalkUrl, 512, 512) },
   // (a race course kept in good repair: clean asphalt, only tar-sealed cracks and a few fills, `keptRoad`; the city
   // atlas's wide sealant beads read at speed, the country one's hairline cracks do not)
   glasbach: {

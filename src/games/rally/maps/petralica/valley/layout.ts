@@ -682,6 +682,13 @@ export const MAIZE: P[] = [
   beside(533, 13),
   beside(526.5, 15.5),
 ];
+/** The soil it stands on. */
+export const MAIZE_SOIL: P[] = [
+  beside(522.3, 4.9),
+  beside(534.6, 4.9),
+  beside(534.6, 14.4),
+  beside(525, 17),
+];
 
 /** Is it in a bed, or within `m` of one? */
 export const inBed = (s: number, t: number, m: number): boolean =>
