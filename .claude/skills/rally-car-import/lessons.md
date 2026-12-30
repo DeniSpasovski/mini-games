@@ -172,6 +172,8 @@ Worked example: `cars/fiesta/`.
   (`CarModel.recessMaterial`). Check every line's ends up close, both sides, on white and on race paint (`cars/citroen-c4/`).
 - **Cabin borrowed from another model**: clip it to the shell by every corner of a triangle, not its middle, with extra margin at the hatch
   pillars and round the wheel wells. Source seats may lack a cushion.
+- **Wider arches**: draw the body's own panels out over the wheel with a smooth field and carry the width on into the bumper corner. A bolted-on
+  flare leaves a seam and a hard edge.
 - **Pale block inside a wheel arch**: a cage foot, floor or bulkhead of a code-built cabin sits in the wheel well; keep them inboard of the wheels.
 - **Parts nobody sees** (mud flaps sunk in the body) cost triangles and pass every test: look from low behind and from the side.
 - **Rebuild from the raw download before reporting**: a scratch script that skips a step leaves the config and the shipped GLB apart.
