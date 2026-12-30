@@ -595,7 +595,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Road paint** (`RoadDef.markings`): lane lines (solid or dashed) and left / straight arrows as thin meshes over the road
   (`world/road-markings.ts`: `roadPaint` is the pure geometry, `roadMarkingsMesh` the meshes; textures `road_paint`,
   `road_arrow_left`, `road_arrow_straight`). Positions are measured from the road's left or right edge, so a lane keeps its
-  place where the road widens on the other side (Vodno's crossroad: `maps/vodno/crossroad.ts`).
+  place where the road widens on the other side (Vodno's crossroad: `maps/vodno/crossroad.ts`); a line's `edge: 'centre'`
+  measures from the middle instead, so a centre line does not step where the width changes.
 - **Other roads** (`paths`): tarmac ribbons, dirt paint or canals with their own surface; side roads carved with grade limits and extended to meet the stage
   road, the stage's `closures` close the mouths (`world/junctions.ts`). Dirt tracks / paths are painted into the splat (`splat` `minPathHw` keeps them lines
   from afar) and drawn as gravel ribbons too on maps with `trackRibbons` (a foot way, <= `FOOT_WIDTH`, is worn earth with
