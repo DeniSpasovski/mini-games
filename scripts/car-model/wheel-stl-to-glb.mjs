@@ -17,8 +17,8 @@
  * `--two-tone <r>:<face hex>:<lip hex>` = two paint colours on the rim as vertex colours (COLOR_0): everything from unit
  * radius r outwards (the barrel lip) wears the lip colour, the rest (spokes, hub) the face colour. The game then uses the
  * colours as they are instead of `model.rim.color` (cars/porsche-911-930/: ash-black centre, silver lip).
- * `--flange <r>` = add a rim lip on the outer face up to unit radius r (> 0.62), for a rim that ends at its bead seat
- * (cars/lancer-evo-6/): the game tyre's sidewall flares out from the bead, so without a lip a groove shows between them.
+ * `--flange <r>` = add a rim lip on the outer face up to unit radius r (> 0.62), for a rim that ends at its bead seat:
+ * the game tyre's sidewall flares out from the bead, so without a lip a groove shows between them.
  *
  * Written for print wheel / tyre parts whose axis is STL z with the spoke face at z max. Steps:
  *   1. load + weld both parts, centre them on the axis; the tyre slides onto the rim barrel with its

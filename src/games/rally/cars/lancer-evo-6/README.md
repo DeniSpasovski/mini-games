@@ -3,10 +3,14 @@
 A 1999-style rally Lancer from a **CC BY Sketchfab model**. In game it is **Lancer EVO VI**: AWD, 1230 kg, 2.0 turbo, 300 hp.
 Released (no `hideInProd` in `CARS_LIST`).
 
-- **Kept from the model:** the body, the cockpit (seats, fabric, dash, steering wheel on the left) behind see-through glass, the
-  3D head / tail lamps with their own lamp texture (brake and reversing sections light up), and the 10-spoke rim (de-cambered,
-  centred on the hub, with a lip added so the game tyre meets it).
-- **Dropped:** badges, plate, tyres and brake parts (the game draws its own).
+- **Kept from the model:** the body with its real panel gaps and shading, the cockpit (dash, seats, steering wheel on the left)
+  behind see-through glass, the intercooler and honeycomb grille, and the shape of every lamp lens.
+- **Added:** the sharp crease across the doors (`glb-crease.py`), the insides of all lamps behind
+  ribbed clear, amber and red glass (`lamps.py`), the red and clear lamps on the boot lid, the shaped side skirts and the wing indicators
+  (`add-parts.py`), the slot in the rear bumper, mesh in the small bonnet duct, the bar in the rear door glass,
+  plates and mesh behind the bumper ducts, grille, lip slots and bonnet vents, a floor, an undertray and inner arches, so no
+  opening looks through the car; our own ten-spoke rally rim (`rally-rim.py`; the Audi Quattro GTO wears it on gravel).
+- **Dropped:** the model's wheels, springs, badges and plate (the game has its own tyres, brakes and suspension).
 - **Livery (ours):** red, a white square in the middle of the roof, two white bonnet stripes, black skirts and bumper lips; or yellow with
   curved black, silver and blue blades on the flanks and bonnet. Shapes only, no logos or lettering.
 
@@ -32,21 +36,22 @@ npm run dev     # /games/rally/car-viewer.html?car=lancer_evo_6
 
 ## Files
 
-| File                | What                                                                                                                               |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `lancer-evo-6.ts`   | `CarDef`: physics, hull fitted to the model, rim, glass tint, glTF                                                                 |
-| `profile.ts`        | boxy side profile baked from the GLB: fallback body and city street car (`side-profile.mjs`)                                       |
-| `livery.ts`         | body atlas painter: the livery                                                                                                     |
-| `model.source.json` | converter settings (offset, atlas), `gltf` rules (material / node -> part, island picks) and `srcParts` (textured lamps and seats) |
+| File                | What                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `lancer-evo-6.ts`   | `CarDef`: physics, hull fitted to the model, rim, lamps, crew, glTF                                                            |
+| `profile.ts`        | boxy side profile baked from the GLB: fallback body and city street car (`side-profile.mjs`)                                   |
+| `livery.ts`         | body atlas painter: the livery                                                                                                 |
+| `model.source.json` | converter settings (atlas, closing plates, boot-lid lamp corners, triangle budgets) and `gltf` rules (material / node -> part) |
 
 ## Credits and licence
 
-| What                                       | Source                                                                                                                                                                     | Licence        |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| Body, cockpit, rim, lamp and seat textures | ["Mitsubishi Lancer Evolution 6" by vecarz, Sketchfab](https://sketchfab.com/3d-models/mitsubishi-lancer-evolution-6-wwwvecarzcom-c3d5dcd8ff724bc88c46760d92fc5188)        | **CC BY 4.0**  |
-| Specification                              | [RallyCars.com](https://rallycars.com/cars/mitsubishi-lancer-evolution-vi/history/), [Mitsubishi Motors](https://www.mitsubishi-motors.com/en/brand/motorsports/wrc/1999/) | reference only |
+| What                 | Source                                                                                                                                                                     | Licence        |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Body, cockpit, lamps | ["Mitsubishi Lancer Evolution VI" by KYV_JERZY, Sketchfab](https://sketchfab.com/3d-models/mitsubishi-lancer-evolution-vi-8e2288bfe97e49e38dfe0250f8a1ab1f)                | **CC BY 4.0**  |
+| Rim                  | this project (`scripts/car-model/rally-rim.py`)                                                                                                                            | PolyForm NC    |
+| Specification        | [RallyCars.com](https://rallycars.com/cars/mitsubishi-lancer-evolution-vi/history/), [Mitsubishi Motors](https://www.mitsubishi-motors.com/en/brand/motorsports/wrc/1999/) | reference only |
 
 Converted and repainted by us (attribution in `CarDef.credit`, `THIRD-PARTY.md`, `public/models/CREDITS.md`). The downloaded GLB
-itself is not in the repository (`sources/` is git-ignored); only the converted `lancer_evo_6.glb` / `lancer_evo_6_wheel.glb` and the model's lamp and seat textures (`lancer_evo_6_lamps.png`, `_seat`, `_fabric`, `_cab`) ship.
+itself is not in the repository (`sources/` is git-ignored); only the converted `lancer_evo_6.glb` and its low-detail copy ship.
 Mitsubishi and Lancer Evolution are trademarks of their owner and only identify the car. Our code, livery and parts: PolyForm
 Noncommercial (root `LICENSE`).
