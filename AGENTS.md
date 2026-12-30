@@ -31,7 +31,7 @@
 
 ## Order of work - show it when it is ready to review, never wait
 
-Build, `npm run test:changed`, **send the user the picture**, push (CI runs every test). README pictures, docs and
+Build, `npm run test:changed`, **send the user the picture**, `npm run check`, push (CI runs every test). README pictures, docs and
 `pre-report-check` come after the picture, while CI runs. Never stop for an answer: say what comes next and go on, feedback goes
 into the next push. What needs the user's OK first (a licence, a version bump, a merge, the route of a new map) still does.
 
@@ -179,11 +179,10 @@ into `DETAILS.md`, never up.
   absolute local date and time, the git policy, the docs to read first and a report-back step.
 - Stop what you started when done (dev / static servers, headless Chrome) by your own PIDs, never by name or pattern:
   other projects run node too.
-- The orchestrator (the session doing the work) runs the agents in `.claude/agents/` before calling work done (after the review
-  picture, "Order of work"):
-  `pre-report-check`, briefed with the user's exact words, the files it changed and the dev server URL; after a visual fix,
-  `visual-verify` on every camera link the user sent and the mirrored case (rear lamps, the other bridge end); a rally view is
-  also a `verify:rally` spot (before | after against main).
+- The orchestrator (the session doing the work) runs the agents in `.claude/agents/` before calling work done:
+  `pre-report-check` (after the review picture), briefed with the user's exact words, the files it changed and the dev server URL;
+  after a visual fix, before its picture goes out, `visual-verify` on every camera link the user sent and the mirrored case
+  (rear lamps, the other bridge end); a rally view is also a `verify:rally` spot (before | after against main).
 - A small ask gets a small diff; name a bigger fix in one sentence instead of doing it.
 
 ## Pull requests and commits

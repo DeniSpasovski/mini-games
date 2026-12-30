@@ -1,7 +1,7 @@
 /**
  * A picture sheet of the cars' lamps, two rows per car: front off (day) and lit (night), rear off (day), lit, braking and
  * reversing (night; `no such lamp` = the model has no reversing lamp), and under each one a close-up of the lamp that lights
- * there. One look finds a lamp that stays dark, lights on one side only, glows beside its glass (the close-up) or hardly
+ * there (braking: the tail lamp, not a third brake light). One look finds a lamp that stays dark, lights on one side only, glows beside its glass (the close-up) or hardly
  * differs from its off state.
  *
  *   npm run dev:noreload                                    (dev server on http://localhost:3000)
@@ -11,7 +11,7 @@
  * Options: `--base <url>`, `--out <dir>` (default `.verify/lamps/`, git-ignored), `--renderer webgl|webgpu` (default webgl:
  * the software GPU needs minutes a car with WebGPU). Output: `<out>/<car>.jpg` (the car in full size) and `<out>/sheet-<n>.jpg`
  * (ROWS cars each). It also measures how much each state lights up left and right against the state before it (night, same
- * camera) and prints CHECK where hardly anything or one side alone does, exit code 1 then: look at that car's row. A lamp the real
+ * camera) and prints CHECK where hardly anything or one side alone does, exit code 1 then: look at that car's rows. A lamp the real
  * car has on one side only (a single reversing or fog lamp) is listed in ONE_SIDE.
  * Headless Chromium with the software GPU; PLAYWRIGHT_MODULE / CHROMIUM_PATH as in scripts/asphalt/bake.mjs.
  */
@@ -196,10 +196,10 @@ async function carShots({ id, shots, BRIGHTER, LAMP }) {
       data: g.getImageData(0, 0, w, h).data,
     };
   };
-  /** The part of the picture round the lamp on the left (one near the middle: all of it), 16:9, or null when none lights. */
+  /** The part of the picture round a lamp's box (one near the middle: all of it), 16:9, or null when none lights. */
   const aim = ({ x0, y0, x1, y1 }) => {
     if (x1 < x0) return null;
-    const right = x1 > w / 2 - 24 ? Math.max(x1, w - x0) : x1;
+    const right = x1 < w / 2 && x1 > w / 2 - 24 ? w - x0 : x1;
     const cw = Math.min(w, Math.max(120, (right - x0) * 1.8, (y1 - y0) * 3.2));
     const ch = (cw * h) / w;
     const clamp = (v, max) => Math.min(Math.max(v, 0), max);
@@ -228,7 +228,8 @@ async function carShots({ id, shots, BRIGHTER, LAMP }) {
     s.controls.update();
     const { url, data } = await take(2);
     let sides = null;
-    const box = { x0: w, y0: h, x1: -1, y1: -1 };
+    // The lamp on the left and on the right of the picture.
+    const boxes = [0, 1].map(() => ({ x0: w, y0: h, x1: -1, y1: -1 }));
     if (shot.over !== undefined) {
       const was = pictures[shot.over].data;
       sides = [0, 0];
@@ -240,7 +241,8 @@ async function carShots({ id, shots, BRIGHTER, LAMP }) {
         );
         const x = (i / 4) % w;
         if (more > BRIGHTER) sides[x < w / 2 ? 0 : 1]++;
-        if (more > LAMP && x < w / 2) {
+        if (more > LAMP) {
+          const box = boxes[x < w / 2 ? 0 : 1];
           const y = Math.floor(i / 4 / w);
           box.x0 = Math.min(box.x0, x);
           box.x1 = Math.max(box.x1, x);
@@ -249,7 +251,7 @@ async function carShots({ id, shots, BRIGHTER, LAMP }) {
         }
       }
     }
-    const lamp = aim(box);
+    const lamp = aim(boxes[0]) ?? aim(boxes[1]);
     const look = shot.close >= 0 ? pictures[shot.close].lamp : lamp;
     let close = null;
     if (shot.close !== undefined && look) {
