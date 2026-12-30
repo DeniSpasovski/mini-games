@@ -101,6 +101,8 @@ python scripts/car-model/segment-stl.py <model.source.json> <in.stl> <out.stl> -
   physics `front.z`. Put the measured numbers (hub z / y, track) in the DETAILS.md build notes.
 - Physics: start from the closest existing car and adjust mass / power / wheelbase / track / tyre radius; add the
   car's band to `tests/rally/vehicle.test.ts`.
+- Differential lock: `frontDiffLock` (or `rearDiffLock`) / `wheelInertia` / 240 stays under 1. The lock acts once per physics step: at 2 the two
+  wheels swing against each other at walking pace and the car stalls on a steep climb. A front-drive car with a light wheel gets there first.
 - Triangle budget: 60k. At 45k the simplifier crumpled fenders and arches; above 80k gains nothing. **Compare the
   simplified GLB against the raw mesh** with a plain material before believing any texture problem is a texture
   problem (`view-glb.py` draws the GLB; `segment-stl.py --preview` draws the raw mesh).
@@ -250,7 +252,7 @@ whenever the GLB is regenerated.
    indices) and name it in the `street_car` description in `assets/catalog.ts`, so the car also parks on the city maps
    (variants 0-11 cycle the shapes, nothing else changes).
 5. A GLB without its own interior keeps tinted glass (no `model.glass`, the default dark tint): no procedural cockpit
-   unless the user asks for one (example: `scripts/car-model/bimmer-gt2/cabin.mjs`).
+   unless the user asks for one (`scripts/car-model/bimmer-gt2/cabin.mjs`; the config's `cabin` block fits it to another car, see `cars/subie-22b/`).
 6. Check: `tests/rally/car-fallback.test.ts` (size, arches, glass, lamps, UVs) and `tests/rally/street-car.test.ts`
    (triangle budget) pass; look at `car-viewer.html?car=<id>&fallback=1` (glass over the windows, lamps on the nose and
    tail, livery) and `asset-debug.html?asset=street_car&variant=<n>`. Tweak `--tol` only if the outline looks wrong.

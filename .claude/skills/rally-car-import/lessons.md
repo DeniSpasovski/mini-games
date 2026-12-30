@@ -80,7 +80,7 @@ render in random colours), then write the boxes.
 | `region`                    | triangles clipped along a convex outline in a view, within `depth`     | clean borders: bumper intakes, grille openings (`depth` behind the bumper face)                                          |
 | `near`                      | body triangles within `d` of another material                          | black screen borders, A-pillars; leaves small spikes                                                                     |
 | `uv`                        | triangles whose texture position is in a rectangle (v down)            | lamps painted into the body texture; put it before any `region` of that primitive                                        |
-| `arch`                      | triangles round a hub that face it (source units)                      | wheel-arch liners and inner flares, so they are not painted (`cars/porsche-911-930/`)                                    |
+| `arch`                      | triangles round a hub that face it (source units)                      | wheel-arch liners and inner flares, so they are not painted (`cars/fiesta/`)                                             |
 | `tube`                      | whole tube-shaped islands by radius, `score`, `length`                 | roll cage to `cage`; first send the steering column and gear rod to `interior` with `whole` boxes (`cars/skoda-rally/`)  |
 | `texture`                   | body triangles whose texture is dark and grey, split along that border | rubbers, vents and carbon painted into the body texture (`cars/bimmer-gt2/`)                                             |
 | `facing`                    | a range of normal components, on a rule or inside `near`               | only the windscreen and rear screen, when the side windows share their glass                                             |
@@ -141,7 +141,16 @@ lens read as dark boxes. An amber indicator that turns into black speckle at nig
   `tailled` for the lenses.
 - A clear head lamp cover has to be seen: `lensclear` shows only 12 % of its reflection (normal blending multiplies it by the opacity).
   Draw the glass as reflections only (black, additive), like `tailgloss`, on the outermost shell alone: on inner lenses too, it washes the lamp out.
+  `lampflutes` is that glass with upright flutes, for nineties lamps.
+- No usable lamp insides in the source: model them (`scripts/car-model/subie-22b/lamps.py`; materials `headbowl`, `fogbowl`, `tailbowl`,
+  `brakebowl`): seal, glass edge, wall, dish, bulb, with the shade in the vertex colours. Run it after `cabin.mjs`, which drops those colours.
+  Keep the bowl's glow low, or the lamp is a white sheet at night.
+- Grille mesh seen close up: `wiremesh` (round wires), since `mesh` is a flat pattern.
 - Dark teeth at a lamp's corner: leftover wall faces in the dark part; split them off with rules on facing.
+- Two lamps side by side (wing and boot lid): flush in depth as well as level, or they look out of line from every angle but straight behind.
+  Fit the second lens to the first one's glass.
+- Before sending a lamp: put the render beside a photo from the same angle, lights off and lit. It shows which part really lights (often only
+  half of the red), whether there are lines between the rooms, and which market's lamp the photo has (all red, or red and clear).
 - Red glass spreads the light: dark red with one soft bright spot. Keep a lamp's inside under the lens's rolled edge, or a grey line shows round it.
 - After adding lamp parts: new lamp materials go into `LAMPS` in `side-profile.mjs`, and look at the parked copy (`park-lods.mjs`) front and back,
   since it gives a whole part one colour (red head lamps on one car).
