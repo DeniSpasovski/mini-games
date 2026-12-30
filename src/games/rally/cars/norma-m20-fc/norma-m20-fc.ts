@@ -257,6 +257,8 @@ export const normaM20Fc: CarDef = {
       // The cover over each lamp pocket is clear, and the projector lens under it is the bulb.
       lampParts: { lenscover: 'lensclear' },
       headBulbs: [[0.69, 0.482, 2.272]],
+      // Two round lamps a side: the inner one is the reversing lamp.
+      reverseLamps: 0.65,
     },
   },
 };
