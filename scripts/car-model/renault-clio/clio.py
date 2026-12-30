@@ -175,6 +175,31 @@ def halved(tris, size, there):
     return tris
 
 
+def unneedled(tris, thin=0.0012, long=0.03):
+    """Needles (long and next to no height) turned with their neighbour across the long edge: drawn, they are dark hairlines in the paint."""
+    for _ in range(4):
+        _, ids = np.unique(np.round(tris.reshape(-1, 3), 5), axis=0, return_inverse=True)
+        ids = ids.reshape(-1, 3)
+        edge = np.linalg.norm(tris - np.roll(tris, -1, 1), axis=2)
+        area = np.linalg.norm(np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]), axis=1)
+        height = area / np.maximum(edge.max(1), 1e-9)
+        at = {(a, b): (t, i) for t, row in enumerate(ids.tolist()) for i, (a, b) in enumerate(zip(row, row[1:] + row[:1]))}
+        used, turned = set(), 0
+        for t in np.flatnonzero((height < thin) & (edge.max(1) > long)):
+            i = int(edge[t].argmax())
+            other = at.get((ids[t, (i + 1) % 3], ids[t, i]))
+            if t in used or other is None or other[0] in used or height[other[0]] < height[t]:
+                continue
+            o, j = other
+            a, b, m, c = tris[t, i].copy(), tris[t, (i + 1) % 3].copy(), tris[t, (i + 2) % 3].copy(), tris[o, (j + 2) % 3].copy()
+            tris[t], tris[o] = (a, c, m), (c, b, m)
+            used |= {t, o}
+            turned += 1
+        if not turned:
+            break
+    return tris
+
+
 def eased(body):
     """The bonnet's bulge with rounded folds: the model's are single hard edges that end in torn corners."""
     from scipy.ndimage import gaussian_filter
@@ -204,7 +229,7 @@ def eased(body):
     _, same = np.unique(np.round(v, 5), axis=0, return_inverse=True)
     lift = np.bincount(same.ravel(), weights=up & top) > 0
     v[:, 1] += np.where(lift[same.ravel()], w * soft(v[:, [0, 2]]), 0)
-    return np.concatenate([rest, body])
+    return np.concatenate([rest, unneedled(body)])
 
 
 def unfinned(tris):

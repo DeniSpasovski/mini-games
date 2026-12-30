@@ -256,7 +256,7 @@ script and to `PARK_CAR_IDS` in `world/park-cars.ts`. Re-run it whenever the GLB
 
 ## 7. Close-up check - before the first picture goes to the user
 
-`node scripts/rally/car-closeups.mjs --car <id>` (dev server running, about a minute) takes 22 close-ups round the car, both sides, by day. Open every
+`node scripts/rally/car-closeups.mjs --car <id>` (dev server running, about a minute) takes 26 close-ups round the car, both sides, by day. Open every
 one in full size, next to the reference from the same side, fix what you find and run it again until a whole round is clean. A view from
 afar hides all of this, and one side hides what only shows in the sun or in shade.
 
@@ -271,7 +271,7 @@ afar hides all of this, and one side hides what only shows in the sun or in shad
 | Stripes                        | unbroken over a shoulder, separate where the reference has them separate | a chart border (`atlas.chartBoxes`), shapes traced too coarsely                                      |
 | Through the side windows       | whole panels, no shards or grass                                         | a cabin from another car cut at the shell: cut the border finer or close it with a wall              |
 | Wheel arches                   | dark all round, no white specks                                          | leftovers of the old body inside the well                                                            |
-| Smooth panels                  | no hairlines, dashes or pinholes                                         | the triangle target is too low, or a mesh refined on one side of an edge only                        |
+| Smooth panels                  | no hairlines, dashes or pinholes                                         | the triangle target is too low, a mesh refined on one side of an edge only, a needle triangle        |
 
 Then the lamps in every state (`scripts/rally/lamp-sheet.mjs --car <id>`).
 

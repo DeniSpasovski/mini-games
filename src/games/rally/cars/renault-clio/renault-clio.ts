@@ -179,7 +179,7 @@ export const renaultClio: CarDef = {
     // Fitted to renault_clio.glb (tests/rally/hull-fit.test.ts prints the model's underside per zone).
     hull: bodyHull(BODY, -0.19, [
       { x: [0, 0.55], z: 1.45, r: 0.22, bottom: 0.146 },
-      { x: [0, 0.6], z: -0.1, r: 0.22, bottom: 0.14 },
+      { x: [0, 0.6], z: -0.1, r: 0.22, bottom: 0.17 },
       { x: [0, 0.5], z: -1.75, r: 0.22, bottom: 0.17 },
     ]),
   },

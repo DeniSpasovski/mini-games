@@ -401,7 +401,7 @@ def skirts(k):
     top = row(0.262)
     top[:, 1] = sill_top(top[:, 2])
     rows = [top - (0.034, -0.001, 0), top - (0.007, 0, 0), top - (0.002, 0.002, 0), top - (0, 0.007, 0)]
-    rows += [row(y) for y in np.linspace(0.24, LOW + 0.012, 6)] + [row(LOW + 0.004, 0.007), row(LOW, 0.014)]
+    rows += [row(y) for y in np.linspace(0.24, LOW + 0.012, 6)] + [row(LOW + 0.006, 0.0025), row(LOW, 0.007)]
     rows.append(rows[-1] * (0, 1, 1) + (0.6, 0, 0))
     rows = V(rows)
 
@@ -482,6 +482,9 @@ def apron_top(x):
     return GRILLE_Y + (JOIN_Y - GAP - GRILLE_Y) * t * t * (3 - 2 * t)
 
 
+SLOT_END = (0.366, 0.414)  # x of the slope that ends the grille's slot
+
+
 def apron(k):
     def place(q):
         return apron_place(q / (K, 1))
@@ -520,9 +523,18 @@ def apron(k):
     k.add('body', strip([lip(t) for t in (0, 0.15, 0.35, 0.65, 1)], (0, 1, 0)))
     inner = lip(1)
     wall = edge + into * 0.05 * (1 - beside)[:, None] + (inner - edge + way * 0.024) * beside[:, None]
-    k.add('trim', strip([inner, inner + way * 0.004 - (0, 0.004, 0), wall - (0, 0.004, 0)], (0, 1, 0)))
     rise = np.where(np.abs(edge[:, 0]) < 0.6, 0.035, 0.008)[:, None]
-    k.add('trim', strip([wall - (0, 0.004, 0), wall + rise * (0, 1, 0)], lambda c: c + (0, 0, 0.2)))
+    # where the edge climbs to the lamp it is painted right back to the grille: seen from the far side it is the end of the slot
+    x = edge[:, 0]
+    for part in (x < -SLOT_END[1], np.abs(x) < SLOT_END[0], x > SLOT_END[1]):
+        a, b, c = inner[part], (inner + way * 0.004)[part] - (0, 0.004, 0), wall[part] - (0, 0.004, 0)
+        k.add('trim', strip([a, b, c], (0, 1, 0)))
+        k.add('trim', strip([c, c + (0, 0.004, 0) + rise[part] * (0, 1, 0)], lambda c: c + (0, 0, 0.2)))
+    end = edge[(x > SLOT_END[0] - 0.006) & (x < SLOT_END[1] + 0.006)]
+    face, back = grille_at(-0.004)(end), grille_at(0.024)(end)
+    inwards = lambda c: np.column_stack([-c[:, 0], np.full(len(c), 0.1), np.zeros(len(c))])  # noqa: E731
+    k.add('body', strip([end, face], inwards), True)
+    k.add('trim', strip([face, back], inwards), True)
     for side in (1, -1):
         y = np.linspace(LOW, JOIN_Y - GAP, 40)
         end = apron_place(np.column_stack([np.full(40, float(side)), y]))
@@ -581,20 +593,22 @@ def splitter(k):
 # --- side repeater and the tailgate's lock ----------------------------------------------------------------------
 
 
+def grille_at(back):
+    """Puts points `back` behind the front edge of the bonnet, where the grille stands."""
+    lip_x, lip_z = [0, 0.1, 0.2, 0.3, 0.36, 0.385, 0.4, 0.42], [0.617, 0.616, 0.613, 0.606, 0.599, 0.5935, 0.5895, 0.586]
+    return lambda q: np.column_stack([q[:, 0], q[:, 1], np.interp(np.abs(q[:, 0]), lip_x, lip_z) - back])
+
+
 def grille(k):
     """The slot under the bonnet's edge, between the lamps: a painted frame with one bright bar, a dark line all round it."""
     half = GRILLE_X + 0.012
-    lip_x, lip_z = [0, 0.1, 0.2, 0.3, 0.36, 0.385, 0.4, 0.42], [0.617, 0.616, 0.613, 0.606, 0.599, 0.5935, 0.5895, 0.586]
-
-    def on(back):
-        return lambda q: np.column_stack([q[:, 0], q[:, 1], np.interp(np.abs(q[:, 0]), lip_x, lip_z) - back])
-
+    on = grille_at
     k.add('gloss', sheet(V([(-half, GRILLE_Y - 0.004), (half, GRILLE_Y - 0.004), (half, 0.536), (-half, 0.536)]), on(0.024), (0, 0, 1), 0.03))
     # the dark floor of the line under the frame
     x = np.linspace(-half, half, 61)
     edge = apron_place(np.column_stack([np.interp(x, *(lambda u: (apron_place(np.column_stack([u, np.full(400, GRILLE_Y)]))[:, 0], u))(np.linspace(-0.6, 0.6, 400))), apron_top(x)]))
-    floor = on(0.024)(edge)
-    k.add('trim', strip([edge - (0, 0.0006, 0.004), floor], (0, 1, 0)))
+    edge = edge[np.abs(edge[:, 0]) < SLOT_END[0]]  # past it: the slot's painted end, in apron()
+    k.add('trim', strip([edge - (0, 0.0006, 0.004), on(0.024)(edge)], (0, 1, 0)))
     # the frame follows the bumper's edge at an even distance
     # and runs on into the strip under the lamp
     xs = np.linspace(-0.406, 0.406, 100)

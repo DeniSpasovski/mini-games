@@ -24,6 +24,7 @@ import shell as cut  # noqa: E402
 import gaps  # noqa: E402
 import lamps  # noqa: E402
 
+FLOOR = 0.18  # metres; the sills end at maxi_kit.LOW
 AXLE_F = 0.99  # 60 % of the weight on the front wheels
 CONFIG = 'src/games/rally/cars/renault-clio/model.source.json'
 
@@ -62,6 +63,14 @@ def fits(tris, skin):
     return ~out
 
 
+def raised(tris):
+    """The road car's floor and sill folds between the wheels, lifted above the kit's lower edge: a rally car's flat guard."""
+    tris = tris.copy()
+    y, z = tris[..., 1], tris[..., 2]
+    y[(y < FLOOR) & (z < -0.33) & (z > -2.12)] = FLOOR
+    return tris
+
+
 def build():
     names = json.load(open(CONFIG, encoding='utf8'))['parts']['materials']
     src = clio.shell()
@@ -70,7 +79,7 @@ def build():
     frame = lambda y: np.interp(y, [0.8, 0.86, 0.95, 1.07, 1.16, 1.25], [-2.44, -2.8, -2.735, -2.637, -2.557, -2.48])  # noqa: E731
     shut, dark = gaps.darkened(src['body'], src['lens'], skip=lambda p: ((p[:, 2] < frame(p[:, 1])) & (np.abs(p[:, 0]) < 0.6)) | (p[:, 1] < 0.24))
     cut_away = lambda t, inset=0.005: maxi_kit.without_rear_bumper(maxi_kit.without_bumper(maxi_kit.opened(t, inset)))  # noqa: E731
-    body = cut_away(shut)
+    body = raised(cut_away(shut))
     trim = maxi_kit.without_rear_bumper(maxi_kit.without_bumper(maxi_kit.opened(src['trim'])))
     c = trim.mean(1)
     trim = trim[~((np.abs(c[:, 0]) > 0.4) & (c[:, 1] < 0.545) & (c[:, 2] > 0.42))]  # under the lamps runs the kit's painted strip
@@ -79,7 +88,7 @@ def build():
     out = {
         'body': [body, maxi_kit.without_rear_bumper(src['plate'])],
         'glass': [src['glass']],
-        'trim': [trim, under, maxi_kit.sunk(cut_away(dark, 0.0005))],
+        'trim': [raised(trim), raised(under), maxi_kit.sunk(cut_away(dark, 0.0005))],
         'gloss': [src['exhaust'][src['exhaust'][..., 2].min(1) > -2.85]],  # its end is the kit's wider pipe
         'interior': [maxi_kit.lining(body)],
     }
