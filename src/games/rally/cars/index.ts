@@ -5,6 +5,7 @@ import { audiRs6 } from './audi-rs6/audi-rs6';
 import { bimmerGt2 } from './bimmer-gt2/bimmer-gt2';
 import { bimmerM3 } from './bimmer-m3/bimmer-m3';
 import { citroenC4 } from './citroen-c4/citroen-c4';
+import { citroenSaxo } from './citroen-saxo/citroen-saxo';
 import { fiesta } from './fiesta/fiesta';
 import { fordGt3 } from './ford-gt3/ford-gt3';
 import { merc190 } from './merc-190/merc-190';
@@ -13,6 +14,7 @@ import { peugeot206 } from './peugeot-206/peugeot-206';
 import { normaM20Fc } from './norma-m20-fc/norma-m20-fc';
 import { pezetka } from './pezetka/pezetka';
 import { porsche911930 } from './porsche-911-930/porsche-911-930';
+import { renaultClio } from './renault-clio/renault-clio';
 import type { CarDef } from './shared/types';
 import { skodaRally } from './skoda-rally/skoda-rally';
 import { subie22b } from './subie-22b/subie-22b';
@@ -33,7 +35,9 @@ export const ALL_CARS: CarDef[] = [
   subieWrxSti,
   // FWD, by name
   abarth500,
+  citroenSaxo,
   peugeot206,
+  renaultClio,
   zastava101,
   zastavaRally,
   yugoRally,

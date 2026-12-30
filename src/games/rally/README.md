@@ -66,8 +66,10 @@ The stages run at any time of day, night included:
 | [Zastava 101 Rally Edition](cars/zastava-rally/) | FWD   | the Zastava as a two-door wide-arch rally car                                  |
 | [Abarth 500](cars/abarth-500/)                   | FWD   | small R3T-style rally car on the shell of a CC BY Sketchfab model (test)       |
 | [Zastava Yugo Rally](cars/yugo-rally/)           | FWD   | wide-arch Yugo rally car on the shell of a CC BY Sketchfab model               |
+| [Renault Clio](cars/renault-clio/)               | FWD   | 1990s Maxi kit car: own wide-body kit on two Sketchfab models (test)           |
 | [Fiesta WRC](cars/fiesta/)                       | AWD   | WRC Fiesta with a visible cockpit                                              |
 | [Citroen C4 WRC](cars/citroen-c4/)               | AWD   | 2007 WRC C4 with a visible cockpit                                             |
+| [Citroen Saxo](cars/citroen-saxo/)               | FWD   | 1.6 kit car, light and high-revving (test car)                                 |
 | [Lancer EVO VI](cars/lancer-evo-6/)              | AWD   | 1999-style Lancer with a visible cockpit                                       |
 | [Ford Mustang GT3](cars/ford-gt3/)               | RWD   | 2024 GT3 racer from a CC BY Sketchfab GLB, kept as is                          |
 | [Mercedes 190E](cars/merc-190/)                  | RWD   | 2.5-16 Evolution saloon from a CC BY Sketchfab GLB, kept as is, badges removed |

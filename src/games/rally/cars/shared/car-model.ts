@@ -484,6 +484,7 @@ const NO_SHADOW_PARTS = new Set([
   'interior',
   'interiorgrey',
   'cage',
+  'cagedark',
   'glass',
   'gap',
   'lamphousing',
@@ -493,6 +494,7 @@ const NO_SHADOW_PARTS = new Set([
   'brakebowl',
   'tailred',
   'tailgloss',
+  'lampflutes',
   'runningled',
   'brakeled',
   'redhousing',
@@ -501,6 +503,7 @@ const NO_SHADOW_PARTS = new Set([
   'reverselamp',
   'clearribs',
   'reverseribs',
+  'runningribs',
   'lampclear',
   'lampred',
   'lenscover',
@@ -510,9 +513,12 @@ const NO_SHADOW_PARTS = new Set([
   'headlight',
   'tailc',
   'headchrome',
+  'headbowl',
+  'fogbowl',
   'headbulb',
   'lensclear',
   'amber',
+  'amberdeep',
   'reflector',
   'tailweave',
   'lensweave',
@@ -561,6 +567,8 @@ export class CarModel {
   private haloBuild = 0;
   /** Glow round the head lamps (`collectLamps`), lit by `setLamps`. */
   private headHalos?: LampHalos;
+  /** The glare of the fog lamps (`userData.fogLamp`): not in `headHalos`, whose lamps throw the beam. */
+  private fogHalos?: LampHalos;
   private headBuild = 0;
   /** The modelled head lamps' position (once they are known), see `onHeadlamps`. */
   headlampMount: HeadlampMount | null = null;
@@ -1647,6 +1655,7 @@ export class CarModel {
     this.splitHeadExtras();
     const redLamps: Mesh[] = [];
     const headMeshes: Mesh[] = [];
+    const fogMeshes: Mesh[] = [];
     const amberLenses: Mesh[] = [];
     this.glassReverse = [];
     this.whiteLamps = [];
@@ -1667,7 +1676,8 @@ export class CarModel {
       }
       if (m.userData.reverseHalo && mesh.visible) this.whiteLamps.push(mesh);
       // Hidden procedural lamps (the fallback body while the model loads) get no halo.
-      if (m.userData.headLamp && mesh.visible) headMeshes.push(mesh);
+      if (m.userData.headLamp && mesh.visible)
+        (m.userData.fogLamp ? fogMeshes : headMeshes).push(mesh);
       if (m.userData.brakeOwner === this) {
         own.set(m, m);
         return;
@@ -1699,6 +1709,17 @@ export class CarModel {
       bulbLit ? redLamps.filter((m) => !m.visible) : [],
     );
     this.addHeadHalos(headMeshes);
+    this.fogHalos?.dispose();
+    this.fogHalos = undefined;
+    if (fogMeshes.length) {
+      this.root.updateWorldMatrix(true, true);
+      this.fogHalos = new LampHalos(
+        fogMeshes,
+        this.body.matrixWorld.clone().invert(),
+        { front: true, color: this.def.headlights?.color ?? HEAD_HALO_COLOR },
+      );
+      this.body.add(this.fogHalos.group);
+    }
     this.brakeLevel = -1;
     this.applyHeadLamps();
   }
@@ -2035,6 +2056,7 @@ export class CarModel {
         m &&
         !Array.isArray(m) &&
         m.userData.headLamp &&
+        !m.userData.fogLamp &&
         mesh.visible &&
         !mesh.userData.extrasChecked
       )
@@ -2264,10 +2286,10 @@ export class CarModel {
       m.emissiveIntensity = off + (on - off) * this.lampsOn;
     }
     // By day in rain / fog the headlamps still bloom in the wet air (a softer glare than at night).
-    this.headHalos?.setLevel(
-      HALO_HEAD * this.lampsOn * (this.lampsDay ? HEAD_DAY_GLARE : 1),
-      0,
-    );
+    const glare =
+      HALO_HEAD * this.lampsOn * (this.lampsDay ? HEAD_DAY_GLARE : 1);
+    this.headHalos?.setLevel(glare, 0);
+    this.fogHalos?.setLevel(glare, 0);
   }
 
   /** Lights on / off (night): headlamps glow, tail lamps stay lit (brake light still brighter). */
@@ -2441,6 +2463,7 @@ export class CarModel {
     this.dusty?.dispose();
     this.halos?.dispose();
     this.headHalos?.dispose();
+    this.fogHalos?.dispose();
     this.headlampListeners = [];
     this.taillampListeners = [];
     this.reverseHalos?.dispose();
