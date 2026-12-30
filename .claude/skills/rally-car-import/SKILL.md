@@ -117,7 +117,7 @@ cambered: de-camber before centring (`stl-wheel-extract.py` `axis`).
 A GLB rim's barrel is often a one-sided tube: it vanishes from the axle side and the rim looks see-through (ground shows
 between the spokes). Look into the dish from an angle; fix with `wheel-stl-to-glb.mjs --two-sided 20` (back faces for open
 shells) and `--bridge x0,r0,x1,r1` when the barrel stops short of the lip (worked example `cars/peugeot-206/`).
-Lamps: `node scripts/rally/lamp-sheet.mjs --car <id>` (dev server running) pictures them off, lit, braking and reversing, and prints CHECK for a dark
+Lamps: `node scripts/rally/lamp-sheet.mjs --car <id>` (dev server running) pictures them off, lit, braking and reversing, each with a close-up, and prints CHECK for a dark
 or one-sided one. Look at the reversing light close up at night: a glow beside its lens doesn't show from afar.
 Close up in daylight: can you see the clear cover, is there depth behind the glass, do neighbouring lamps line up? Then check them in the dark too - `&tod=1&beam=0&view=rear&lamps=on` (running lamps; `off` = dark), `lamps=brake`, `lamps=reverse`, and `tod=17.5`
 (evening). A bright red glow turns salmon pink under the night tone mapping (AgX): glow maps in pure red, and a `LampNight` (`RED_NIGHT`,
@@ -269,7 +269,8 @@ script and to `PARK_CAR_IDS` in `world/park-cars.ts`. Re-run it whenever the GLB
   wheel (`wcam=FL|FR|RL|RR`). Only the game's disc (dark, with a hat) and a caliper may show. Any other flat plate, floating
   piece or black disc is a source part that was not dropped or recoloured: find its island (`glb-to-parts-stl.py` warning, or
   bbox of the part around the hub) and drop it.
-- **A car built to a photo or sheet**: put ours beside it from every view (front, side, rear, top, three-quarter), same angle, before reporting.
+- **A car built to a photo or sheet**: put ours beside it from every view (front, side, rear, top, three-quarter), same angle, before a picture goes
+  out. When to send pictures: `AGENTS.md` "Order of work" (references and a short list first, then the first whole car, then the final views).
   One angle hides wrong openings, scoops, flares and livery shapes.
 - **A model that replaces a car in the game**: compare it with that car too, feature by feature (lamps, creases, corners, vents, skirts, bumper
   openings). A photo of the real car decides each difference; the source can be a tuned car. Report what stays out.
