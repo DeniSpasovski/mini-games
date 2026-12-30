@@ -19,7 +19,8 @@ scripts only in your scratchpad.
 ## How
 
 1. Capture in headless Chrome over CDP, never in the app's browser pane (it slows the orchestrator's machine). Use a small CDP script
-   in your scratchpad. Same view for both servers: only the origin of the link changes.
+   in your scratchpad. Same view for both servers: only the origin of the link changes. A game view (play link): `node
+scripts/rally/verify.mjs --view "<link>" [--vs <before URL>] --out <dir>` instead (the stage stays loaded between calls).
 2. Wait until the page is ready, then 3-4 s more for streaming (trees, scatter, LODs):
    map viewer `!!window.__mapViewer`; car viewer `await __carViewer.model.ready`; game `__rally.loadMs > 0`.
    Capture with `Page.captureScreenshot` at 1600x900. Save as `sources/<maps|cars>/<id>/review/<name>-after.jpg` /

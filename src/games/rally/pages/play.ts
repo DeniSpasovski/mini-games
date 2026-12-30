@@ -20,6 +20,7 @@ import {
 import {
   buildLeaderboard,
   buildOptions,
+  OPTIONS_FOCUS,
   buildSectors,
   runMenu,
   stagePlateHtml,
@@ -372,9 +373,11 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
   };
   const showPauseOptions = () => {
     pauseView = 'options';
-    pauseBox.innerHTML = `<h2>Options</h2>`;
-    pauseBox.append(
+    const heading = document.createElement('h2');
+    heading.textContent = 'Options';
+    pauseBox.replaceChildren(
       buildOptions({
+        heading,
         tractionControl: !getCar(params.car).physics.noTractionControl,
         abs: !getCar(params.car).physics.noAbs,
         onBack: showPauseMenu,
@@ -390,7 +393,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
         },
       }),
     );
-    pauseBox.querySelector<HTMLElement>('.menu-opt button.on')?.focus();
+    pauseBox.querySelector<HTMLElement>(OPTIONS_FOCUS)?.focus();
   };
   pause.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).dataset.a;
