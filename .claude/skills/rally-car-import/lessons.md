@@ -156,8 +156,8 @@ lens read as dark boxes. An amber indicator that turns into black speckle at nig
   since it gives a whole part one colour (red head lamps on one car).
 - Red tail lamp from the model's own parts: bowl `redhousing`, round lens `tailled`, `tailred` over the red part, whole cover `tailgloss`. Trim the
   red layer to the lamp's opening, or it tints the surround and the paint. A chrome bowl behind it looks lit by day.
-- Flat lamp bowls: `clearribs` behind clear glass, `reverseribs` for reversing. Check that the ribs run straight: part UVs pick their axis per
-  triangle, so they can bend on a curved bowl.
+- Flat lamp bowls: `clearribs` behind clear glass, `reverseribs` for reversing, `runningribs` behind a red cover. Ribs bend on a curved bowl
+  because part UVs pick their axis per triangle: `parts.wrap: { "<material>": [a, b] }` keeps them straight (`cars/citroen-saxo/`).
 - A tail lamp needs depth: chambers with a dish and a bulb behind see-through glass, shaded by how open they are (`glb-tail-lamp.py`),
   not a colour painted on one lens. Neighbouring lamps (wing and boot lid) line up from straight behind.
 - Lamp without its dark mask: the frame round the bowls was mapped to chrome. Frame `gloss`, only the bowl `headchrome`. Red bowls of a tail
@@ -200,6 +200,8 @@ Worked example: `cars/fiesta/`.
 - **Wider arches**: draw the body's own panels out over the wheel with a smooth field and carry the width on into the bumper corner. A bolted-on
   flare leaves a seam and a hard edge.
 - **Small black shape on a bumper**: a small part (tow eye, thin strip) folded up when the car was thinned. Compare it with the source close up.
+  `parts.keep` (boxes in model space, needs `parts.normalWeight`) holds its vertices.
+- **Bumpy highlights on round panels**: `parts.normalWeight: 0.5` makes thinning respect the shading, at the same triangle count.
 - **Dark dash or sliver on the paint**: often an inner part (door frame, radiator plate) poking 1 mm through, not a gap. Cast a ray at the spot,
   see which part it hits first, and clip that corner with a `region` rule.
 - **Pale block inside a wheel arch**: a cage foot, floor or bulkhead of a code-built cabin sits in the wheel well; keep them inboard of the wheels.
