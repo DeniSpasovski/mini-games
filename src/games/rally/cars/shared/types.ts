@@ -293,6 +293,8 @@ export interface CarGltfDef {
    * dark as a running lamp, lit with the brake and white in reverse gear (CarModel.splitCentreLamps).
    */
   bootLamps?: number;
+  /** Tail lamps inboard of |x| = this (m) are the reversing lamps: white lenses, lit in reverse gear only. */
+  reverseLamps?: number;
   /** Scales the tail lamps' halo (a big flat lamp, such as the 190E's, needs more than the default 1 to read as lit by day). */
   tailHalo?: number;
   /** Strength of the white glow round the reversing lens (default 1). */

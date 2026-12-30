@@ -263,6 +263,30 @@ function lamp(
   return m;
 }
 
+/** A reversing light's level: the white part, often behind a tinted cover, has to read as white light at night. */
+const REVERSE_ON = 6;
+
+/** `m`'s white section is a reversing light: white at `REVERSE_ON`, with a glow round it (`CarModel.addHalos`). */
+function reversing(m: MeshPhysicalMaterial): MeshPhysicalMaterial {
+  m.userData.brakeLamp.reverseOn = REVERSE_ON;
+  m.userData.reverseHalo = true;
+  return m;
+}
+
+/** A white lens that is dark until the car is in reverse gear (never lit by the brake), lit as `lit` (a map) says. */
+function reverseLens(
+  m: MeshPhysicalMaterial,
+  lit: CanvasTexture,
+): MeshPhysicalMaterial {
+  m.emissive.set(0xffffff);
+  m.emissiveMap = lampSheet(2, 2, (g) => {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, 2, 2);
+  });
+  m.emissiveIntensity = 0;
+  return reversing(lamp(m, REVERSE_ON, lit));
+}
+
 /** An unlit map of the size and UV set of `t`. */
 function emptyLike(t: CanvasTexture): CanvasTexture {
   const { width, height } = t.image as HTMLCanvasElement;
@@ -924,13 +948,12 @@ function srcPart(name: string): Material {
   // The glow map is painted once the sheet has loaded: `CarModel` builds the lamp halos after that.
   m.userData.lampLoaded = loaded;
   if (kind === 'reverse') {
-    m.userData.reverseHalo = m.userData.srcUv = true;
+    m.userData.reverseHalo = true;
     return lamp(m, 2.2, reverseGlow);
   }
   // A polished reflector's shading would burn out at a painted lamp's level.
   if (kind !== 'tail') return headLamp(m, mirror ? 3 : 6);
   m.userData.reverseHalo = REVERSE_HALO.has(file);
-  m.userData.srcUv = REVERSE_HALO.has(file);
   lamp(
     m,
     1.2,
@@ -2872,16 +2895,15 @@ const BUILDERS: Record<PartName, () => Material> = {
    */
   tailbowl: () => {
     const m = lampInside();
-    const night = { idle: 0.14, on: 0.14, day: { idle: 0.6, on: 0.6 } };
+    const night = { idle: 0.9, on: 0.9, day: { idle: 0.6, on: 0.6 } };
     lamp(m, 0, bulbLevels(1), night);
     m.userData.brakeLamp.reverseColor = 0xfff6ea;
-    m.userData.brakeLamp.reverseOn = 0.9;
-    return m;
+    return reversing(m);
   },
   /** The brake light's bowls and bulbs in the same lamp: as dim as the position light beside them until the pedal. */
   brakebowl: () => {
     const day = { idle: 0.6, on: 2.8 };
-    return lamp(lampInside(), 2.4, undefined, { idle: 0.14, on: 1, day });
+    return lamp(lampInside(), 2.4, undefined, { idle: 0.9, on: 2.6, day });
   },
   /** Red cover over `tailbowl`: a filter, only red light comes through it either way. */
   tailred: () =>
@@ -2933,19 +2955,12 @@ const BUILDERS: Record<PartName, () => Material> = {
   brakestripred: () => brakeStrip(0xff0000, 1.1, STRIP_NIGHT),
   /** Modelled reversing lamp: matte white, dark until the car is in reverse gear (setBrake `reversing`), never lit by the brake. */
   reverselamp: () =>
-    lamp(
+    reverseLens(
       new MeshPhysicalMaterial({
         color: 0xe4e6e8,
         roughness: 0.55,
         metalness: 0,
-        emissive: 0xffffff,
-        emissiveMap: lampSheet(2, 2, (g) => {
-          g.fillStyle = '#000';
-          g.fillRect(0, 0, 2, 2);
-        }),
-        emissiveIntensity: 0,
       }),
-      2.2,
       lampSheet(2, 2, (g) => {
         g.fillStyle = '#fff';
         g.fillRect(0, 0, 2, 2);
@@ -2954,37 +2969,30 @@ const BUILDERS: Record<PartName, () => Material> = {
   /** Silver reflector with upright ribs, behind a clear lens (a clear indicator in a tail lamp): never lit. */
   clearribs: () => ribbedReflector(),
   /** `clearribs` as the reversing lamp: lights white in reverse gear only, like `reverselamp`. */
-  reverseribs: () => {
-    const m = ribbedReflector();
-    m.emissive.set(0xffffff);
-    m.emissiveMap = lampSheet(2, 2, (g) => {
-      g.fillStyle = '#000';
-      g.fillRect(0, 0, 2, 2);
-    });
-    m.emissiveIntensity = 0;
-    return lamp(m, 2.2, lensRibs().map);
-  },
+  reverseribs: () => reverseLens(ribbedReflector(), lensRibs().map),
   /**
    * Peugeot 206 LED tail-lamp body (the lens behind the tubes): glossy deep red with smoked LED pockets, see lampClearMaps -
    * needs `parts.wrap` 'corner'. The smoked strip along the bottom lights white in reverse gear only, like `reverselamp`.
    */
   lampclear: () => {
     const { map, glow, reverseGlow } = lampClearMaps();
-    return lamp(
-      new MeshPhysicalMaterial({
-        map,
-        roughness: 0.3,
-        metalness: 0,
-        envMapIntensity: 0.35,
-        clearcoat: 0.3,
-        clearcoatRoughness: 0.12,
-        emissive: 0xffffff,
-        emissiveMap: glow,
-        emissiveIntensity: 0.2,
-      }),
-      2,
-      reverseGlow,
-      { idle: 0.5, on: 0.85 },
+    return reversing(
+      lamp(
+        new MeshPhysicalMaterial({
+          map,
+          roughness: 0.3,
+          metalness: 0,
+          envMapIntensity: 0.35,
+          clearcoat: 0.3,
+          clearcoatRoughness: 0.12,
+          emissive: 0xffffff,
+          emissiveMap: glow,
+          emissiveIntensity: 0.2,
+        }),
+        2,
+        reverseGlow,
+        { idle: 0.5, on: 0.85 },
+      ),
     );
   },
   /** Peugeot 206 LED tubes: glossy red, see lampRedMaps - needs `parts.wrap` 'corner'. The tube cores light with the brake. */
@@ -3095,15 +3103,18 @@ const BUILDERS: Record<PartName, () => Material> = {
   /** White weave lens (reversing section of a tail lamp). */
   lensweave: () => {
     const { map, normal } = lensWeave();
-    return new MeshPhysicalMaterial({
-      color: 0xd8dadc,
+    return reverseLens(
+      new MeshPhysicalMaterial({
+        color: 0xd8dadc,
+        map,
+        normalMap: normal,
+        roughness: 0.3,
+        metalness: 0.15,
+        clearcoat: 1,
+        clearcoatRoughness: 0.05,
+      }),
       map,
-      normalMap: normal,
-      roughness: 0.3,
-      metalness: 0.15,
-      clearcoat: 1,
-      clearcoatRoughness: 0.05,
-    });
+    );
   },
   /** Smoked clear weave lens over a dark housing (front bumper lamps). */
   clearweave: () => {
