@@ -51,13 +51,13 @@ function glowOf(m: MeshStandardMaterial, reverse: boolean): Glow | null {
   const map = reverse
     ? m.userData.brakeLamp?.reverseGlow
     : (m.userData.brakeGlow ?? m.emissiveMap);
-  const read = lookup(m, map, 0);
+  const read = lookup(map, 0);
   return read && ((u, v) => read(u, v) ** 2);
 }
 
 /** How opaque a lamp's own texture is at a texture coordinate (its map's alpha), or null without a readable map. */
 function opacityOf(m: MeshStandardMaterial): Glow | null {
-  return lookup(m, m.map, 3);
+  return lookup(m.map, 3);
 }
 
 /**
@@ -84,23 +84,21 @@ function pixels(img: HTMLCanvasElement, version: number): Uint8ClampedArray {
   return px;
 }
 
-/** A canvas texture of `m` read at a texture coordinate: the brightest colour channel (`channel` 0) or alpha (3), 0..1. */
+/** A canvas texture read at a texture coordinate: the brightest colour channel (`channel` 0) or alpha (3), 0..1. */
 function lookup(
-  m: MeshStandardMaterial,
   map: MeshStandardMaterial['map'] | undefined,
   channel: 0 | 3,
 ): Glow | null {
   const img = map?.image as HTMLCanvasElement | undefined;
   if (!map || !img || typeof img.getContext !== 'function') return null;
   const { width, height } = img;
-  const srcUv = !!m.userData.srcUv;
   const px = pixels(img, map.version);
   return (u, v) => {
     u = u * map.repeat.x + map.offset.x;
     v = v * map.repeat.y + map.offset.y;
     const x = Math.min(width - 1, Math.floor((u - Math.floor(u)) * width));
-    // A lamp sheet keeps the glTF convention (v down, `flipY` off): v indexes the rows as it is.
-    const row = srcUv ? v - Math.floor(v) : 1 - (v - Math.floor(v));
+    // `flipY` off (the glTF convention, v down): v indexes the rows as it is.
+    const row = map.flipY ? 1 - (v - Math.floor(v)) : v - Math.floor(v);
     const y = Math.min(height - 1, Math.floor(row * height));
     const i = (y * width + x) * 4;
     return channel
@@ -202,7 +200,9 @@ function pieces(
         tris: [],
         zs: [],
         glows: [],
-        brakeOnly: !!(mesh.material as Material).userData.brakeLamp?.brakeOnly,
+        brakeOnly:
+          !reverse &&
+          !!(mesh.material as Material).userData.brakeLamp?.brakeOnly,
       };
       out.set(r, piece);
     }
@@ -321,7 +321,8 @@ function raster(
 
 /**
  * The lamp's silhouette from behind in the `w` x `h` pixel window at (`x0`, `y0`), blurred by `radius` pixels, as a texture
- * that peaks at 1 (a faint lamp is boosted).
+ * that peaks at 1 (a faint lamp is boosted). `cutDark` = no glow over the lamp's unlit parts (not for the reversing light: its
+ * white shines over the red lens round it).
  */
 function maskTexture(
   lamp: Piece,
@@ -331,6 +332,7 @@ function maskTexture(
   w: number,
   h: number,
   radius: number,
+  cutDark: boolean,
 ): DataTexture {
   const mask = new Float32Array(w * h);
   // Lamp pixels that do not glow (an amber blinker, a clear reversing lens, a dark segment): the glow is cut there.
@@ -361,7 +363,7 @@ function maskTexture(
       if (lit > mask[i]) mask[i] = lit;
       // A lit piece in front of or behind an unlit one wins.
       if (lit >= DARK_LIT) dark[i] = 2;
-      else if (!dark[i]) dark[i] = 1;
+      else if (cutDark && !dark[i]) dark[i] = 1;
     });
   }
   // The unlit parts, blurred like the glow: the glow is cut over them and round their outer edge (else a red fringe hugs a blinker).
@@ -658,7 +660,7 @@ export class LampHalos {
       ): void => {
         this.addCorona(piece, colour, coronas);
         const material = haloMaterial(
-          maskTexture(piece, cover, x0, y0, w, h, radius),
+          maskTexture(piece, cover, x0, y0, w, h, radius, !reverse),
           colour,
         );
         const halo = new Mesh(quad, material);
