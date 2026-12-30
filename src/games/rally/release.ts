@@ -17,8 +17,8 @@ export { released } from '../../shared/release';
 export const CARS_LIST: readonly ReleaseEntry[] = [
   { id: 'skoda_rally' },
   { id: 'zastava_101' },
-  { id: 'zastava_rally', hideInProd: true },
-  { id: 'yugo_rally', hideInProd: true },
+  { id: 'zastava_rally' },
+  { id: 'yugo_rally' },
   { id: 'bimmer_m3' },
   { id: 'bimmer_gt2' },
   { id: 'fiesta' },
@@ -29,11 +29,11 @@ export const CARS_LIST: readonly ReleaseEntry[] = [
   { id: 'merc_190' },
   { id: 'peugeot_206' },
   { id: 'audi_rs6' },
-  { id: 'audi_quatro_gto', hideInProd: true },
+  { id: 'audi_quatro_gto' },
   { id: 'porsche_911_930' },
   { id: 'subie_wrx_sti' },
   { id: 'pezetka' },
-  { id: 'norma_m20_fc', hideInProd: true },
+  { id: 'norma_m20_fc' },
 ];
 
 export const STAGES_LIST: readonly ReleaseEntry[] = [

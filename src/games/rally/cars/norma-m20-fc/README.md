@@ -2,7 +2,7 @@
 
 An open sports prototype in its single-seat hill-climb form (class E2-SC). **The model is our own**, built in code
 from the maker's dimensioned drawings and from photos of the cars: no third-party mesh. In game it is **Norma M20 FC**:
-RWD, 600 kg, a Honda race V8 with about 750 hp behind the driver, ultra-soft slicks. Test car (`hideInProd`).
+RWD, 600 kg, a Honda race V8 with about 750 hp behind the driver, ultra-soft slicks.
 
 - **Body:** shape measured from photos of the car. Raised wedge nose with a crisp edge along each stripe and swept flanks
   down to a thin lip, egg-shaped front wings with a lamp pocket in each, an open channel behind each front wheel that ends in
