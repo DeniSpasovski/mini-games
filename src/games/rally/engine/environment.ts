@@ -863,7 +863,7 @@ export class Environment {
     this.weatherLook = weatherLook(this.weather, this.stageWeather);
     const own = def.cloudCoverage;
     def = weatherEnv(def, this.weatherLook);
-    // Behind a deck (seen through its gaps): the map's own sky.
+    // Behind a deck (seen through its gaps): the map's own cloud cover.
     const cover = (this.weatherLook.deck > 0 ? own : def.cloudCoverage) ?? 0.4;
     this.def = def;
     this.studio = studio;

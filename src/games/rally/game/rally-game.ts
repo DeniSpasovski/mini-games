@@ -3349,7 +3349,10 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     if (wet > 0) this.emitVeil(wet, quality, dt);
     for (let i = 0; i < 4; i++) {
       const w = v.wheels[i];
-      if (!w.contact) continue;
+      if (!w.contact) {
+        this.splashAcc[i] = 0; // (lands in a puddle: a new burst)
+        continue;
+      }
       this.emitSplash(w, i, quality, dt, p);
       if (wet > 0) this.emitSpray(i, wet, quality, dt);
       if (w.surface.dust <= 0) continue;

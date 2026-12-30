@@ -62,6 +62,7 @@ import {
 } from '../../world/sky-bake';
 import {
   DRY_ZONES,
+  GAP_FADE,
   PORTAL_LIGHT,
   worldUniforms,
   PLANT_FROM,
@@ -295,7 +296,7 @@ export const terrainLight = Fn(([wp]: [V3]) => {
 const deckGap = (n: F, far: F) =>
   float(1)
     .sub(smoothstep(ws.sunGaps.y.sub(0.06), ws.sunGaps.y.add(0.04), n))
-    .mul(smoothstep(ws.sunGaps.z, ws.sunGaps.z.add(450), far));
+    .mul(smoothstep(ws.sunGaps.z, ws.sunGaps.z.add(GAP_FADE), far));
 
 /** Sun visibility under the clouds, 1 = clear; over 1 where a gap in a deck lets the full sun through. */
 export const cloudShadow = Fn(([wp]: [V3]) => {

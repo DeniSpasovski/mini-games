@@ -476,7 +476,7 @@ export interface WorldShadingSettings {
 export const CLOUD_WIND = [4.2, 2.4] as const;
 
 /** Far gaps in a deck fade in over this many metres. */
-const GAP_FADE = 450;
+export const GAP_FADE = 450;
 
 /** How open a cloud deck is where its noise is `n`, for ground `far` m from the camera: the land and the sky dome ask the same. */
 const GAP_GLSL = /* glsl */ `float wsGap( float n, float far ) {
