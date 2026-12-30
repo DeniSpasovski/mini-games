@@ -910,7 +910,7 @@ function rearBumper(k: Kit): void {
 function rearEnd(k: Kit): void {
   rearBumper(k);
   // A reversing lamp each side, let into the bumper's lower face.
-  for (const x of [-0.42, 0.42]) {
+  for (const x of [-0.53, 0.53]) {
     k.trimParts.push(box(0.12, 0.052, 0.03, x, 0.36, -2.214));
     k.reverse.push(box(0.108, 0.04, 0.014, x, 0.36, -2.226));
   }
