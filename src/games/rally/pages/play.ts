@@ -571,6 +571,8 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     if (p) showPauseMenu();
     if (p) hideResults();
   };
+  /** The results come up a moment after the finish line. */
+  let resultsTimer: number | undefined;
   game.onFinish = (time, delta, run, board) => {
     if (REPLAYS_ENABLED) clearReplayResult();
     const sectors = buildSectors(board, run);
@@ -594,7 +596,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
         : delta <= 0
           ? `New best! ${formatDelta(delta)}`
           : `${formatDelta(delta)} to your best`;
-    setTimeout(() => {
+    resultsTimer = window.setTimeout(() => {
       results.classList.remove('hidden');
       // The results own the pad now (A = confirm, not handbrake).
       game.input.enabled = false;
@@ -638,6 +640,8 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
   let restartBox: HTMLDivElement | undefined;
   game.restartLoad = {
     begin: () => {
+      // A restart before the results came up (Enter): they must not show over the new run.
+      clearTimeout(resultsTimer);
       restartBox = overlay(
         `
         <div class="box">
