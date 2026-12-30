@@ -33,7 +33,7 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
   or an axle camera, pose (`steer`, `susp`, `spin`, `turntable`), scene (weather, time, `backdrop` studio / road with `trees`, `season`, sun), lights
   (`beam`, `lamps`), wheels (`wheels=1` overlay, `wangle`, `tyres` / `rims` / `brakes` / `body`, axle camera `wcam`), debug (`wire`, `hull`, `fallback`),
   specs (numbers, torque / power chart, test-drive links, model credit) and sound (`debug/sound-debug.ts`). Console: `__carViewer`.
-  Lamp sheet: `node scripts/rally/lamp-sheet.mjs [--car <id>,<id>]` pictures the lamps of every car off, lit, braking and reversing, one row a car (about 20 s each in a cloud container), and names a lamp that stays dark on one or both sides.
+  Lamp sheet: `node scripts/rally/lamp-sheet.mjs [--car <id>,<id>]` pictures the lamps of every car off, lit, braking and reversing, each with a close-up (about 20 s a car in a cloud container), and names a lamp that stays dark on one or both sides.
 - **Asset debugger** (`pages/asset-debug.ts`): the assets plus the options of the picked kind only (spectators, props, box buildings `size=w,h,d` in m, trees with live tuning, livery number, texture repeat), info, camera and scene; `F6` tree debug views.
 - **GPU trial** (`pages/gpu-trial.ts`, `gpu-trial/`): a stretch of a stage (`stage`, `from` / `len` in m along the stage road) with plain shading,
   drawn by `r=webgpu` (`cull=gpu`: compute-pass culling + indirect draws; `cull=cpu`), `r=webgl2` (WebGPURenderer's fallback) or `r=classic`
@@ -113,7 +113,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   play and are credited, so a CI / Pages build is silent), starts on the first click / key, shows "now playing" bottom
   right and pauses with the tab. Options slider `musicVolume` (0 = off); `?mute=1` silences it. Add a track = file + `MENU_TRACKS` row
   (+ `THIRD-PARTY.md`).
-- **Pause** (`Esc`): resume, restart, free-drive pad <-> stage, options, main menu (a page reload: the loading box goes up
+- **Pause** (`Esc`; not on a finished run, `setPaused`): resume, restart, free-drive pad <-> stage, options, main menu (a page reload: the loading box goes up
   first, `leaveTo` in pages/play.ts, or the frozen stage stays on screen until the menu paints).
 - **Stage times** (welcome menu): stage list on the left (↑↓), the selected stage's saved runs over its map view in a card docked beside the list (`.menu-times-card`); current versions first, older ones dimmed below.
 - **About:** every external source per map (`MapDef.sources` + its stages' `StageDef.sources`) and car (`CarDef.sources`), menu music
@@ -350,7 +350,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   too); on, it moves to its `LampNight` glow and gets a soft halo plus a camera-facing corona per lit lens. Brake and reversing lamps follow the pedal and
   gear R (in R the throttle key is the brake pedal). Red glows stay low and pure red because AgX turns a bright red salmon pink. Special cases: a centre-line
   piece (the third brake light) is split off at load (`lamp-islands.ts`) and lights with the brake only; `gltf.bootLamps` does the same for a boot-lid half
-  (Bimmer GT2); `lamp()` `idleGlow` / `chamberGlow` and `gltf.tailHalo` / `reverseHalo` cover sheet lamps and lamps with one glow map; the running light stays on in reverse (`reverseRunning`), `ONE_BULB` sheets (Skoda) also keep the white on with the brake. At night `game/headlights.ts`
+  (Bimmer GT2), `gltf.reverseLamps` makes the inner lamps white reversing ones (Norma); a modelled white lens lights at `REVERSE_ON` with a glow (`reversing()`); `lamp()` `idleGlow` / `chamberGlow` and `gltf.tailHalo` / `reverseHalo` cover sheet lamps and lamps with one glow map; the running light stays on in reverse (`reverseRunning`), `ONE_BULB` sheets (Skoda) also keep the white on with the brake. At night `game/headlights.ts`
   `TailLight` adds two dim red spots at the model's own tail lamps, never ahead of the bumper (`CarModel.onTaillamps`; none on a rain / fog day) that follow the brake and tint the
   dust behind (`ParticleSystem.setTaillight`); a wet road shows each lit lamp as a streak (`game/lamp-reflections.ts`). Check lamps in the car viewer: `tod=1`
   (night; `tod=17.5` = evening) with `lamps=off|on|brake|reverse`, `beam=0` hides the beam, `quality=high` adds the bloom.
@@ -972,6 +972,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
 | `subie_22b`       | Subaru WRX STI 22B | AWD   | 1998 22B coupe from a CC BY Sketchfab model, side swoosh                              |
 | `zastava_101`     | Zastava 101        | FWD   | stock "Stojadin", body hand-built from dimensions and a blueprint                     |
 | `zastava_rally`   | Zastava 101 Rally  | FWD   | two-door 101, 10 cm shorter, rally kit built in code, 1.6 16V                         |
+| `abarth_500`      | Abarth 500         | FWD   | R3T-style: CC BY shell, rally kit built by script, 180 hp turbo, test car             |
 | `yugo_rally`      | Zastava Yugo Rally | FWD   | wide-arch Yugo: CC BY shell, rally kit built by script, 143 hp                        |
 | `fiesta`          | Fiesta WRC         | AWD   | World Rally Car from a CC BY model with its cockpit, own rim and livery               |
 | `citroen_c4`      | Citroen C4 WRC     | AWD   | 2007 World Rally Car from a CC BY model with its cockpit, own rim and livery          |
@@ -1085,7 +1086,7 @@ within 9 m of the camera; a ~3k-triangle tyre with the same normal map further a
 (dithered crossfade) the same low tyre with the tread smeared along the rolling direction (no strobing). Replays scale the speed by
 the playback rate (paused = full detail). Never called (car viewer, showroom, setup bench) = full detail.
 Cars whose model has empty wheel wells set `model.cornerSuspension` (`cars/shared/corner-suspension.ts`): a coil-over in the car's
-style plus arms / drive shafts, following the live wheel travel (Zastava, M3, GT2, C4, Lancer; Skoda, Fiesta, 22B show the model's own).
+style plus arms / drive shafts, following the live wheel travel (Zastava, M3, GT2, C4, Lancer, 22B; Skoda and Fiesta show the model's own).
 A wheel GLB rim with `COLOR_0` vertex colours (two-tone, Porsche 930) gets its own `vertexColors` material (`rimColored` in
 `car-model.ts`); `rim.caliper: false` draws no caliper.
 

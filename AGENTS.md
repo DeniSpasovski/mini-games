@@ -13,7 +13,7 @@
 - `npm run test:fast` - every quick test (`-- tests/rally` for one folder)
 - `npm run test` (rstest, `tests/` only; per game: `test:rally` / `test:hole` / `test:kaboom` / `test:click-click-connect`) · `npm run test:integration` (slow playtests in `integration-tests/<game>/`) · `npm run test:watch` · `npm run lint` (rslint) · `npm run format` (Prettier)
 - `npm run test:smoke -- --base http://localhost:<port>` - headless Chrome loads a rally stage + map / car viewer, fails on any console / WebGL error (`testing` skill)
-- `node scripts/rally/lamp-sheet.mjs --car <id>` - every lamp state of a car in one row, off / lit / braking / reversing (no `--car` = all cars): after any change to a car's model or lamps
+- `node scripts/rally/lamp-sheet.mjs --car <id>` - every lamp state of a car, off / lit / braking / reversing, each with a close-up of the lamp (no `--car` = all cars): after any change to a car's model or lamps
 - `npm run check` - type check (`src`, `tests/`, `integration-tests/`; the build does not), lint and Prettier check: what the CI `shared` job gates on (side by side, a repeat run is cached; `-- types` = one part)
 - `npm run verify:rally -- --spot <id> [--vs <url of main's dev server>]` - evidence for a visual rally change: the spot's picture, console errors and frame cost, before | after (`--list` shows the spots; rally `DETAILS.md` -> Screenshots).
   Any view while working: `-- --view "stage=vodno&spawn=1100"` (a play link works too). The stage stays loaded between calls: use this, not a
@@ -28,6 +28,19 @@
   changed (physics: that stage's playtest).
 - `.claude/settings.json` formats each edited file with Prettier. Cloud threads in a claude.ai project run no repo hooks:
   there, `npx prettier --write --cache <files you changed>` before committing.
+
+## Order of work - show it when it is ready to review, never wait
+
+Build, `npm run test:changed`, **send the user the picture**, `npm run check`, push (CI runs every test). README pictures, docs and
+`pre-report-check` come after the picture, while CI runs. Never stop for an answer: say what comes next and go on, feedback goes
+into the next push. What needs the user's OK first (a licence, a version bump, a merge, the route of a new map) still does.
+
+- A fix or a small visual change: one before / after.
+- A new car, a new stretch of map, a redesign (hours): at the start the references and a short list of what it will match, one
+  picture when the whole first stands (before the details), then the final views.
+- Nothing to see (physics, tests, scripts, docs, refactor): no pictures.
+- None at the steps in between. Look at your own first: the spot close up, its mirrored side, day and night for a lamp.
+- When a later push changes what a sent picture shows, replace that file: old pictures get commented on again.
 
 ## Public repo and licences - read before adding anything
 
@@ -109,7 +122,7 @@ into `DETAILS.md`, never up.
   get a row in that folder's `DETAILS.md`; reference photos only in the local `NOTES.md`.
 - `scripts/ci-affected.mjs` - which integration tests CI runs for a change, `scripts/ci-shards.mjs` - how CI splits the slow suites into balanced shards (`testing` skill); `scripts/pr-hygiene.mjs` - the PR description / commit message check (`pr-hygiene` workflow)
 - `scripts/<dir>/`: bake and tool scripts; the header of each says what it does, its inputs and how to run it. Directories: `car-model` (GLB / STL car import: scan,
-  segment, convert, rims, boxy profile, cockpit, lamp sheets, `car-model/<car>/` = one car's own steps (the code-built race cabin in `bimmer-gt2/`, the Yugo's rally kit in `yugo-rally/`); the steps are in the `rally-car-import` skill, the street-car and truck bakes in rally `DETAILS.md`),
+  segment, convert, rims, boxy profile, cockpit, lamp sheets, `car-model/<car>/` = one car's own steps (the code-built race cabin in `bimmer-gt2/`, also used by the Subaru 22B, whose own bumper, vents and lamps are in `subie-22b/`, the Yugo's and the Abarth's rally kits in `yugo-rally/`, `abarth-500/`); the steps are in the `rally-car-import` skill, the street-car and truck bakes in rally `DETAILS.md`),
   `asphalt`, `crew` (the race suit and helmet of the crew in the cars), `ground`, `facades` (tiles baked from Poly Haven scans), `kaboom` (HDRIs, textures), `people`, `props` (straw, piles, SimReady props), `rocks`, `trees` (pack trees, bark, leaves),
   `particles`, `plants`, `crops`, `rally/night-sky-data.py`, `rally/sky-targets.py` + `rally/sky-check.mjs` (real clear-sky colour targets from CC0 HDRIs, numbers only; the atmosphere against them), `portal` (wordmarks, link preview), `data/data-bin.mjs` (moves a baked `*.data.ts`'s packed meshes into `<name>.data.bin`; every mesh baker runs it last),
   `realmap` (the real-map bake: OSM, elevation, buildings, lidar, canopy, road network, satellite check). Baked models and textures from third-party scans get their licence row (see above).
@@ -166,10 +179,10 @@ into `DETAILS.md`, never up.
   absolute local date and time, the git policy, the docs to read first and a report-back step.
 - Stop what you started when done (dev / static servers, headless Chrome) by your own PIDs, never by name or pattern:
   other projects run node too.
-- The orchestrator (the session doing the work) runs the agents in `.claude/agents/` before reporting work done:
-  `pre-report-check`, briefed with the user's exact words, the files it changed and the dev server URL; after a visual fix,
-  `visual-verify` on every camera link the user sent and the mirrored case (rear lamps, the other bridge end); a rally view is
-  also a `verify:rally` spot (before | after against main).
+- The orchestrator (the session doing the work) runs the agents in `.claude/agents/` before calling work done:
+  `pre-report-check` (after the review picture), briefed with the user's exact words, the files it changed and the dev server URL;
+  after a visual fix, before its picture goes out, `visual-verify` on every camera link the user sent and the mirrored case
+  (rear lamps, the other bridge end); a rally view is also a `verify:rally` spot (before | after against main).
 - A small ask gets a small diff; name a bigger fix in one sentence instead of doing it.
 
 ## Pull requests and commits

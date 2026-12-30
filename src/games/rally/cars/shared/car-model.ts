@@ -473,8 +473,8 @@ export interface HeadlampMount {
 /** Halo of a reversing lens (`LampHalos` `reverse`) by day and at night. */
 const HALO_REVERSE_DAY = 0.1;
 const HALO_REVERSE_NIGHT = 0.2;
-/** White glow of a boot-lid lamp piece in reverse gear (`gltf.bootLamps`): it shines through the red cover over it. */
-const BOOT_REVERSE = 2.4;
+/** White glow of a red lamp piece in reverse gear (`gltf.bootLamps`, `centreReverse`): it shines through the red cover over it. */
+const BOOT_REVERSE = 8;
 /** Livery brightness (linear) inside a recess (CarModel.recessMaterial). */
 const RECESS_SHADE = 0.12;
 
@@ -493,6 +493,7 @@ const NO_SHADOW_PARTS = new Set([
   'brakebowl',
   'tailred',
   'tailgloss',
+  'lampflutes',
   'runningled',
   'brakeled',
   'redhousing',
@@ -510,6 +511,8 @@ const NO_SHADOW_PARTS = new Set([
   'headlight',
   'tailc',
   'headchrome',
+  'headbowl',
+  'fogbowl',
   'headbulb',
   'lensclear',
   'amber',
@@ -556,9 +559,13 @@ export class CarModel {
   private whiteUnderBrake = false;
   /** Reversing lamps behind red glass (`src:reverse:` parts): drawn before the glass while dark, after it while lit. */
   private glassReverse: Mesh[] = [];
+  /** Meshes with a white reversing light that glows (`reverseHalo`). */
+  private whiteLamps: Mesh[] = [];
   private haloBuild = 0;
   /** Glow round the head lamps (`collectLamps`), lit by `setLamps`. */
   private headHalos?: LampHalos;
+  /** The glare of the fog lamps (`userData.fogLamp`): not in `headHalos`, whose lamps throw the beam. */
+  private fogHalos?: LampHalos;
   private headBuild = 0;
   /** The modelled head lamps' position (once they are known), see `onHeadlamps`. */
   headlampMount: HeadlampMount | null = null;
@@ -720,6 +727,9 @@ export class CarModel {
         : []),
       ...(g.amberReflector
         ? [this.addMesh(g.amberReflector, amberReflectorMat)]
+        : []),
+      ...(g.reverseLens
+        ? [this.addMesh(g.reverseLens, partMaterial('reverselamp')!)]
         : []),
       ...(g.redLens ? [this.addMesh(g.redLens, redLensMat, false)] : []),
       ...(g.amberLens ? [this.addMesh(g.amberLens, amberLensMat, false)] : []),
@@ -1642,8 +1652,10 @@ export class CarModel {
     this.splitHeadExtras();
     const redLamps: Mesh[] = [];
     const headMeshes: Mesh[] = [];
+    const fogMeshes: Mesh[] = [];
     const amberLenses: Mesh[] = [];
     this.glassReverse = [];
+    this.whiteLamps = [];
     this.root.traverse((o) => {
       const mesh = o as Mesh;
       if (!mesh.isMesh) return;
@@ -1659,8 +1671,10 @@ export class CarModel {
       if (m.userData.brakeLamp?.night) {
         redLamps.push(mesh);
       }
+      if (m.userData.reverseHalo && mesh.visible) this.whiteLamps.push(mesh);
       // Hidden procedural lamps (the fallback body while the model loads) get no halo.
-      if (m.userData.headLamp && mesh.visible) headMeshes.push(mesh);
+      if (m.userData.headLamp && mesh.visible)
+        (m.userData.fogLamp ? fogMeshes : headMeshes).push(mesh);
       if (m.userData.brakeOwner === this) {
         own.set(m, m);
         return;
@@ -1692,6 +1706,17 @@ export class CarModel {
       bulbLit ? redLamps.filter((m) => !m.visible) : [],
     );
     this.addHeadHalos(headMeshes);
+    this.fogHalos?.dispose();
+    this.fogHalos = undefined;
+    if (fogMeshes.length) {
+      this.root.updateWorldMatrix(true, true);
+      this.fogHalos = new LampHalos(
+        fogMeshes,
+        this.body.matrixWorld.clone().invert(),
+        { front: true, color: this.def.headlights?.color ?? HEAD_HALO_COLOR },
+      );
+      this.body.add(this.fogHalos.group);
+    }
     this.brakeLevel = -1;
     this.applyHeadLamps();
   }
@@ -2028,6 +2053,7 @@ export class CarModel {
         m &&
         !Array.isArray(m) &&
         m.userData.headLamp &&
+        !m.userData.fogLamp &&
         mesh.visible &&
         !mesh.userData.extrasChecked
       )
@@ -2093,6 +2119,7 @@ export class CarModel {
   private splitCentreLamps(): void {
     const toBody = this.body.matrixWorld.clone().invert();
     const bootX = this.def.model.gltf?.bootLamps;
+    const reverseX = this.def.model.gltf?.reverseLamps;
     const meshes: Mesh[] = [];
     this.root.traverse((o) => {
       const mesh = o as Mesh;
@@ -2108,6 +2135,11 @@ export class CarModel {
     });
     for (const mesh of meshes) {
       mesh.userData.centreChecked = true;
+      const white = reverseX && splitBootLamp(mesh, toBody, reverseX);
+      if (white) {
+        if (white !== mesh) this.owned.push(white.geometry, mesh.geometry);
+        white.material = partMaterial('reverselamp')!;
+      }
       const pieces = [splitCentreLamp(mesh, toBody)];
       if (bootX && pieces[0] !== mesh)
         pieces.push(splitBootLamp(mesh, toBody, bootX));
@@ -2147,6 +2179,7 @@ export class CarModel {
     c.userData = {
       ...m.userData,
       brakeOwner: this,
+      reverseHalo: reverse,
       brakeLamp: {
         ...lamp,
         off: 0,
@@ -2203,11 +2236,10 @@ export class CarModel {
       // No running lamp boxes (brake-only ones are left out): no mount, not the last build's.
       this.taillampMount = tail;
       if (tail) for (const f of this.taillampListeners) f(tail);
-      const white = redLamps.filter((m) => {
-        const { userData } = m.material as Material;
-        return userData.reverseHalo && userData.brakeLamp?.reverseGlow;
+      const white = this.whiteLamps.filter((m) => {
+        const { brakeLamp } = (m.material as Material).userData;
+        return brakeLamp.reverseGlow || brakeLamp.reverseColor !== undefined;
       });
-      white.push(...this.glassReverse);
       if (white.length) {
         this.reverseHalos = new LampHalos(
           white,
@@ -2251,10 +2283,10 @@ export class CarModel {
       m.emissiveIntensity = off + (on - off) * this.lampsOn;
     }
     // By day in rain / fog the headlamps still bloom in the wet air (a softer glare than at night).
-    this.headHalos?.setLevel(
-      HALO_HEAD * this.lampsOn * (this.lampsDay ? HEAD_DAY_GLARE : 1),
-      0,
-    );
+    const glare =
+      HALO_HEAD * this.lampsOn * (this.lampsDay ? HEAD_DAY_GLARE : 1);
+    this.headHalos?.setLevel(glare, 0);
+    this.fogHalos?.setLevel(glare, 0);
   }
 
   /** Lights on / off (night): headlamps glow, tail lamps stay lit (brake light still brighter). */
@@ -2428,6 +2460,7 @@ export class CarModel {
     this.dusty?.dispose();
     this.halos?.dispose();
     this.headHalos?.dispose();
+    this.fogHalos?.dispose();
     this.headlampListeners = [];
     this.taillampListeners = [];
     this.reverseHalos?.dispose();

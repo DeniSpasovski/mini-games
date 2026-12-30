@@ -314,7 +314,12 @@ test('straight-line launch on loose ground: every car gets to 100 km/h pointing 
           ? 50
           : c.id === 'zastava_101'
             ? 16
-            : ['peugeot_206', 'zastava_rally', 'yugo_rally'].includes(c.id)
+            : [
+                  'peugeot_206',
+                  'zastava_rally',
+                  'yugo_rally',
+                  'abarth_500',
+                ].includes(c.id)
               ? 10
               : 8,
       );
