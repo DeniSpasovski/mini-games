@@ -63,5 +63,5 @@ home tyre + set-up): `straight()` in `integration-tests/rally/handling-harness.t
 - The rear arch is as tight as the real one (2 cm over the tyre), and the front wheel wells reach 0.36 m in so the wheels clear
   them at full lock.
 - No traction control (`physics.noTractionControl`: the assist is always off, the Options row is hidden); the reversing
-  lamp is a separate one under the bumper on the right (the 101 got one in 1976; where it hung is our guess).
+  lamps are separate ones under the bumper, one each side (the 101 got a reversing lamp in 1976; the pair is our choice).
 - Tyres, suspension, gearing: [`PHYSICS.md`](../../PHYSICS.md).
