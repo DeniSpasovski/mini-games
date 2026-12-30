@@ -33,7 +33,7 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
   or an axle camera, pose (`steer`, `susp`, `spin`, `turntable`), scene (weather, time, `backdrop` studio / road with `trees`, `season`, sun), lights
   (`beam`, `lamps`), wheels (`wheels=1` overlay, `wangle`, `tyres` / `rims` / `brakes` / `body`, axle camera `wcam`), debug (`wire`, `hull`, `fallback`),
   specs (numbers, torque / power chart, test-drive links, model credit) and sound (`debug/sound-debug.ts`). Console: `__carViewer`.
-  Lamp sheet: `node scripts/rally/lamp-sheet.mjs [--car <id>,<id>]` pictures the lamps of every car off, lit, braking and reversing, one row a car (about 20 s each in a cloud container), and names a lamp that stays dark on one or both sides.
+  Lamp sheet: `node scripts/rally/lamp-sheet.mjs [--car <id>,<id>]` pictures the lamps of every car off, lit, braking and reversing, each with a close-up (about 20 s a car in a cloud container), and names a lamp that stays dark on one or both sides.
 - **Asset debugger** (`pages/asset-debug.ts`): the assets plus the options of the picked kind only (spectators, props, box buildings `size=w,h,d` in m, trees with live tuning, livery number, texture repeat), info, camera and scene; `F6` tree debug views.
 - **GPU trial** (`pages/gpu-trial.ts`, `gpu-trial/`): a stretch of a stage (`stage`, `from` / `len` in m along the stage road) with plain shading,
   drawn by `r=webgpu` (`cull=gpu`: compute-pass culling + indirect draws; `cull=cpu`), `r=webgl2` (WebGPURenderer's fallback) or `r=classic`
@@ -113,7 +113,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   play and are credited, so a CI / Pages build is silent), starts on the first click / key, shows "now playing" bottom
   right and pauses with the tab. Options slider `musicVolume` (0 = off); `?mute=1` silences it. Add a track = file + `MENU_TRACKS` row
   (+ `THIRD-PARTY.md`).
-- **Pause** (`Esc`): resume, restart, free-drive pad <-> stage, options, main menu (a page reload: the loading box goes up
+- **Pause** (`Esc`; not on a finished run, `setPaused`): resume, restart, free-drive pad <-> stage, options, main menu (a page reload: the loading box goes up
   first, `leaveTo` in pages/play.ts, or the frozen stage stays on screen until the menu paints).
 - **Stage times** (welcome menu): stage list on the left (↑↓), the selected stage's saved runs over its map view in a card docked beside the list (`.menu-times-card`); current versions first, older ones dimmed below.
 - **About:** every external source per map (`MapDef.sources` + its stages' `StageDef.sources`) and car (`CarDef.sources`), menu music
