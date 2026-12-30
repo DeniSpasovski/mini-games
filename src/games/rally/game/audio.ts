@@ -7,7 +7,7 @@ import type { TunnelAcoustics } from '../world/world';
 import type { CameraMode } from './camera-rig';
 import { EngineDsp, type EngineDspConfig, engineDspConfig } from './engine-dsp';
 import { engineWave } from './engine-sound';
-import { motorTones } from './motor-sound';
+import { motorLoad, motorTones } from './motor-sound';
 import type { AudioTape } from './replay/audio-tape';
 
 /**
@@ -307,6 +307,13 @@ const LISTENER: Record<
     cabin: 0,
   },
 };
+
+/**
+ * An electric car has no engine to cover the air: at the other cars' level, wind (a hiss climbing with speed) and tyre roll
+ * drown the motors. Its wind also stays a low roar.
+ */
+const EV_WIND = 0.3;
+const EV_ROLL = 0.6;
 
 /** Everything the synth reads each frame (rally-game.ts fills it). */
 export interface CarSoundFrame {
@@ -949,7 +956,7 @@ export class CarAudio {
     this.intakeGain = silentTo(bay);
     pulsed.connect(this.intakeFilter).connect(this.intakeGain);
     if (snd.motor) {
-      for (let i = 0; i < motorTones(snd.motor, 0, 0, 0).length; i++) {
+      for (let i = 0; i < motorTones(snd.motor, 0, 0).length; i++) {
         const osc = ctx.createOscillator();
         const gain = silentTo(bay);
         osc.connect(gain);
@@ -1414,7 +1421,8 @@ export class CarAudio {
       this.spoolFilter!.frequency.setTargetAtTime(2000 + b * 2000, t, 0.05);
     }
     if (snd.motor) {
-      const tones = motorTones(snd.motor, rpm, throttle, 1 - pedal);
+      const load = motorLoad(this.car.physics.engine, rpm, throttle);
+      const tones = motorTones(snd.motor, rpm, load);
       this.motor.forEach(({ osc, gain }, i) => {
         osc.frequency.setTargetAtTime(tones[i].hz * this.doppler, t, 0.02);
         gain.gain.setTargetAtTime(tones[i].gain * lis.whine * lis.all, t, 0.04);
@@ -1471,13 +1479,14 @@ export class CarAudio {
     this.windGain!.gain.setTargetAtTime(
       Math.min(0.16, (speed / 45) ** 2 * 0.08) *
         (0.7 + 0.6 * this.gust) *
+        (snd.motor ? EV_WIND : 1) *
         lis.wind *
         lis.all,
       t,
       0.1,
     );
     this.windFilter!.frequency.setTargetAtTime(
-      (400 + speed * 14) * (0.85 + 0.3 * this.gust),
+      (400 + speed * (snd.motor ? 4 : 14)) * (0.85 + 0.3 * this.gust),
       t,
       0.1,
     );
@@ -1762,6 +1771,7 @@ export class CarAudio {
         side *
           Math.min(0.09, speed * 0.0028) *
           roll *
+          (this.sound.motor ? EV_ROLL : 1) *
           (1 - 0.6 * this.wet) *
           mod,
         t,

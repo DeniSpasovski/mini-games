@@ -119,8 +119,8 @@ export interface CarSoundDef {
 export interface MotorSoundDef {
   /** Magnet pole pairs: the motor hums at multiples of 6 x this per turn. */
   polePairs: number;
-  /** Teeth on the motor's pinion: the reduction gear's whine. */
-  pinionTeeth: number;
+  /** Tooth rates of the reduction gears (cycles per motor turn): output stage, the motor's pinion. */
+  gears: [number, number];
   /** 0 = well insulated road car .. 1 = bare race shell. */
   level: number;
 }

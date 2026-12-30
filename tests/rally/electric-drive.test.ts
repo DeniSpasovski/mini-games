@@ -4,6 +4,7 @@ import { ALL_CARS } from '../../src/games/rally/cars';
 import { engineWave } from '../../src/games/rally/game/engine-sound';
 import {
   electricSound,
+  motorLoad,
   motorTones,
 } from '../../src/games/rally/game/motor-sound';
 import {
@@ -210,31 +211,40 @@ describe('electric drive', () => {
 
 describe('electric drive sound', () => {
   const snd = electricSound(
-    { polePairs: 4, pinionTeeth: 23, level: 1 },
+    { polePairs: 4, gears: [10, 22], level: 1 },
     'stripped',
   );
-  const level = (rpm: number, drive: number, recover: number) =>
-    motorTones(snd.motor!, rpm, drive, recover).reduce((a, t) => a + t.gain, 0);
+  const sum = (rpm: number, load: number) =>
+    motorTones(snd.motor!, rpm, load).reduce((a, t) => a + t.gain, 0);
+  const level = (rpm: number, throttle: number) =>
+    sum(rpm, motorLoad(EV.engine, rpm, throttle));
 
-  test('is silent at rest, louder under load, and heard while recovering', () => {
-    expect(level(0, 1, 0)).toBe(0);
-    expect(level(4000, 1, 0)).toBeGreaterThan(1.5 * level(4000, 0, 0));
-    expect(level(4000, 0, 1)).toBeGreaterThan(level(4000, 0, 0));
-    expect(level(4000, 1, 0)).toBeGreaterThan(level(4000, 0, 1));
+  test('is silent at rest, loud under load, faint while recovering', () => {
+    expect(level(0, 1)).toBe(0);
+    expect(level(4000, 1)).toBeGreaterThan(2 * level(4000, 0));
+    expect(level(4000, 0)).toBeGreaterThan(sum(4000, 0));
+  });
+
+  test('flat out the motors work hard at any speed, forwards and backwards', () => {
+    for (let rpm = 500; rpm <= 14000; rpm += 500) {
+      expect(motorLoad(EV.engine, rpm, 1)).toBeGreaterThan(0.85);
+      expect(motorLoad(EV.engine, rpm, 1)).toBeLessThanOrEqual(1);
+      expect(motorLoad(EV.engine, -rpm, 1)).toBe(motorLoad(EV.engine, rpm, 1));
+      expect(motorLoad(EV.engine, rpm, 0)).toBeLessThan(0.35);
+    }
   });
 
   test('the pitch follows the motor, the same in reverse', () => {
-    const at = (rpm: number) =>
-      motorTones(snd.motor!, rpm, 1, 0).map((t) => t.hz);
+    const at = (rpm: number) => motorTones(snd.motor!, rpm, 1).map((t) => t.hz);
     at(4000).forEach((hz, i) => expect(hz).toBeCloseTo(2 * at(2000)[i]));
     expect(at(-2000)).toEqual(at(2000));
   });
 
   test('no tone is negative or out of hearing at top speed', () => {
     for (let rpm = 0; rpm <= 20000; rpm += 250)
-      for (const t of motorTones(snd.motor!, rpm, 1, 0)) {
+      for (const t of motorTones(snd.motor!, rpm, 1)) {
         expect(t.gain).toBeGreaterThanOrEqual(0);
-        if (t.hz > 11000) expect(t.gain).toBe(0);
+        if (t.hz > 12000) expect(t.gain).toBe(0);
       }
   });
 

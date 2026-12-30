@@ -97,7 +97,11 @@ export const rimacNevera: CarDef = {
     spill: 0.2,
   },
   cameras: { hood: [1.0, 1.05], bumper: [0.55, 2.57] },
-  sound: electricSound({ polePairs: 3, pinionTeeth: 23, level: 0.8 }, 'road'),
+  // Pitches measured on Rimac's onboard record run (speed on screen): magnets ~21 and 11, gears 7.1 and 15.5 Hz per km/h.
+  sound: electricSound(
+    { polePairs: 5, gears: [9.9, 21.5], level: 0.8 },
+    'road',
+  ),
   physics: {
     mass: 2300, // kerb weight (Rimac's data sheet)
     ...BODY,
