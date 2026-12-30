@@ -211,11 +211,17 @@ cools the tyres like shallow water (`water = max(waterDepth, 0.03 wet)`), so Tar
 overheats on a dry day.
 
 **Puddles** (`puddles.ts`): one seeded field of standing water on the road, read by the road shader and by the wheels, so
-the car hits the water the player sees: ~4 % of the road after light rain, ~14 % in a downpour, up to 3 cm deep. A wheel in
-one drags like shallow water (the wading drag) and, on asphalt, aquaplanes past ~90 km/h for a Mixed tread
-(`AQUAPLANE_SPEED / sqrt(wetLoss)`: a slick sooner, Tarmac Wet ~115 km/h), down to a quarter of its grip in a full puddle.
-On ground that goes soft
-the water also hides mud: up to `PUDDLE_MUD` (20 %) of the grip is gone in a full puddle, at any speed.
+the car hits the water the player sees: ~4 % of the road after light rain, ~14 % in a downpour, up to 3 cm deep. Each wheel
+in one:
+
+- is dragged by the water it pushes aside (`waterPass`: depth x tyre width x speed², `PUDDLE_CD`): 3 m of it at 80 km/h costs
+  ~0.3 km/h at 0.5 cm, ~2 km/h at 3 cm, and pulls the car to that side.
+- hydroplanes (`Vehicle.planing`) once the water stands over the ground's roughness (`DRAIN_HARD` / `DRAIN_LOOSE`: a deep puddle
+  floats the tyre on gravel too) and the car is past ~90 km/h for a Mixed tread (`AQUAPLANE_SPEED / sqrt(wetLoss)`: a slick
+  sooner, Tarmac Wet ~115 km/h; shallow water later): down to a quarter of the grip for steering, braking and power.
+- on ground that goes soft finds mud below: up to `PUDDLE_MUD` (20 %) of the grip is gone, at any speed.
+
+Tests: `tests/rally/puddle-physics.test.ts`.
 
 **Soft ground** (`WET` `soft`: gravel, loose gravel, dirt): damp, the water binds the dust and little is lost; in a downpour the
 top turns to mud. So the loss grows with the cube of the wetness (`soaked`: light rain at 0.7 is a third of the way), and a soaked

@@ -57,10 +57,15 @@ const AIR_DENSITY = 1.2;
 const WATER_DENSITY = 1000;
 /** Drag coefficients wading through water: tyre (cylinder side-on) and body (bluff box). */
 const WHEEL_WATER_CD = 1.0;
+/** The same for a rolling tyre pushing a puddle aside (measured on aircraft and car tyres: ~0.7). */
+const PUDDLE_CD = 0.7;
 /** Speed (m/s) a Mixed tread starts to aquaplane in a full puddle: ~90 km/h. */
 const AQUAPLANE_SPEED = 25;
 /** Share of the grip a Mixed tread loses on the muddy bottom of a full puddle on ground that goes soft (`WET` `soft`). */
 const PUDDLE_MUD = 0.2;
+/** Water (m) that drains into the ground's own roughness under a tyre: asphalt, gravel and dirt. */
+const DRAIN_HARD = 0.002;
+const DRAIN_LOOSE = 0.01;
 /** Surfaces puddles stand on: the road (grass soaks it up; mud and snow are their own). */
 const PUDDLE_SURFACES: ReadonlySet<SurfaceId> = new Set<SurfaceId>([
   'tarmac',
@@ -124,7 +129,7 @@ export interface WheelState {
   /** ABS share of the foot brake on this wheel (1 = full pressure). */
   absFactor: number;
   surface: SurfaceDef;
-  /** Puddle water under the tyre (m, puddles.ts; 0 = none): drag, and aquaplaning on asphalt at speed. */
+  /** Puddle water under the tyre (m, puddles.ts; 0 = none): drag, and hydroplaning at speed. */
   puddle: number;
   /**
    * Tyre temperatures (°C): tread surface (fast), core (slow, the HUD's fill) and the blend grip follows (`gripTemp`),
@@ -374,24 +379,32 @@ export class Vehicle {
   }
 
   /**
-   * Grip left on a puddle (1 = none): on asphalt the tyre rides up on the water past a speed its tread sets (~90 km/h
-   * for a Mixed tread in a full puddle; a slick sooner, a cut wet tyre later), down to a quarter. Loose ground has no
-   * film to ride on: the water there drags, and on gravel and dirt its muddy bottom has less grip at any speed
-   * (`PUDDLE_MUD`).
+   * How far a tyre rides up on a puddle, 0 (on the ground) .. 1 (afloat). It starts at a speed its tread sets
+   * (`AQUAPLANE_SPEED`; a slick sooner, a cut wet tyre later) once the water stands over the ground's own roughness, where
+   * it drains away: a deep puddle floats the tyre on gravel too, a shallow one only on asphalt and later.
    */
-  private aquaplane(w: WheelState, speed: number): number {
-    if (w.puddle <= 0) return 1;
-    const film = Math.min(1, w.puddle / (0.7 * PUDDLE_DEPTH));
-    if (WET[w.surface.id].soft)
-      return 1 - PUDDLE_MUD * film * (this.tyre ? TYRES[this.tyre].mudLoss : 1);
-    if (w.surface.loose > 0.3) return 1;
+  private planing(w: WheelState, speed: number): number {
+    const drain = WET[w.surface.id].soft ? DRAIN_LOOSE : DRAIN_HARD;
+    if (!(w.puddle > drain)) return 0;
+    const film = Math.min(1, (w.puddle - drain) / (0.7 * PUDDLE_DEPTH - drain));
     const onset =
       AQUAPLANE_SPEED / Math.sqrt(this.tyre ? TYRES[this.tyre].wetLoss : 1);
-    const t = Math.min(
-      1,
-      Math.max(0, (speed - onset * (1.25 - 0.25 * film)) / 12),
+    return film * smooth01((speed - onset * (1.25 - 0.25 * film)) / 12);
+  }
+
+  /**
+   * Grip left on a puddle (1 = none): down to a quarter afloat (`planing`). On ground that goes soft the muddy bottom has
+   * less at any speed (`PUDDLE_MUD`).
+   */
+  private puddleGrip(w: WheelState, speed: number): number {
+    if (w.puddle <= 0) return 1;
+    const grip = 1 - 0.75 * this.planing(w, speed);
+    if (!WET[w.surface.id].soft) return grip;
+    const film = Math.min(1, w.puddle / (0.7 * PUDDLE_DEPTH));
+    return (
+      grip *
+      (1 - PUDDLE_MUD * film * (this.tyre ? TYRES[this.tyre].mudLoss : 1))
     );
-    return 1 - 0.75 * film * t * t * (3 - 2 * t);
   }
 
   /** Average temperature grip factor of the four tyres on a surface (the autopilot plans with it). */
@@ -922,7 +935,7 @@ export class Vehicle {
     ti.load = Math.min(w.load, w.nominalLoad * 3.5);
     ti.nominalLoad = w.nominalLoad;
     w.tempGrip = this.tempGripOf(w, w.surface);
-    ti.grip = w.axle.grip * w.tempGrip * this.aquaplane(w, Math.abs(vx));
+    ti.grip = w.axle.grip * w.tempGrip * this.puddleGrip(w, Math.abs(vx));
     ti.surface = w.surface;
 
     // Semi-implicit wheel spin: linearise Fx around the current omega so stiff
@@ -1046,22 +1059,21 @@ export class Vehicle {
       const level = ground.waterLevel
         ? ground.waterLevel(w.contactPoint.x, w.contactPoint.z)
         : -Infinity;
-      const depth = Math.max(
-        Math.min(level - w.contactPoint.y, 2 * w.radius),
-        w.puddle,
-      );
+      // (NaN where no open water is near)
+      const wading = level - w.contactPoint.y > w.puddle;
+      const depth = wading
+        ? Math.min(level - w.contactPoint.y, 2 * w.radius)
+        : w.puddle;
       if (!(depth > 0)) continue;
       deepest = Math.max(deepest, depth);
       const r = _w3.subVectors(w.contactPoint, this.position);
       const v = _w4.crossVectors(this.angularVelocity, r).add(this.velocity);
       v.y = 0;
-      const k =
-        -0.5 *
-        WATER_DENSITY *
-        WHEEL_WATER_CD *
-        d.wheelWidth *
-        depth *
-        v.length();
+      // A tyre afloat pushes less of the puddle aside.
+      const cd = wading
+        ? WHEEL_WATER_CD
+        : PUDDLE_CD * (1 - 0.5 * this.planing(w, v.length()));
+      const k = -0.5 * WATER_DENSITY * cd * d.wheelWidth * depth * v.length();
       const app = _w2.copy(w.contactPoint);
       app.y += depth / 2;
       this.applyForce(v.multiplyScalar(k), app);
