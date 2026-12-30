@@ -1543,6 +1543,8 @@ export class RallyGame {
 
   setPaused(p: boolean): void {
     if (this.paused === p) return;
+    // No pause menu over a finished run: the finish screen's buttons are the only way on.
+    if (p && this.stage.phase === 'finished') return;
     this.paused = p;
     this.input.enabled = !p;
     this.audio.setPaused(p || !this.running);
