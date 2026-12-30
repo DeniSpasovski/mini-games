@@ -132,6 +132,8 @@ export interface ElectricDef {
   regen: number;
   /** Motor power (kW) recovery is capped at: weaker than `regen` at high speed. */
   regenPower: number;
+  /** Share of the recovery on the front axle (default: the drive split). A rear-heavy one lets the tail go on a lift. */
+  regenFront?: number;
 }
 
 export interface GearboxDef {

@@ -7,12 +7,12 @@ import type { CarDef } from '../shared/types';
 import { rimacNeveraLivery } from './livery';
 import { profile } from './profile';
 
-/** Wheelbase 2.740 m between the model's hubs; the battery sits low in the middle, 48 % of the weight on the front (estimate). */
+/** Wheelbase 2.740 m between the model's hubs; the battery sits low in the middle, 48 % of the weight on the front. */
 const AXLE_F = 1.425;
 const AXLE_R = AXLE_F - 2.74;
 
-/** Summer road tyre against a rally competition tyre (PHYSICS.md "Tyre types"). */
-const ROAD_TYRE = 0.85;
+/** Road-legal track tyre (as on the measured runs) against a rally competition tyre (PHYSICS.md "Tyre grade"). */
+const CUP_TYRE = 0.94;
 
 /** Body dimensions (also what the hull is fitted from); wheel radius = front tyre overall radius (275/35 R20). */
 const BODY = {
@@ -59,14 +59,14 @@ const BRAKES: BrakeSet = {
     diameter: 0.39,
     thickness: 0.038,
     pad: 'sport',
-    clamp: 22500,
+    clamp: 24800,
   },
   rear: {
     type: 'vented',
     diameter: 0.39,
     thickness: 0.034,
     pad: 'sport',
-    clamp: 13500,
+    clamp: 14900,
   },
 };
 
@@ -99,19 +99,19 @@ export const rimacNevera: CarDef = {
   cameras: { hood: [1.0, 1.05], bumper: [0.55, 2.57] },
   sound: electricSound({ polePairs: 3, pinionTeeth: 23, level: 0.8 }, 'road'),
   physics: {
-    mass: 2150, // kerb weight
+    mass: 2300, // kerb weight (Rimac's data sheet)
     ...BODY,
     inertiaScale: 0.95,
     wheelWidth: 0.275,
     // 275/35 R20 front, 315/35 R20 rear on tarmac; the mixed and gravel compounds run a taller sidewall, gravel narrower too.
     tyres: {
-      size: { width: 0.275, aspect: 35, rim: 20, grade: ROAD_TYRE },
+      size: { width: 0.275, aspect: 35, rim: 20, grade: CUP_TYRE },
       byCompound: {
         mixed: { width: 0.265, aspect: 40, rim: 19 },
         gravel: { width: 0.245, aspect: 50, rim: 18 },
       },
       rear: {
-        size: { width: 0.315, aspect: 35, rim: 20, grade: ROAD_TYRE },
+        size: { width: 0.315, aspect: 35, rim: 20, grade: CUP_TYRE },
         byCompound: {
           mixed: { width: 0.285, aspect: 40, rim: 19 },
           gravel: { width: 0.255, aspect: 50, rim: 18 },
@@ -132,36 +132,43 @@ export const rimacNevera: CarDef = {
       },
     ),
     engine: {
-      // Four motors as one: 2360 Nm from standstill, 1408 kW (1914 hp) from 5700 rpm. The published peaks; the motor speed is an estimate.
+      // Four motors as one, published peaks: 2 x 280 Nm / 220 kW in front, 2 x 900 Nm / 480 kW behind, so torque falls once the
+      // rear pair is at full power (~5000 rpm) and the car reaches its 1408 kW at 7500. Above that the fall is fitted to Rimac's
+      // measured runs (0-200 / 300 / 400 km/h), which need less than full power at high speed.
       torqueCurve: [
         [0, 2360],
-        [5700, 2360],
-        [7000, 1921],
-        [9000, 1494],
-        [12000, 1120],
-        [15000, 896],
-        [16000, 0],
+        [5000, 2360],
+        [6000, 2117],
+        [7500, 1793],
+        [9000, 1379],
+        [11000, 1024],
+        [13000, 793],
+        [15000, 637],
+        [17200, 530],
+        [17800, 0],
       ],
       idleRpm: 0,
-      redlineRpm: 16000,
+      redlineRpm: 17800,
       inertia: 0.05,
       engineBrake: 0,
       launchRpm: 0,
-      electric: { regen: 450, regenPower: 300 },
+      electric: { regen: 450, regenPower: 300, regenFront: 0.5 },
     },
-    // One fixed reduction, chosen so that the motors run out at the published 412 km/h.
+    // One fixed reduction (5.5 front and 5.75 rear in an engineering analysis, not from Rimac); the motors run out at 412 km/h.
     gearbox: {
       ratios: [1],
       reverse: 1,
-      finalDrive: 5,
+      finalDrive: 5.7,
       shiftTime: 0,
       efficiency: 0.95,
       upshiftRpm: Infinity,
       downshiftRpm: 0,
     },
     // A motor per wheel: nothing joins the axles, the torque control of each pair works like a mild limited-slip differential.
+    // The front pair has 24 % of the peak torque, but torque vectoring holds each wheel at its own grip: where grip is the
+    // limit (every launch and corner exit) the rear is cut and the front carries more, so one fixed split has to sit higher.
     drivetrain: {
-      frontSplit: 0.35,
+      frontSplit: 0.37,
       centerLock: 0,
       frontDiffLock: 120,
       rearDiffLock: 240,
@@ -182,13 +189,33 @@ export const rimacNevera: CarDef = {
   },
   model: {
     paints: [
-      { name: 'Turquoise', base: '#3fb8ad', finish: 'metallic' },
+      {
+        name: 'Pearl teal',
+        base: '#00625c',
+        finish: 'pearl',
+        flip: '#0046b0',
+      },
       { name: 'Dark blue', base: '#14284f', finish: 'metallic' },
       { name: 'Silver', base: '#a3a7ab', finish: 'metallic' },
-      { name: 'White', base: '#e9e8e2' },
+      {
+        name: 'White',
+        base: '#e9e8e2',
+        parts: '#101113',
+        rim: '#141517',
+        caliper: '#b3141c',
+      },
       { name: 'Graphite', base: '#3c3f44', finish: 'metallic' },
       { name: 'Dark red', base: '#7d1118', finish: 'metallic' },
       { name: 'Black', base: '#101216', finish: 'metallic' },
+      {
+        name: 'Bronze and carbon',
+        base: '#825443',
+        finish: 'pearl',
+        flip: '#4a2c26',
+        lower: '#17130f',
+        rim: '#141517',
+        caliper: '#c8562a',
+      },
     ],
     // The model's own rim (rimac_nevera_wheel.glb), de-cambered and centred on the hub.
     rim: { color: '#2a2c30', spokes: 5, style: 'spoke', caliper: '#8d9196' },

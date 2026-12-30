@@ -781,8 +781,12 @@ export class Vehicle {
     const d = this.def.drivetrain;
     const T = this.drivetrain.wheelTorque;
     const [fl, fr, rl, rr] = this.wheels;
-    let tf = T * d.frontSplit;
-    let tr = T * (1 - d.frontSplit);
+    const recovering = T * this.drivetrain.ratio() < 0;
+    const front =
+      (recovering ? this.def.engine.electric?.regenFront : undefined) ??
+      d.frontSplit;
+    let tf = T * front;
+    let tr = T * (1 - front);
     // Hydraulic handbrake disconnects the rear axle (like a real rally car).
     if (handbrakeOn) {
       tf = d.frontSplit > 0 ? T : 0;

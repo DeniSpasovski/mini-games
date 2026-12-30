@@ -163,6 +163,7 @@ Tarmac tyres on tarmac, medium set-up, 80 km/h ramp steer:
 | hill-climb slick  | 1.0   | Norma M20 FC                         | 1.75      | ultra-soft, short-run slicks    |
 | track slick       | 0.83  | Bimmer GT2, Ford GT3                 | 1.4       | cup tyre 1.24 g, slick ~10 % up |
 | rally competition | 1.0   | Skoda Rally, Fiesta, C4, Lancer, 22B | 1.2-1.25  | WRC tarmac ~1.2-1.3 g           |
+| road-legal track  | 0.94  | Rimac Nevera                         | 1.3       | cup tyre ~1.2-1.3 g             |
 | road, sport       | 0.82  | Bimmer M3, Audi RS6, Mercedes 190E   | 1.15-1.2  | summer road tyre ~1.0-1.1 g     |
 | old road          | 0.72  | Zastava 101 (165/70 R13)             | 0.8       | period road tyre ~0.8 g         |
 
@@ -324,7 +325,7 @@ The stage tests' autopilot stays capped at 151 km/h (`maxSpeed` 42).
 All motors count as one: one ratio, no clutch, idle or shift time, full torque from standstill, then constant power (the torque
 curve falls to 0 at `redlineRpm`, so there is no limiter stutter). Lifting off recovers energy: `regen` Nm, capped at `regenPower`
 and faded out below 300 rpm so it never pushes a stopped car; it backs off when a wheel nears its peak slip or leaves the ground
-(`Vehicle.recoveryAssist`, always on), else it locks the rear wheels on gravel. The HUD shows D. Sound: `sound: electricSound(...)` (`game/motor-sound.ts`).
+(`Vehicle.recoveryAssist`, always on), else it locks the rear wheels on gravel; `regenFront` = its share on the front axle. The HUD shows D. Sound: `sound: electricSound(...)` (`game/motor-sound.ts`).
 
 ### Autopilot and grip (`game/autopilot.ts`)
 

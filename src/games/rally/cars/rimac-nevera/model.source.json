@@ -31,7 +31,36 @@
       "front": [0, 5.35],
       "rear": [2.25, 5.35],
       "bottom": [0, 6.9]
-    }
+    },
+    "chartBoxes": [
+      {
+        "$comment": "the wing alone on the rear chart: some colours have it black",
+        "chart": "rear",
+        "any": true,
+        "x": [0, 0.795],
+        "y": [0.8, 0.87],
+        "z": [-2.1, -1.55],
+        "whole": true
+      },
+      {
+        "$comment": "the front splitter alone on the front chart: dark on the two-tone paint",
+        "chart": "front",
+        "any": true,
+        "x": [0, 0.97],
+        "y": [0.08, 0.25],
+        "z": [1.77, 2.56],
+        "whole": true
+      },
+      {
+        "$comment": "the hollow door: its ledges take the side's colour at their height (two-tone paint)",
+        "chart": "side",
+        "x": [0.6, 1.0],
+        "y": [0.1, 0.7],
+        "z": [-1.05, 1.1],
+        "minNy": -1.01,
+        "maxNy": 1.01
+      }
+    ]
   },
   "gltf": {
     "drop": [
@@ -109,6 +138,24 @@
       {
         "mat": "mirrors",
         "material": "mirror"
+      },
+      {
+        "$comment": "the bonnet vent insert: bare carbon on the real car, whatever its colour",
+        "mat": "carpaint",
+        "x": [-0.4, 0.4],
+        "y": [0.55, 0.75],
+        "z": [1.5, 1.86],
+        "whole": true,
+        "material": "carbon"
+      },
+      {
+        "$comment": "the mirror housings: the same",
+        "mat": "carpaint",
+        "|x|": [0.88, 1.08],
+        "y": [0.85, 0.97],
+        "z": [0.2, 0.47],
+        "whole": true,
+        "material": "carbon"
       },
       {
         "mat": "carpaint",
@@ -203,7 +250,7 @@
       "lenscover": 4000,
       "tailled": 3000,
       "brakecover": 4000,
-      "carbon": 18000,
+      "carbon": 26000,
       "trim": 16000
     }
   }

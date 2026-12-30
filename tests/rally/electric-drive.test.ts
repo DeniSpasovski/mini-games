@@ -170,6 +170,37 @@ describe('electric drive', () => {
     expect(regenTorque(e, 15000)).toBeLessThan(e.regen / 2);
   });
 
+  test('the Nevera matches the measured runs of the real car', () => {
+    const v = car(ALL_CARS.find((c) => c.id === 'rimac_nevera')!.physics);
+    v.setTyre('tarmac');
+    v.controls.throttle = 1;
+    const to200 = drive(v, 10, () => forward(v) >= 200);
+    const to300 = to200 + drive(v, 15, () => forward(v) >= 300);
+    const to400 = to300 + drive(v, 25, () => forward(v) >= 400);
+    // Real: 4.42 / 9.22 / 21.31 s with a foot of roll-out.
+    expect(to200).toBeGreaterThan(4.2);
+    expect(to200).toBeLessThan(5);
+    expect(to300).toBeGreaterThan(8.8);
+    expect(to300).toBeLessThan(10);
+    expect(to400).toBeGreaterThan(20);
+    expect(to400).toBeLessThan(23);
+  });
+
+  test('recovery follows its own front share', () => {
+    const frontShare = (regenFront?: number) => {
+      const electric = { regen: 400, regenPower: 300, regenFront };
+      const v = car({ ...EV, engine: { ...EV.engine, electric } });
+      v.controls.throttle = 1;
+      drive(v, 10, () => forward(v) >= 150);
+      v.controls.throttle = 0;
+      drive(v, 0.5);
+      const [fl, fr, rl, rr] = v.wheels.map((w) => w.driveTorque);
+      return (fl + fr) / (fl + fr + rl + rr);
+    };
+    expect(frontShare(0.8)).toBeCloseTo(0.8, 1);
+    expect(frontShare()).toBeCloseTo(EV.drivetrain.frontSplit, 1);
+  });
+
   test('top speed stays inside the motor speed limit', () => {
     const v = topSpeed(EV) * 3.6;
     expect(v).toBeGreaterThan(300);
