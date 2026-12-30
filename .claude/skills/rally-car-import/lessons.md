@@ -114,7 +114,8 @@ render in random colours), then write the boxes.
 
 ## GLB lamps
 
-Get a photo of the lamp, and of its inside, first.
+Get a photo of the lamp, and of its inside, first. If the source has textured lamps, keep them (`srcParts`): bowls built by hand under a clear
+lens read as dark boxes. An amber indicator that turns into black speckle at night goes in `gltf.headDark`.
 
 | The model's lamp                                     | Do                                                                                                                                                                                     |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

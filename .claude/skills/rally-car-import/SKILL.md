@@ -268,6 +268,8 @@ script and to `PARK_CAR_IDS` in `world/park-cars.ts`. Re-run it whenever the GLB
   wheel (`wcam=FL|FR|RL|RR`). Only the game's disc (dark, with a hat) and a caliper may show. Any other flat plate, floating
   piece or black disc is a source part that was not dropped or recoloured: find its island (`glb-to-parts-stl.py` warning, or
   bbox of the part around the hub) and drop it.
+- **A car built to a photo or sheet**: put ours beside it from every view (front, side, rear, top, three-quarter), same angle, before reporting.
+  One angle hides wrong openings, scoops, flares and livery shapes.
 - **Compare with the source GLB**, same camera, close up, on white paint: front, each lamp, grille, wheels, cabin. The import is what
   usually loses detail: lamp sheets, reflectors, clear covers, a grille texture, panels dented by too few body triangles.
 - **A shared file changes more than one car**: search `src/` and `scripts/` for the old car's file names before replacing a model. Rims are borrowed
