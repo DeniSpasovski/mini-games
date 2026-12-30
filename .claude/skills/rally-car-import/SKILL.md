@@ -270,6 +270,8 @@ script and to `PARK_CAR_IDS` in `world/park-cars.ts`. Re-run it whenever the GLB
   bbox of the part around the hub) and drop it.
 - **A car built to a photo or sheet**: put ours beside it from every view (front, side, rear, top, three-quarter), same angle, before reporting.
   One angle hides wrong openings, scoops, flares and livery shapes.
+- **A model that replaces a car in the game**: compare it with that car too, feature by feature (lamps, creases, corners, vents, skirts, bumper
+  openings). A photo of the real car decides each difference; the source can be a tuned car. Report what stays out.
 - **Compare with the source GLB**, same camera, close up, on white paint: front, each lamp, grille, wheels, cabin. The import is what
   usually loses detail: lamp sheets, reflectors, clear covers, a grille texture, panels dented by too few body triangles.
 - **A shared file changes more than one car**: search `src/` and `scripts/` for the old car's file names before replacing a model. Rims are borrowed
