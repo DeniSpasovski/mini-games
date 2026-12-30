@@ -221,17 +221,18 @@ def parts():
             add('trim', t[slot])
         elif mat == 'Glass_Windscreen':
             add('glass', t)
-        elif mat == 'Glass':  # the lamp covers: clear ones only add their reflections, the tail lamps' red part is deep red
+        elif mat == 'Glass':  # the lamp covers: all add their reflections, the tail lamps' red part is also a red filter
             rear = t[..., 2].mean(1) < 0
-            add('tailgloss', t[~rear])
+            add('tailgloss', t)
             for side in (1, -1):
                 q = cut(t[rear & (t[..., 0].mean(1) * side > 0)], 0, side * LAMP_SPLIT)
-                red = np.abs(q[..., 0].mean(1)) > LAMP_SPLIT
-                add('smokedred', q[red])
-                add('tailgloss', q[~red])
+                q = q[np.abs(q[..., 0].mean(1)) > LAMP_SPLIT]
+                mid = np.array([side * LAMP_SPLIT, 0.87, 0])
+                # a little smaller than the cover, or it tints a line of the paint round the lamp
+                add('tailred', mid + (q - mid) * (0.965, 0.975, 1))
         elif mat == 'Glass_Red':  # the round lenses: the lamp itself
             add('tailled', t)
-        elif mat == 'Red_Chrome':  # the deep red round them, lit with the brake
+        elif mat == 'Red_Chrome':  # the red bowl round them, lit with the brake; bright metal there reads as a lit lamp
             add('redhousing', t)
         elif mat == 'Logo500_Back':  # a plate in the middle of the hatch handle: kept, plain black, no lettering
             add('gloss', t)
