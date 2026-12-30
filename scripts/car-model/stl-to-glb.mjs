@@ -113,12 +113,14 @@ function P(i, k) {
 // --- 4. simplify ----------------------------------------------------------------------------
 await MeshoptSimplifier.ready;
 // parts.normalWeight: how much a change of the smooth shading counts beside the shape (0.5 = strong; default off). A rounded
-// edge beside a flat panel keeps its narrow triangles, or the bend shades far into the flat.
+// edge beside a flat panel keeps its narrow triangles, or the bend shades far into the flat. Use it with
+// glb-source-normals.py.
 const NORMAL_WEIGHT = cfg.parts?.normalWeight ?? 0;
 const smoothNormals = NORMAL_WEIGHT ? vertexNormals(positions, kept) : null;
 // parts.keep: [[[x0, x1], [y0, y1], [z0, z1]], ...] - boxes in model space whose vertices all stay (a small part or strip that
 // folds into dark slivers when thinned); needs `parts.normalWeight`.
-const locked = cfg.parts?.keep
+// The ledge pressed in by glb-crease.py (`crease` block) keeps every vertex too: thinned, its narrow roundings shade in patches.
+const boxed = cfg.parts?.keep
   ? Uint8Array.from(
       { length: positions.length / 3 },
       (_, i) =>
@@ -127,6 +129,25 @@ const locked = cfg.parts?.keep
         ),
     )
   : null;
+const locked = cfg.crease ? creaseVertices(cfg.crease) : boxed;
+if (cfg.crease && boxed) boxed.forEach((v, i) => (locked[i] |= v));
+/** 1 for each vertex on the ledge of a `crease` block (needs `parts.normalWeight`), 0 for the others. */
+function creaseVertices({ line, minX, ledge, round, ends }) {
+  const at = [...line].sort((a, b) => a[0] - b[0]);
+  const mask = new Uint8Array(positions.length / 3);
+  for (let i = 0; i < mask.length; i++) {
+    const [x, y, z] = [P(i, 0), P(i, 1), P(i, 2)];
+    if (Math.abs(x) < minX || z < ends[0] || z > ends[3]) continue;
+    const k = Math.max(
+      1,
+      at.findIndex((p) => p[0] >= z),
+    );
+    const [[z0, y0], [z1, y1]] = [at[k - 1], at[k]];
+    const over = y - (y0 + ((y1 - y0) * (z - z0)) / (z1 - z0));
+    mask[i] = over > -ledge - round * 2 && over < round * 2 ? 1 : 0;
+  }
+  return mask;
+}
 /** meshoptimizer's simplify, by shape alone or (`parts.normalWeight`) by shape and shading. */
 function simplify(indices, target, error, flags) {
   if (!smoothNormals)
@@ -178,6 +199,15 @@ for (const [name, cap] of Object.entries(cfg.parts?.maxTriangles ?? {})) {
   kept.length = 0;
   for (const i of rest) kept.push(i);
   for (const i of small) kept.push(i);
+}
+// parts.mergeInto: { label: material } - a label that only exists to give one piece (a honeycomb, the wipers) its own
+// `maxTriangles` joins that material here, so it costs no draw call of its own.
+for (const [label, into] of Object.entries(cfg.parts?.mergeInto ?? {})) {
+  const [from, to] = [label, into].map((name) => MATERIALS.indexOf(name));
+  if (from < 0 || to < 0)
+    throw new Error(`parts.mergeInto: unknown material ${label} / ${into}`);
+  for (let i = 0; i < vertPart.length; i++)
+    if (vertPart[i] === from) vertPart[i] = to;
 }
 // parts.exact: [material, ...] - small modelled parts kept triangle for triangle (a lamp's lens and bowl: the global
 // pass would thin their rings unevenly, which shows as a dented lens). They still count toward `targetTriangles`.
@@ -712,7 +742,12 @@ for (const f of cfg.parts?.fills ?? []) {
   for (const p of f.poly) {
     out.pos.push(...p);
     out.nrm.push(...nn);
-    out.uv.push(p[0], p[2]);
+    // The picture lies flat on the patch, in metres: from above, or an upright one from its front / side.
+    out.uv.push(
+      ...(Math.abs(nn[1]) > 0.5
+        ? [p[0], p[2]]
+        : [Math.abs(nn[2]) > Math.abs(nn[0]) ? p[0] : p[2], p[1]]),
+    );
   }
   for (let i = 1; i < f.poly.length - 1; i++)
     out.idx.push(

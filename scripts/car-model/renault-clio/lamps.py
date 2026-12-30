@@ -230,12 +230,12 @@ def chamber(part, name, lens, poly, rim, floor, paint, step=0.004):
     f = lens.front
     lines, shades = [], []
     for off, deep, shade in rim:
-        q = loop(shape.buffer(-off), 0.0033)
+        q = loop(shape.buffer(-off), 0.0033 if lens.front < 0 else 0.0045)
         lines.append(np.c_[q, lens.z(q[:, 0], q[:, 1]) - f * deep])
         shades.append(np.c_[np.full((len(q), 3), shade), np.zeros((len(q), 2))])
     last, deep, _ = rim[-1]
     for share in (0.3, 0.65, 1):
-        q = loop(shape.buffer(-last - 0.0012 * share), 0.0033)
+        q = loop(shape.buffer(-last - 0.0012 * share), 0.0033 if lens.front < 0 else 0.0045)
         top = lens.z(q[:, 0], q[:, 1]) - f * deep
         z = top + share * (floor(q[:, 0], q[:, 1]) - top)
         lines.append(np.c_[q, z])
@@ -248,7 +248,7 @@ def chamber(part, name, lens, poly, rim, floor, paint, step=0.004):
     c, g, w = paint(p[:, 0], p[:, 1])
     z = floor(p[:, 0], p[:, 1])
     part.add(name, np.c_[p, z], tri, c, g, w)
-    return loop(shape, 0.0033)
+    return loop(shape, 0.0033 if lens.front < 0 else 0.0045)
 
 
 def frame(part, name, lens, holes, deep=0.0004):

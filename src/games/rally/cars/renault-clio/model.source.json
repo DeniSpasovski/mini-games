@@ -115,8 +115,13 @@
       "cagedark",
       "flagred"
     ],
-    "exact": ["headbulb", "headchrome", "glass", "satin", "reverselamp"],
-    "maxTriangles": { "cagedark": 11000, "interior": 30000, "trim": 42000 },
+    "exact": ["headbulb", "headchrome", "glass", "reverselamp"],
+    "maxTriangles": {
+      "cagedark": 7000,
+      "interior": 21000,
+      "trim": 27000,
+      "satin": 11000
+    },
     "freeBorders": true,
     "blocks": {
       "size": 0.4,
