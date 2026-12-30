@@ -984,7 +984,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
 | `subie_wrx_sti`   | Subaru WRX STI     | AWD   | 2019 STI saloon from a CC BY model (own cockpit, lamps, rim), flat blue paint         |
 | `pezetka`         | Fiat 126p          | RWD   | 1970s rear-engined city car from a CC BY model (own cockpit, lamps, rim), blue-grey   |
 | `audi_quatro_gto` | Audi Quattro GTO   | AWD   | 1989 IMSA GTO racer (five-cylinder turbo, 720 hp), own model built in code            |
-| `norma_m20_fc`    | Norma M20 FC       | RWD   | open hill-climb prototype (V8, ~750 hp), own model built in code, test car            |
+| `norma_m20_fc`    | Norma M20 FC       | RWD   | open hill-climb prototype (V8, ~750 hp), own model built in code                      |
 
 - A car is `cars/<car>/<car>.ts` (a `CarDef`: physics + model + sound) with its README. A GLB in `public/models/cars/` replaces the
   car's own body (`cars/shared/car-gltf.ts`; credits in `public/models/CREDITS.md`). Imports: rally-car-import skill.
