@@ -290,7 +290,7 @@ def roof_vent(k):
         k.add('satin', tube(np.column_stack([x, k.skin.y(x, np.full(9, z0)) + h, np.full(9, z0 - 0.0105)]), 0.0011, ref=(0, 1, 0), sides=4))
 
 
-# y of the bonnet's edge line along the car (z), front to back reversed for np.interp
+# (z, y) along the edge line of the bonnet
 EDGE = V([(0.8, 0.97), (0.85, 0.937), (0.9, 0.911), (0.95, 0.895), (1.0, 0.884), (1.05, 0.874), (1.1, 0.867), (1.15, 0.861)])
 
 
