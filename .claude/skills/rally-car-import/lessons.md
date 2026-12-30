@@ -114,6 +114,10 @@ render in random colours), then write the boxes.
   by the same amount, or the body pays. `parts.exact` keeps small modelled parts untouched, since thinning dents lamp lenses.
 - **Hairline dark marks or streaks on smooth panels**, seen close up and clean in an exact build: the simplifier made needle triangles. Thin in
   cubes, `parts.blocks: { "size": 0.4, "error": 0.0001 }` (`cars/rimac-nevera/`), then rerun `hull-fit.test.ts`: the underside can move a millimetre.
+- **A cap for one small piece** (wipers, a honeycomb): give it a label of its own, cap it in `parts.maxTriangles` and join it back with
+  `parts.mergeInto`, so it costs no draw.
+- **A body crease the source lacks**: `glb-crease.py` with a `crease` block (`cars/lancer-evo-6/`). Move the rubber and the door jamb with it, and
+  run it to the wheel arch.
 - **Dented panels or torn edges**: compare with a build at a huge `targetTriangles`; if it is clean, put the painted and glazed parts in
   `parts.exact` and let trim and cockpit take the cut (`cars/audi-rs6/`).
 
@@ -145,6 +149,7 @@ lens read as dark boxes. An amber indicator that turns into black speckle at nig
 - No usable lamp insides in the source: model them (`scripts/car-model/subie-22b/lamps.py`; materials `headbowl`, `fogbowl`, `tailbowl`,
   `brakebowl`): seal, glass edge, wall, dish, bulb, with the shade in the vertex colours. Run it after `cabin.mjs`, which drops those colours.
   Keep the bowl's glow low, or the lamp is a white sheet at night.
+- Red, amber and clear glass in one part: `lampfilter` (colour per vertex, ribs drawn as darker grooves; `scripts/car-model/lancer-evo-6/lamps.py`).
 - Grille mesh seen close up: `wiremesh` (round wires), since `mesh` is a flat pattern.
 - Dark teeth at a lamp's corner: leftover wall faces in the dark part; split them off with rules on facing.
 - Two lamps side by side (wing and boot lid): flush in depth as well as level, or they look out of line from every angle but straight behind.
@@ -186,7 +191,6 @@ Worked example: `cars/fiesta/`.
   primitive), then `wheel-stl-to-glb.mjs --keep --barrel <tyre bore>`. Check with `wheels=1&wcam=FL&body=0`.
 - **Interior**: `interior` + `parts.maxTriangles`, and `model.glass` (tint + opacity), or the windows stay opaque. A model without a
   cockpit is an empty shell, right for opaque glass: look inside before promising one. Reads as one black mass: `interiorgrey`.
-- **Seats that are one open sheet**: closed backs from `srcParts.shells`.
 - **Holes where the source is double-sided**: name the part `<part>:2s` (`trim:2s`, `interior:2s`); exhaust pipes too. Bonnet vents need a plate
   under them, or the springs show.
 - **Bent badge outline in the grille**: `gltf.points` moves the corners back into line (source coordinates + `offset`). Cut away only what hangs
@@ -202,6 +206,8 @@ Worked example: `cars/fiesta/`.
 - **Small black shape on a bumper**: a small part (tow eye, thin strip) folded up when the car was thinned. Compare it with the source close up.
   `parts.keep` (boxes in model space, needs `parts.normalWeight`) holds its vertices.
 - **Bumpy highlights on round panels**: `parts.normalWeight: 0.5` makes thinning respect the shading, at the same triangle count.
+  Streaks still there: `glb-source-normals.py` right after `stl-to-glb.mjs` gives the source's own normals back. It helped the Lancer and tore
+  highlights on the Saxo: compare before and after on each car.
 - **Dark dash or sliver on the paint**: often an inner part (door frame, radiator plate) poking 1 mm through, not a gap. Cast a ray at the spot,
   see which part it hits first, and clip that corner with a `region` rule.
 - **Pale block inside a wheel arch**: a cage foot, floor or bulkhead of a code-built cabin sits in the wheel well; keep them inboard of the wheels.

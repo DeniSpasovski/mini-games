@@ -293,8 +293,8 @@ Then the lamps in every state (`scripts/rally/lamp-sheet.mjs --car <id>`).
   piece or black disc is a source part that was not dropped or recoloured: find its island (`glb-to-parts-stl.py` warning, or
   bbox of the part around the hub) and drop it.
 - **A car built to a photo or sheet**: put ours beside it from every view (front, side, rear, top, three-quarter), same angle, before a picture goes
-  out. When to send pictures: `AGENTS.md` "Order of work" (references and a short list first, then the first whole car, then the final views).
-  One angle hides wrong openings, scoops, flares and livery shapes.
+  out. One angle hides wrong openings, scoops, flares and livery shapes; the close-ups are step 7, when to send pictures is in `AGENTS.md`
+  "Order of work".
 - **A model that replaces a car in the game**: compare it with that car too, feature by feature (lamps, creases, corners, vents, skirts, bumper
   openings). A photo of the real car decides each difference; the source can be a tuned car. Report what stays out.
 - **Compare with the source GLB**, same camera, close up, on white paint: front, each lamp, grille, wheels, cabin. The import is what
@@ -342,6 +342,7 @@ after changing `regen`: braking through the motors on lift-off can lock the rear
   outer face at z max) then `wheel-stl-to-glb.mjs --keep --barrel <bore radius it prints>`. A wrong outer-face sign shows as spokes
   sunk behind the barrel. A rim that ends at its bead seat (no lip above the tyre bore: max rim radius ~0.62 in the GLB) shows a
   groove between rim and tyre (the game tyre flares out from its bead): add `--flange 0.68` (a lathed lip).
+- No usable rim in the source, or one of unclear origin: `rally-rim.py <out.glb>` builds a ten-spoke rally rim from numbers.
 - A busy source rim: `glb-rim-extract.py --min-island 400` drops small islands (wheel nuts / bolts); `wheel-stl-to-glb.mjs --two-tone <r>:<face hex>:<lip hex>`
   paints the rim in two colours as vertex colours (centre / spokes below unit radius r, lip above; the game then ignores `model.rim.color`,
   worked example `cars/porsche-911-930/`: ash-black centre, silver lip, with `--flange 0.68`; the setup screen's tyre
