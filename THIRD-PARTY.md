@@ -320,7 +320,7 @@ ends laid into bursts, the colours levelled to grey (the game tints them) and th
 `scripts/trees/bake-leaves.py` (outlines in `trees/leaf-photos.data.ts`; the source files are not in the repository). The fir
 sprays (`fir*.webp`, finer trees on WebGPU) are cut the same way from the fir pack's texture by `scripts/trees/bake-boughs.py`.
 The `bough`, `whitepine`, `feather`, `walnut`, `ash`, `pointed` and `broad` atlases have no source: this project's own drawings,
-made by `scripts/trees/bake-leaflets.py`.
+made by `scripts/trees/bake-leaflets.py`. So are the garden cabbages' leaves (`builders/cabbage/`, `scripts/crops/bake-cabbage.py`).
 
 | Pack                                                                                                                                                        | Leaf style                   | Author                                    | Licence   |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ----------------------------------------- | --------- |
