@@ -107,6 +107,8 @@ render in random colours), then write the boxes.
 - **A part exported beside the car** (a loose bonnet): `move` on its rules. A `region` cut ignores `move`, so pick with boxes there.
 - **Lumpy body panels**: count triangles per part; hidden trim can take twice the body's share. Cap trim and interior in `parts.maxTriangles`.
   Compare the body's count after every material change: an uncapped material takes from it.
+- **Thin dark seals** vanish when their `trim` is capped: give them their own `gap` part and list it in `parts.exact`.
+- **Crumpled highlights on a smooth bumper**: the triangle target is too low. Compare with the source before thinning.
 - **Paint inside a front opening**: cut along its outer edge and put a `meshdark` plate behind the hole.
 - **Triangle budget** (`stl-to-glb.mjs`): `parts.maxTriangles` (`{"interior": 24000}`) thins one part on its own; raise `targetTriangles`
   by the same amount, or the body pays. `parts.exact` keeps small modelled parts untouched, since thinning dents lamp lenses.
