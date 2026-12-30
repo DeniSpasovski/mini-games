@@ -184,8 +184,60 @@ def widen(tris):
     return np.concatenate(out)
 
 
-# where the tail lamp's red part meets the clear strip beside it
-LAMP_SPLIT = 0.547
+def rim(tris):
+    """The longest open edge of a surface, as a closed ring of points."""
+    pts, ids = np.unique(np.round(tris.reshape(-1, 3), 4), axis=0, return_inverse=True)
+    follow = {(a, b) for f in ids.reshape(-1, 3) for a, b in zip(f, np.roll(f, -1))}
+    after = {a: b for a, b in follow if (b, a) not in follow}
+    best = []
+    while after:
+        a, ring = next(iter(after)), []
+        while a in after:
+            ring.append(a)
+            a = after.pop(a)
+        best = max(best, ring, key=len)
+    return pts[best]
+
+
+def red_glass(bowl):
+    """A tail lamp's red glass: it closes the mouth of its red bowl, 3 mm in front of whatever of the bowl stands proud, so
+    it ends at the lamp's own opening."""
+    ring = rim(bowl)
+    mid = ring.mean(0)
+    n = np.cross(ring - mid, np.roll(ring, -1, 0) - mid).sum(0)
+    n *= -np.sign(n[2]) / np.linalg.norm(n)
+    u = np.cross((0, 1, 0), n)
+    u /= np.linalg.norm(u)
+    axes = np.array([u, np.cross(n, u), n])
+    flat = (ring - mid) @ axes.T
+    front = Heights((bowl - mid) @ axes.T, 0, 1, 2, flat[:, :2].min(0) - 0.01, flat[:, :2].max(0) + 0.01, 0.002)
+    rows = []
+    for r in np.linspace(1, 0, 14):
+        p = flat * r
+        lift = np.maximum(p[:, 2], front(p[:, 0], p[:, 1])) + 0.003 * min(1, (1 - r) * 12) + 0.0006
+        rows.append(mid + np.column_stack([p[:, :2], lift]) @ axes)
+    out = []
+    for a, b in zip(rows, rows[1:]):
+        a1, b1 = np.roll(a, -1, 0), np.roll(b, -1, 0)
+        out += [np.stack([a, a1, b], 1), np.stack([a1, b1, b], 1)]
+    out = np.concatenate(out[:-1])
+    flip = (np.cross(out[:, 1] - out[:, 0], out[:, 2] - out[:, 0]) @ n) < 0
+    out[flip] = out[flip][:, ::-1]
+    return out
+
+
+def lamp_seal(cover):
+    """A dark seal behind the edge of a tail lamp, or the red cage shows through the gap round it."""
+    ring = rim(cover)
+    mid = ring.mean(0)
+    n = np.cross(ring - mid, np.roll(ring, -1, 0) - mid).sum(0)
+    n *= -np.sign(n[2]) / np.linalg.norm(n)
+    a, b = mid + (ring - mid) * 0.97 - n * 0.006, mid + (ring - mid) * 1.09 - n * 0.016
+    a1, b1 = np.roll(a, -1, 0), np.roll(b, -1, 0)
+    out = np.concatenate([np.stack([a, a1, b], 1), np.stack([a1, b1, b], 1)])
+    flip = (np.cross(out[:, 1] - out[:, 0], out[:, 2] - out[:, 0]) @ n) < 0
+    out[flip] = out[flip][:, ::-1]
+    return out
 
 
 def bumper_slot(t):
@@ -221,19 +273,17 @@ def parts():
             add('trim', t[slot])
         elif mat == 'Glass_Windscreen':
             add('glass', t)
-        elif mat == 'Glass':  # the lamp covers: all add their reflections, the tail lamps' red part is also a red filter
-            rear = t[..., 2].mean(1) < 0
+        elif mat == 'Glass':  # the lamp covers: they only add their reflections; the tail lamps' red glass is `red_glass`
             add('tailgloss', t)
-            for side in (1, -1):
-                q = cut(t[rear & (t[..., 0].mean(1) * side > 0)], 0, side * LAMP_SPLIT)
-                q = q[np.abs(q[..., 0].mean(1)) > LAMP_SPLIT]
-                mid = np.array([side * LAMP_SPLIT, 0.87, 0])
-                # a little smaller than the cover, or it tints a line of the paint round the lamp
-                add('tailred', mid + (q - mid) * (0.965, 0.975, 1))
+            for q, _, hi in pieces(t):
+                if hi[2] < 0:
+                    add('trim', lamp_seal(q))
         elif mat == 'Glass_Red':  # the round lenses: the lamp itself
             add('tailled', t)
         elif mat == 'Red_Chrome':  # the red bowl round them, lit with the brake; bright metal there reads as a lit lamp
             add('redhousing', t)
+            for q, _, _ in pieces(t):
+                add('tailred', red_glass(q))
         elif mat == 'Logo500_Back':  # a plate in the middle of the hatch handle: kept, plain black, no lettering
             add('gloss', t)
         elif mat == 'Satin_Metal':
