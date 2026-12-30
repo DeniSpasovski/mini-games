@@ -84,7 +84,18 @@ export const citroenSaxo: CarDef = {
   pictureRoad: 'tarmac',
   description:
     'A small hatch with wide arches, a roll cage and a 1.6 that lives above 7,000 rpm. Front-wheel drive and very little weight.',
-  sources: [],
+  sources: [
+    {
+      label: '"Citroen Saxo Race 1996-2004", uploaded by Merc_TV (Sketchfab)',
+      url: 'https://sketchfab.com/3d-models/citroen-saxo-race-1996-2004-4b5c440854be4053af333c2d47be0124',
+      note: 'body and cockpit, converted and repainted; CC BY 4.0 as listed by the uploader, original author not confirmed',
+    },
+    {
+      label: '"Ford Fiesta WRC" by kevin (Sketchfab)',
+      url: 'https://sketchfab.com/3d-models/ford-fiesta-wrc-8b3f0c6876c74c0480ca04e698582db3',
+      note: 'wheel rim, converted to the in-game model; CC BY 4.0',
+    },
+  ],
   headlights: {
     power: 1,
     color: 0xf3f5ff,
@@ -229,7 +240,7 @@ export const citroenSaxo: CarDef = {
       rear: 'strut',
       topY: { front: 0.22, rear: 0.22 },
       topIn: { front: 0.14, rear: 0.14 },
-      driven: [],
+      driven: ['front'],
     },
     suspensionStyle: 'saxo',
     gltf: {
