@@ -1086,7 +1086,7 @@ within 9 m of the camera; a ~3k-triangle tyre with the same normal map further a
 (dithered crossfade) the same low tyre with the tread smeared along the rolling direction (no strobing). Replays scale the speed by
 the playback rate (paused = full detail). Never called (car viewer, showroom, setup bench) = full detail.
 Cars whose model has empty wheel wells set `model.cornerSuspension` (`cars/shared/corner-suspension.ts`): a coil-over in the car's
-style plus arms / drive shafts, following the live wheel travel (Zastava, M3, GT2, C4, Lancer; Skoda, Fiesta, 22B show the model's own).
+style plus arms / drive shafts, following the live wheel travel (Zastava, M3, GT2, C4, Lancer, 22B; Skoda and Fiesta show the model's own).
 A wheel GLB rim with `COLOR_0` vertex colours (two-tone, Porsche 930) gets its own `vertexColors` material (`rimColored` in
 `car-model.ts`); `rim.caliper: false` draws no caliper.
 

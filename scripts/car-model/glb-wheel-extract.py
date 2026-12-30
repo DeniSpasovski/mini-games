@@ -1,14 +1,14 @@
 """One wheel of a GLB car -> rim STL + tyre STL for wheel-stl-to-glb.mjs --keep.
 
     python scripts/car-model/glb-wheel-extract.py <in.glb> <wheel group node> <out-rim.stl> <out-tyre.stl>
-        [--drop Caliperz,discs,...] [--tyre Tires] [--outer -x]
+        [--drop Caliperz,discs,...] [--tyre Tires] [--outer -x] [--box x0,x1,y0,y1,z0,z1]
 
 Every primitive under the named node is baked to world space; those whose material is the tyre's (`--tyre`,
 default "Tires") go to the tyre STL, the rest (minus `--drop` materials: brake discs / calipers, the game draws
 its own) to the rim STL. Both are centred on the tyre's axis and rotated so that the axle is STL z with the
 outer face at z max (the layout wheel-stl-to-glb.mjs expects): `--outer -x` = the wheel's outside faces -x
 (a right-side wheel), `+x` = left side. Prints the tyre radius / width and the bead-seat (bore) radius to
-pass as `--barrel`.
+pass as `--barrel`. A model without wheel groups: group `*` with `--box` (world coords) takes the triangles centred in it.
 """
 import importlib.util
 import os
@@ -30,9 +30,15 @@ outer = opts.get('--outer', '-x')
 
 g, bins = g2s.load_glb(glb)
 rim, tyre = [], []
+box = [float(v) for v in opts['--box'].split(',')] if '--box' in opts else None
 for _, mat, path, T in g2s.primitives(g, bins):
-    if group not in path or mat in drop:
+    if (group != '*' and group not in path) or mat in drop:
         continue
+    if box:
+        mid = T.mean(1)
+        T = T[np.all([(mid[:, i] >= box[2 * i]) & (mid[:, i] <= box[2 * i + 1]) for i in range(3)], 0)]
+        if not len(T):
+            continue
     (tyre if mat == tyre_mat else rim).append(T)
 if tyre_mat == 'auto':
     # Tyre and rim share one material: weld, take connected pieces; the piece reaching the largest radius is the tyre.
