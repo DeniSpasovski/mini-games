@@ -85,6 +85,12 @@ const BANDS: Record<
     top: [150, 210],
     drift: 2.5,
   },
+  citroen_saxo: {
+    zeroTo100: [3.5, 9],
+    brake100: [20, 70],
+    top: [160, 230],
+    drift: 2.5,
+  },
   abarth_500: {
     zeroTo100: [3.5, 9],
     brake100: [20, 75],
@@ -95,6 +101,12 @@ const BANDS: Record<
     zeroTo100: [4, 10],
     brake100: [20, 75],
     top: [150, 210],
+    drift: 2.5,
+  },
+  renault_clio: {
+    zeroTo100: [4, 10],
+    brake100: [20, 75],
+    top: [160, 230],
     drift: 2.5,
   },
   bimmer_m3: { zeroTo100: [3, 10], brake100: [25, 75], top: [150, 290] },
@@ -210,6 +222,19 @@ describe.each(ALL_CARS.map((c) => c.id))('%s', (carId) => {
     expect(kmh(v)).toBeLessThan(band.top[1]);
   });
 });
+
+// The lock's torque is applied once per step: from a ratio of 2 the two wheels swing against each other, ever harder, and the
+// car can't pull away on a loose climb.
+test.each(ALL_CARS.map((c) => c.id))(
+  '%s: the differential locks are stable at the physics rate',
+  (carId) => {
+    const { drivetrain, wheelInertia } = ALL_CARS.find(
+      (c) => c.id === carId,
+    )!.physics;
+    const lock = Math.max(drivetrain.frontDiffLock, drivetrain.rearDiffLock);
+    expect(lock / wheelInertia / PHYSICS_HZ).toBeLessThan(2);
+  },
+);
 
 test('a tree is solid', () => {
   const tree: StaticCollider = {

@@ -478,7 +478,8 @@ def append(path, parts):
         other = corners[:, ::-1].reshape(-1, corners.shape[2]).copy()
         other[:, [0, 3]] *= -1
         flat = np.vstack([flat, other])
-        flat[:, 8:] = np.round(flat[:, 8:], 2)
+        flat[:, 8:11] = np.round(flat[:, 8:11], 2)
+        flat[:, 11:] = np.round(flat[:, 11:], 3)  # finer: coarse steps show as rings in a dim glow
         rows, idx = np.unique(np.round(flat, 5), axis=0, return_inverse=True)
         rows = rows.astype(np.float32)
         nrm = unit(rows[:, 3:6]).astype(np.float32)

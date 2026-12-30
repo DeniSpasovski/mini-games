@@ -35,6 +35,8 @@ import type { SetupPreset } from '../../physics/types';
  *   retro - white rally coil-over (Zastava 101 Rally Edition)
  *   koral - red rally coil-over (Zastava Yugo Rally)
  *   ev    - turquoise coil-over (road geometry; Rimac Nevera)
+ *   maxi  - light blue rally coil-over (Renault Clio)
+ *   saxo - white rally coil-over (Citroen Saxo Kit Car)
  *   scorpion - gold rally coil-over (Abarth 500)
  * The spring gets fewer, thicker coils the stiffer the rate; the whole unit is longer the more travel the preset
  * has (soft = long).
@@ -59,6 +61,8 @@ export type SuspensionStyle =
   | 'retro'
   | 'koral'
   | 'ev'
+  | 'maxi'
+  | 'saxo'
   | 'scorpion'
   | 'evo';
 
@@ -86,6 +90,8 @@ export const SUSPENSION_STYLE_COLORS: Record<
   retro: { body: 0xe6e4de, chrome: 0xc4c8cc },
   koral: { body: 0xb3261e, chrome: 0xc4c8cc },
   ev: { body: 0x27a59b, chrome: 0xc8ccd0 },
+  maxi: { body: 0x4a90c8, chrome: 0xc4c8cc },
+  saxo: { body: 0xe4e4e0, chrome: 0xc4c8cc },
   scorpion: { body: 0xb8892a, chrome: 0xd2d5d9 },
 };
 
@@ -166,6 +172,8 @@ export function buildCoilover(
     style === 'rally' ||
     style === 'retro' ||
     style === 'koral' ||
+    style === 'maxi' ||
+    style === 'saxo' ||
     style === 'scorpion'
   ) {
     // Long housing at the bottom, shaft up through a long spring to the top mount.

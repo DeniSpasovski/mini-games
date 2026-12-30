@@ -34,11 +34,11 @@ export type LiveryDesign =
   | 'fade'
   /** White, yellow along the sills and over the rear quarters, black, grey and red bars (both Audis). */
   | 'bars'
-  /** White, teal and navy wedges along the doors, chevrons into a blue tail (Zastava Rally). */
+  /** White, teal and navy wedges along the doors, chevrons into a blue tail (Zastava Rally); orange and white arrow heads on blue (Saxo). */
   | 'shards'
   /** Black with fine silver lines over the whole car, silver sills (190E). */
   | 'grid'
-  /** White over a yellow that climbs to the tail, green and red lines (190E). */
+  /** White over a yellow that climbs to the tail, green and red lines (190E); white over a climbing red (Saxo). */
   | 'split'
   /** White with a red arrow head on the bonnet and a red wedge to the tail (190E). */
   | 'arrow'

@@ -13,6 +13,7 @@
 - `npm run test:fast` - every quick test (`-- tests/rally` for one folder)
 - `npm run test` (rstest, `tests/` only; per game: `test:rally` / `test:hole` / `test:kaboom` / `test:click-click-connect`) · `npm run test:integration` (slow playtests in `integration-tests/<game>/`) · `npm run test:watch` · `npm run lint` (rslint) · `npm run format` (Prettier)
 - `npm run test:smoke -- --base http://localhost:<port>` - headless Chrome loads a rally stage + map / car viewer, fails on any console / WebGL error (`testing` skill)
+- `node scripts/rally/car-closeups.mjs --car <id>` - 26 close-ups round a car, both sides: before a picture of a new or changed body goes out
 - `node scripts/rally/lamp-sheet.mjs --car <id>` - every lamp state of a car, off / lit / braking / reversing, each with a close-up of the lamp (no `--car` = all cars): after any change to a car's model or lamps
 - `npm run check` - type check (`src`, `tests/`, `integration-tests/`; the build does not), lint and Prettier check: what the CI `shared` job gates on (side by side, a repeat run is cached; `-- types` = one part)
 - `npm run verify:rally -- --spot <id> [--vs <url of main's dev server>]` - evidence for a visual rally change: the spot's picture, console errors and frame cost, before | after (`--list` shows the spots; rally `DETAILS.md` -> Screenshots).
@@ -40,6 +41,7 @@ into the next push. What needs the user's OK first (a licence, a version bump, a
   picture when the whole first stands (before the details), then the final views.
 - Nothing to see (physics, tests, scripts, docs, refactor): no pictures.
 - None at the steps in between. Look at your own first: the spot close up, its mirrored side, day and night for a lamp.
+- A car: before its first picture, and after changing its body, a clean round of the close-up check (`rally-car-import` skill, step 7).
 - When a later push changes what a sent picture shows, replace that file: old pictures get commented on again.
 
 ## Public repo and licences - read before adding anything
@@ -122,7 +124,7 @@ into `DETAILS.md`, never up.
   get a row in that folder's `DETAILS.md`; reference photos only in the local `NOTES.md`.
 - `scripts/ci-affected.mjs` - which integration tests CI runs for a change, `scripts/ci-shards.mjs` - how CI splits the slow suites into balanced shards (`testing` skill); `scripts/pr-hygiene.mjs` - the PR description / commit message check (`pr-hygiene` workflow)
 - `scripts/<dir>/`: bake and tool scripts; the header of each says what it does, its inputs and how to run it. Directories: `car-model` (GLB / STL car import: scan,
-  segment, convert, rims, boxy profile, cockpit, lamp sheets, `car-model/<car>/` = one car's own steps (the code-built race cabin in `bimmer-gt2/`, the Yugo's and the Abarth's rally kits in `yugo-rally/`, `abarth-500/`); the steps are in the `rally-car-import` skill, the street-car and truck bakes in rally `DETAILS.md`),
+  segment, convert, rims, boxy profile, cockpit, lamp sheets, `car-model/<car>/` = one car's own steps (the code-built race cabin in `bimmer-gt2/`, also used by the Subaru 22B, whose own bumper, vents and lamps are in `subie-22b/`, the Lancer's lamps and added parts in `lancer-evo-6/`, the Yugo's and the Abarth's rally kits in `yugo-rally/`, `abarth-500/`); the steps are in the `rally-car-import` skill, the street-car and truck bakes in rally `DETAILS.md`),
   `asphalt`, `crew` (the race suit and helmet of the crew in the cars), `ground`, `facades` (tiles baked from Poly Haven scans), `kaboom` (HDRIs, textures), `people`, `props` (straw, piles, SimReady props), `rocks`, `trees` (pack trees, bark, leaves),
   `particles`, `plants`, `crops`, `rally/night-sky-data.py`, `rally/sky-targets.py` + `rally/sky-check.mjs` (real clear-sky colour targets from CC0 HDRIs, numbers only; the atmosphere against them), `portal` (wordmarks, link preview), `data/data-bin.mjs` (moves a baked `*.data.ts`'s packed meshes into `<name>.data.bin`; every mesh baker runs it last),
   `realmap` (the real-map bake: OSM, elevation, buildings, lidar, canopy, road network, satellite check). Baked models and textures from third-party scans get their licence row (see above).
