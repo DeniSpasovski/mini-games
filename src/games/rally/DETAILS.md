@@ -1269,6 +1269,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   `scripts/data/data-bin.mjs`), fetched at the module's top level; a decoder reads a mesh through `dataView`.
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
   textures. `play.ts` starts the tree and terrain workers while the map data loads. `__rally.loadTimings` splits the load by phase.
+- **A landmark with `inWorker` is built in the terrain worker** (`world/landmark-parts.ts`; Petralica's), or on the page without one.
+  A worker has no textures: every material comes from a maker made with `named` (`world/named-materials.ts`), which the page asks again.
 - **The roads the stage loads with are made in the terrain worker** (`TerrainJobs.network`) while the page makes the
   rest of the road mesh; `v2/net-geometry.ts` is what crosses over. No worker, or a silent one: the page runs the same code. Nothing
   under `netGeometry` may touch a canvas or a material. Its searches use `near-lists.ts`.

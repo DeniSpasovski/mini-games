@@ -1,3 +1,5 @@
+import { groundPixels } from './ground-pixels';
+import { groundTile } from './texture-prefetch';
 import {
   DataArrayTexture,
   LinearFilter,
@@ -273,45 +275,30 @@ function loadArray(
   tex.generateMipmaps = true;
   tex.anisotropy = anisotropy;
   tex.needsUpdate = true;
-  // Normal tiles are two grey halves (x | y): twice as wide.
+  if (typeof document === 'undefined' || typeof Image === 'undefined')
+    return tex;
   const canvas = document.createElement('canvas');
-  canvas.width = size * (channels === 2 ? 2 : 1);
-  canvas.height = size;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx || typeof Image === 'undefined') return tex;
-  const row = size * 4;
-  const w = canvas.width;
-  const put = (img: HTMLImageElement, layer: number): void => {
-    ctx.clearRect(0, 0, w, size);
-    ctx.drawImage(img, 0, 0, w, size);
-    const px = ctx.getImageData(0, 0, w, size).data;
-    // Array layers are not flipped like canvas textures: v = 0 is the first row.
-    for (let y = 0; y < size; y++) {
-      const src = (size - 1 - y) * row;
-      if (channels === 4)
-        data.set(px.subarray(src, src + row), (layer * size + y) * row);
-      else
-        for (
-          let x = 0, d = (layer * size + y) * size * 2, s = src * 2;
-          x < size;
-          x++
-        ) {
-          data[d + x * 2] = px[s + x * 4];
-          data[d + x * 2 + 1] = px[s + row + x * 4];
-        }
-    }
+  const here = (w: number, h: number) => {
+    if (canvas.width !== w) [canvas.width, canvas.height] = [w, h];
+    return canvas.getContext('2d', { willReadFrequently: true });
+  };
+  const layerBytes = size * size * channels;
+  const texels = async (url: string): Promise<Uint8Array | undefined> => {
+    const made = await groundTile({ url, size, channels });
+    if (made) return made;
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return groundPixels(img, { size, channels }, here);
   };
   // One upload once every layer asked for has decoded.
   const load = (layers: number[], from = urls): Promise<unknown> =>
     Promise.all(
-      layers.map((layer) => {
-        const img = new Image();
-        img.src = from[layer];
-        return img.decode().then(() => [img, layer] as const);
-      }),
+      layers.map(async (layer) => [await texels(from[layer]), layer] as const),
     ).then(
-      (imgs) => {
-        for (const [img, layer] of imgs) put(img, layer);
+      (made) => {
+        for (const [px, layer] of made)
+          if (px) data.set(px, layer * layerBytes);
         tex.needsUpdate = true;
         changed?.(tex);
       },

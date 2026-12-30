@@ -57,6 +57,8 @@ export interface Landmark {
   pavedBesideRoad?(x: number, z: number): boolean;
   /** Rally assets (trees, bushes) it stands among: added to the fixed scatter, so they get LOD / colliders. */
   instances(ground: TerrainSampler): ScatterInstance[];
+  /** The terrain worker may build it (world/landmark-parts.ts): every material comes from a named maker, `world` alone decides the rest. */
+  inWorker?: boolean;
   /** Geometry, built in a time-sliced job (yield now and then). Browser only. */
   build(world: World): Generator<void, Group | undefined>;
 }

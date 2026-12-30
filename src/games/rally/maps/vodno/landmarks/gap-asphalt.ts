@@ -61,6 +61,7 @@ function gridAsphalt(
   shapes: Shape[],
   G: number,
   texture: RoadSurfaceId,
+  tone?: readonly [number, number, number],
 ): Mesh {
   const pieces: { p: P[]; tri: { i: number; k: number; y: number }[] }[] = [];
   for (const { outline, at: height } of shapes) {
@@ -126,7 +127,7 @@ function gridAsphalt(
         uv.push(r[0] / TILE, r[1] / TILE);
       }
   }
-  return asphaltMesh(name, pos, uv, texture);
+  return asphaltMesh(name, pos, uv, texture, tone);
 }
 
 /**
@@ -180,6 +181,7 @@ export function lotAsphalt(
   lift: number,
   texture: RoadSurfaceId = 'road_tarmac_plain_junction',
   land?: (x: number, z: number) => number,
+  tone?: readonly [number, number, number],
 ): Mesh {
   const hf = world.heightfield;
   const seen = new Map<string, number>();
@@ -197,6 +199,7 @@ export function lotAsphalt(
     outlines.map((outline) => ({ outline, at })),
     hf.cell,
     texture,
+    tone,
   );
   if (land) {
     const { position, normal } = mesh.geometry.attributes;

@@ -92,6 +92,7 @@ import {
   type PackedGeometry,
   unpackNetwork,
 } from './v2/net-geometry';
+import { landmarkGroup, type Landmarks } from './landmark-parts';
 import { reedBedMeshJob } from './reed-bed';
 import { nearStageRoad } from '../maps/shared/near-roads';
 import type { World } from './world';
@@ -379,7 +380,11 @@ export function buildRoadMesh(world: World): Group {
 }
 
 /** The road network's geometry on its way from a worker (`TerrainJobs.network`); null = it could not make it. */
-export type NetFromWorker = Promise<NetGeometry<PackedGeometry> | null>;
+export interface NetFromWorker {
+  network: Promise<NetGeometry<PackedGeometry> | null>;
+  /** (undefined: the map has none a worker can build) */
+  landmarks?: Promise<Landmarks | null>;
+}
 /** Longer than the page would take to make the network itself, even on a slow phone. */
 const WORKER_WAIT_MS = 60_000;
 
@@ -971,13 +976,13 @@ function* roadJob(
       : undefined;
   if (paths) ribbons.add(paths);
   const rest = new Group();
-  yield* restJob(world, rest);
+  yield* restJob(world, rest, fromWorker?.landmarks);
   const group = new Group();
   group.name = 'road';
   if (net) {
     const got: { made?: NetGeometry | null } = {};
     if (fromWorker)
-      yield fromWorker.then((r) => {
+      yield fromWorker.network.then((r) => {
         got.made = r && unpackNetwork(r);
         if (r?.edges) net.worn?.take(r.edges);
       });
@@ -1369,7 +1374,11 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
 }
 
 /** Everything but the stage road and path ribbons: barriers, kerbs, plazas, walls, bridges, buildings ... */
-function* restJob(world: World, group: Group): Generator<void> {
+function* restJob(
+  world: World,
+  group: Group,
+  fromWorker?: Promise<Landmarks | null>,
+): Generator<void | Promise<void>> {
   const barriers = yield* timed('barriers', barrierMeshJob(world));
   if (barriers) group.add(barriers);
   const streets = yield* timed('streetDetail', streetDetailMeshJob(world));
@@ -1404,8 +1413,16 @@ function* restJob(world: World, group: Group): Generator<void> {
   if (buildings) group.add(buildings);
   // Landmark walls may wear a facade scan (kit `drystone`): its photo must be decoded before the texture is drawn.
   while (world.landmarks.length && !facadePhotosReady) yield;
+  let made: Landmarks | null = null;
+  if (fromWorker)
+    yield fromWorker.then((r) => {
+      made = r;
+    });
   for (const landmark of world.landmarks) {
-    const built = yield* timed('landmarks', landmark.build(world));
+    const parts = (made as Landmarks | null)?.[landmark.id];
+    const built = parts
+      ? landmarkGroup(parts)
+      : yield* timed('landmarks', landmark.build(world));
     if (built) group.add(built);
   }
   const water = yield* timed('water', waterMeshJob(world));
