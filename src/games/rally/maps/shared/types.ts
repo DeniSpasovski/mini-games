@@ -1422,7 +1422,8 @@ export type RoadMarking =
       kind: 'line';
       from: number;
       to: number;
-      edge: 'left' | 'right';
+      /** `centre`: `offset` m left of the road's middle, whatever its width (a centre line through a width change). */
+      edge: 'left' | 'right' | 'centre';
       offset: number;
       /** Paint width (m, default 0.12). */
       width?: number;
