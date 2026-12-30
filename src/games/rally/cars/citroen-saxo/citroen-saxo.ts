@@ -180,7 +180,7 @@ export const citroenSaxo: CarDef = {
     drivetrain: {
       frontSplit: 1,
       centerLock: 0,
-      frontDiffLock: 520,
+      frontDiffLock: 200,
       rearDiffLock: 0,
     },
     brakes: BRAKES,

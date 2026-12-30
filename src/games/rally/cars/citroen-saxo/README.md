@@ -11,7 +11,7 @@ Three liveries of our own (hill climb red, blue and orange, white and red) and f
 
 | Blue and orange                                          |                                                        |
 | -------------------------------------------------------- | ------------------------------------------------------ |
-| ![Blue and orange, front](screenshots/blue-front-34.jpg) | ![Blue and orange, rear](screenshots/blue-rear-34.jpg) |
+| ![Blue and orange, front](screenshots/front-34-blue.jpg) | ![Blue and orange, rear](screenshots/rear-34-blue.jpg) |
 
 ```bash
 npm run dev     # /games/rally/car-viewer.html?car=citroen_saxo
@@ -24,7 +24,7 @@ npm run dev     # /games/rally/car-viewer.html?car=citroen_saxo
 | Drivetrain | FWD, close 6-speed, final drive 4.93, plated differential                |
 | Engine     | 1.6 16v, 210 hp at 8,500 rpm, 190 Nm                                     |
 | Mass       | 960 kg                                                                   |
-| Wheels     | tarmac 205/50 R16, gravel 185/65 R15                                     |
+| Wheels     | tarmac and mixed 205/50 R16, gravel 185/65 R15                           |
 | Brakes     | vented 323 mm front discs, solid 247 mm rear discs, racing pads (no ABS) |
 
 Power, torque and weight follow the works car ([Saxo Kit Car history and specs](https://raceandrallymarket.com/brands/citroen-racing/saxo-kit-car/));
