@@ -33,7 +33,7 @@ export const CARS_LIST: readonly ReleaseEntry[] = [
   { id: 'porsche_911_930' },
   { id: 'subie_wrx_sti' },
   { id: 'pezetka' },
-  { id: 'norma_m20_fc', hideInProd: true },
+  { id: 'norma_m20_fc' },
 ];
 
 export const STAGES_LIST: readonly ReleaseEntry[] = [
