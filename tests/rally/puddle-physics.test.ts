@@ -1,11 +1,13 @@
 import { describe, expect, test } from '@rstest/core';
 import { Vector3 } from 'three';
 import { getCar } from '../../src/games/rally/cars';
-import { SURFACES } from '../../src/games/rally/physics/surfaces';
+import {
+  SURFACES,
+  type SurfaceId,
+} from '../../src/games/rally/physics/surfaces';
 import type {
   GroundProvider,
   GroundSample,
-  SurfaceId,
 } from '../../src/games/rally/physics/types';
 import { PHYSICS_HZ, Vehicle } from '../../src/games/rally/physics/vehicle';
 
