@@ -242,6 +242,7 @@ interface Kit {
   lights: BufferGeometry[];
   interiorParts: BufferGeometry[];
   paintParts: BufferGeometry[];
+  reverse: BufferGeometry[];
   headDish: Soup;
   amberRefl: Soup;
   amberLens: Soup;
@@ -908,6 +909,11 @@ function rearBumper(k: Kit): void {
 
 function rearEnd(k: Kit): void {
   rearBumper(k);
+  // A reversing lamp each side, let into the bumper's lower face.
+  for (const x of [-0.53, 0.53]) {
+    k.trimParts.push(box(0.12, 0.052, 0.03, x, 0.36, -2.214));
+    k.reverse.push(box(0.108, 0.04, 0.014, x, 0.36, -2.226));
+  }
   // Diffuser: a floor with strakes on each side of the silencer.
   for (const s of [1, -1])
     plate(
@@ -1555,6 +1561,7 @@ export function buildZastavaRallyBody(): {
     lights: [],
     interiorParts: [],
     paintParts: [],
+    reverse: [],
     headDish: new Soup(),
     amberRefl: new Soup(),
     amberLens: new Soup(),
@@ -1585,6 +1592,7 @@ export function buildZastavaRallyBody(): {
     chrome: add(p.chrome, k.chromeSoup.geometry(40), ...k.chrome),
     headReflector: add(p.headReflector, k.headDish.geometry(35)),
     lens: add(p.lens, k.lens.geometry(12)),
+    reverseLens: mergeAll(k.reverse),
     amberReflector: add(p.amberReflector, k.amberRefl.geometry(20)),
     amberLens: add(p.amberLens, k.amberLens.geometry(30)),
     amber: p.amber,

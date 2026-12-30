@@ -294,6 +294,7 @@ export function buildZastavaBody(rally = false): {
   const lights: BufferGeometry[] = [];
   const tail: BufferGeometry[] = [];
   const amber: BufferGeometry[] = [];
+  const reverse: BufferGeometry[] = [];
 
   const zs = stations();
   const cols = zs.map(sideColumn);
@@ -1145,6 +1146,14 @@ export function buildZastavaBody(rally = false): {
     trimParts.push(box(0.5, 0.135, 0.01, 0, 0.6, zp - 0.003));
     bright.push(box(0.46, 0.105, 0.01, 0, 0.6, zp - 0.008));
     trimParts.push(cyl(0.024, 0.2, 10, 0.42, 0.262, -2.13, 'z'));
+    // A reversing lamp hangs under the bumper on each side, on a bracket, outboard of the tail pipe.
+    for (const x of [-0.55, 0.55]) {
+      trimParts.push(
+        box(0.03, 0.1, 0.012, x, 0.345, -2.15),
+        rbox(0.12, 0.066, 0.05, 0.01, x, 0.298, -2.165),
+      );
+      reverse.push(rbox(0.106, 0.052, 0.016, 0.006, x, 0.298, -2.188));
+    }
   }
   trimParts.push(rbox(0.15, 0.022, 0.02, 0.008, 0, 0.737, zp - 0.006));
 
@@ -1172,6 +1181,7 @@ export function buildZastavaBody(rally = false): {
       chrome: mergeAll([chrome.geometry(30), ...chromeParts]),
       headReflector: headDish.geometry(30),
       lens: lens.geometry(30),
+      ...(reverse.length && { reverseLens: mergeAll(reverse) }),
       redReflector: redRefl.geometry(20),
       redLens: redLens.geometry(30),
       amberReflector: amberRefl.geometry(20),

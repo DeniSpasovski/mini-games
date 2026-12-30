@@ -4,7 +4,7 @@ Point-to-point gravel and tarmac rally on **real-world roads**: stages are baked
 elevation data, driven with a custom raycast-vehicle physics model. Built with three.js to learn the library, so the
 look is "late-2000s rally game" and the feel is grounded sim-lite that is still fun on a keyboard.
 
-![Zastava 101 at the Ajvatovci start](screenshots/start.jpg)
+![Zastava 101 Rally Edition at the Ajvatovci start](screenshots/start.jpg)
 
 ## Play
 
@@ -77,9 +77,9 @@ The stages run at any time of day, night included:
 | [Subaru WRX STI](cars/subie-wrx-sti/)            | AWD   | 2019 STI saloon from a CC BY Sketchfab GLB, kept as is                         |
 | [Fiat 126p](cars/pezetka/)                       | RWD   | 1970s rear-engined "Maluch" from a CC BY Sketchfab GLB, kept as is             |
 | [Audi Quattro GTO](cars/audi-quatro-gto/)        | AWD   | 1989 IMSA GTO racer, five-cylinder turbo, our own model built in code          |
-| [Norma M20 FC](cars/norma-m20-fc/)               | RWD   | open hill-climb prototype, V8, our own model built in code (test)              |
+| [Norma M20 FC](cars/norma-m20-fc/)               | RWD   | open hill-climb prototype, V8, our own model built in code                     |
 
-[![Skoda Rally](cars/skoda-rally/screenshots/front-34.jpg)](cars/skoda-rally/) [![Zastava](cars/zastava-101/screenshots/front-34.jpg)](cars/zastava-101/)
+[![Skoda Rally](cars/skoda-rally/screenshots/front-34.jpg)](cars/skoda-rally/) [![Zastava Yugo Rally](cars/yugo-rally/screenshots/front-34.jpg)](cars/yugo-rally/) [![Zastava 101 Rally Edition](cars/zastava-rally/screenshots/front-34.jpg)](cars/zastava-rally/)
 
 ## Documentation
 
