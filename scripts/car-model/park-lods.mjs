@@ -66,6 +66,7 @@ const PART_COLORS = {
   wingblue: '#0c2a6e',
   winggreen: '#2eaa4a',
   mesh: '#2c2f33',
+  wiremesh: '#1a1c1e',
   carbon: '#1c1d20',
   carbonmatte: '#1c1d20',
   glass: '#0a0d10',
@@ -79,6 +80,7 @@ const PART_COLORS = {
   lensclear: '#d9dde0',
   chrome: '#b9bec5',
   amber: '#ff9a1a',
+  amberweave: '#ff9a1a',
   headlight22: '#d5dbe0',
   tail22: '#b01018',
   corner22: '#d89a30',
@@ -114,6 +116,8 @@ const PART_COLORS = {
   brakestripred: '#a30f17',
   brakered: '#b3151c',
   steel: '#dfe3e8',
+  exhaust: '#77787a',
+  gap: '#050505',
   lampred: '#b01018',
   lampclear: '#d9dde0',
   'src:shell': '#0b0b0c',
@@ -125,6 +129,23 @@ const PART_COLORS = {
 const DROPPED = /^(tailgloss|interior|cage|lining|src:int:)/;
 const GLASS = /^(glass|ventglass)/;
 const CREASE = Math.cos((40 * Math.PI) / 180);
+
+/**
+ * `lampflutes`, the glass over a car's lamps, stands for the whole lamp: its COLOR_0 (linear) is the lamp's colour from afar.
+ * White = none given, not drawn.
+ */
+function lampLabel(p, t) {
+  const v = p.idx[t] * 3;
+  const rgb = [...(p.tint?.subarray(v, v + 3) ?? [1, 1, 1])];
+  if (Math.min(...rgb) > 0.99) return null;
+  const srgb = (c) =>
+    c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
+  const hex = (c) =>
+    Math.round(srgb(c) * 255)
+      .toString(16)
+      .padStart(2, '0');
+  return `col:#${rgb.map(hex).join('')}`;
+}
 
 const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -197,7 +218,11 @@ function primitives(glb) {
           ? Uint32Array.from({ length: pos.length / 3 }, (_, i) => i)
           : Uint32Array.from(accessor(glb, p.indices));
       const kept = shell ? idx.subarray(0, shell[name] ?? 0) : idx;
-      if (kept.length) out.push({ name, pos, nrm, uv, idx: kept });
+      const tint =
+        name === 'lampflutes' && p.attributes.COLOR_0 !== undefined
+          ? accessor(glb, p.attributes.COLOR_0)
+          : null;
+      if (kept.length) out.push({ name, pos, nrm, uv, tint, idx: kept });
     }
   }
   return out;
@@ -242,6 +267,7 @@ class Welded {
   add(prim, label) {
     for (let t = 0; t < prim.idx.length; t += 3) {
       const l = typeof label === 'function' ? label(prim, t) : label;
+      if (l === null) continue;
       const ids = [0, 1, 2].map((k) => this.vertex(prim, prim.idx[t + k]));
       if (ids[0] === ids[1] || ids[1] === ids[2] || ids[0] === ids[2]) continue;
       this.idx.push(...ids);
@@ -726,7 +752,8 @@ async function bakeCar(id) {
     if (p.name.replace(/:2s$/, '') === 'body') {
       all.add(p, chartOf);
       paintTris += p.idx.length / 3;
-    } else all.add(p, `col:${colorOf(p.name)}`);
+    } else if (p.name === 'lampflutes') all.add(p, lampLabel);
+    else all.add(p, `col:${colorOf(p.name)}`);
   }
   const full = { paint: paintTris, parts: all.tris - paintTris };
 

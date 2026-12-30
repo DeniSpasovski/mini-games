@@ -39,6 +39,7 @@ export const NO_UV = [
   'headbulb',
   'satin',
   'steel',
+  'exhaust',
   'rubber',
   'gloss',
   'blackpanel',

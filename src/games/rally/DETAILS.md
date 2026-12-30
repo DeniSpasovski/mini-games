@@ -977,6 +977,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
 | `renault_clio`    | Renault Clio       | FWD   | 1990s 2.0 kit car: road-car shell, own Maxi kit, race cabin, 255 hp, test car         |
 | `fiesta`          | Fiesta WRC         | AWD   | World Rally Car from a CC BY model with its cockpit, own rim and livery               |
 | `citroen_c4`      | Citroen C4 WRC     | AWD   | 2007 World Rally Car from a CC BY model with its cockpit, own rim and livery          |
+| `citroen_saxo`    | Citroen Saxo       | FWD   | 1.6 kit car with its cockpit, rim from the Fiesta, own liveries (test car)            |
 | `lancer_evo_6`    | Lancer EVO VI      | AWD   | 1999-style Lancer from a CC BY model with its cockpit, own rim and livery             |
 | `ford_gt3`        | Ford Mustang GT3   | RWD   | 2024 GT3 racer from a CC BY model (own cockpit, lamps, rim), flat dark blue paint     |
 | `merc_190`        | Mercedes 190E      | RWD   | 2.5-16 Evolution from a CC BY model (own cockpit, lamps, rim), no badges, dark grey   |
@@ -1087,7 +1088,7 @@ within 9 m of the camera; a ~3k-triangle tyre with the same normal map further a
 (dithered crossfade) the same low tyre with the tread smeared along the rolling direction (no strobing). Replays scale the speed by
 the playback rate (paused = full detail). Never called (car viewer, showroom, setup bench) = full detail.
 Cars whose model has empty wheel wells set `model.cornerSuspension` (`cars/shared/corner-suspension.ts`): a coil-over in the car's
-style plus arms / drive shafts, following the live wheel travel (Zastava, M3, GT2, C4, Lancer; Skoda, Fiesta, 22B show the model's own).
+style plus arms / drive shafts, following the live wheel travel (Zastava, M3, GT2, C4, Lancer, 22B; Skoda and Fiesta show the model's own).
 A wheel GLB rim with `COLOR_0` vertex colours (two-tone, Porsche 930) gets its own `vertexColors` material (`rimColored` in
 `car-model.ts`); `rim.caliper: false` draws no caliper.
 
