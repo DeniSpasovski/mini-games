@@ -4,7 +4,7 @@ Point-to-point gravel and tarmac rally on **real-world roads**: stages are baked
 elevation data, driven with a custom raycast-vehicle physics model. Built with three.js to learn the library, so the
 look is "late-2000s rally game" and the feel is grounded sim-lite that is still fun on a keyboard.
 
-![Zastava 101 at the Ajvatovci start](screenshots/start.jpg)
+![Zastava 101 Rally Edition at the Ajvatovci start](screenshots/start.jpg)
 
 ## Play
 

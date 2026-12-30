@@ -85,7 +85,18 @@ export const yugoRally: CarDef = {
   pictureRoad: 'gravel',
   description:
     'The little Yugo Koral with everything on it: wide arches full of mesh vents, a big wing, a roll cage and a 143 hp 1.4 that wants to be revved.',
-  sources: [],
+  sources: [
+    {
+      label: '"Yugo Koral 55" by 3DDomino (Sketchfab)',
+      url: 'https://sketchfab.com/3d-models/yugo-koral-55-1e2dcf759a4f47f9b2832af5e3c9b85d',
+      note: 'body shell, glass and lamps, with our own rally kit and cabin added; CC BY 4.0',
+    },
+    {
+      label: '"Ford Fiesta WRC" by kevin (Sketchfab)',
+      url: 'https://sketchfab.com/3d-models/ford-fiesta-wrc-8b3f0c6876c74c0480ca04e698582db3',
+      note: 'wheel rim, converted to the in-game model; CC BY 4.0',
+    },
+  ],
   headlights: {
     power: 1,
     color: 0xf3f5ff,
