@@ -1,7 +1,7 @@
 # Audi Quattro GTO (`audi_quatro_gto`)
 
 The 1989 Audi 90 quattro in IMSA GTO form. **The model is our own**, built in code from published dimensions and shaped
-against photos: no third-party mesh. Test car (`hideInProd`).
+against photos: no third-party mesh.
 
 - **Body:** boxy wings over very wide wheels, deep front bumper with a set-back middle, two radiators behind wire grids and
   three upright vanes ahead of each wheel, louvred plates in the bonnet, skirts, NACA-shaped intakes with wire mesh at the back, behind
