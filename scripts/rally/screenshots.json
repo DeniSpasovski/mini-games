@@ -431,6 +431,13 @@
     "views": ["front-34", "rear-34", "side"]
   },
   {
+    "id": "car-renault_clio",
+    "kind": "car",
+    "car": "renault_clio",
+    "file": "src/games/rally/cars/renault-clio/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
     "id": "car-citroen_saxo",
     "kind": "car",
     "car": "citroen_saxo",

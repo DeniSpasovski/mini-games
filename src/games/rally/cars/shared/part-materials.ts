@@ -69,6 +69,7 @@ export type PartName =
   | 'exhaust'
   | 'hotsteel'
   | 'amber'
+  | 'amberdeep'
   | 'tail'
   | 'tailc'
   | 'seal'
@@ -107,6 +108,7 @@ export type PartName =
   | 'interior'
   | 'interiorgrey'
   | 'cage'
+  | 'cagedark'
   | 'cabin'
   | 'coilover'
   | 'lampcup'
@@ -2800,6 +2802,15 @@ const BUILDERS: Record<PartName, () => Material> = {
       clearcoat: 1,
       clearcoatRoughness: 0.05,
     }),
+  /** Deep orange, ribbed side repeater of an older car: as dark as the real lens is while unlit. */
+  amberdeep: () =>
+    new MeshPhysicalMaterial({
+      color: 0xb04a12,
+      normalMap: lensRibs().normal,
+      normalScale: new Vector2(0.5, 0.5),
+      roughness: 0.3,
+      specularIntensity: 0.6,
+    }),
   /** Round lamp cup behind a see-through lens (chrome reflector seen through red), glows with the tail / brake light. */
   lampcup: () =>
     lamp(
@@ -2909,6 +2920,13 @@ const BUILDERS: Record<PartName, () => Material> = {
     new MeshStandardMaterial({
       color: 0xd6d8db,
       roughness: 0.45,
+      metalness: 0.2,
+    }),
+  /** The same cage and stripped floor in dark grey (Renault Clio). */
+  cagedark: () =>
+    new MeshStandardMaterial({
+      color: 0x25272b,
+      roughness: 0.5,
       metalness: 0.2,
     }),
   /** Fabia R5 tail lamp: even red lens + white reversing square, see tailCMaps - needs `parts.wrap` 'corner'. */

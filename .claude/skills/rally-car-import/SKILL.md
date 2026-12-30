@@ -254,7 +254,28 @@ The service park draws its team cars from a cheap copy of the final GLB (before 
 script and to `PARK_CAR_IDS` in `world/park-cars.ts`. Re-run it whenever the GLB or its atlas changes. Check it in
 `map-viewer.html?map=ajvatovci` at the lots; `tests/rally/park-cars.test.ts` checks size and budgets. Details: `DETAILS.md` "Park cars".
 
-## 7. Done
+## 7. Close-up check - before the first picture goes to the user
+
+`node scripts/rally/car-closeups.mjs --car <id>` (dev server running, about a minute) takes 26 close-ups round the car, both sides, by day. Open every
+one in full size, next to the reference from the same side, fix what you find and run it again until a whole round is clean. A view from
+afar hides all of this, and one side hides what only shows in the sun or in shade.
+
+| Look at                        | It should be                                                             | Usual cause                                                                                          |
+| ------------------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Gaps round bonnet, doors, boot | one even dark line from end to end, both sides alike                     | a kit panel laid over the gap; the old panel's rim left on top. Build to the shell's own panel edges |
+| Wings, flares, shoulders       | one sweep of light, no blobs, waves or kinks                             | several surfaces blended, sliver triangles, folds not rounded                                        |
+| Panel ends at lamps and arches | they curve in to the neighbour                                           | a flat end face, a sharp corner                                                                      |
+| Lamps from the side            | a clean edge, their side face there too                                  | the lens cut ragged, the background showing through beside it                                        |
+| Sill and door                  | no dark strip or ledge beyond the door, wing and sill meet               | an open gap under the kit's sill, a filler that stops short                                          |
+| Bumper, grille and lamp ends   | lines that meet in one line                                              | each part ends where its own drawing ended                                                           |
+| Stripes                        | unbroken over a shoulder, separate where the reference has them separate | a chart border (`atlas.chartBoxes`), shapes traced too coarsely                                      |
+| Through the side windows       | whole panels, no shards or grass                                         | a cabin from another car cut at the shell: cut the border finer or close it with a wall              |
+| Wheel arches                   | dark all round, no white specks                                          | leftovers of the old body inside the well                                                            |
+| Smooth panels                  | no hairlines, dashes or pinholes                                         | the triangle target is too low, a mesh refined on one side of an edge only, a needle triangle        |
+
+Then the lamps in every state (`scripts/rally/lamp-sheet.mjs --car <id>`).
+
+## 8. Done
 
 - **Hub check in the viewer**: `car-viewer.html?car=<id>&tyres=0&rims=0&clean=1&mute=1` (body + brakes only), cameras at each
   wheel (`wcam=FL|FR|RL|RR`). Only the game's disc (dark, with a hat) and a caliper may show. Any other flat plate, floating
