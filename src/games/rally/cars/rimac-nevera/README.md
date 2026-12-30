@@ -42,6 +42,8 @@ Power, torque, mass, weight split, brake discs, top speed and tyre sizes are [Ri
 The gear ratio follows [an engineering analysis](https://insideevs.com/news/529724/rimac-nevera-engineering-analysis/), not Rimac; the
 motor speed and the feel of the recovery are estimates.
 
+The real times start after a foot of roll-out.
+
 | Tarmac tyres, medium set-up | Real car | In game  |
 | --------------------------- | -------- | -------- |
 | 0-100 km/h                  | 1.81 s   | 2.0 s    |
