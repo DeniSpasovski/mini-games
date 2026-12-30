@@ -15,6 +15,7 @@ import {
   type Matrix4,
   type Vector3,
   NearestFilter,
+  Vector2,
 } from 'three';
 import { Rng } from '../../../../shared/rng';
 import { gpuAlso, gpuMaterial } from '../../engine/gpu/switch';
@@ -40,6 +41,7 @@ export type PartName =
   | 'gap'
   | 'mesh'
   | 'meshdark'
+  | 'wiremesh'
   | 'carbon'
   | 'carbonmatte'
   | 'blackpanel'
@@ -58,10 +60,13 @@ export type PartName =
   | 'lensclear'
   | 'chrome'
   | 'headchrome'
+  | 'headbowl'
+  | 'fogbowl'
   | 'headbulb'
   | 'satin'
   | 'heatshield'
   | 'steel'
+  | 'exhaust'
   | 'hotsteel'
   | 'amber'
   | 'tail'
@@ -79,6 +84,7 @@ export type PartName =
   | 'brakebowl'
   | 'tailred'
   | 'tailgloss'
+  | 'lampflutes'
   | 'runningled'
   | 'brakeled'
   | 'redhousing'
@@ -505,65 +511,7 @@ function chamberGlow(
 const SRC_SIZE = 512;
 
 /**
- * Tail-lamp sheets whose pale red lens body is the running light (lit with the lights on, much brighter with the brake) while
- * the strong red bars light with the brake only (`lamp` `idleGlow`).
- */
-const RUNNING_BODY = new Set(['subie_22b_lamps.png']);
-const RUNNING_BODY_NIGHT: LampNight = { idle: 0.2, on: 0.6 };
-/**
- * Tail sheets photographed with dark specks / a dark blot inside the lit lens: an unlit pixel with lit ones within
- * `HOLE_REACH` px in all four directions glows like them (`fillHoles`), else it shows as a black hole in the lit lamp.
- */
-const HOLE_FILL = new Set(['subie_22b_lamps.png']);
-const HOLE_REACH = 24;
-
-const HOLE_DIRS = [
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-];
-
-/**
- * Fills the holes of a lamp glow (`v` per pixel, 0 = unlit) and its red level (`red`) in place: an unlit pixel enclosed by lit
- * ones (left, right, up and down within `HOLE_REACH`) takes the mean of those four.
- */
-function fillHoles(v: Float32Array, red: Float32Array): void {
-  const n = SRC_SIZE;
-  const v0 = v.slice();
-  const r0 = red.slice();
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      const i = y * n + x;
-      if (v0[i] > 0) continue;
-      let sv = 0;
-      let sr = 0;
-      let hits = 0;
-      for (const [dx, dy] of HOLE_DIRS) {
-        const before = hits;
-        for (let k = 1; k <= HOLE_REACH; k++) {
-          const xx = x + dx * k;
-          const yy = y + dy * k;
-          if (xx < 0 || yy < 0 || xx >= n || yy >= n) break;
-          const j = yy * n + xx;
-          if (v0[j] > 0) {
-            sv += v0[j];
-            sr += r0[j];
-            hits++;
-            break;
-          }
-        }
-        // Open on this side: not a hole.
-        if (hits === before) break;
-      }
-      if (hits === 4) {
-        v[i] = sv / 4;
-        red[i] = sr / 4;
-      }
-    }
-}
-/**
- * Split tail sheets (`srcPart`: any red sheet that is not a running-body or clear-interior one): the lens glows at full
+ * Split tail sheets (`srcPart`: any red sheet that is not a clear-interior or one-bulb one): the lens glows at full
  * and the sheet's pale-pink bulb pixels (hot spots) at full; the running light (`idleGlow`) keeps `IDLE_LENS` of the lens' level
  * (a linear share: the map is sRGB, so it is painted at its 1 / 2.2 power).
  */
@@ -581,7 +529,6 @@ const CLEAR_FROM_ROW = 290;
 /** Lamp sheets whose reversing lens also gets a white halo (`LampHalos` `reverse`). */
 const REVERSE_HALO = new Set([
   'subie_wrx_sti_lamps.png',
-  'subie_22b_lamps.png',
   'skoda_rally_lamps.png',
 ]);
 /**
@@ -777,13 +724,12 @@ function srcPart(name: string): Material {
     kind === 'reverse' || (kind === 'tail' && !NO_REVERSE.has(file))
       ? blank('#000')
       : undefined;
-  const running = kind === 'tail' && RUNNING_BODY.has(file);
   const clear = kind === 'tail' && CLEAR_INTERIOR.has(file);
   // Any other tail sheet: the deep red lens glows, its bulb / LED hot spots (the pale pink parts of the photo
   // the sheet was made from) at full, and the running light is the hot spots alone.
   const oneBulb = kind === 'tail' && ONE_BULB.has(file);
-  const split = kind === 'tail' && !running && !clear && !oneBulb;
-  const idleGlow = running || split ? blank('#000') : undefined;
+  const split = kind === 'tail' && !clear && !oneBulb;
+  const idleGlow = split ? blank('#000') : undefined;
   // The white reversing lens together with the brake light.
   const reverseBrake = oneBulb ? blank('#000') : undefined;
   const loaded = sheetFor(file)
@@ -837,19 +783,12 @@ function srcPart(name: string): Material {
       ) => {
         const c = (t.image as HTMLCanvasElement).getContext('2d')!;
         const d = c.createImageData(SRC_SIZE, SRC_SIZE);
-        const vs = new Float32Array(px.length / 4);
-        const reds = new Float32Array(px.length / 4);
         for (let i = 0; i < px.length; i += 4) {
-          vs[i >> 2] =
+          const v =
             red && inReverseLens(i >> 2)
               ? 0
               : f(px[i], px[i + 1], px[i + 2], i >> 2) * (px[i + 3] / 255);
-          reds[i >> 2] = px[i];
-        }
-        if (red && HOLE_FILL.has(file)) fillHoles(vs, reds);
-        for (let i = 0; i < px.length; i += 4) {
-          const v = vs[i >> 2];
-          const r = reds[i >> 2];
+          const r = px[i];
           d.data[i] = r * v;
           d.data[i + 1] = (red ? r * 0.03 : px[i + 1]) * v;
           d.data[i + 2] = (red ? r * 0.015 : px[i + 2]) * v;
@@ -866,7 +805,7 @@ function srcPart(name: string): Material {
           (r, gr, b, n) =>
             strongRed(r, gr)
               ? 1
-              : (running && paleRed(r, gr, b)) || hotSpot(n)
+              : hotSpot(n)
                 ? 1
                 : clear &&
                     n >> 9 > CLEAR_FROM_ROW &&
@@ -879,16 +818,8 @@ function srcPart(name: string): Material {
         if (idleGlow)
           paint(
             idleGlow,
-            (r, gr, b, n) =>
-              split
-                ? strongRed(r, gr)
-                  ? IDLE_LENS_SRGB
-                  : hotSpot(n)
-                    ? 1
-                    : 0
-                : !strongRed(r, gr) && paleRed(r, gr, b)
-                  ? 1
-                  : 0,
+            (r, gr, _b, n) =>
+              strongRed(r, gr) ? IDLE_LENS_SRGB : hotSpot(n) ? 1 : 0,
             true,
           );
         if (reverseGlow)
@@ -957,13 +888,7 @@ function srcPart(name: string): Material {
     m,
     1.2,
     reverseGlow,
-    running
-      ? RUNNING_BODY_NIGHT
-      : split
-        ? SPLIT_NIGHT
-        : oneBulb
-          ? ONE_BULB_NIGHT
-          : LENS_NIGHT,
+    split ? SPLIT_NIGHT : oneBulb ? ONE_BULB_NIGHT : LENS_NIGHT,
     idleGlow,
   );
   m.userData.brakeLamp.reverseBrake = reverseBrake;
@@ -1086,6 +1011,84 @@ function lampInside(): MeshPhysicalMaterial {
   // The halo sits round the part the bulb lights, not round the whole lamp.
   m.userData.haloFrom = 0.15;
   return m;
+}
+
+/**
+ * Polished inside of a head lamp with its bulb, by day clear and dark where it is deep. COLOR_0 = colour and shade, the
+ * second UV set = how much of the bulb each point shows, as in `lampInside`.
+ */
+function headInside(on = 5): MeshPhysicalMaterial {
+  return headLamp(
+    new MeshPhysicalMaterial({
+      color: 0xd4d8dc,
+      vertexColors: true,
+      // (through the flutes of its glass everything is drawn out in upright strips; UVs as for `lampflutes`)
+      normalMap: lensRibs().normal,
+      normalScale: new Vector2(0.3, 0.3),
+      roughness: 0.24,
+      metalness: 0.85,
+      emissive: 0xfff0d2,
+      emissiveMap: bulbLevels(0),
+    }),
+    on,
+  );
+}
+
+let wireTiles: { map: CanvasTexture; normal: CanvasTexture } | undefined;
+
+/** Thin round wires crossing at 45 degrees, 7 mm apart, over black holes (metre UVs): their colour and their slopes. */
+function wireMesh(): { map: CanvasTexture; normal: CanvasTexture } {
+  if (!wireTiles) {
+    const S = 128;
+    const CELLS = 2;
+    const HALF = 0.15; // half a wire's width, in cells
+    // Across the two sets of wires at a pixel: -1 .. 1 on a wire, further off it.
+    const across = (x: number, y: number): [number, number] => {
+      const f = (t: number) => (t - Math.round(t)) / HALF;
+      return [f(((x + y) * CELLS) / S), f(((x - y) * CELLS) / S)];
+    };
+    const tile = (
+      pixel: (a: number, b: number) => [number, number, number],
+      color: boolean,
+    ) =>
+      tiling(
+        canvas(
+          S,
+          S,
+          (g) => {
+            for (let y = 0; y < S; y++)
+              for (let x = 0; x < S; x++) {
+                const [r, gr, b] = pixel(...across(x + 0.5, y + 0.5));
+                g.fillStyle = `rgb(${Math.round(r)},${Math.round(gr)},${Math.round(b)})`;
+                g.fillRect(x, y, 1, 1);
+              }
+          },
+          color,
+        ),
+        0.0198, // 2 cells: wires 7 mm apart are 9.9 mm apart across the tile
+      );
+    wireTiles = {
+      map: tile((a, b) => {
+        const d = Math.min(Math.abs(a), Math.abs(b));
+        const v = d < 1 ? 92 - 50 * d * d : 5;
+        return [v, v, v + 2];
+      }, true),
+      normal: tile((a, b) => {
+        const first = Math.abs(a) < Math.abs(b);
+        const s = first ? a : b;
+        if (Math.abs(s) >= 1) return [127.5, 127.5, 255];
+        const n = 0.8 * s * Math.SQRT1_2;
+        const z = Math.sqrt(1 - 0.64 * s * s);
+        // (canvas y runs down, a normal map's green up)
+        return [
+          (n * 0.5 + 0.5) * 255,
+          ((first ? -n : n) * 0.5 + 0.5) * 255,
+          (z * 0.5 + 0.5) * 255,
+        ];
+      }, false),
+    };
+  }
+  return wireTiles;
 }
 
 let ribTiles: { map: CanvasTexture; normal: CanvasTexture } | undefined;
@@ -2472,6 +2475,14 @@ const BUILDERS: Record<PartName, () => Material> = {
       roughness: 0.65,
       metalness: 0.5,
     }),
+  /** Fine black wire mesh with round wires, for close views (`mesh` is a flat pattern). */
+  wiremesh: () =>
+    new MeshStandardMaterial({
+      map: wireMesh().map,
+      normalMap: wireMesh().normal,
+      roughness: 0.5,
+      metalness: 0.4,
+    }),
   /** `mesh` in black, for a radiator behind a black grille. */
   meshdark: () =>
     new MeshStandardMaterial({
@@ -2636,6 +2647,14 @@ const BUILDERS: Record<PartName, () => Material> = {
       }),
       0.4,
     ),
+  /** Everything behind a head lamp's glass, shaded (`headInside`; scripts/car-model/subie-22b/lamps.py). */
+  headbowl: () => headInside(),
+  /** The same for a fog lamp: lit with the head lamps, with a glare of its own, but no part of their beam (`userData.fogLamp`). */
+  fogbowl: () => {
+    const m = headInside(9);
+    m.userData.fogLamp = true;
+    return m;
+  },
   /** A head lamp's bulb or projector lens (`gltf.headBulbs`): polished metal / glass by day, the brightest part with the lights on. */
   headbulb: () =>
     headLamp(
@@ -2676,6 +2695,14 @@ const BUILDERS: Record<PartName, () => Material> = {
       metalness: 0.65,
       emissive: 0x2a2d32,
       envMapIntensity: 1.2,
+    }),
+  /** A road car's tail pipe: dull stainless steel, darkened by the exhaust. */
+  exhaust: () =>
+    new MeshStandardMaterial({
+      color: 0x77787a,
+      roughness: 0.38,
+      metalness: 0.9,
+      envMapIntensity: 0.8,
     }),
   /** Polished stainless steel of an open exhaust, coloured by the heat toward its mouth (the Norma's pipe). */
   hotsteel: () =>
@@ -2924,6 +2951,24 @@ const BUILDERS: Record<PartName, () => Material> = {
       depthWrite: false,
     });
     m.defines!.RALLY_ADDITIVE = 1; // fades into the fog, does not take its colour (engine/world-shading.ts)
+    return m;
+  },
+  /** `tailgloss` with upright flutes moulded in the glass (UVs = its width and height in metres, stretched for another pitch than 6 mm): any clear lamp cover. */
+  lampflutes: () => {
+    const m = new MeshPhysicalMaterial({
+      color: 0x000000,
+      roughness: 0.05,
+      metalness: 0,
+      ior: 1.65, // both faces of the glass reflect
+      specularIntensity: 0.6, // (at 1 a lamp facing the sun washes out white)
+      normalMap: lensRibs().normal,
+      normalScale: new Vector2(0.5, 0.5),
+      envMapIntensity: 1.4,
+      blending: AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    });
+    m.defines!.RALLY_ADDITIVE = 1;
     return m;
   },
   /** `tailled` for a large lamp area: its daytime brake glow stays red (more of it turns orange). */
