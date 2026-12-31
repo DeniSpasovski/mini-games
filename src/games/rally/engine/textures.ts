@@ -100,11 +100,13 @@ let anisotropy = 8;
 
 export function setTextureAnisotropy(n: number): void {
   anisotropy = n;
-  for (const t of [...cache.values(), ...scans.values()]) {
-    t.anisotropy = n;
+  for (const [id, t] of [...cache, ...scans]) {
+    t.anisotropy = sharpness(id);
     t.needsUpdate = true;
   }
 }
+/** (soft noise has nothing to keep sharp at flat angles, and the ground looks it up some twenty times a pixel) */
+const sharpness = (id: string): number => (id === 'macro' ? 1 : anisotropy);
 
 /** Textures drawn with text: the fonts of a worker are not the page's, so these are always drawn here. */
 const TEXT_TEXTURES = new Set<TextureId>([
@@ -186,7 +188,7 @@ export function getTexture(id: TextureId): Texture {
     t = new CanvasTexture(canvas);
     t.wrapS = t.wrapT = RepeatWrapping;
     t.minFilter = LinearMipmapLinearFilter;
-    t.anisotropy = anisotropy;
+    t.anisotropy = sharpness(id);
     if (def.color) t.colorSpace = SRGBColorSpace;
     t.name = id;
     cache.set(id, t);

@@ -268,7 +268,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     cross-fades into it over `NEAR_FADE` m (no brightness step where they hand over);
   - past both, the baked canopy shadows (World shading below).
   - Terrain casts into both maps (`TerrainOptions.castShadow`), but only from inside their boxes; a low sun's shadow of a
-    ridge runs on for a kilometre. `world/terrain-light.ts` (8 m texels, baked in slices of the frame's slack after the
+    ridge runs on for a kilometre. `world/terrain-light.ts` (8 m texels, baked by the terrain worker after the
     start, faded in) bakes the height a point must reach to see the sun past every hill (a crown or a car over a shaded
     slope still stands in the sun) and dims the ground's sky light by the sky its surroundings leave in view (valleys,
     the foot of a slope; `TERRAIN_SKY` in `engine/world-shading.ts`: `lightsEnd` writes it with the forest floor and the wet
@@ -470,7 +470,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   - **Spectators**: `variant % 15` = person, `% 8` = pose, from 60 in jackets; tops and trousers vary (`wear`). Low fans (`settleLowFan`) sit only on falling ground, else squat; only
     their heads follow the car. `dressForAir` (stage `temps`): under 18 deg C no bare arms or legs, under 8 deg C jackets. **Staff**: kit is baked neutral
     with a mask (`scripts/people/uniform.py`), painted by `castMaterial`. **Visitors**: 12 personas. Only the seated crews still use `people-tailor.ts`. **Printed tops** (`assets/shirts/`): the plain light tops show the stage's event logo or a car-livery design, repainted on their atlas at load.
-  - The two detailed levels are `lazy` (`LodSpec.lazy`, tens of ms per person) and built in workers (`people-worker.ts`, `people-pool.ts`: geometry only, each
+  - The two detailed levels are `lazy` (`LodSpec.lazy`, tens of ms per person) and built in workers (`people-worker.ts`, `people-pool.ts`: the page hands them the cast's file, `giveBin`; geometry only, each
     part tagged with its material's look), not per variant at load. The load builds what the spawn view needs (`world/people-warm.ts`) and one warm variant
     per material (`AssetMeta.warm`; a test checks no other variant adds a shader); while driving `InstanceStreamer` (`prefetch`) asks for the levels ahead of
     the car, nearest first (`world/build-queue.ts`), and draws the next cheaper LOD until one is there. Built levels are capped (`LAZY_BUDGET`, 48 MB): idle
@@ -1228,7 +1228,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   40 m, the stage's reset distance, and 15 m of rows.
 - **Frame rate limit** option (`engine/frame-limit.ts`; the menu too): 60 on phones and tablets unless picked, else off.
 - Render scale option (`RENDER_SCALE`). Auto (`game/auto-scale.ts`, down to 50 %) takes the most
-  that holds 60 fps, in one step, and starts from the last one that did. A lower scale draws a smaller part of the post
+  that holds 60 fps, in one step, and starts from the last one that did. Phones start on it, at 1.5 pixels a point or more, never
+  under about 1 (`engine/quality.ts`); a browser that times no graphics (Safari) goes by its frame rate, down only (`msFromGap`). A lower scale draws a smaller part of the post
   target (`setRenderScale`), which `engine/gpu/upscale.ts` brings to the screen with sharp edges. WebGL without an effect
   on resizes the canvas (its post target compiles every shader again), before the frame renders: a resize clears it.
 

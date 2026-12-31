@@ -761,6 +761,7 @@ export class TerrainGenerator {
             ),
           })),
         );
+      field.forget();
       net.decideWalls(
         // (a survey plaza behind the wall is paving at its level too: the wall holds it up to the higher of the two, no
         // earth slope or plaza edge standing over the wall top)
@@ -775,6 +776,7 @@ export class TerrainGenerator {
       );
       if (map.network.farPaths && this.paths) this.meetNetwork(net);
       field.paveBridgeEnds();
+      field.forget();
     }
   }
 

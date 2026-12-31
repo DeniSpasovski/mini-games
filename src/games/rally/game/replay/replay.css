@@ -315,6 +315,9 @@ html.touch .rp-keys {
 .hud.replay .hud-dash {
   bottom: 152px;
 }
+html.touch .hud.replay .hud-dash {
+  top: auto;
+}
 .hud.clean {
   display: none;
 }
