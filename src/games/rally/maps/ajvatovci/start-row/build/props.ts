@@ -57,6 +57,8 @@ export interface FenceOptions {
   square?: boolean;
   /** Posts spread evenly over the run (ends included) instead of every 2.5 m. */
   even?: boolean;
+  /** `false` = no top and bottom rail (a chain-link fence strung on its posts). */
+  rails?: boolean;
   /** Heavier gate posts at both ends. */
   gatePost?: boolean;
   /** A last post at the end of the run. */
@@ -112,8 +114,20 @@ export function meshFence(
       '#8f969b',
       { lift },
     );
-  rail(top - 0.04);
-  rail(bottom + 0.02);
+  if (o.rails ?? true) {
+    rail(top - 0.04);
+    rail(bottom + 0.02);
+  } else
+    f.sweep(
+      'metal',
+      line,
+      [
+        [0, top + 0.16],
+        [0, top + 0.175],
+      ],
+      '#77797a',
+      { lift },
+    );
   const spots: Vector2[] = [];
   if (o.even) {
     const length = line.reduce(

@@ -9,8 +9,10 @@ import { VILLAGE_ADDED } from '../village';
  * - house: a two-storey village house, rendered, a hip (or low sheet gable) roof, a balcony over the door.
  * - block: a flat-roofed two- / three-storey concrete farm building (offices, stores), rows of windows.
  * - shed: an open-fronted machinery shed on steel posts, block back and end walls, a low two-pitch sheet roof.
+ * - openbarn: the long roadside stock barn (open-barn.ts).
  */
-export type FarmKind = 'hall' | 'barn' | 'house' | 'block' | 'shed';
+export type FarmKind =
+  'hall' | 'barn' | 'house' | 'block' | 'shed' | 'openbarn';
 
 export interface FarmModel {
   kind: FarmKind;
@@ -41,6 +43,8 @@ export interface FarmModel {
 const WHITE_SHEET = '#efeee9';
 
 export const FARM_MODELS: Record<number, FarmModel> = {
+  // ~1 390 m: the long barn beside the road.
+  900027: { kind: 'openbarn', walls: '#cbc9c3', roof: '#f6f8f9' },
   // ~2 850 m: the concrete farm complex (two flat-roofed blocks and a white hall).
   900001: {
     kind: 'block',
@@ -132,6 +136,7 @@ export const ROOF = {
   sheetHouse: { pitch: 0.2, over: 0.5 },
   block: { pitch: 0, over: 0 },
   shed: { pitch: 0.2, over: 0.45 },
+  openbarn: { pitch: 0.4, over: 0.7 },
 } as const;
 
 export const roofOf = (m: FarmModel) =>

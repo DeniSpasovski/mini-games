@@ -9,6 +9,7 @@ import { Bucket, tileKey } from '../start-row/build/kit';
 import { meshFence } from '../start-row/build/props';
 import { buildFarm } from './build';
 import { FARMS, roofOf, roofRise } from './models';
+import { barnTrees, buildBarnYard } from './roadside-yard';
 import { inPool } from '../village';
 
 /**
@@ -90,11 +91,12 @@ export function fitOf(
  * up downhill, as the real farms are. Firm: a neighbour's bank never runs into it.
  */
 export function villageFarmPads(): PadDef[] {
-  return FARMS.map(({ b }, i) => {
+  return FARMS.map(({ b, m }, i) => {
     const pad = {
       name: `farm_${b.id}`,
       polygon: cornersOf(b, 1.5).flat(),
-      blend: 6,
+      // (the roadside barn's bank stays off the stage road's verge)
+      blend: m.kind === 'openbarn' ? 3 : 6,
       firm: true,
     };
     const { at, road } = LEVEL[i];
@@ -179,7 +181,7 @@ export const villageFarmsLandmark: Landmark = {
       };
     }),
 
-  instances: () => [],
+  instances: barnTrees,
 
   *build(world) {
     const bucket = new Bucket();
@@ -222,6 +224,7 @@ export const villageFarmsLandmark: Landmark = {
         );
       yield;
     }
+    buildBarnYard(bucket, world.road, world.analytic);
     return bucket.build('village-farms');
   },
 };

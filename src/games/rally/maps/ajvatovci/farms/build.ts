@@ -2,6 +2,7 @@ import type { Local, V3 } from '../hilltop/build/shapes';
 import type { MatKey } from '../start-row/build/materials';
 import type { BuildingDef } from '../../shared/types';
 import { roofOf, type FarmModel } from './models';
+import { buildOpenBarn } from './open-barn';
 
 /**
  * Geometry of the village farm buildings (see models.ts), in each building's own frame: x along its long side, z
@@ -149,7 +150,7 @@ const halfOf = (b: BuildingDef, s: Side): number =>
   s.axis === 'z' ? b.w / 2 : b.d / 2;
 
 /** A window: frame, glass, a mullion, a sill and (houses) the roller-shutter box over it. */
-function windowOn(
+export function windowOn(
   l: Local,
   b: BuildingDef,
   s: Side,
@@ -323,7 +324,7 @@ function gableRoof(
 }
 
 /** A steel-sheet roof plane (first edge = the eave), closed below like the tiled ones. */
-function sheetPlane(
+export function sheetPlane(
   l: Local,
   pts: V3[],
   color: string,
@@ -906,6 +907,7 @@ export function buildFarm(
   m: FarmModel,
   site: Site,
 ): void {
+  if (m.kind === 'openbarn') return buildOpenBarn(l, b, m, site);
   ({ hall, barn, house, block, shed })[m.kind](l, b, m, site);
 }
 
