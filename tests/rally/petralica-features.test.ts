@@ -14,6 +14,19 @@ import {
   ROAD_TREES,
   YARD_TREES,
 } from '../../src/games/rally/maps/petralica/properties/layout';
+import {
+  CANAL,
+  DRIVE,
+  FOUNTAIN,
+  LOT_SIDE,
+  mainRoadZ,
+  nearPolygon,
+  OLD_TREES,
+  parkLevel,
+  ROAD_SIDE,
+  streetAt,
+} from '../../src/games/rally/maps/petralica/ginovci/layout';
+import { ginovciLandmark } from '../../src/games/rally/maps/petralica/ginovci';
 import { petralicaMap } from '../../src/games/rally/maps/petralica/map';
 import { newRoadQuery } from '../../src/games/rally/world/road';
 import { World } from '../../src/games/rally/world/world';
@@ -86,5 +99,61 @@ describe('petralica features', () => {
   test('colliders stay off the road surface', () => {
     for (const c of landmark.colliders(world.analytic))
       expect(off(c.x, c.z)).toBeGreaterThan(4);
+  });
+
+  test('the canal at the start is a pit beside the street, off every road', () => {
+    const net = world.gen.netField!;
+    const mid = CANAL.reduce(
+      ([a, b], [x, z]) => [a + x / CANAL.length, b + z / CANAL.length],
+      [0, 0],
+    );
+    expect(world.gen.height(mid[0], mid[1])).toBeLessThan(-0.7);
+    for (const s of [9, 11, 13]) {
+      const p = streetAt(s, -2.5);
+      expect(world.gen.height(p.x, p.z)).toBeGreaterThan(0.3);
+    }
+    // (a side road's wide curve would hang its asphalt into it)
+    expect(net.occupied(mid[0], mid[1], 0, false, false, true)).toBe(false);
+    for (const [x, z] of CANAL)
+      expect(
+        net.occupied(
+          x + (mid[0] - x) * 0.15,
+          z + (mid[1] - z) * 0.15,
+          0,
+          false,
+          false,
+          true,
+        ),
+      ).toBe(false);
+  });
+
+  test("the market's yard lies 70-80 cm under the main road, the park over the lot", () => {
+    const [x, z] = OLD_TREES[0].at;
+    const drop = world.gen.height(x, mainRoadZ(x)) - world.gen.height(x, z);
+    expect(drop).toBeGreaterThan(0.7);
+    expect(drop).toBeLessThan(0.8);
+    const [ax, az] = LOT_SIDE[1];
+    const step =
+      world.gen.height(ax, az + 0.5) - world.gen.height(ax, az - 0.5);
+    expect(step).toBeGreaterThan(0.25);
+  });
+
+  test("the park's railing is as high all along as it is drawn", () => {
+    const [a, b] = ROAD_SIDE;
+    const solids = ginovciLandmark.colliders!(world.analytic);
+    for (const t of [0.05, 0.5, 0.95]) {
+      const [x, z] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      const rail = solids.find(
+        (c) => c.kind === 'box' && Math.hypot(c.x - x, c.z - z) < 1.1,
+      )!;
+      expect(Math.abs(rail.y + rail.h - parkLevel(x) - 0.8)).toBeLessThan(0.1);
+    }
+  });
+
+  test('nothing grows on the yard or in the fountain; the tent has its place', () => {
+    for (const at of [[-1300.4, 3871.6], FOUNTAIN])
+      expect(ginovciLandmark.occupies!(at[0], at[1], 1.5)).toBe(true);
+    const tent = world.servicePark?.instances.find((i) => i.asset === 'gazebo');
+    expect(tent && nearPolygon(DRIVE, tent.x, tent.z, 0)).toBe(true);
   });
 });

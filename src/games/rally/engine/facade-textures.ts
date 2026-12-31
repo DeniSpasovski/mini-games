@@ -11,6 +11,7 @@ import sidingUrl from './facades/siding.webp';
 import drystoneUrl from './facades/drystone.webp';
 import timberUrl from './facades/timber.webp';
 import timberVUrl from './facades/timber_v.webp';
+import castPoleUrl from './facades/cast-pole.webp';
 import cutFaceUrl from './props/cut-face.color.webp';
 import pineBarkUrl from '../trees/bark/pine.webp';
 import pileSandUrl from './props/pile-sand.webp';
@@ -37,6 +38,8 @@ const PHOTO_URLS = {
   // (the heaps of maps/shared/piles.ts, kit keys `sand` / `aggregate`)
   pileSand: pileSandUrl,
   pileAggregate: pileAggregateUrl,
+  // (concrete power poles, kit key `castPole`; scripts/facades/bake-pole.py)
+  castPole: castPoleUrl,
 };
 type PhotoId = keyof typeof PHOTO_URLS;
 const photos = new Map<PhotoId, HTMLImageElement>();
@@ -93,6 +96,7 @@ export type FacadeId =
   | 'facade_timber_v'
   | 'facade_sand'
   | 'facade_aggregate'
+  | 'facade_cast_pole'
   // The New York houses (world/period-building.ts): plain walls, and windows / doors drawn as their own quads.
   | 'facade_wall_brick'
   | 'facade_wall_siding'
@@ -584,6 +588,15 @@ export const FACADE_DEFS: Record<FacadeId, FacadeDef> = {
     color: true,
     draw(ctx, W, H) {
       photo(ctx, 'pileAggregate', W, H);
+    },
+  },
+  facade_cast_pole: {
+    // No building wears it: a spun-concrete power pole, once round (1.2 m) x 2.4 m of its height.
+    name: 'Landmark: concrete power pole (scan only)',
+    size: [512, 512],
+    color: true,
+    draw(ctx, W, H) {
+      photo(ctx, 'castPole', W, H);
     },
   },
 };

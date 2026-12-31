@@ -58,6 +58,55 @@ test('the road network comes out of a worker as the page would have made it', as
   });
 });
 
+test('the heights kept while the roads are built are the ones asked for', async () => {
+  const world = new World(await loadMapDef('vodno'));
+  const field = world.gen.netField!;
+  const { ways } = world.gen.net!;
+  const rng = new Rng(3);
+  const at = Array.from({ length: 4000 }, () => {
+    const { x, z, n } = ways[Math.floor(rng.next() * ways.length)].al;
+    const i = Math.floor(rng.next() * n);
+    return [
+      x[i] + Math.round((rng.next() - 0.5) * 40),
+      z[i] + Math.round((rng.next() - 0.5) * 40),
+    ];
+  });
+  const heights = () =>
+    at.map(([x, z]) => [
+      field.ground(x, z),
+      field.meshSink(x, z),
+      world.analytic.height(x, z),
+    ]);
+  const own = heights();
+  world.analytic.remember(true);
+  expect(heights()).toEqual(own);
+  expect(heights()).toEqual(own);
+  world.analytic.remember(false);
+  expect(heights()).toEqual(own);
+});
+
+test('a road that moved is found where it lies now, as if every road had been laid again', async () => {
+  const net = new World(await loadMapDef('vodno')).gen.net!;
+  const inner = net as unknown as {
+    lineRuns?: unknown;
+    lineMoved(w: unknown): void;
+  };
+  const w = net.ways.reduce((a, b) => (b.al.n > a.al.n ? b : a));
+  const near = () =>
+    Array.from({ length: 400 }, (_, k) => {
+      const i = Math.floor((k / 400) * w.al.n);
+      return [
+        ...net.nearLines(w.al.x[i] + (k % 7) - 3, w.al.z[i], 20, new Map()),
+      ];
+    });
+  near();
+  w.al.x = w.al.x.map((x) => x + 6);
+  inner.lineMoved(w);
+  const moved = near();
+  inner.lineRuns = undefined;
+  expect(moved).toEqual(near());
+});
+
 test('the ground beside a worn edge is the same with the edges a worker laid', async () => {
   const map = await loadMapDef('galichica');
   const [there, here] = [new World(map), new World(map)];

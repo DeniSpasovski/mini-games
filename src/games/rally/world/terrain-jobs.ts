@@ -4,6 +4,11 @@ import type { PackedObjects } from './gen-cache';
 import type { HeightArrays } from './heightfield';
 import type { PlantBox } from './plant-samples';
 import type { SkyTileJob } from './sky-bake';
+import type {
+  TerrainLight,
+  TerrainLightJob,
+  TerrainLightTexels,
+} from './terrain-light';
 import type { ChunkMesh } from './v2/chunk-meshes';
 import type { NetGeometry, PackedGeometry } from './v2/net-geometry';
 
@@ -46,6 +51,8 @@ export type TerrainJob = { id: number; scope: TerrainScope } & (
       closed?: boolean;
     }
   | ({ kind: 'sky' } & SkyTileJob)
+  /** The next slice of the hill shadows and valley light (world/terrain-light.ts). */
+  | ({ kind: 'light' } & TerrainLightJob)
 );
 
 export interface TerrainAnswer {
@@ -58,6 +65,8 @@ export interface TerrainAnswer {
   tile?: { pos: Float32Array; nor: Float32Array; spl: Uint8Array };
   /** A tile of sky probes (world/sky-bake.ts). */
   sky?: Float32Array;
+  /** The whole terrain light, with its last slice. */
+  light?: TerrainLightTexels;
   /** A GPU grass tile (world/gpu-grass-field.ts). */
   grass?: Float32Array;
   /** What grows, 4 bytes a texel (world/plant-samples.ts). */
@@ -95,7 +104,11 @@ export const LANE = {
   ground: 1,
   /** Ground asked for long before it is needed (`TerrainRenderer.request`). */
   early: 2,
+  /** Nothing waits for it. */
+  idle: 3,
 } as const;
+/** A slice of the terrain light not back after this long (ms): the worker is gone, or never idle. */
+const LIGHT_WAIT_MS = 20_000;
 interface Waiting {
   job: object;
   lane: number;
@@ -209,4 +222,33 @@ export class TerrainJobs {
   sky(job: SkyTileJob, done: (r: TerrainAnswer | null) => void): boolean {
     return this.send({ kind: 'sky', ...job }, done);
   }
+
+  /** When the slice the worker has now was asked for (ms), 0 = none. */
+  private lit = 0;
+  /**
+   * Every frame until `light` is baked: asks for its next slice once the last one is in. False without a worker, or with
+   * one gone silent: the page bakes it.
+   */
+  light(light: TerrainLight): boolean {
+    if (this.unlit) return false;
+    const now = performance.now();
+    if (this.lit) {
+      this.unlit = now - this.lit > LIGHT_WAIT_MS;
+      return !this.unlit;
+    }
+    this.lit = now;
+    const sent = this.send(
+      { kind: 'light', ...light.job },
+      (r) => {
+        this.lit = 0;
+        if (r?.light && !light.done) light.take(r.light);
+        else if (!r) this.unlit = true;
+      },
+      LANE.idle,
+    );
+    this.unlit ||= !sent;
+    return !this.unlit;
+  }
+  /** The worker could not bake it. */
+  private unlit = false;
 }

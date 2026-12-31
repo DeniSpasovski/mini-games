@@ -6,6 +6,8 @@ export interface QualitySettings {
   name: QualityName;
   /** Cap for devicePixelRatio. */
   maxPixelRatio: number;
+  /** Render scale Auto goes no lower than this share of it (0.5 if left out). */
+  minAutoScale?: number;
   antialias: boolean;
   shadowMapSize: number;
   /** Half-size of the shadow camera box around the focus point (m). */
@@ -123,6 +125,9 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
   },
 };
 
+/** The least a phone or tablet is drawn at: its screen has 2.5 to 3 pixels a point, so one alone is a blur (render scale Auto goes down from here, to about one). */
+const PHONE_PIXEL_RATIO = 1.5;
+
 /** A phone or tablet (as in the other games' renderers): a finger is its main pointer. */
 export const onPhone = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -204,7 +209,16 @@ export function loadQuality(): QualitySettings {
   if (!name) name = readKey(KEY) ?? (phone ? null : readKey(AUTO_KEY));
   if (!name || !Object.prototype.hasOwnProperty.call(QUALITY, name))
     name = phone ? 'low' : 'medium';
-  return QUALITY[name];
+  if (!phone) return QUALITY[name];
+  const maxPixelRatio = Math.max(
+    QUALITY[name].maxPixelRatio,
+    PHONE_PIXEL_RATIO,
+  );
+  return {
+    ...QUALITY[name],
+    maxPixelRatio,
+    minAutoScale: Math.min(1, 1 / Math.min(devicePixelRatio, maxPixelRatio)),
+  };
 }
 
 export function saveQuality(name: QualityName): void {

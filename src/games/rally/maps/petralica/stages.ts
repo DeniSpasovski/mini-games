@@ -46,6 +46,7 @@ export const petralicaStages: StageDef[] = [
     closures: { asset: 'road_barrier', length: 2.2, setback: 4 },
     // Small fan groups (tape, spectators, flags) inside the tight corners.
     cornerFans: {},
-    servicePark: START_CONTROL_ONLY,
+    // (the market stands where the timekeepers' tent would)
+    servicePark: { ...START_CONTROL_ONLY, controlTent: [-23.4, 6.5] },
   },
 ];
