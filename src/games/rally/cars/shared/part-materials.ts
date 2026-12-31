@@ -111,6 +111,7 @@ export type PartName =
   | 'redrubber'
   | 'interior'
   | 'interiorgrey'
+  | 'leather'
   | 'cage'
   | 'cagedark'
   | 'cabin'
@@ -2936,6 +2937,8 @@ const BUILDERS: Record<PartName, () => Material> = {
   /** The same cockpit in a lighter grey-beige (Fiat 126p): the seats and floor read through tinted glass. */
   interiorgrey: () =>
     new MeshStandardMaterial({ color: 0x7a766d, roughness: 0.9 }),
+  /** Tan leather of an imported cockpit (Rimac Nevera: seats, wheel, door cards), the source texture's flat colour. */
+  leather: () => new MeshStandardMaterial({ color: 0x9a4e2c, roughness: 0.75 }),
   /** Every plain finish of a code-built cabin in one material, picked by UV (cabin-swatches.ts). */
   cabin: () => {
     const strip = (color: boolean) => {
