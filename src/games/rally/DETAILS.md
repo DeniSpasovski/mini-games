@@ -1355,9 +1355,9 @@ Both scripts share a headless browser that stays open (`scripts/rally/browser.mj
 | `jackie/parkway.jpg`           | jackie           | ford_gt3        | 2700 m   | summer 08:00  | Parkway bend, median Jersey and stone walls                              |
 | `jackie/night.jpg`             | jackie           | ford_gt3        | 2700 m   | summer 01:00  | The parkway at night, street lamps lit                                   |
 | `jackie/kew-gardens.jpg`       | jackie           | ford_gt3        | 6900 m   | summer 08:00  | Kew Gardens, Union Tpke lanes beside the parkway                         |
-| `petralica/valley-road.jpg`    | petralica        | skoda_rally     | 1900 m   | summer 16:30  | Tarmac valley road, open fields, farms in the distance                   |
-| `petralica/mountain-climb.jpg` | petralica        | skoda_rally     | 5500 m   | summer 16:30  | Gravel climb, forested hill ahead                                        |
-| `petralica/night.jpg`          | petralica        | skoda_rally     | 5600 m   | summer 01:00  | The gravel at night, headlights on                                       |
+| `petralica/valley-road.jpg`    | petralica        | subie_22b       | 1900 m   | summer 16:30  | Tarmac valley road, open fields, farms in the distance                   |
+| `petralica/mountain-climb.jpg` | petralica        | zastava_rally   | 5500 m   | summer 16:30  | Gravel climb, forested hill ahead                                        |
+| `petralica/night.jpg`          | petralica        | yugo_rally      | 5600 m   | summer 01:00  | The gravel at night, headlights on                                       |
 | `rattler/ledge-climb.jpg`      | rattler          | subie_wrx_sti   | 300 m    | summer 15:30  | The climb on the ledge, hardwoods and birch                              |
 | `rattler/mine-meadow.jpg`      | rattler          | subie_wrx_sti   | 1880 m   | summer 15:30  | Old mine meadows on the plateau                                          |
 | `rattler/finish-meadow.jpg`    | rattler          | subie_wrx_sti   | 5480 m   | summer 15:30  | Wet meadow before the finish, white pines over it                        |
