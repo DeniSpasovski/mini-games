@@ -1,4 +1,5 @@
 import { Matrix4, Vector3 } from 'three';
+import { canopyOf } from '../../world/aerial-trees';
 import type { World } from '../../world/world';
 import { around, rayBox, type Thing, thingsIn } from './things';
 
@@ -105,4 +106,39 @@ export function pick(
       };
   }
   return { thing, ground: ray.o.clone().addScaledVector(ray.d, land) };
+}
+
+/**
+ * The first tree whose crown the ray goes through within `far` m. A tree's box is its trunk, so a pin on leaves would
+ * name only what stands behind them; a crown is loose, so both are worth naming.
+ */
+export function crownOn(
+  things: readonly Thing[],
+  { o, d }: Ray,
+  far: number,
+): Hit | undefined {
+  let best: Hit | undefined;
+  for (const t of things) {
+    if (t.group !== 'tree' || !t.instance) continue;
+    const c = canopyOf(t.instance.asset, t.instance.variant);
+    const k = t.instance.scale;
+    const [r, ry] = [c.radius * k, c.ry * k];
+    // (an ellipsoid round the crown's middle, squeezed to a unit ball)
+    const p = [
+      (o.x - t.x) / r,
+      (o.y - t.instance.y - c.height * k) / ry,
+      (o.z - t.z) / r,
+    ];
+    const v = [d.x / r, d.y / ry, d.z / r];
+    const a = v[0] ** 2 + v[1] ** 2 + v[2] ** 2;
+    const b = p[0] * v[0] + p[1] * v[1] + p[2] * v[2];
+    const e = p[0] ** 2 + p[1] ** 2 + p[2] ** 2 - 1;
+    const q = b * b - a * e;
+    if (q < 0) continue;
+    const dist = (-b - Math.sqrt(q)) / a;
+    // (standing in it, it is round the camera, not under the pin)
+    if (dist <= 0 || dist > far || (best && dist >= best.dist)) continue;
+    best = { dist, point: o.clone().addScaledVector(d, dist), thing: t };
+  }
+  return best;
 }

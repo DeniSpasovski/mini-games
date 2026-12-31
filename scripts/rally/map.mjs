@@ -21,8 +21,9 @@ const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../..',
 );
-const out = path.join(root, '.verify/map-tool');
-rmSync(out, { recursive: true, force: true });
+// (one folder a run: two at once do not take each other's code away)
+const out = path.join(root, '.verify/map-tool', String(process.pid));
+process.on('exit', () => rmSync(out, { recursive: true, force: true }));
 const rsbuild = await createRsbuild({
   cwd: root,
   config: {
@@ -56,13 +57,19 @@ const run = spawnSync(
     path.join(out, 'cli.js'),
     ...process.argv.slice(2),
   ],
-  { stdio: 'inherit', cwd: root },
+  {
+    stdio: 'inherit',
+    cwd: root,
+    // (a path on the command line is the caller's)
+    env: { ...process.env, MAP_TOOL_FROM: process.cwd() },
+  },
 );
 // The plan is drawn as SVG; a PNG of it for the thread.
 const args = process.argv.slice(2);
 if (run.status === 0 && args[0] === 'plan') {
   const i = args.indexOf('--out');
-  const png = path.resolve(root, i < 0 ? '.verify/plan.png' : args[i + 1]);
+  const png =
+    i < 0 ? path.join(root, '.verify/plan.png') : path.resolve(args[i + 1]);
   const svg = png.replace(/\.\w+$/, '.svg');
   if (existsSync(svg) && png !== svg) {
     const [, width, height] = readFileSync(svg, 'utf8').match(
@@ -77,7 +84,7 @@ if (run.status === 0 && args[0] === 'plan') {
     await page.goto(pathToFileURL(svg).href);
     await page.screenshot({ path: png });
     await browser.close();
-    console.log(path.relative(root, png));
+    console.log(path.relative(process.cwd(), png));
   }
 }
 process.exit(run.status ?? 1);

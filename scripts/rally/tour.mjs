@@ -123,6 +123,8 @@ const columns = {
 };
 const k = (n) => `${Math.round(n / 1000)}k`;
 const results = JSON.parse(readFileSync(report, 'utf8'));
+// The heaviest models of the stretch, each at the view where it weighs most.
+const heavy = new Map();
 const table = [
   `| view | calls | triangles | road + hand-built | ${Object.values(columns).join(' | ')} |`,
   `|${' --- |'.repeat(4 + Object.keys(columns).length)}`,
@@ -132,7 +134,15 @@ for (const v of views) {
   if (!r?.probe) continue;
   const by = new Map();
   for (const a of r.probe.assets) {
-    const g = groups[a.name.replace(/(#all)? lod\d.*$/, '')] ?? 'prop';
+    const name = a.name.replace(/(#all)? lod\d.*$/, '');
+    const h = heavy.get(name) ?? { draws: 0, triangles: 0, along: v.along };
+    if (a.triangles > h.triangles)
+      Object.assign(h, { triangles: a.triangles, along: v.along });
+    h.draws = Math.max(h.draws, a.draws);
+    if (name) heavy.set(name, h);
+    // (the rest: tree crowns, the far shadow's stand-ins)
+    const g = groups[name];
+    if (!g) continue;
     const e = by.get(g) ?? { draws: 0, triangles: 0 };
     e.draws += a.draws;
     e.triangles += a.triangles;
@@ -147,6 +157,15 @@ for (const v of views) {
       .join(' | ')} |`,
   );
 }
-const cost = `Draw calls / triangles a view. "calls" and "triangles" are the whole frame (shadows included); the kinds are what\nstands in the view, without shadows.\n\n${table.join('\n')}\n`;
+const cost = `Draw calls / triangles a view. "calls" and "triangles" are the whole frame (shadows included); the kinds are what is\ndrawn there without shadows (props, cars and people a little outside the view too).\n\n${table.join('\n')}\n\nHeaviest models (one detail level of it, where it weighs most):\n\n${[
+  ...heavy,
+]
+  .sort((a, b) => b[1].triangles - a[1].triangles)
+  .slice(0, 12)
+  .map(
+    ([name, h]) =>
+      `- ${name}: ${k(h.triangles)} triangles at ${Math.round(h.along)} m, at most ${h.draws} calls`,
+  )
+  .join('\n')}\n`;
 writeFileSync(path.join(out, 'cost.md'), cost);
 console.log(`\n${cost}`);

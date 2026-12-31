@@ -10,8 +10,8 @@ import { mapInSeason } from '../../maps/shared/season-map';
 import { seasonParam } from '../../season';
 import { World } from '../../world/world';
 import { BUILDERS } from '../../assets/library';
-import { describeIssue, placementIssues } from './checks';
-import { pick, pinRay, thingsAlong, type Pins, type Ray } from './pin';
+import { BESIDE, describeIssue, placementIssues } from './checks';
+import { crownOn, pick, pinRay, thingsAlong, type Pins, type Ray } from './pin';
 import { planSvg } from './plan';
 import { drawLandmarks, kitHit, sourceOf, trace } from './origins';
 import {
@@ -36,6 +36,10 @@ const num = (name: string): number | undefined => {
   const v = opt(name);
   return v === undefined ? undefined : Number(v);
 };
+
+/** A path given on the command line, from the folder the command was run in. */
+const given = (p: string): string =>
+  path.resolve(process.env.MAP_TOOL_FROM ?? '.', p);
 
 /** A PNG data URL of 8-bit RGB. */
 function png(w: number, h: number, rgb: Uint8Array): string {
@@ -78,13 +82,13 @@ async function worldOf(id: string, shown?: string): Promise<World> {
 
 const HELP = `node scripts/rally/map.mjs <command>
   check --stage <id> [--from m] [--to m] [--type "open fence end"]     badly placed things
-  photos --stage <id> [--list file]                                  kept photos as game views (photo.mjs)
   plan  --stage <id> [--from m] [--to m] [--margin m] [--issues]       top-down drawing, .verify/plan.png
         [--out file.png] [--photo north-up.jpg --box x0,x1,z0,z1]
   near  --stage <id> --along m [--side left|right] [--radius m]        what stands there and what places it
   pin   <picture> <x%> <y%>                                           what is under a pin (reads <picture>.pins.json)
   pin   --stage <id> --ray ox,oy,oz,dx,dy,dz                          what a map viewer note points at
-  --season spring|summer|autumn                                       default: the stage's own`;
+  --season spring|summer|autumn                                       default: the stage's own
+  (views, photos: what tour.mjs and photo.mjs ask for, as JSON)`;
 
 /** "vodno 1234 m, 6 m left". */
 function placeOf(world: World, p: Vector3): string {
@@ -105,19 +109,28 @@ function pinCommand(world: World, rays: Ray[]): void {
     const lines: string[] = [];
     const t = hit.thing;
     const d = kitHit(ray, land + 0.6);
+    const leaves = crownOn(
+      things,
+      ray,
+      Math.min(land, t?.dist ?? land, d?.dist ?? land),
+    );
+    if (leaves) lines.push(`the leaves of ${describeThing(leaves.thing!)}`);
     if (t && (!d || t.dist <= d.dist + 0.5))
       lines.push(describeThing(t.thing!));
     if (d && (!t || d.dist < t.dist + 0.5))
       lines.push(`${placeOf(world, d.point)}: hand-built surface (${d.src})`);
-    if (!lines.length && n === 0)
+    if (!t && !d && n === 0)
       lines.push(
         `${placeOf(world, hit.ground)}: the ground (x ${hit.ground.x.toFixed(1)}, z ${hit.ground.z.toFixed(1)})`,
       );
-    for (const line of lines)
-      if (!seen.has(line)) {
-        seen.add(line);
+    for (const line of lines) {
+      // (the same thing a few cm on is the same answer)
+      const what = line.slice(line.indexOf(': '));
+      if (!seen.has(what)) {
+        seen.add(what);
         console.log(`${n === 0 ? 'under the pin ' : 'close by      '}${line}`);
       }
+    }
   });
 }
 
@@ -145,13 +158,13 @@ async function photoViews(
   world: World,
   stageId: string,
   from: number,
-  to: number,
-  asked?: number,
+  to?: number,
 ) {
   const map = await loadMap(getStage(stageId).map);
-  const list = path.resolve(
-    opt('list') ?? `sources/maps/${map.id}/photos.json`,
-  );
+  const asked = opt('list');
+  const list = asked
+    ? given(asked)
+    : path.resolve(`sources/maps/${map.id}/photos.json`);
   const photos = existsSync(list)
     ? (JSON.parse(readFileSync(list, 'utf8')) as Photo[])
     : [];
@@ -177,7 +190,10 @@ async function photoViews(
       [dx, dz] = k ? [k * s.tz, -k * s.tx] : [s.tx, s.tz];
     }
     const along = where(x, z)?.along;
-    if (along !== undefined && (along < from || (asked && along > to)))
+    if (
+      along !== undefined &&
+      (along < from || (to !== undefined && along > to))
+    )
       continue;
     const height = p.height ?? 2.2;
     const lx = x + dx * 20;
@@ -245,7 +261,9 @@ async function main(): Promise<void> {
   const rays: Ray[] = [];
   if (command === 'pin' && !opt('ray')) {
     const [picture, x, y] = argv.slice(1);
-    const file = picture?.endsWith('.json') ? picture : `${picture}.pins.json`;
+    const file = given(
+      picture?.endsWith('.json') ? picture : `${picture}.pins.json`,
+    );
     if (!picture || !existsSync(file))
       throw new Error(`pin: no cameras kept for this picture (${file})`);
     pins = JSON.parse(readFileSync(file, 'utf8')) as Pins;
@@ -272,18 +290,18 @@ async function main(): Promise<void> {
   const from = num('from') ?? 0;
   const to = num('to') ?? world.stageRoad.length;
   if (command === 'pin') {
-    const given = opt('ray')?.split(',').map(Number);
-    if (given)
+    const ray = opt('ray')?.split(',').map(Number);
+    if (ray)
       rays.push({
-        o: new Vector3(given[0], given[1], given[2]),
-        d: new Vector3(given[3], given[4], given[5]).normalize(),
+        o: new Vector3(ray[0], ray[1], ray[2]),
+        d: new Vector3(ray[3], ray[4], ray[5]).normalize(),
       });
     pinCommand(world, rays);
   } else if (command === 'check' || command === 'plan') {
     const margin = num('margin') ?? (command === 'plan' ? 35 : 45);
     const things = thingsIn(
       world,
-      stageAreas(world, from, to, margin),
+      stageAreas(world, from - BESIDE, to + BESIDE, margin + BESIDE),
       sourceOf,
     );
     const only = opt('type');
@@ -291,8 +309,10 @@ async function main(): Promise<void> {
       (i) => i.along! >= from && i.along! <= to && (!only || i.type === only),
     );
     if (command === 'plan') {
-      const out = path.resolve(opt('out') ?? '.verify/plan.png');
-      const photo = opt('photo');
+      const out = opt('out')
+        ? given(opt('out')!)
+        : path.resolve('.verify/plan.png');
+      const photo = opt('photo') && given(opt('photo')!);
       const box = opt('box')?.split(',').map(Number);
       const shown = argv.includes('--issues') ? issues : [];
       const plan = planSvg(world, things, shown, {
@@ -317,11 +337,11 @@ async function main(): Promise<void> {
     const byType = new Map<string, number>();
     for (const i of issues) byType.set(i.type, (byType.get(i.type) ?? 0) + 1);
     console.log(
-      `\n${issues.length} to look at in ${things.length} things, ${from.toFixed(0)}-${to.toFixed(0)} m: ${[...byType].map(([k, n]) => `${k} ${n}`).join(', ')} (${((Date.now() - t0) / 1000).toFixed(1)} s)`,
+      `\n${issues.length} to look at, ${from.toFixed(0)}-${to.toFixed(0)} m: ${[...byType].map(([k, n]) => `${k} ${n}`).join(', ')} (${((Date.now() - t0) / 1000).toFixed(1)} s)`,
     );
   } else if (command === 'photos') {
     console.log(
-      JSON.stringify(await photoViews(world, stageId, from, to, num('to'))),
+      JSON.stringify(await photoViews(world, stageId, from, num('to'))),
     );
   } else if (command === 'views') {
     console.log(JSON.stringify(tourViews(world, from, to)));

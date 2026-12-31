@@ -11,8 +11,8 @@ import {
   type Ray,
 } from 'three';
 import type { PanelSection } from '../../../shared/debug-panel';
-import { describeIssue, placementIssues } from '../tools/map/checks';
-import { pick, thingsAlong } from '../tools/map/pin';
+import { BESIDE, describeIssue, placementIssues } from '../tools/map/checks';
+import { crownOn, pick, thingsAlong } from '../tools/map/pin';
 import { alongOf, around, thingsIn, type Thing } from '../tools/map/things';
 import type { World } from '../world/world';
 
@@ -103,15 +103,18 @@ export class MapNotes {
     const place = w
       ? `${w.along.toFixed(0)} m, ${Math.abs(w.off).toFixed(1)} m ${w.off >= 0 ? 'left' : 'right'}`
       : `x ${at.x.toFixed(0)}, z ${at.z.toFixed(0)}`;
+    const leaves = crownOn(things, r, r.o.distanceTo(at))?.thing;
     const thing = hit.thing?.thing;
     this.current = {
-      what: `${place}: ${thing?.name ?? 'the ground or a hand-built part'}`,
+      what:
+        `${place}: ${thing?.name ?? 'the ground or a hand-built part'}` +
+        (leaves ? ` (through the leaves of ${leaves.name})` : ''),
       ray: [r.o.x, r.o.y, r.o.z, r.d.x, r.d.y, r.d.z]
         .map((n, i) => n.toFixed(i < 3 ? 2 : 4))
         .join(','),
     };
     this.picked.textContent = this.current.what;
-    this.outline(thing);
+    this.outline(thing ?? leaves);
   }
 
   private outline(t: Thing | undefined): void {
@@ -190,11 +193,13 @@ export class MapNotes {
   private check(): void {
     this.clearMarks();
     const { x, z } = this.o.target();
-    const things = thingsIn(this.o.world, [around(x, z, REACH)]);
-    const issues = placementIssues(this.o.world, things);
+    const things = thingsIn(this.o.world, [around(x, z, REACH + BESIDE)]);
+    const issues = placementIssues(this.o.world, things).filter(
+      (i) => Math.max(Math.abs(i.x - x), Math.abs(i.z - z)) <= REACH,
+    );
     const red = new MeshBasicMaterial({ color: 0xff1744 });
     const head = document.createElement('div');
-    head.textContent = `${issues.length} to look at within ${REACH} m (${things.length} things)`;
+    head.textContent = `${issues.length} to look at within ${REACH} m`;
     this.found.append(head);
     for (const i of issues) {
       const post = new Mesh(new CylinderGeometry(0.12, 0.12, 6, 6), red);

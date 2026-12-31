@@ -3,7 +3,7 @@ import { Bucket, Frame } from '../../maps/ajvatovci/start-row/build/kit';
 
 /**
  * Map tool only (node, source maps on): which line of source made each thing. While `trace()` runs, every instance or
- * collider pushed on a list and every triangle of the hand-built landmarks' kit keeps the stack that made it. Nothing in
+ * collider put on a list (`push`, `map`) and every triangle of the hand-built landmarks' kit keeps the stack that made it. Nothing in
  * the game is changed for it: the array and the kit are wrapped for the run.
  */
 
@@ -13,14 +13,23 @@ const made = new WeakMap<object, string>();
 const HELPERS =
   /tools\/map\/|start-row\/build\/kit\.ts|hilltop\/build\/shapes\.ts/;
 
-/** "maps/petralica/properties/index.ts:88 < world/world.ts:612": the two lines nearest the make, helpers left out. */
+/**
+ * "maps/petralica/valley/index.ts:261 < maps/petralica/valley/index.ts:348": the two lines nearest the make, helpers left
+ * out, and where both are in a shared builder also the map's line that used it.
+ */
 function lineOf(stack: string): string {
   const lines: string[] = [];
+  const file = (line: string) => line.split(':')[0];
   for (const m of stack.matchAll(/src\/games\/rally\/([\w./-]+\.ts):(\d+)/g)) {
     if (HELPERS.test(m[1])) continue;
     const line = `${m[1]}:${m[2]}`;
-    if (lines[lines.length - 1] !== line) lines.push(line);
-    if (lines.length === 2) break;
+    if (lines[lines.length - 1] === line) continue;
+    if (lines.length < 2) lines.push(line);
+    else if (file(lines[0]) !== file(lines[1])) break;
+    else if (m[1] !== file(lines[0])) {
+      if (m[1].startsWith('maps/')) lines.push(line);
+      break;
+    }
   }
   return lines.join(' < ');
 }
@@ -47,22 +56,34 @@ export function trace(): void {
   tracing = true;
   Error.stackTraceLimit = 40;
   const push = Array.prototype.push;
+  const map = Array.prototype.map;
   let inside = false;
+  const mark = (items: unknown[]) => {
+    if (inside) return;
+    inside = true;
+    for (const o of items)
+      if (
+        o !== null &&
+        typeof o === 'object' &&
+        ('asset' in o || 'kind' in o) &&
+        'x' in o &&
+        !made.has(o)
+      )
+        made.set(o, here());
+    inside = false;
+  };
   Array.prototype.push = function (this: unknown[], ...items: unknown[]) {
-    if (!inside) {
-      inside = true;
-      for (const o of items)
-        if (
-          o !== null &&
-          typeof o === 'object' &&
-          ('asset' in o || 'kind' in o) &&
-          'x' in o &&
-          !made.has(o)
-        )
-          made.set(o, here());
-      inside = false;
-    }
+    mark(items);
     return push.apply(this, items);
+  };
+  Array.prototype.map = function <U>(
+    this: unknown[],
+    fn: (v: unknown, i: number, a: unknown[]) => U,
+    self?: unknown,
+  ): U[] {
+    const out = map.call(this, fn, self) as U[];
+    mark(out);
+    return out;
   };
 
   // The kit: the stack of the outermost drawing call, for every vertex written inside it.

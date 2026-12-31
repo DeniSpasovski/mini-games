@@ -42,7 +42,7 @@ export interface Thing extends Box {
   group: Group;
   /** The asset id, `building #12`, or the landmark its solid belongs to. */
   name: string;
-  /** What put it there: `map`, `stage`, `scatter`, `landmark <id>`. */
+  /** What put it there: `map`, `placed`, `scatter`, `landmark <id>`. */
   from: string;
   /** The line of source that made it (map tool only, origins.ts). */
   src?: string;
@@ -175,11 +175,22 @@ export const boxOfCollider = (c: StaticCollider): Box => ({
   top: c.y + c.h,
 });
 
-/** Where (x, z) is along the stage road: the nearest of its samples within `reach` m. */
-export function alongOf(
-  world: World,
-  reach = 60,
-): (x: number, z: number) => { along: number; off: number } | undefined {
+type Along = (
+  x: number,
+  z: number,
+) => { along: number; off: number } | undefined;
+const alongs = new WeakMap<World, Map<number, Along>>();
+
+/** Where (x, z) is along the stage road: the nearest point of it within `reach` m. */
+export function alongOf(world: World, reach = 60): Along {
+  let known = alongs.get(world);
+  if (!known) alongs.set(world, (known = new Map()));
+  let along = known.get(reach);
+  if (!along) known.set(reach, (along = makeAlong(world, reach)));
+  return along;
+}
+
+function makeAlong(world: World, reach: number): Along {
   const cells = new Map<string, number[]>();
   const road = world.stageRoad;
   for (let d = 0; d <= road.length; d += 2) {
@@ -205,10 +216,32 @@ export function alongOf(
           }
         }
     if (best < 0) return undefined;
+    // (from the sample to the point of the road beside it)
     const s = road.at(best);
-    const off = (x - s.x) * s.tz - (z - s.z) * s.tx;
-    return { along: best, off };
+    const ahead = (x - s.x) * s.tx + (z - s.z) * s.tz;
+    return {
+      along: Math.min(
+        road.length,
+        Math.max(0, best + Math.max(-1, Math.min(1, ahead))),
+      ),
+      off: (x - s.x) * s.tz - (z - s.z) * s.tx,
+    };
   };
+}
+
+const planted = new WeakMap<World, Map<string, string>>();
+const spot = (i: ScatterInstance) =>
+  `${i.asset}|${i.x.toFixed(2)}|${i.z.toFixed(2)}`;
+
+/** The landmark that places an instance (its parked cars, trees, posts), if one does. */
+function landmarkOf(world: World, i: ScatterInstance): string | undefined {
+  let by = planted.get(world);
+  if (!by) {
+    planted.set(world, (by = new Map()));
+    for (const l of world.landmarks)
+      for (const p of l.instances(world.analytic)) by.set(spot(p), l.id);
+  }
+  return by.get(spot(i));
 }
 
 export interface Area {
@@ -303,11 +336,12 @@ export function thingsIn(
     for (const i of world.scatter.chunk(cx, cz).instances) {
       // (a box building's windows and door are parts of it)
       if (!inArea(i.x, i.z) || /^house_(windows|door)$/.test(i.asset)) continue;
+      const own = fixed.has(i) ? landmarkOf(world, i) : undefined;
       add(
         boxOfInstance(i),
         groupOfAsset(i.asset, !!i.tree),
         i.asset,
-        fixed.has(i) ? 'placed' : 'scatter',
+        own ? `landmark ${own}` : fixed.has(i) ? 'placed' : 'scatter',
         i,
         i,
       );
@@ -382,11 +416,19 @@ export function rayBox(o: Vector3, d: Vector3, b: Box): number | undefined {
   return near;
 }
 
+/** What put it there: its landmark, and the line of source where that is known. */
+export const placedBy = (t: Thing): string =>
+  !t.src
+    ? t.from
+    : t.from.startsWith('landmark')
+      ? `${t.from}, ${t.src}`
+      : t.src;
+
 /** "vodno 1234 m, 6.2 m left: street_car (placed)" */
 export function describeThing(t: Thing): string {
   const at =
     t.along === undefined
       ? `x ${t.x.toFixed(1)}, z ${t.z.toFixed(1)}`
       : `${t.along.toFixed(0)} m, ${Math.abs(t.off!).toFixed(1)} m ${t.off! >= 0 ? 'left' : 'right'}`;
-  return `${at}: ${t.name} (${t.src ?? t.from})`;
+  return `${at}: ${t.name} (${placedBy(t)})`;
 }

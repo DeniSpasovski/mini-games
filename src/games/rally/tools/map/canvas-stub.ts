@@ -28,7 +28,13 @@ const element = () => ({
   addEventListener: () => {},
   removeEventListener: () => {},
 });
-const g = globalThis as { document?: unknown; createImageBitmap?: unknown };
+const g = globalThis as {
+  document?: unknown;
+  createImageBitmap?: unknown;
+  location?: unknown;
+};
+// (the quality preset and the test switches are read from the page's address)
+g.location ??= new URL('http://localhost/');
 g.document ??= {
   createElement: element,
   createElementNS: element,

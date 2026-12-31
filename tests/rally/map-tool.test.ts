@@ -5,7 +5,7 @@ import type { GroundSample } from '../../src/games/rally/physics/types';
 import type { ScatterInstance } from '../../src/games/rally/world/scatter';
 import type { World } from '../../src/games/rally/world/world';
 import { placementIssues } from '../../src/games/rally/tools/map/checks';
-import { pick, pinRay } from '../../src/games/rally/tools/map/pin';
+import { crownOn, pick, pinRay } from '../../src/games/rally/tools/map/pin';
 import {
   distanceTo,
   rayBox,
@@ -146,5 +146,30 @@ describe('map tool: pins', () => {
     const { ray } = pinRay(pins, 0.25, 0.5)!;
     const fence = thing({});
     expect(pick(flatWorld(), [fence], ray).thing?.thing).toBe(fence);
+  });
+
+  it('names the tree whose leaves are in the way', () => {
+    const ray = { o: new Vector3(50, 5, 20), d: new Vector3(0, 0, -1) };
+    const oak = (y: number) =>
+      thing({
+        group: 'tree',
+        name: 'oak_tree',
+        z: 0,
+        instance: {
+          asset: 'oak_tree',
+          variant: 0,
+          x: 50,
+          y,
+          z: 0,
+          rotY: 0,
+          tiltX: 0,
+          tiltZ: 0,
+          scale: 1,
+        } as ScatterInstance,
+      });
+    expect(crownOn([oak(0)], ray, 100)?.thing?.name).toBe('oak_tree');
+    // (behind what the pin is on, or far under the ray)
+    expect(crownOn([oak(0)], ray, 5)).toBeUndefined();
+    expect(crownOn([oak(-60)], ray, 100)).toBeUndefined();
   });
 });

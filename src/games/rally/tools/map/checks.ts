@@ -2,7 +2,14 @@ import { Vector3 } from 'three';
 import { SURFACES } from '../../physics/surfaces';
 import type { GroundSample } from '../../physics/types';
 import type { World } from '../../world/world';
-import { alongOf, baseCorners, distanceTo, type Thing } from './things';
+import { laidGround } from './laid';
+import {
+  alongOf,
+  baseCorners,
+  distanceTo,
+  placedBy,
+  type Thing,
+} from './things';
 
 /**
  * Placement checks over `things.ts`: what a player would see standing wrong. Something on wheels or a prop in the air or
@@ -42,6 +49,12 @@ const sample: GroundSample = {
   normal: new Vector3(),
   surface: SURFACES.grass,
 };
+
+/**
+ * Give `placementIssues` the things this much further out than the finds you keep (m): at the edge of the list a fence
+ * would end in the open only because its neighbour is not on it.
+ */
+export const BESIDE = 15;
 
 /** Cells of the things, to find neighbours. */
 function near(things: readonly Thing[], cell = 8) {
@@ -169,7 +182,7 @@ export function placementIssues(world: World, things: Thing[]): Issue[] {
       if (world.gen.cropAt(t.x, t.z) === undefined) {
         world.heightfield.splatAt(t.x, t.z, splat);
         // ([grass, dirt, rock, gravel]; a dug bed is marked with more than 1 in all)
-        if (splat[0] > 0.7)
+        if (splat[0] > 0.7 && !laidGround(world)(t.x, t.z))
           issue(
             'crop on grass',
             t,
@@ -238,14 +251,14 @@ export function placementIssues(world: World, things: Thing[]): Issue[] {
   }
 
   // --- overlaps ----------------------------------------------------------------------------------
-  const solid = new Set(['vehicle', 'prop', 'crop', 'fence', 'building']);
+  const solid = new Set(['vehicle', 'prop', 'fence', 'building', 'solid']);
   const order = new Map(things.map((t, n) => [t, n]));
   const seen = new Set<string>();
   things.forEach((a, n) => {
     if (a.group !== 'vehicle' && a.group !== 'prop' && a.group !== 'crop')
       return;
     for (const b of at(a.x, a.z, Math.hypot(a.hx, a.hz))) {
-      if (b === a || !solid.has(b.group) || b.group === 'crop') continue;
+      if (b === a || !solid.has(b.group)) continue;
       if (a.group === 'crop' && b.group === 'prop') continue;
       const m = order.get(b)!;
       const k = n < m ? `${n}:${m}` : `${m}:${n}`;
@@ -266,6 +279,9 @@ export function placementIssues(world: World, things: Thing[]): Issue[] {
   return group(out);
 }
 
+/** Come in rows: a bed, a run of wall. */
+const LONG = new Set<IssueType>(['crop on grass', 'fence across paving']);
+
 /** One line for the same thing several times over within a few metres. */
 function group(issues: Issue[]): Issue[] {
   issues.sort((a, b) => b.size - a.size);
@@ -275,7 +291,7 @@ function group(issues: Issue[]): Issue[] {
       (o) =>
         o.type === i.type &&
         o.thing.name === i.thing.name &&
-        Math.hypot(o.x - i.x, o.z - i.z) < 4,
+        Math.hypot(o.x - i.x, o.z - i.z) < (LONG.has(i.type) ? 20 : 4),
     );
     if (same) same.count++;
     else out.push(i);
@@ -286,5 +302,5 @@ function group(issues: Issue[]): Issue[] {
 export function describeIssue(i: Issue): string {
   const side = `${Math.abs(i.off!).toFixed(1)} m ${i.off! >= 0 ? 'left' : 'right'}`;
   const many = i.count > 1 ? ` (x${i.count})` : '';
-  return `${i.along!.toFixed(0).padStart(5)} m ${side.padEnd(11)} ${i.type.padEnd(19)} ${i.text}${many}  [${i.thing.src ?? i.thing.from}]`;
+  return `${i.along!.toFixed(0).padStart(5)} m ${side.padEnd(11)} ${i.type.padEnd(19)} ${i.text}${many}  (x ${i.x.toFixed(1)}, z ${i.z.toFixed(1)})  [${placedBy(i.thing)}]`;
 }
