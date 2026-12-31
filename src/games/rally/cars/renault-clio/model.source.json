@@ -137,11 +137,18 @@
           "asIs": true
         },
         {
-          "$": "the front bumper round its openings",
+          "$": "the bonnet's nose: the same, all but",
+          "x": [0, 0.75],
+          "y": [0.55, 0.82],
+          "z": [1.25, 1.65],
+          "error": 0.00000001
+        },
+        {
+          "$": "the whole front bumper, its corner beside the grille too: thinned, it shows scratches in the paint",
           "x": [0, 0.9],
-          "y": [0.16, 0.38],
+          "y": [0.16, 0.56],
           "z": [1.2, 1.7],
-          "error": 0.000001
+          "asIs": true
         },
         {
           "$": "the flares: their wide curves show every dent in the reflection",

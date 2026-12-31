@@ -311,7 +311,7 @@ def head(tris):
         r, down = np.hypot(dx, dy), np.clip(0.5 - dy / 0.03, 0, 1)
         dark = 0.7 * hump(r, 0.033, 0.0075) * down + 0.55 * hump(r, 0.056, 0.011) * (1 - down) + 0.6 * hump(r, 0, 0.013)
         dark = np.maximum(dark, 0.5 * np.clip((np.abs(dx) - 0.075) / 0.03, 0, 1))
-        return np.repeat((0.95 * (1 - np.clip(dark, 0, 0.85)))[:, None], 3, 1), 0.17 * near(x, y, at, 0.032), np.zeros(len(x))
+        return np.repeat((0.95 * (1 - np.clip(dark, 0, 0.85)))[:, None], 3, 1), 0.42 * near(x, y, at, 0.045), np.zeros(len(x))
 
     holes = [chamber(part, 'headbowl', lens, MAIN, rim, floor, polished, 0.005)]
     print('headBulbs', [at[0], at[1], round(apex + 0.02 + AXLE_F, 3)])
