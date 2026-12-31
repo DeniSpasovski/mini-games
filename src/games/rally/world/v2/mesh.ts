@@ -147,7 +147,7 @@ function wornRim(world: World, of: Way | Junction): [MatId, number] {
       : of.mouth
         ? mouthTextures(world, of).stage
         : sideJunctionTexture(of)) ?? 'road_tarmac';
-  return [`road:${tex}`, texLength(tex)];
+  return [`rim:${tex}`, texLength(tex)];
 }
 
 /** Draws the network, or one part of it, into `tiles` and `parts`. */

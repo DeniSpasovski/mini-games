@@ -451,7 +451,7 @@ function lightAsGround(
 /** The network's own materials (`materials`). */
 type NetMatId = Exclude<
   MatId,
-  `road:${string}` | `roadj:${string}` | keyof typeof BAKED
+  `road:${string}` | `roadj:${string}` | `rim:${string}` | keyof typeof BAKED
 >;
 /** The pavings on a baked road surface (engine/road-surface.ts): its id, layer and tone. */
 const BAKED = {
@@ -473,6 +473,8 @@ export type MatId =
   | `road:${RoadTexture}`
   // ... fading into its stage mouth's junction asphalt (the second tile) by the vertices' `jw`, as v1's side roads do
   | `roadj:${RoadTexture}>${RoadTexture}`
+  // a worn edge's ragged rim in its paving's own tile (`WornEdges.draw`), drawn near the camera only
+  | `rim:${RoadTexture}`
   | 'sidewalk'
   | 'island'
   | 'lawn'
@@ -823,14 +825,21 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
   return mats;
 }
 
+/** A worn edge's broken rim and side are drawn only within this of the camera (m): past it they are a pixel or two. */
+export const EDGE_DRAW = 80;
+/** ... so they are cut into tiles this size (m), each hidden on its own (world/distance-cull.ts). */
+const EDGE_TILE = 64;
+const nearOnly = (id: MatId): boolean =>
+  id === 'brokenEdge' || id.startsWith('rim:');
+
 export class Tiles {
   private map = new Map<string, Acc>();
   private gravels = new Map<string, GravelAcc>();
   /** @param size of a tile (m); Infinity = one tile of everything. */
   constructor(private readonly size = TILE) {}
-  private key(x: number, z: number): string {
-    if (this.size === Infinity) return '0,0';
-    return `${Math.floor(x / this.size)},${Math.floor(z / this.size)}`;
+  private key(x: number, z: number, size = this.size): string {
+    if (size === Infinity) return '0,0';
+    return `${Math.floor(x / size)},${Math.floor(z / size)}`;
   }
   /**
    * These tiles, with everything added to them put in the tile at (x, z): the pieces of a line broken along its way
@@ -855,7 +864,8 @@ export class Tiles {
     return a;
   }
   at(mat: MatId, x: number, z: number): Acc {
-    const k = `${mat}|${this.key(x, z)}`;
+    const size = nearOnly(mat) ? EDGE_TILE : this.size;
+    const k = `${mat}|${this.key(x, z, size)}`;
     let a = this.map.get(k);
     if (!a) this.map.set(k, (a = new Acc()));
     return a;
@@ -887,7 +897,8 @@ function tileMaterial(id: MatId): Material {
   const [tex, jtex] = id.slice(id.indexOf(':') + 1).split('>');
   if (id.startsWith('roadj:'))
     return getRoadMaterial(tex as RoadTexture, 1, jtex as RoadSurfaceId);
-  if (id.startsWith('road:')) return getRoadMaterial(tex as RoadTexture, 1);
+  if (id.startsWith('road:') || id.startsWith('rim:'))
+    return getRoadMaterial(tex as RoadTexture, 1);
   if (id === 'motorway' || id === 'junctionMw') return bakedMaterial(id);
   return materials()[id as NetMatId];
 }
@@ -898,6 +909,7 @@ export function tileMesh(id: MatId, g: BufferGeometry): Mesh {
   mesh.receiveShadow = true;
   mesh.matrixAutoUpdate = false;
   mesh.name = `net:${id}`;
+  if (nearOnly(id)) mesh.userData.drawDistance = EDGE_DRAW;
   // (the wear lies under the paint)
   if (id === 'wear') mesh.renderOrder = -0.2;
   // (the paint lies on the road: drawn before the other see-through things over it, batched or not)

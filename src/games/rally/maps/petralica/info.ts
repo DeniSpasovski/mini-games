@@ -1,4 +1,4 @@
-import { ASPHALT_04_SOURCE, type MapInfo } from '../shared/types';
+import type { MapInfo } from '../shared/types';
 import data from './route.json';
 import { petralicaStages } from './stages';
 
@@ -44,9 +44,18 @@ export const petralicaInfo: MapInfo = {
     {
       label: 'ESA WorldCover 10 m 2021 v200',
       url: 'https://esa-worldcover.org/',
-      note: 'land cover + built-up areas used to place the houses - contains modified Copernicus Sentinel data (2021), CC BY 4.0',
+      note: 'land cover (fields, woods, scrub, built-up land) - contains modified Copernicus Sentinel data (2021), CC BY 4.0',
     },
-    ASPHALT_04_SOURCE,
+    {
+      label: 'Copernicus Sentinel-2 L2A',
+      url: 'https://registry.opendata.aws/sentinel-2-l2a-cogs/',
+      note: 'which woods are pine and which are oak, from a winter and a summer scene, and the earthworks, farmed strips and village yards on the ground - contains modified Copernicus Sentinel data (2025, 2026)',
+    },
+    {
+      label: 'High Resolution Canopy Height Maps (Meta / WRI)',
+      url: 'https://registry.opendata.aws/dataforgood-fb-forests/',
+      note: 'where the woods are closed or open, how tall they stand and every tree outside them - Meta and World Resources Institute, imagery (c) Maxar 2018-2020, CC BY 4.0',
+    },
   ],
   stageNumber: 2,
   bounds: { minX: -2400, maxX: 2400, minZ: -4800, maxZ: 4800 },
@@ -113,6 +122,8 @@ export const petralicaInfo: MapInfo = {
     // (summer and autumn: the driest of the Macedonian maps, more bare soil than turf between the tufts)
     groundTint: {
       grass: '#9d9562',
+      // (grain fields: dull straw, winter wheat in spring, stubble by autumn)
+      crop: '#a08f63',
       amount: 0.6,
       depth: 1,
       bare: { soil: 0.8, stone: 0.15, colour: '#958d80' },
@@ -120,6 +131,7 @@ export const petralicaInfo: MapInfo = {
     groundTints: {
       spring: {
         grass: '#76a048',
+        crop: '#6c9550',
         amount: 0.7,
         variety: 1,
         depth: 0.7,
@@ -127,6 +139,7 @@ export const petralicaInfo: MapInfo = {
       },
       autumn: {
         grass: '#82683c',
+        crop: '#7e5f2e',
         amount: 0.7,
         depth: 1,
         bare: { soil: 0.8, stone: 0.15, colour: '#958d80' },
@@ -134,5 +147,5 @@ export const petralicaInfo: MapInfo = {
     },
   },
   route: data.route,
-  surfaces: ['tarmac', 'gravel'],
+  surfaces: ['tarmac', 'tarmac', 'tarmac', 'gravel'],
 };

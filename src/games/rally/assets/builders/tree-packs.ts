@@ -275,6 +275,10 @@ function tinted(m: MeshStandardMaterial, u: { value: Color }): void {
   };
 }
 
+/** Leaves without a season of their own (the clipped hedge), lit as the packs' are. */
+export const untinted = (m: MeshStandardMaterial): void =>
+  tinted(m, { value: new Color(1, 1, 1) });
+
 /**
  * The season the pack trees' leaves show (spring flush, summer, autumn colours; the pack's own season textures where it
  * has them): the world sets its map's season before it builds. Everything already built follows.

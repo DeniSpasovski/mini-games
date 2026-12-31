@@ -746,10 +746,15 @@ export class RallyGame {
     }
     // Whole-map meshes: nothing past the streamed terrain (no ground under them there).
     this.roadCull = new DistanceCull(road, q.viewDistance);
-    // The roads a race does not come to are built in free drive alone, well before the car gets there.
+    // The roads a race does not come to are built in free drive, well before the car gets there; in a race only where they show (`raceReach`).
     this.farRoads = new FarRoads(
       this.world,
-      this.freeDrive ? FAR_ROADS_FREE : 0,
+      // (on Low a race keeps to those loaded with it)
+      this.freeDrive
+        ? FAR_ROADS_FREE
+        : q.roadsWithin
+          ? 0
+          : (this.world.map.network?.raceReach ?? 0),
       this.roadCull,
       this.terrainJobs,
     );
