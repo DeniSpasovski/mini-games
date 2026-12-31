@@ -1351,7 +1351,7 @@ Both scripts share a headless browser that stays open (`scripts/rally/browser.mj
 | ------------------------------ | ---------------- | --------------- | -------- | ------------- | ------------------------------------------------------------------------ |
 | `ajvatovci/start-street.jpg`   | ajvatovci        | yugo_rally      | 200 m    | summer 07:30  | Start street between the warehouses                                      |
 | `ajvatovci/farmland-road.jpg`  | ajvatovci        | citroen_c4      | 1500 m   | summer 07:30  | Farmland road: wheat left, meadow right, power line ahead                |
-| `ajvatovci/hill-road.jpg`      | ajvatovci        | zastava_rally   | 2950 m   | summer 07:30  | Village edge: first houses, crew at the junction                         |
+| `ajvatovci/hill-road.jpg`      | ajvatovci        | zastava_rally   | 2950 m   | summer 07:30  | Village edge: walled yard at the junction                                |
 | `ajvatovci/night.jpg`          | ajvatovci        | bimmer_m3       | 1500 m   | summer 01:00  | The farmland road at night, headlights on                                |
 | `galichica/livada-pass.jpg`    | galichica_west   | audi_rs6        | 14000 m  | autumn 09:00  | Climb to the Livada pass, bare slope                                     |
 | `galichica/prespa-climb.jpg`   | galichica_east   | merc_190        | 24000 m  | spring 09:00  | Climb from Lake Prespa, lake on the right                                |

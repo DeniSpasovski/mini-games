@@ -72,8 +72,8 @@ export interface FarmModel {
   sheet?: boolean;
   /** Houses: a tiled gable roof, its ends in bare brick over the rendered walls. */
   gable?: boolean;
-  /** Houses: a hip roof of painted steel sheet (`sheet`) or matt dark concrete tiles (`roofing`) instead of clay. */
-  painted?: 'sheet' | 'roofing';
+  /** Houses: a hip roof of painted steel sheet instead of clay tiles. */
+  painted?: 'sheet';
   /** Houses: painted gutters and downpipes (default galvanised). */
   gutter?: string;
   /** Dark window frames and door (a newer house). */
