@@ -419,5 +419,6 @@ export const valleyLandmark: Landmark = {
     return out;
   },
 
+  inWorker: true,
   build: buildValley,
 };
