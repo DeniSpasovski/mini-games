@@ -131,7 +131,11 @@ export class Menu {
     root: HTMLElement,
     private readonly api: MenuApi,
   ) {
-    new GamepadMenuNav((a) => this.padNav(a));
+    // The right stick scrolls text with nothing to focus (How to play, About).
+    new GamepadMenuNav(
+      (a) => this.padNav(a),
+      () => this.scrollBox(),
+    );
     attachKeyNav(
       () => this.layer.style.display !== 'none' && !!this.layer.firstChild,
       (a) => this.padNav(a),
@@ -189,6 +193,19 @@ export class Menu {
       activateFocused(this.layer);
       ensureFocus(this.layer); // the next screen's primary button
     } else moveFocus(this.layer, a);
+  }
+
+  /** What scrolls on this screen: the card (a phone's sheet) or the menu layer. */
+  private scrollBox(): HTMLElement | null {
+    const boxes = [this.layer.firstElementChild as HTMLElement, this.layer];
+    return (
+      boxes.find(
+        (e) =>
+          e &&
+          e.scrollHeight > e.clientHeight &&
+          getComputedStyle(e).overflowY === 'auto',
+      ) ?? null
+    );
   }
 
   private click(fn: () => void): () => void {

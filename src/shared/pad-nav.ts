@@ -12,6 +12,8 @@
  * navigates), and uses hysteresis (press past STICK_ON, release below
  * STICK_OFF). Pads with the standard mapping are preferred over other devices.
  *
+ * Y is optional (`alt`): a screen with controls the d-pad doesn't walk (rally's side cards).
+ *
  * The right stick scrolls the element `scrollable()` returns (long cards: results, how to play).
  *
  * While a pad drives the menus, `<html data-input="pad">` makes the focused
@@ -56,10 +58,14 @@ export class GamepadMenuNav {
   private last = 0;
   private clearPadMode = () => delete document.documentElement.dataset.input;
 
-  /** `handler` receives every action; ignore the ones that don't apply. `scrollable` = what the right stick scrolls. */
+  /**
+   * `handler` receives every action; ignore the ones that don't apply. `scrollable` = what the right stick scrolls,
+   * `alt` = what Y does.
+   */
   constructor(
     private handler: (a: NavAction) => void,
     private scrollable?: () => HTMLElement | null,
+    private alt?: () => void,
   ) {
     window.addEventListener('mousemove', this.clearPadMode);
     window.addEventListener('mousedown', this.clearPadMode);
@@ -86,6 +92,11 @@ export class GamepadMenuNav {
       if (pressed(i) && !this.prev[i]) this.fire(a);
       this.prev[i] = pressed(i);
     }
+    if (pressed(3) && !this.prev[3] && this.alt) {
+      document.documentElement.dataset.input = 'pad';
+      this.alt();
+    }
+    this.prev[3] = pressed(3);
 
     // Direction: d-pad wins over the stick; repeats while held.
     const dpad =
@@ -258,7 +269,11 @@ export function moveFocus(container: HTMLElement, dir: NavDir): void {
 export function activateFocused(container: HTMLElement): void {
   const cur = ensureFocus(container);
   if (cur instanceof HTMLSelectElement) stepSelect(cur, 1);
-  else if (cur && !(cur instanceof HTMLInputElement)) cur.click();
+  else if (
+    cur &&
+    (!(cur instanceof HTMLInputElement) || cur.type === 'checkbox')
+  )
+    cur.click();
 }
 
 /** Next / previous option (wrapping): a native drop-down can't be opened from a pad. */
