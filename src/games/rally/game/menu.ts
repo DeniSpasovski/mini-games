@@ -739,8 +739,9 @@ class MainMenu {
       )
       ?.focus({ preventScroll: true });
     this.panel.scrollTop = keepScroll;
-    // Coming back to the car list: the remembered car may be below the fold.
+    // Coming back to a list: the remembered car / stage may be below the fold.
     if (screen === 'car' && entering) this.reveal('.menu-car.selected');
+    if (screen === 'times' && entering) this.reveal('.menu-card.selected');
     // Select stage: the picked stage (and, on phones, its description under it) stays in view.
     if (screen === 'map') {
       this.reveal('.menu-card.selected');
