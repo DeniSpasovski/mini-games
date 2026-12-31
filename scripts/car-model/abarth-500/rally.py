@@ -474,6 +474,14 @@ def cage(k):
     )
 
 
+def door_seals(k):
+    """Dark strips behind the door gaps: the cage's red tubes stand right behind them."""
+    for (z0, z1), y0, y1 in (((-0.86, -0.66), 0.45, 1.078), ((0.46, 0.72), 0.72, 1.03)):
+        for s in (1, -1):
+            rows = [[(s * (float(k.skin.x(z, y)) - 0.014), y, z) for z in np.linspace(z0, z1, 7)] for y in np.linspace(y0, y1, 16)]
+            k.add('interior', strip(rows, (s, 0, 0)))
+
+
 def harnesses(k):
     """Red belts down the front seats and a sub strap, in front of the source's seat backs."""
     for x in (SEAT_X, -SEAT_X):
@@ -514,7 +522,7 @@ def cabin(k):
 
 def build(skin):
     k = Kit(skin)
-    for f in (lamp_pod, fender_outlets, sills, splitter, side_intakes, intercooler, badge, rear_wing, mud_flaps, roof_vent, bonnet_vents, bonnet_pins, sump_guard, tow_straps, aerials, reverse_lamp, sun_strip, cage, harnesses, cabin):
+    for f in (lamp_pod, fender_outlets, sills, splitter, side_intakes, intercooler, badge, rear_wing, mud_flaps, roof_vent, bonnet_vents, bonnet_pins, sump_guard, tow_straps, aerials, reverse_lamp, sun_strip, cage, door_seals, harnesses, cabin):
         f(k)
     return k.out
 

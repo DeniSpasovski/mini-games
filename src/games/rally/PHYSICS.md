@@ -163,6 +163,7 @@ Tarmac tyres on tarmac, medium set-up, 80 km/h ramp steer:
 | hill-climb slick  | 1.0   | Norma M20 FC                         | 1.75      | ultra-soft, short-run slicks    |
 | track slick       | 0.83  | Bimmer GT2, Ford GT3                 | 1.4       | cup tyre 1.24 g, slick ~10 % up |
 | rally competition | 1.0   | Skoda Rally, Fiesta, C4, Lancer, 22B | 1.2-1.25  | WRC tarmac ~1.2-1.3 g           |
+| road-legal track  | 0.94  | Rimac Nevera                         | 1.3       | cup tyre ~1.2-1.3 g             |
 | road, sport       | 0.82  | Bimmer M3, Audi RS6, Mercedes 190E   | 1.15-1.2  | summer road tyre ~1.0-1.1 g     |
 | old road          | 0.72  | Zastava 101 (165/70 R13)             | 0.8       | period road tyre ~0.8 g         |
 
@@ -319,6 +320,13 @@ the test map and Petralica it is worth < 0.5 %. **Short barely pulls harder**: t
 in its power band either way and the final drive mostly trades top speed; if short should matter, it needs a peakier engine or slower shifts (open question).
 The stage tests' autopilot stays capped at 151 km/h (`maxSpeed` 42).
 
+### Electric drive (`physics/drivetrain.ts`, `EngineDef.electric`)
+
+All motors count as one: one ratio, no clutch, idle or shift time, full torque from standstill, then constant power (the torque
+curve falls to 0 at `redlineRpm`, so there is no limiter stutter). Lifting off recovers energy: `regen` Nm, capped at `regenPower`
+and faded out below 300 rpm so it never pushes a stopped car; it backs off when a wheel nears its peak slip or leaves the ground
+(`Vehicle.recoveryAssist`, always on), else it locks the rear wheels on gravel; `regenFront` = its share on the front axle. The HUD shows D. Sound: `sound: electricSound(...)` (`game/motor-sound.ts`).
+
 ### Autopilot and grip (`game/autopilot.ts`)
 
 The autopilot (stage tests, `F8`) plans corner speed from the road curvature and the fitted tyre's grip on the road
@@ -409,9 +417,10 @@ with the mixed and gravel families (`Vehicle.setTyre`, `brakeKit`). The brake ac
   (period or road-car brakes: 100-0 on tarmac 52 / 38 m against ~53 / 36-39 m in road tests); the 190E and the 206 stop in ~40 m.
 - **Pads** (`PADS`): friction factor against the disc's bulk temperature, rising from the cold factor at 20 °C to 1 at `full`,
   flat to `fade`, then falling to a floor: road 100 / 330 / 600 C, sport 150 / 450 / 700, rally 250 / 650 / 850, race 300 /
-  750 / 950; floors 0.45-0.55, cold 0.65-0.9. A drum uses a lower window (80 / 250 / 450) and torque = factor^1.4.
+  750 / 950, ceramic 150 / 850 / 1100; floors 0.45-0.6, cold 0.65-0.9. `ceramic` also makes the disc carbon-ceramic (Nevera: a third of the
+  weight of iron, so it runs hotter). A drum uses a lower window (80 / 250 / 450) and torque = factor^1.4.
 - **Heat** (only with a climate, `Vehicle.brakeTempPass`): the braking work (torque x wheel speed) x 0.94 goes into the
-  disc, c(T) of cast iron; it loses heat to the air (`h = 8 + k v^0.8` on the faces and vanes: vented x2, ducted GT2 x5, drum
+  disc, c(T) of cast iron or carbon-ceramic; it loses heat to the air (`h = 8 + k v^0.8` on the faces and vanes: vented x2, ducted GT2 x5, drum
   x0.38), radiation and water. Discs start 80 K over the air (the liaison to the start line); wet pads give 30 % less.
   Ten 150-60 km/h stops 30 s apart fade a road car's pads to their floor (the Zastava) but not the rally cars' (`tests/rally/brakes.test.ts`).
 - **Autopilot:** plans its braking with `Vehicle.brakeDecel` (the brakes' pull now, so fade slows it down early).

@@ -240,6 +240,19 @@ def lamp_seal(cover):
     return out
 
 
+def tail_pipe(t):
+    """Which triangles of a tail pipe (one tube, its axis nearly along z) face its bore."""
+    p = t.reshape(-1, 3)
+    z0, z1 = p[:, 2].min(), p[:, 2].max()
+    a, b = p[p[:, 2] < z0 + 0.03].mean(0), p[p[:, 2] > z1 - 0.03].mean(0)
+    c = t.mean(1)
+    r = c - (a + (b - a) * ((c[:, 2:] - a[2]) / (b[2] - a[2])))
+    n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+    n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
+    r /= np.linalg.norm(r, axis=1, keepdims=True) + 1e-12
+    return (n * r).sum(1) < -0.3
+
+
 def bumper_slot(t):
     """The body with the deep end of the vent moulded into each rear bumper corner cut free, and which triangles are it:
     the vent's outer wall and the strip of floor beside it (black)."""
@@ -299,6 +312,11 @@ def parts():
                 for q, lo, hi in pieces(t):
                     if not (hi[0] - lo[0] < 0.15 and lo[1] - LIFT > 0.95):
                         add('gloss', q)
+            elif name.startswith('Scarichi'):  # dull steel outside, sooted black inside
+                for q, _, _ in pieces(t):
+                    bore = tail_pipe(q)
+                    add('exhaust', q[~bore])
+                    add('rubber', q[bore])
             elif name.startswith('Fari_Posteriori'):  # the lamp's outer frame is black, the bowls inside stay bright
                 for q, lo, hi in pieces(t):
                     add('gloss' if hi[0] - lo[0] > 0.15 else 'chrome', q)

@@ -75,6 +75,7 @@ The stages run at any time of day, night included:
 | [Mercedes 190E](cars/merc-190/)                  | RWD   | 2.5-16 Evolution saloon from a CC BY Sketchfab GLB, kept as is, badges removed |
 | [Peugeot 206](cars/peugeot-206/)                 | FWD   | tuned 206 hot hatch from a CC BY Sketchfab GLB, kept as is                     |
 | [Audi RS6](cars/audi-rs6/)                       | AWD   | C8 RS6 Avant from a CC BY Sketchfab GLB, kept as is                            |
+| [Rimac Nevera](cars/rimac-nevera/)               | AWD   | electric hypercar from a CC BY Sketchfab GLB, kept as is (test)                |
 | [Porsche 911 (930)](cars/porsche-911-930/)       | RWD   | 1975 911 Turbo from a CC BY Sketchfab GLB, cabin from a second one             |
 | [Subaru WRX STI](cars/subie-wrx-sti/)            | AWD   | 2019 STI saloon from a CC BY Sketchfab GLB, kept as is                         |
 | [Fiat 126p](cars/pezetka/)                       | RWD   | 1970s rear-engined "Maluch" from a CC BY Sketchfab GLB, kept as is             |
