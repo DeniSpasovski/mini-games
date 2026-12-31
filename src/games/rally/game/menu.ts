@@ -1815,6 +1815,9 @@ class MainMenu {
       this.stepTime(a === 'left' ? -1 : 1);
     } else if (s === 'car' && (a === 'left' || a === 'right')) {
       this.stepLivery(a === 'left' ? -1 : 1);
+    } else if (s === 'setup' && a === 'start') {
+      // The focus is on a setting row here: Start would step it instead.
+      this.start();
     } else if (a === 'confirm' || a === 'start') {
       activateFocused(this.panel);
     } else {

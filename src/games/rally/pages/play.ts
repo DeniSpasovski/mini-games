@@ -627,13 +627,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     if (!box || a === 'start') return;
     if (a === 'confirm') activateFocused(box);
     else if (a === 'back') {
-      if (box === replayUi.box) {
-        replayUi.setClean(false);
-        document
-          .querySelector<HTMLElement>('.replay-ui [data-a="exit"]')
-          ?.click();
-        return;
-      }
+      if (box === replayUi.box) return replayUi.back();
       if (box !== pauseBox) return;
       if (pauseView === 'options') showPauseMenu();
       else game.setPaused(false);
