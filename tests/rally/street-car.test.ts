@@ -1,3 +1,4 @@
+import { oldTractor } from '../../src/games/rally/assets/builders/old-tractor-model';
 import { describe, expect, rs, test } from '@rstest/core';
 import { Texture } from 'three';
 import { STREET_CAR_COUNT } from '../../src/games/rally/assets/builders/street-car-models';
@@ -91,6 +92,32 @@ describe('street cars', () => {
         }
       expect(topX, id).toBeLessThan(2);
     }
+  });
+
+  test('old tractor: one light part facing +X, its real size', () => {
+    const [near, mid, far] = [0, 1, 2].map((lod) =>
+      oldTractor({ seed: 1, variant: 0, lod }),
+    );
+    expect(near.parts.length).toBe(1);
+    expect(tris(near)).toBeLessThan(12000);
+    expect(tris(mid)).toBeLessThan(6000);
+    expect(tris(far)).toBeLessThan(3000);
+    const g = near.parts[0].geometry;
+    g.computeBoundingBox();
+    const box = g.boundingBox!;
+    expect(box.min.y).toBeCloseTo(0, 1);
+    expect(box.max.x - box.min.x).toBeCloseTo(2.9, 1);
+    expect(box.max.z - box.min.z).toBeCloseTo(1.6, 1);
+    // The big wheels are at the back: the tyres' tops there are the widest points above 1 m.
+    const pos = g.getAttribute('position');
+    let x = 0;
+    let n = 0;
+    for (let i = 0; i < pos.count; i++)
+      if (pos.getY(i) > 1 && Math.abs(pos.getZ(i)) > 0.5) {
+        x += pos.getX(i);
+        n++;
+      }
+    expect(x / n).toBeLessThan(-0.4);
   });
 
   test('taxi: the model plus its add-ons', () => {

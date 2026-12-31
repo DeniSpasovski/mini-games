@@ -1,4 +1,5 @@
 import { hash3 } from '../../../../../shared/rng';
+import type { PadDef } from '../../shared/types';
 import type { V2 } from './common';
 import { toLocal, type Area, type Site } from './sites';
 
@@ -103,15 +104,128 @@ const LOTS: Lot[] = [
     // (not in OSM: the paved yard between the hall and the side street, cars nose in to the street's sidewalk)
     name: 'hall-yard',
     outline: [
-      [1583.5, -1097],
+      [1591, -1097],
       [1603.1, -1097],
       [1602.5, -1088],
       [1602.3, -1066],
       [1600, -1056],
-      [1583.5, -1053],
+      [1591, -1054],
     ],
     rows: [{ a: [1602.3, -1095], b: [1602.3, -1060], inset: 2.4, fill: 0.65 }],
   },
+];
+
+/**
+ * The car parks on the steep part of the hillside are graded: an even slope between two points (world x, z, height in m),
+ * as gentle as the streets beside them, so the parked cars stand on flat asphalt. The land banks up to each outline.
+ */
+const graded = (
+  name: string,
+  outline: V2[],
+  from: [number, number, number],
+  to: [number, number, number],
+): PadDef => ({
+  name,
+  polygon: outline.flat(),
+  blend: 4,
+  level: 0,
+  lift: 0,
+  tilt: {
+    from: [from[0], from[1]],
+    to: [to[0], to[1]],
+    lift: [from[2], to[2]],
+  },
+});
+
+/**
+ * The two sides of the lot on the side street (world x, z of the lot's start, its direction along and across), graded to
+ * the street's height at each step along it (m along, height).
+ */
+function junctionSides(): PadDef[] {
+  const [ax, az, tx, tz] = [1815, -813.3, 0.5009, 0.8655];
+  const at = (u: number, v: number): V2 => [
+    ax + tx * u + tz * v,
+    az + tz * u - tx * v,
+  ];
+  const street: [number, number][] = [
+    [-4, 4.6],
+    [10, 4.74],
+    [20, 4.69],
+    [30, 4.46],
+    [45, 4.05],
+    [58, 3.68],
+  ];
+  // (the strips either side of the carriageway, across the lot)
+  return [
+    [-1, 4.5],
+    [10.5, 15],
+  ].flatMap(([v0, v1], side) =>
+    street.slice(1).map(([u1, h1], i) => {
+      const [u0, h0] = street[i];
+      return graded(
+        `lot-junction-${side}-${i}`,
+        [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)],
+        [...at(u0, 7), h0],
+        [...at(u1, 7), h1],
+      );
+    }),
+  );
+}
+
+export const START_LOTS_PADS: PadDef[] = [
+  // (the block strip's west arm, against the apartment block's terrace)
+  graded(
+    'lot-block-west',
+    [
+      [1537.6, -1190.2],
+      [1540, -1188.1],
+      [1541.5, -1186.3],
+      [1546.1, -1186.7],
+      [1569.6, -1220.2],
+      [1572.2, -1224.6],
+      [1575, -1226],
+      [1572, -1236.2],
+    ],
+    [1543, -1189, -18.35],
+    [1572, -1230, -19.15],
+  ),
+  // (the block strip's south arm, falling to the east)
+  graded(
+    'lot-block-arm',
+    [
+      [1572, -1236.2],
+      [1610.6, -1208],
+      [1622, -1200],
+      [1618.9, -1196.7],
+      [1607.1, -1205.2],
+      [1600.3, -1210.2],
+      [1596, -1203.9],
+      [1593.8, -1205.4],
+      [1593.3, -1208.1],
+      [1593.2, -1214.3],
+      [1578.8, -1224.4],
+      [1575, -1226],
+    ],
+    [1579, -1230, -19.2],
+    [1615, -1203, -21.0],
+  ),
+  // (level with the courts beside it, down to the arm at its north end)
+  graded(
+    'lot-club',
+    LOTS[1].outline,
+    [1595, -1196, -19.45],
+    [1602.5, -1209, -20.45],
+  ),
+  // (OSM 37997768, a lot with a side street through it: the land either side graded to the street, piece by piece along
+  // it. The street's own strip is left alone - its profile follows the land.)
+  ...junctionSides(),
+  // (the hall yard: the street's own fall along it, rising gently towards the hall)
+  graded(
+    'lot-hall-yard',
+    LOTS[4].outline,
+    [1603, -1097, -14.2],
+    [1568.8, -1060.7, -8.35],
+  ),
 ];
 
 /** (x, z) inside the outline (even-odd). */

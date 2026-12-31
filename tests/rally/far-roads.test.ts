@@ -8,6 +8,8 @@ import {
 import { QUALITY } from '../../src/games/rally/engine/quality';
 import { roadsNear } from '../../src/games/rally/maps/shared/near-roads';
 import { ajvatovciMap } from '../../src/games/rally/maps/ajvatovci/map';
+import petralica from '../../src/games/rally/maps/petralica/data.json';
+import { petralicaMap } from '../../src/games/rally/maps/petralica/map';
 import { inPolygon } from '../../src/games/rally/world/v2/alignment';
 import { chunkArrays } from '../../src/games/rally/world/v2/chunk-meshes';
 import { netChunks } from '../../src/games/rally/world/v2/net-chunks';
@@ -109,7 +111,7 @@ describe('ajvatovci loads the roads of its race first', () => {
     const [cx, cz] = far[0].points;
     for (const { attributes, index } of meshes) {
       const { array, size } = attributes.position;
-      expect(Math.max(...index.slice(0, 3000))).toBeLessThan(
+      expect(Math.max(...index!.slice(0, 3000))).toBeLessThan(
         array.length / size,
       );
       for (let i = 0; i < array.length; i += size * 97) {
@@ -119,6 +121,24 @@ describe('ajvatovci loads the roads of its race first', () => {
       }
     }
   });
+});
+
+test('petralica: every road in reach of the stage loads with it', () => {
+  const world = new World(petralicaMap, petralicaMap.stages[0]);
+  const net = world.gen.net!;
+  const { first, far } = netChunks(net)!;
+  expect(far.length).toBeGreaterThan(0);
+  const route = petralica.route as [number, number][];
+  for (const w of net.ways) {
+    if (first.has(w)) continue;
+    for (let i = 0; i < w.al.n; i++) {
+      const [x, z] = [w.al.x[i], w.al.z[i]];
+      // (beyond the 250 m a race reaches)
+      expect(
+        Math.min(...route.map(([a, b]) => Math.hypot(a - x, b - z))),
+      ).toBeGreaterThan(250);
+    }
+  }
 });
 
 test('a road is cut where it leaves the map’s own land', () => {

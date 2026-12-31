@@ -1,4 +1,4 @@
-import { expect, test } from '@rstest/core';
+import { expect, rs, test } from '@rstest/core';
 import { customLivery } from '../../src/games/rally/cars/shared/livery';
 import {
   DEFAULT_SETTINGS,
@@ -25,6 +25,16 @@ test('invalid fields fall back to defaults, valid ones are kept', () => {
   expect(sanitizeSettings({ musicVolume: 0 }).musicVolume).toBe(0);
   expect(s.carNumber).toBeLessThanOrEqual(99);
   expect(s.car).toBe('skoda-rally');
+});
+
+test('a phone on the old 100 % render scale moves to Auto once; a later pick and a PC keep theirs', () => {
+  const old = { renderScale: '100' };
+  expect(sanitizeSettings(old).renderScale).toBe('100');
+  rs.stubGlobal('matchMedia', () => ({ matches: true }));
+  expect(sanitizeSettings(old).renderScale).toBe('auto');
+  expect(sanitizeSettings({ ...old, scaleAuto: true }).renderScale).toBe('100');
+  expect(sanitizeSettings({ renderScale: '70' }).renderScale).toBe('70');
+  rs.unstubAllGlobals();
 });
 
 test('the stage cache (disk space) is off unless picked', () => {

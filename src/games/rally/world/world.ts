@@ -267,6 +267,8 @@ export class World implements GroundProvider {
   readonly catenary: CatenaryMast[] = [];
   /** Piers under the decks of other roads (drawn by bridge-mesh.ts, solid). */
   readonly piers: DeckPier[];
+  /** Landmarks that lay loose stones (`Landmark.stones`). */
+  private stony: Landmark[] = [];
   /** Raised ground of the landmarks (kerbs, sidewalks): the physical height there. */
   private groundFns: ((x: number, z: number) => number)[] = [];
   /** Paved ground of the landmarks (a gravel courtyard, a court): the surface there. */
@@ -481,6 +483,7 @@ export class World implements GroundProvider {
             ? this.gen.channelBankHeight(ci, along)
             : undefined,
         cropAt: (x, z) => this.gen.cropAt(x, z),
+        tilledAt: map.terrain.tilled && ((x, z) => this.gen.tilledAt(x, z)),
         fieldEdgeAt: (x, z) => this.gen.fieldEdgeAt(x, z),
         fieldAngle: map.landcover?.fields?.angle,
         stageId: map.id,
@@ -652,10 +655,11 @@ export class World implements GroundProvider {
             )))
       )
         continue;
-      // No crowd standing in a house (a crowd spot in a village).
+      // No crowd standing in a house or trampling a dug garden bed (a crowd spot in a village).
       if (
         PEOPLE_ASSETS.includes(inst.asset) &&
-        this.buildings.contains(inst.x, inst.z, 0.5)
+        (this.buildings.contains(inst.x, inst.z, 0.5) ||
+          this.gen.tilledAt(inst.x, inst.z))
       )
         continue;
       // No crowd standing on another carriageway / parkway lane beside the stage road.
@@ -698,6 +702,8 @@ export class World implements GroundProvider {
       const yards = map.network?.yards;
       if (yards) {
         const pq = newPathQuery();
+        const rq = newRoadQuery();
+        const clear = yards.clear;
         const paths = this.gen.paths;
         for (const inst of yardInstances(
           this.gen.net,
@@ -710,6 +716,9 @@ export class World implements GroundProvider {
             paths?.query(x, z, pq);
             return (
               (pq.found && pq.distance <= pq.halfWidth + r) ||
+              (clear !== undefined &&
+                this.road.query(x, z, rq).found &&
+                rq.distance < clear + r) ||
               this.landmarks.some((l) => l.occupies(x, z, r))
             );
           },
@@ -1003,6 +1012,7 @@ export class World implements GroundProvider {
         this.scatter.addFixed(inst);
       const lift = landmark.groundOverride?.(this.analytic);
       if (lift) this.groundFns.push(lift);
+      if (landmark.stones) this.stony.push(landmark);
       if (landmark.surfaceAt)
         this.surfaceFns.push(landmark.surfaceAt.bind(landmark));
     }
@@ -1995,6 +2005,23 @@ export class World implements GroundProvider {
     out: GroundSample,
     fromY = Infinity,
   ): GroundSample {
+    this.bareGround(x, z, out, fromY);
+    // The loose stones of a landmark on it (`Landmark.stones`).
+    for (const l of this.stony) {
+      const h = l.stones!(x, z);
+      if (h <= 0) continue;
+      out.height += h;
+      out.surface = SURFACES.gravel_loose;
+    }
+    return out;
+  }
+
+  private bareGround(
+    x: number,
+    z: number,
+    out: GroundSample,
+    fromY: number,
+  ): GroundSample {
     const hf = this.heightfield;
     hf.splatAt(x, z, this.splatTmp);
     out.surface = SURFACES[this.gen.surfaceAt(x, z, this.splatTmp)];
@@ -2091,7 +2118,11 @@ export class World implements GroundProvider {
 
   /** Water on the road (physics `Ground.puddle`): a surveyed stage's holes fill (relief.ts), elsewhere the puddles. */
   puddle(x: number, z: number, wet: number): number {
-    return this.gen.netField?.holeWater(x, z, wet) ?? puddleDepth(x, z, wet);
+    return (
+      this.gen.brookInRain(x, z, wet) ??
+      this.gen.netField?.holeWater(x, z, wet) ??
+      puddleDepth(x, z, wet)
+    );
   }
 
   waterLevel(x: number, z: number): number {

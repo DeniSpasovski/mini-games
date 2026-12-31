@@ -40,12 +40,14 @@ export const petralicaStages: StageDef[] = [
     /** Recommended tyre (pre-selected on the car screen; see ../../PHYSICS.md). */
     tyre: 'gravel',
     description:
-      'A mountain stage in North Macedonia: a fast run up a valley through fields, then a twisty climb through oak woods and open pasture to the finish high on the mountain. Asphalt at first, gravel from about halfway, climbing from 478 m to over 1,000 m.',
-    timing: { start: 40, finishFromEnd: 150, splits: 4 },
+      'A mountain stage in North Macedonia: a fast run up a valley through fields, then a twisty climb through oak woods and open pasture to the finish high on the mountain. Asphalt at first, gravel from about halfway, climbing from 478 m to over 900 m.',
+    // (the finish at 8.4 km, before the bend: the road goes on for 1.2 km)
+    timing: { start: 40, finishFromEnd: 1240, splits: 4 },
     // Every side road / track meeting the stage road is closed with barriers (as on a real stage).
     closures: { asset: 'road_barrier', length: 2.2, setback: 4 },
     // Small fan groups (tape, spectators, flags) inside the tight corners.
     cornerFans: {},
-    servicePark: START_CONTROL_ONLY,
+    // (the market stands where the timekeepers' tent would)
+    servicePark: { ...START_CONTROL_ONLY, controlTent: [-23.4, 6.5] },
   },
 ];

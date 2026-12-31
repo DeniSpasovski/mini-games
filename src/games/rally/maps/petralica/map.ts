@@ -13,18 +13,36 @@ import type {
   LandcoverDef,
   MapDef,
   PathDef,
+  RasterDef,
   ScatterRule,
 } from '../shared/types';
+import canopy from './canopy.json';
 import data from './data.json';
 import horizon from './horizon.json';
 import { petralicaInfo as info } from './info';
+import { LOAD_FIRST } from './load-first';
+import network from './network.json';
+import { GRAVEL, pavedNetwork, trackPaths } from './tracks';
+import { villageBuildings, villageLawns } from './village';
+import { ginovciPads } from './ginovci/layout';
+import {
+  EDGING,
+  NEW_ROAD,
+  RAILS,
+  valleyPads,
+  WORKS_COVER,
+} from './valley/layout';
+import { CLUMPS, gardenBeds, ROWS_ANGLE } from './garden-beds';
+import { Landcover } from '../../world/real-data';
+import { withProfile } from '../../world/v2/profiles';
+import type { NetworkData, NetworkPatch } from '../../world/v2/types';
 import { forestEdge } from '../shared/forest-edge';
 import { forestFloor } from '../shared/forest-floor';
 
 /**
  * "Petralica" - real-world mountain stage in Rankovce municipality, north-east North Macedonia: Ginovci village
  * -> across the E-871 -> straight valley road up to Petralica -> narrow switchback track
- * through oak woods and pasture up to the finish. ~9.6 km, 478 m -> 1040 m above sea level.
+ * through oak woods and pasture. ~9.6 km of road, 478 m -> 1040 m above sea level; the stage ends at 8.4 km.
  *
  * Terrain, land cover, roads, houses and the route are baked from open data by
  * `python scripts/realmap/bake.py scripts/realmap/petralica.json` into ./data.json
@@ -37,8 +55,6 @@ import { forestFloor } from '../shared/forest-floor';
 /** Start of the village (m along) and of the hill track above it. */
 const VILLAGE = 4300;
 const CLIMB = 5350;
-/** Where the asphalt ends and the gravel begins (m along): above Petralica, around half way. */
-const GRAVEL = 4800;
 
 /** Road width by distance along the route (m): valley road, Petralica, hill track. */
 function widthAt(along: number): number {
@@ -47,16 +63,147 @@ function widthAt(along: number): number {
   return 4.4;
 }
 
+/**
+ * The woods follow the real canopy (scripts/realmap/canopy.py): full density where it is closed, none in the gaps;
+ * trees sized by the stand height there against `stand`, the cover's typical stand (m).
+ */
+const canopyOf = (stand: number): ScatterRule['canopy'] => ({
+  full: 0.8,
+  min: 0.125,
+  height: stand,
+});
+const OAK_STAND = 8;
+const PINE_STAND = 11;
+/** Bushes in the gaps between the real crowns: full where there is no canopy, none from a closed stand up. */
+const GAPS: ScatterRule['canopy'] = { full: 0.75, min: 0.2, open: true };
+/** Field-edge hedges only where the canopy model sees trees or shrubs along them. */
+const HEDGED: ScatterRule['canopy'] = { full: 0.35, min: 0.05 };
+
 /** Covers where dry grass grows (detail layer). */
 const DRY = ['grass', 'shrub', 'bare', 'urban', 'industrial'];
 
+/** Ginovci (x0, z0, x1, z1): where the house plots along the streets are fenced. */
+const GINOVCI: [number, number, number, number] = [-1800, 2850, -550, 3900];
+/** No fence of theirs stands closer to the stage road's middle line than this (m): its own are set by hand. */
+const FRONT_LINE = 4.9;
+
+/** Paving of the old main road behind the start (m); the bake drew it as narrow as a lane. */
+const OLD_ROAD = 7.3;
+
+/** Village land under the plough (x, z rings): the field across the street at 130-200 m, the plots behind the houses. */
+const STRIPS = [
+  [-1243, 3690, -1130, 3706, -1130, 3766, -1239, 3750],
+  [-1335, 3680, -1284, 3680, -1284, 3728, -1335, 3728],
+  [-1235, 3796, -1150, 3806, -1150, 3838, -1228, 3838],
+  [-1345, 3776, -1300, 3780, -1300, 3806, -1345, 3806],
+  [-1232, 3628, -1140, 3642, -1140, 3664, -1210, 3658],
+];
+
+/** The baked paths, with the roads that are field tracks on the ground turned to dirt (tracks.ts). */
+const { paths, paved } = trackPaths(
+  (data.paths as PathDef[]).map((p) =>
+    p.kind === 'unclassified' && p.lanes === 2 ? { ...p, width: OLD_ROAD } : p,
+  ),
+);
+
+/** Is this the old main road (`unclassified` in OSM since the new E-871 opened, still 80 km/h)? */
+const isOldRoad = (net: NetworkData, e: NetworkData['edges'][number]) =>
+  e.kind === 'unclassified' &&
+  e.tags.some(([, t]) => net.tagSets[t]?.maxspeed === 80);
+
+/** `network.json` (`python scripts/realmap/network.py scripts/realmap/petralica-network.json`). */
+function roadNetwork(): NetworkData {
+  const net = pavedNetwork(network as unknown as NetworkData, paved);
+  return {
+    ...net,
+    edges: net.edges.map((e) => ({
+      ...e,
+      // (the widths the map drew its roads at, so nothing beside them moves)
+      surveyWidth: isOldRoad(net, e)
+        ? OLD_ROAD
+        : e.kind === 'residential'
+          ? 5
+          : e.kind === 'service'
+            ? 4
+            : 5.5,
+    })),
+    // (the map's own control points: the stage road stays where it was)
+    stage: { ...net.stage, cps: data.route as [number, number][] },
+  };
+}
+
+/**
+ * Farm tracks are not the network's to draw, nor the short underpass the new motorway's works left (the map has no
+ * tunnel there). The E-871 is a wide state road, not a village street, and so is the old main road behind the start.
+ */
+function roadPatches(): NetworkPatch[] {
+  const net = network as unknown as NetworkData;
+  return net.edges.flatMap((e): NetworkPatch[] => {
+    if (e.kind === 'track' || e.tags.some(([, t]) => net.tagSets[t]?.tunnel))
+      return [{ op: 'dropEdge', edge: e.id }];
+    if (e.kind === 'trunk')
+      return [{ op: 'setTemplate', edge: e.id, template: 'mk_trunk' }];
+    if (isOldRoad(net, e))
+      return [{ op: 'setTemplate', edge: e.id, template: 'mk_old_road' }];
+    return [];
+  });
+}
+
+const buildings = villageBuildings(
+  buildingsFromData({ ...data.buildings, kinds: undefined }),
+  data.route as [number, number][],
+);
+/** The built-up land, `garden` in the map's land cover (its `paint`). */
+const land = new Landcover({
+  ...(data.landcover as Omit<LandcoverDef, 'splat' | 'fields'>),
+  splat: {},
+  paint: [...STRIPS.map((poly) => ({ cover: 'crop', poly })), ...WORKS_COVER],
+});
+const urban = land.zoneMask(['urban']);
+const beds = gardenBeds(
+  buildings,
+  paths,
+  data.route as [number, number][],
+  (x, z) => !!urban[land.zoneAt(x, z)],
+);
+
 export const petralicaMap: MapDef = {
   ...info,
+  // Roads 2.5: the side roads, junctions and village streets are the road network's; the stage road keeps its line,
+  // heights and surfaces (`overV1`), so what you drive is unchanged.
+  network: withProfile('overV1', {
+    data: roadNetwork(),
+    // (the farm tracks stay the map's own dirt paths)
+    patches: roadPatches(),
+    stageOnNetwork: true,
+    pack: 'mk-rural',
+    // (the far roads are built after the stage loads, and in a race too: they show from the stage)
+    loadFirst: LOAD_FIRST,
+    raceReach: 1200,
+    // Fenced house plots, gates and parked cars along Ginovci's streets (along the stage: ginovci/, valley/).
+    yards: {
+      box: GINOVCI,
+      main: [],
+      clear: FRONT_LINE,
+    },
+    // (a Macedonian village: no kerbed islands where lanes meet)
+    islands: false,
+    // (a village road: a little of the verge is washed away, more than in flat town streets)
+    wornEdges: 0.22,
+    // (the canal lies right in the corner of the village street and the main road: no wide curve there)
+    squareMouths: [[-1316.71, 3879.41, 0.6]],
+  }),
   country: 'mk',
-  // Box houses (the newer bake's building kinds would switch them to mesh buildings).
-  buildings: buildingsFromData({ ...data.buildings, kinds: undefined }),
-  // Fenced hazelnut farm + yard, tall trees along the road through the hedge (maps/petralica/properties/).
-  landmarks: ['petralica-properties'],
+  // Box houses (the newer bake's building kinds would switch them to mesh buildings); the villages are hand-placed.
+  buildings,
+  // Fenced hazelnut farm + yard, tall trees along the road through the hedge (properties/); the village street, shop and
+  // old main road at the start (ginovci/); the roadside from there to past the motorway bridge (valley/).
+  landmarks: [
+    'petralica-properties',
+    'petralica-ginovci',
+    'petralica-valley',
+    'petralica-brook-crossing',
+  ],
   // Far land around the map (terrain + land cover) as a backdrop: scripts/realmap/horizon.py.
   horizon: horizon as HorizonDef,
   terrain: {
@@ -69,49 +216,84 @@ export const petralicaMap: MapDef = {
       { scale: 18, amplitude: 0.22, octaves: 2 },
     ],
     edgeRise: 0,
+    pads: [...ginovciPads(), ...valleyPads()],
     flatAreas: [],
+    // The brook beside the hill track runs over washed stones.
+    streamBeds: ['brook'],
+    lawns: villageLawns.map((l) => ({ ...l, holes: STRIPS })),
+    tilled: beds.soil,
   },
   landcover: {
     ...(data.landcover as Omit<LandcoverDef, 'splat' | 'fields'>),
+    // The built-up land round the houses is their gardens: fruit trees, a bed of maize, green grass.
+    paint: [
+      {
+        cover: 'garden',
+        angle: ROWS_ANGLE,
+        poly: [-2500, -4900, 2500, -4900, 2500, 4900, -2500, 4900],
+        over: ['urban'],
+      },
+      // Strips worked right behind the houses along the start's street and the main road (by eye from aerial photos).
+      ...STRIPS.map((poly) => ({ cover: 'crop', angle: 0.25, poly })),
+      ...WORKS_COVER,
+    ],
+    canopy: {
+      cover: canopy.cover as RasterDef,
+      height: canopy.height as RasterDef,
+    },
     // Pine-needle carpet on the floor of the pine stands (world/ground-moisture.ts).
-    needles: { pine: 1 },
+    needles: { pine: 1, mixed: 0.5 },
     // [grass, dirt, rock, gravel]
     splat: {
       grass: [0.86, 0.1, 0.04, 0],
       shrub: [0.7, 0.2, 0.1, 0],
       pine: [0.5, 0.5, 0, 0],
+      mixed: [0.5, 0.48, 0.02, 0],
       trees: [0.55, 0.43, 0.02, 0],
       orchard: [0.6, 0.4, 0, 0],
       // Mown grass between the hazelnut rows.
       hazelnut: [0.85, 0.15, 0, 0],
       urban: [0.6, 0.28, 0, 0.12],
+      garden: [0.78, 0.2, 0, 0.02],
       industrial: [0.25, 0.25, 0, 0.5],
       bare: [0.08, 0.5, 0.12, 0.3],
       water: [0.5, 0.5, 0, 0],
       vineyard: [0.3, 0.7, 0, 0],
       cemetery: [0.7, 0.2, 0, 0.1],
     },
-    // Small strips across the valley floor: ploughed, stubble and fallow.
+    // Narrow strips across the valley floor, a family's each: ploughed, grain (the weight left unused: gold in summer,
+    // stubble by autumn), maize, meadow and fallow.
     fields: {
       covers: ['crop'],
       angle: 0.25,
-      width: [16, 34],
+      width: [9, 24],
       length: [70, 160],
       palette: [
-        [0.1, 0.9, 0, 0],
-        [0.2, 0.8, 0, 0],
+        [0.06, 0.94, 0, 0],
+        [0.06, 0.94, 0, 0],
+        [0, 0.04, 0, 0],
+        [0, 0.04, 0, 0],
+        [0.25, 0.75, 0, 0],
         [0.85, 0.15, 0, 0],
         [1, 0, 0, 0],
         [0.6, 0.4, 0, 0],
       ],
+      ploughed: [0, 1],
+      crops: {
+        spring: ['ploughed', 'ploughed'],
+        summer: ['ploughed', 'ploughed', null, null, 'maize'],
+        autumn: ['ploughed', 'ploughed'],
+      },
     },
   },
   // Roads over the river get a short bridge deck (OSM has no bridge way at most crossings; the brook is a culvert).
-  paths: bridgeChannelCrossings(data.paths as PathDef[]),
+  paths: bridgeChannelCrossings(paths),
   // OSM bridge decks (the E-871 viaducts, road bridges over streams): modern concrete, not old stone.
   bridgeStyle: 'concrete',
   lakes: data.lakes as LakeDef[],
   road: {
+    // (scanned tiles and wear, engine/paving.ts)
+    paving: 'petralica',
     width: 5,
     shoulder: 0.9,
     ditch: 0.3,
@@ -124,7 +306,17 @@ export const petralicaMap: MapDef = {
     // Asphalt valley road (Ginovci -> Petralica) that turns to gravel on the climb.
     surface: 'tarmac',
     texture: 'road_tarmac',
-    sections: [{ from: GRAVEL, surface: 'gravel', texture: 'road' }],
+    sections: [
+      // Re-laid from the works yard to past the motorway bridge.
+      {
+        from: NEW_ROAD.from,
+        surface: 'tarmac',
+        texture: 'road_tarmac_plain',
+        relaid: true,
+      },
+      { from: NEW_ROAD.to, surface: 'tarmac', texture: 'road_tarmac' },
+      { from: GRAVEL, surface: 'gravel', texture: 'road' },
+    ],
     points: routePoints(data.route, widthAt),
     // Bridge over the E-871 (OSM bridge=yes, ~1.1 km): the motorway dips under it (TerrainGen.dipUnderBridges).
     // OSM's 34 m deck sits off-centre over the motorway: its cut reached the north abutment, so it is lengthened.
@@ -147,31 +339,50 @@ export const petralicaMap: MapDef = {
     },
   },
   scatter: [
-    // Oak / beech woods on the slopes, with darker pine clumps mixed in.
+    // Where each wood is and how high it stands comes from the canopy model; which are pine from the leaf type of two
+    // satellite scenes (bake: scripts/realmap/leaf_type.py): oak coppice, black pine plantations in blocks, mixed.
     {
       asset: 'oak_tree',
       cover: ['trees'],
-      density: 11,
+      canopy: canopyOf(OAK_STAND),
+      density: 14,
       minRoadDist: 3.5,
-      maxSlope: 0.7,
-      scale: [0.7, 1.25],
+      maxSlope: 0.75,
+      scale: [0.6, 1.05],
       tilt: 4,
       sink: 0.25,
     },
     {
-      asset: 'pine_tree',
-      cover: ['trees', 'pine'],
-      density: 9,
-      minRoadDist: 4,
-      maxSlope: 0.6,
-      mask: { scale: 260, threshold: 0.28 },
-      scale: [0.6, 1],
-      tilt: 3,
-      sink: 0.3,
+      asset: 'oak_tree',
+      cover: ['mixed'],
+      canopy: canopyOf(OAK_STAND),
+      density: 7,
+      minRoadDist: 3.5,
+      maxSlope: 0.75,
+      scale: [0.6, 1.05],
+      tilt: 4,
+      sink: 0.25,
     },
+    ...(
+      [
+        ['plantation_pine', 'pine', 16],
+        ['black_pine', 'pine', 8],
+        ['black_pine', 'mixed', 6],
+      ] as const
+    ).map(([asset, cover, density]): ScatterRule => ({
+      asset,
+      cover: [cover],
+      canopy: canopyOf(PINE_STAND),
+      density,
+      minRoadDist: 4,
+      maxSlope: 0.75,
+      scale: [0.7, 1.05],
+      tilt: 2,
+      sink: 0.3,
+    })),
     {
       asset: 'scrub_bush',
-      cover: ['trees'],
+      cover: ['trees', 'mixed'],
       density: 5,
       minRoadDist: 2,
       scale: [0.8, 1.5],
@@ -181,7 +392,7 @@ export const petralicaMap: MapDef = {
     // pale-barked plane / ash among them, more saplings in the woods.
     {
       asset: 'thicket_shrub',
-      cover: ['grass', 'shrub', 'trees', 'crop'],
+      cover: ['grass', 'shrub', 'trees', 'mixed', 'crop'],
       density: 22,
       minRoadDist: 2.2,
       maxRoadDist: 10,
@@ -193,7 +404,7 @@ export const petralicaMap: MapDef = {
     },
     {
       asset: 'young_tree',
-      cover: ['grass', 'shrub', 'trees'],
+      cover: ['grass', 'shrub', 'trees', 'mixed'],
       density: 8,
       minRoadDist: 3,
       maxRoadDist: 14,
@@ -205,7 +416,7 @@ export const petralicaMap: MapDef = {
     },
     {
       asset: 'young_tree',
-      cover: ['trees'],
+      cover: ['trees', 'mixed'],
       density: 3,
       minRoadDist: 3,
       maxSlope: 0.7,
@@ -248,6 +459,7 @@ export const petralicaMap: MapDef = {
     ).map(([asset, density, scale]): ScatterRule => ({
       asset,
       cover: ['crop'],
+      canopy: HEDGED,
       fieldEdge: [0, 1.8],
       density,
       minRoadDist: 4,
@@ -296,79 +508,74 @@ export const petralicaMap: MapDef = {
       tilt: 3,
       sink: 0.1,
     },
-    // Village gardens.
+    // Village gardens: fruit trees, and beds of maize (summer green, dry in autumn).
     {
       asset: 'fruit_tree',
-      cover: ['urban'],
+      cover: ['urban', 'garden'],
       density: 3,
-      minRoadDist: 3,
+      minRoadDist: 5,
       minPathDist: 3,
       scale: [0.8, 1.3],
       tilt: 5,
       sink: 0.1,
     },
-    // Open pasture: scattered scrub, lone oaks and rocks. The valley's tree patches are scrub too (bake
-    // landcover.plainTreesAs): mostly bushes and autumn thicket, a tall oak / plane every 25-40 m.
+    // Maize beds in the gardens: summer only, harvested by autumn.
+    {
+      asset: 'corn_row',
+      cover: ['garden'],
+      season: ['summer'],
+      density: 0,
+      within: beds.maize,
+      rows: { spacing: CLUMPS[0], rowSpacing: CLUMPS[1], face: true },
+      scale: [0.9, 1.05],
+    },
+    // The maize strips of the fields, within sight of the road.
+    {
+      asset: 'corn_row',
+      cover: ['crop'],
+      crop: 'maize',
+      season: ['summer'],
+      density: 0,
+      rows: { spacing: 3, rowSpacing: 1.1, face: true },
+      minRoadDist: 5,
+      maxRoadDist: 140,
+      minPathDist: 2.5,
+      scale: [0.9, 1.05],
+    },
+    // Open pasture: scrub and autumn thicket in the gaps between the real trees (`realTrees`).
     {
       asset: 'scrub_bush',
       cover: ['shrub'],
-      density: 24,
+      canopy: GAPS,
+      density: 20,
       minRoadDist: 2,
-      scale: [0.8, 1.7],
+      scale: [0.7, 1.5],
       sink: 0.15,
     },
     {
       asset: 'thicket_shrub',
       cover: ['shrub'],
-      density: 6,
+      canopy: GAPS,
+      density: 4,
       minRoadDist: 2.2,
       maxSlope: 0.8,
-      scale: [0.75, 1.15],
+      scale: [0.7, 1.05],
       tilt: 3,
       sink: 0.15,
     },
     {
-      asset: 'oak_tree',
-      cover: ['shrub'],
-      density: 0.6,
-      minRoadDist: 4,
-      maxSlope: 0.7,
-      scale: [0.8, 1.2],
-      tilt: 4,
-      sink: 0.25,
-    },
-    {
-      asset: 'pale_tree',
-      cover: ['shrub'],
-      density: 0.6,
-      minRoadDist: 4,
-      maxSlope: 0.6,
-      scale: [0.85, 1.15],
-      tilt: 2,
-      sink: 0.25,
-    },
-    {
       asset: 'scrub_bush',
       cover: ['grass'],
+      canopy: GAPS,
       density: 4,
       minRoadDist: 2,
       mask: { scale: 140, threshold: -0.1 },
-      scale: [0.7, 1.6],
+      scale: [0.6, 1.3],
       sink: 0.15,
     },
     {
-      asset: 'oak_tree',
-      cover: ['grass', 'shrub'],
-      density: 0.5,
-      minRoadDist: 4,
-      mask: { scale: 200, threshold: 0 },
-      scale: [0.55, 1],
-      tilt: 5,
-      sink: 0.2,
-    },
-    {
       asset: 'scrub_bush',
-      cover: ['crop', 'orchard', 'urban'],
+      cover: ['crop', 'orchard', 'urban', 'garden'],
       density: 0.5,
       minRoadDist: 2.5,
       minPathDist: 2,
@@ -398,13 +605,23 @@ export const petralicaMap: MapDef = {
     // (thinner in summer and autumn: the dry hill shows bare soil between the tufts; spring keeps its full green)
     ...greenInSpring({
       asset: 'dry_grass',
-      cover: DRY,
+      cover: DRY.filter((c) => c !== 'bare'),
       density: 280,
       detail: true,
       minRoadDist: 1,
       maxSlope: 0.5,
       scale: [0.7, 1.4],
     }).map((r) => (r.season?.includes('summer') ? { ...r, density: 170 } : r)),
+    // Earthworks, quarry floors and worn slopes: only a thin growth.
+    ...greenInSpring({
+      asset: 'dry_grass',
+      cover: ['bare'],
+      density: 30,
+      detail: true,
+      minRoadDist: 1,
+      maxSlope: 0.5,
+      scale: [0.5, 1],
+    }),
     ...greenInSpring({
       asset: 'dry_grass',
       cover: ['crop'],
@@ -415,7 +632,7 @@ export const petralicaMap: MapDef = {
     }),
     {
       asset: 'grass_tuft',
-      cover: ['orchard', 'trees', 'pine', 'water'],
+      cover: ['orchard', 'trees', 'mixed', 'pine', 'water', 'garden'],
       density: 150,
       detail: true,
       minRoadDist: 1,
@@ -423,25 +640,70 @@ export const petralicaMap: MapDef = {
     },
     // Seeding grass on the uncut verges, stands of it on the old pasture.
     ...seedingGrass({
-      cover: [...DRY, 'trees', 'pine', 'crop'],
+      cover: [
+        ...DRY.filter((c) => c !== 'bare'),
+        'trees',
+        'mixed',
+        'pine',
+        'crop',
+      ],
       verge: 400,
       fallow: 200,
-      fallowCover: ['grass', 'shrub', 'bare'],
+      fallowCover: ['grass', 'shrub'],
     }),
     // Where the road cuts a wood: shrub belt and young trees along the verge (maps/shared/forest-edge.ts).
     ...forestEdge({
-      woods: ['trees', 'pine'],
+      woods: ['trees', 'mixed', 'pine'],
       young: ['oak_tree'],
       open: ['shrub'],
     }),
     // The oak wood's floor near the road: limbs, root flares, stumps and a few logs
     ...forestFloor({
-      woods: ['trees', 'pine'],
+      woods: ['trees', 'mixed', 'pine'],
       old: ['trees'],
       trunkGap: 4,
       logs: 0.5,
     }),
   ],
+  // Every crown of the canopy height model outside the woods (hedgerows, terrace bands, gardens, pasture trees) and
+  // the lone ones in them, where it stands (scripts/realmap/canopy.py): bushes under 6 m, trees from there up.
+  realTrees: {
+    trees: canopy.trees,
+    ownPoses: true,
+    assets: {
+      grass: ['thicket_shrub', 'hazelnut_tree', 'scrub_bush'],
+      shrub: ['thicket_shrub', 'hazelnut_tree', 'scrub_bush'],
+      bare: ['scrub_bush'],
+      crop: ['thicket_shrub', 'hazelnut_tree', 'fruit_tree'],
+      orchard: ['fruit_tree'],
+      urban: ['fruit_tree', 'fruit_tree', 'young_tree'],
+      garden: ['fruit_tree', 'fruit_tree', 'young_tree'],
+      industrial: ['young_tree'],
+      water: ['willow_tree'],
+      trees: ['oak_tree', 'hornbeam_tree', 'young_tree'],
+      mixed: ['black_pine', 'oak_tree', 'hornbeam_tree'],
+      pine: ['plantation_pine', 'black_pine'],
+    },
+    tall: {
+      height: 6,
+      assets: {
+        grass: ['oak_tree', 'oak_tree', 'locust_tree', 'hornbeam_tree'],
+        shrub: ['oak_tree', 'oak_tree', 'hornbeam_tree'],
+        bare: ['oak_tree'],
+        crop: ['oak_tree', 'locust_tree', 'walnut_tree'],
+        urban: ['walnut_tree', 'locust_tree', 'fruit_tree', 'pale_tree'],
+        garden: ['walnut_tree', 'walnut_tree', 'locust_tree', 'fruit_tree'],
+        industrial: ['locust_tree'],
+        water: ['willow_tree', 'poplar_tree'],
+      },
+    },
+    minRoadDist: 3.5,
+    minPathDist: 2,
+    scale: [0.4, 1.4],
+    tilt: 3,
+    sink: 0.15,
+    lean: { deg: [2, 5], within: 12 },
+  },
   roadside: [
     {
       asset: 'chevron_sign',
@@ -480,11 +742,9 @@ export const petralicaMap: MapDef = {
       spread: 18,
     },
   ],
-  // Steel guard rails over the E-871 bridge (1097-1141 m), a few metres past each end over the embankments. The offset
-  // keeps the posts on the deck's 0.45 m edge strip (the rail's outer face is offset + 0.18 m).
-  barriers: [
-    { kind: 'guardrail', side: 'both', offset: 0.27, from: 1085, to: 1147 },
-  ],
+  // Steel guard rails over the E-871 bridge and along the banks before and after it (on the deck the offset keeps the posts
+  // on its 0.45 m edge strip: the rail's outer face is offset + 0.18 m); a strip of slabs along the village street.
+  barriers: [...RAILS, ...EDGING],
   // Benches, dustbins and utility cabinets along the street through Petralica.
   streetDressing: { village: [{ from: VILLAGE, to: CLIMB }] },
   // Start / finish gantries, lines and split boards come from `stage` (world/stage-signs.ts).

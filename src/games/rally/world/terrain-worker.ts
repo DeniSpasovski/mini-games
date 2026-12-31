@@ -15,22 +15,28 @@ const scope = globalThis as unknown as {
 
 // (a message that reaches a module worker before its top-level code has finished finds no handler: the handler is set
 // first and the world code comes in through dynamic imports)
-const modules = Promise.all([
-  import('../maps/index'),
-  import('../maps/shared/season-map'),
-  import('./world'),
-  import('./terrain-samples'),
-  import('./sky-bake'),
-  import('./scatter'),
-  import('./gpu-grass-field'),
-  import('./v2/chunk-meshes'),
-  import('./v2/mesh'),
-  import('./v2/net-geometry'),
-  import('./shader-grass'),
-  import('./plant-samples'),
-  import('./gen-cache'),
-  import('../maps/shared/near-roads'),
-]);
+const modules = import('../../../shared/data-bin').then(({ giveBin }) => {
+  // The world's code brings the spectators' along (9 MB); no person is built here.
+  giveBin('people-cast.data');
+  return Promise.all([
+    import('../maps/index'),
+    import('../maps/shared/season-map'),
+    import('./world'),
+    import('./terrain-samples'),
+    import('./sky-bake'),
+    import('./scatter'),
+    import('./gpu-grass-field'),
+    import('./v2/chunk-meshes'),
+    import('./v2/mesh'),
+    import('./v2/net-geometry'),
+    import('./shader-grass'),
+    import('./plant-samples'),
+    import('./gen-cache'),
+    import('../maps/shared/near-roads'),
+    import('./landmark-parts'),
+    import('./named-materials'),
+  ]);
+});
 
 type World = InstanceType<Awaited<typeof modules>[2]['World']>;
 let current: { key: string; world: Promise<World> } | null = null;
@@ -40,6 +46,15 @@ const grassFields = new WeakMap<
   World,
   import('./gpu-grass-field').GrassField
 >();
+
+/** The terrain light being baked, and what for. */
+let light: {
+  world: World;
+  key: string;
+  bake: import('./terrain-light').TerrainLight;
+} | null = null;
+/** A slice of it (ms): the longest it keeps another job waiting. */
+const LIGHT_SLICE = 6;
 
 const plantSamplers = new WeakMap<
   World,
@@ -148,6 +163,26 @@ scope.onmessage = async (e) => {
       scope.postMessage({ id: job.id, sky } satisfies TerrainAnswer, [
         sky.buffer as ArrayBuffer,
       ]);
+    } else if (job.kind === 'light') {
+      const { TerrainLight } = await import('./terrain-light');
+      const { bounds, sunDir, skipNear } = job;
+      const key = JSON.stringify([bounds, sunDir, skipNear]);
+      if (light?.world !== world || light.key !== key)
+        light = {
+          world,
+          key,
+          bake: new TerrainLight((x, z) => world.analytic.height(x, z), {
+            bounds,
+            sunDir,
+            skipNear,
+          }),
+        };
+      const made = light.bake.bake(LIGHT_SLICE);
+      if (made) light = null;
+      scope.postMessage(
+        { id: job.id, light: made } satisfies TerrainAnswer,
+        made ? [made.out.buffer as ArrayBuffer] : [],
+      );
     } else if (job.kind === 'roads') {
       const [, , , , , , , { chunkArrays, chunkBuffers }] = await modules;
       const roads = await sliced(chunkArrays(world, job.chunk));
@@ -169,6 +204,19 @@ scope.onmessage = async (e) => {
       scope.postMessage(
         { id: job.id, network } satisfies TerrainAnswer,
         buffers,
+      );
+    } else if (job.kind === 'landmarks') {
+      const m = await modules;
+      const { landmarkParts, landmarkBuffers } = m[14];
+      m[15].nameMaterials();
+      await world.streetSpaceReady;
+      world.analytic.remember(true);
+      const landmarks = await sliced(landmarkParts(world)).finally(() =>
+        world.analytic.remember(false),
+      );
+      scope.postMessage(
+        { id: job.id, landmarks } satisfies TerrainAnswer,
+        landmarkBuffers(landmarks),
       );
     } else {
       const tile = tileSamples(world, job);

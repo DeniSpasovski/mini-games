@@ -78,6 +78,7 @@ export class AnalyticTerrain implements TerrainSampler {
    */
   remember(on: boolean): void {
     this.memo = on ? new Float64Array(MEMO * 3).fill(NaN) : undefined;
+    this.gen.netField?.remember(on);
   }
   /** Top surface: includes the deck of a stage-road bridge (the heightfield is the ground beneath it). */
   height(x: number, z: number): number {

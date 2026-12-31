@@ -2,8 +2,14 @@ import { WorkerPool } from '../../../shared/worker-pool';
 import type { Season } from '../season';
 import type { PackedObjects } from './gen-cache';
 import type { HeightArrays } from './heightfield';
+import type { Landmarks } from './landmark-parts';
 import type { PlantBox } from './plant-samples';
 import type { SkyTileJob } from './sky-bake';
+import type {
+  TerrainLight,
+  TerrainLightJob,
+  TerrainLightTexels,
+} from './terrain-light';
 import type { ChunkMesh } from './v2/chunk-meshes';
 import type { NetGeometry, PackedGeometry } from './v2/net-geometry';
 
@@ -34,6 +40,8 @@ export type TerrainJob = { id: number; scope: TerrainScope } & (
   | { kind: 'placed'; cells: (readonly [cx: number, cz: number])[] }
   /** The roads the stage loads with (v2/mesh.ts `netGeometry`). */
   | { kind: 'network' }
+  /** The landmarks a worker can build (world/landmark-parts.ts). */
+  | { kind: 'landmarks' }
   | {
       kind: 'tile';
       x: number;
@@ -46,6 +54,8 @@ export type TerrainJob = { id: number; scope: TerrainScope } & (
       closed?: boolean;
     }
   | ({ kind: 'sky' } & SkyTileJob)
+  /** The next slice of the hill shadows and valley light (world/terrain-light.ts). */
+  | ({ kind: 'light' } & TerrainLightJob)
 );
 
 export interface TerrainAnswer {
@@ -58,6 +68,8 @@ export interface TerrainAnswer {
   tile?: { pos: Float32Array; nor: Float32Array; spl: Uint8Array };
   /** A tile of sky probes (world/sky-bake.ts). */
   sky?: Float32Array;
+  /** The whole terrain light, with its last slice. */
+  light?: TerrainLightTexels;
   /** A GPU grass tile (world/gpu-grass-field.ts). */
   grass?: Float32Array;
   /** What grows, 4 bytes a texel (world/plant-samples.ts). */
@@ -65,6 +77,7 @@ export interface TerrainAnswer {
   /** A road chunk's meshes. */
   roads?: ChunkMesh[];
   network?: NetGeometry<PackedGeometry>;
+  landmarks?: Landmarks;
   /** Each asked chunk's objects (null: they cannot be packed). */
   placed?: (PackedObjects | null)[];
 }
@@ -95,7 +108,11 @@ export const LANE = {
   ground: 1,
   /** Ground asked for long before it is needed (`TerrainRenderer.request`). */
   early: 2,
+  /** Nothing waits for it. */
+  idle: 3,
 } as const;
+/** A slice of the terrain light not back after this long (ms): the worker is gone, or never idle. */
+const LIGHT_WAIT_MS = 20_000;
 interface Waiting {
   job: object;
   lane: number;
@@ -185,6 +202,16 @@ export class TerrainJobs {
     });
   }
 
+  /** What stands by the road and a worker can build, likewise; null = the page builds it. */
+  landmarks(): Promise<Landmarks | null> {
+    return new Promise((go) => {
+      const sent = this.send({ kind: 'landmarks' }, (r) =>
+        go(r?.landmarks ?? null),
+      );
+      if (!sent) go(null);
+    });
+  }
+
   roads(chunk: number, done: (r: TerrainAnswer | null) => void): boolean {
     return this.send({ kind: 'roads', chunk }, done);
   }
@@ -209,4 +236,33 @@ export class TerrainJobs {
   sky(job: SkyTileJob, done: (r: TerrainAnswer | null) => void): boolean {
     return this.send({ kind: 'sky', ...job }, done);
   }
+
+  /** When the slice the worker has now was asked for (ms), 0 = none. */
+  private lit = 0;
+  /**
+   * Every frame until `light` is baked: asks for its next slice once the last one is in. False without a worker, or with
+   * one gone silent: the page bakes it.
+   */
+  light(light: TerrainLight): boolean {
+    if (this.unlit) return false;
+    const now = performance.now();
+    if (this.lit) {
+      this.unlit = now - this.lit > LIGHT_WAIT_MS;
+      return !this.unlit;
+    }
+    this.lit = now;
+    const sent = this.send(
+      { kind: 'light', ...light.job },
+      (r) => {
+        this.lit = 0;
+        if (r?.light && !light.done) light.take(r.light);
+        else if (!r) this.unlit = true;
+      },
+      LANE.idle,
+    );
+    this.unlit ||= !sent;
+    return !this.unlit;
+  }
+  /** The worker could not bake it. */
+  private unlit = false;
 }

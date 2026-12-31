@@ -13,7 +13,8 @@ import { Matrix4, Sphere } from 'three';
  * landmarks, cables) whose nearest point is further than `maxDistance` from the camera. They are built once for
  * the whole map and three.js only frustum-culls them, so a map with a wide free-drive background (ajvatovci:
  * Ilinden, Marino, the A2) drew roads and barriers out to the camera's far plane - beyond the streamed terrain,
- * floating over nothing. Use the terrain view distance (`quality.viewDistance`).
+ * floating over nothing. Use the terrain view distance (`quality.viewDistance`). A mesh with `userData.drawDistance`
+ * (fine detail: a road's broken edge) is hidden past that instead, where it is nearer.
  *
  * Checks run only after the camera has moved `step` metres (a few hundred bounding-sphere tests). Objects with a
  * `userData.beforeRender(x, z)` hook (the Ajvatovci start-row fleet's near / far split) get it called on every update,
@@ -28,6 +29,8 @@ export class DistanceCull {
     x: number;
     z: number;
     r: number;
+    /** Its own `userData.drawDistance`. */
+    max: number;
   }[] = [];
   private lastX = Infinity;
   private lastZ = Infinity;
@@ -53,12 +56,13 @@ export class DistanceCull {
       if (hook) this.hooks.push(hook);
       const m = o as Mesh & Partial<InstancedMesh> & Partial<Line>;
       if (!m.isMesh && !m.isLine) return;
+      const max = (o.userData.drawDistance as number | undefined) ?? Infinity;
       const b = o as Partial<BatchedMesh>;
       let hooked = false;
       for (let p: Object3D | null = o; p && !hooked; p = p.parent)
         hooked = !!p.userData.beforeRender;
-      if (b.isBatchedMesh && !hooked) {
-        // Per instance (a tile), not the batch.
+      if (b.isBatchedMesh && b.instanceCount! > 1 && !hooked) {
+        // Per instance (a tile), not the batch. (a batch of one tile is hidden as an object: three then skips it)
         for (let i = 0; i < b.instanceCount!; i++) {
           b.getBoundingSphereAt!(b.getGeometryIdAt!(i), s);
           s.applyMatrix4(b.getMatrixAt!(i, at)).applyMatrix4(o.matrixWorld);
@@ -68,6 +72,7 @@ export class DistanceCull {
             x: s.center.x,
             z: s.center.z,
             r: s.radius,
+            max,
           });
         }
         return;
@@ -87,6 +92,7 @@ export class DistanceCull {
         x: s.center.x,
         z: s.center.z,
         r: s.radius,
+        max,
       });
     });
   }
@@ -107,7 +113,8 @@ export class DistanceCull {
     let hidden = 0;
     for (const it of this.items) {
       const show =
-        Math.hypot(it.x - pos.x, it.z - pos.z) - it.r <= this.maxDistance &&
+        Math.hypot(it.x - pos.x, it.z - pos.z) - it.r <=
+          Math.min(this.maxDistance, it.max) &&
         (it.id >= 0 || !it.obj.userData.empty);
       if (it.id >= 0) (it.obj as BatchedMesh).setVisibleAt(it.id, show);
       else it.obj.visible = show;

@@ -4,6 +4,7 @@ import {
   type MeshStandardMaterial,
   ShapeUtils,
   Vector2,
+  Vector3,
 } from 'three';
 import type { RoadSurfaceId } from '../../../engine/road-surface';
 import { SKIN_STEP } from '../../../world/v2/gap-skin';
@@ -60,6 +61,7 @@ function gridAsphalt(
   shapes: Shape[],
   G: number,
   texture: RoadSurfaceId,
+  tone?: readonly [number, number, number],
 ): Mesh {
   const pieces: { p: P[]; tri: { i: number; k: number; y: number }[] }[] = [];
   for (const { outline, at: height } of shapes) {
@@ -125,7 +127,7 @@ function gridAsphalt(
         uv.push(r[0] / TILE, r[1] / TILE);
       }
   }
-  return asphaltMesh(name, pos, uv, texture);
+  return asphaltMesh(name, pos, uv, texture, tone);
 }
 
 /**
@@ -168,28 +170,51 @@ export function gapAsphalt(
   );
 }
 
-/** A paved lot draped on the land, `lift` m over it (world outlines, any shape). */
+/**
+ * A paved lot draped on the land, `lift` m over it (world outlines, any shape). `land` = the height it lies on instead
+ * of the land's own, where that is bumpy: it is shaded round too, without facets.
+ */
 export function lotAsphalt(
   name: string,
   outlines: [number, number][][],
   world: World,
   lift: number,
   texture: RoadSurfaceId = 'road_tarmac_plain_junction',
+  land?: (x: number, z: number) => number,
+  tone?: readonly [number, number, number],
 ): Mesh {
   const hf = world.heightfield;
   const seen = new Map<string, number>();
   const at = (i: number, k: number) => {
     const key = `${i},${k}`;
     let y = seen.get(key);
-    if (y === undefined) seen.set(key, (y = hf.nodeHeight(i, k) + lift));
+    if (y === undefined) {
+      const h = land ? land(i * hf.cell, k * hf.cell) : hf.nodeHeight(i, k);
+      seen.set(key, (y = h + lift));
+    }
     return y;
   };
-  return gridAsphalt(
+  const mesh = gridAsphalt(
     name,
     outlines.map((outline) => ({ outline, at })),
     hf.cell,
     texture,
+    tone,
   );
+  if (land) {
+    const { position, normal } = mesh.geometry.attributes;
+    const n = new Vector3();
+    for (let q = 0; q < position.count; q++) {
+      const [x, z] = [position.getX(q), position.getZ(q)];
+      n.set(
+        land(x - 1, z) - land(x + 1, z),
+        2,
+        land(x, z - 1) - land(x, z + 1),
+      ).normalize();
+      normal.setXYZ(q, n.x, n.y, n.z);
+    }
+  }
+  return mesh;
 }
 
 /** Collects a car park's asphalt faces (`buildLot`, its site's frame, `baseY` = the frame's world height) for one mesh in a road's tarmac. */

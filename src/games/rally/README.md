@@ -39,7 +39,7 @@ UI look and rules: [STYLEGUIDE.md](STYLEGUIDE.md).
 
 | Map                                     | Where                       | Length       | Surface            | Status        |
 | --------------------------------------- | --------------------------- | ------------ | ------------------ | ------------- |
-| [Petralica](maps/petralica/)            | North Macedonia (mountains) | 9.6 km       | gravel + tarmac    | playable      |
+| [Petralica](maps/petralica/)            | North Macedonia (mountains) | 8.4 km       | gravel + tarmac    | playable      |
 | [Ajvatovci Hill](maps/ajvatovci/)       | Ilinden, North Macedonia    | 4.5 km       | old tarmac         | playable      |
 | [The Jackie](maps/jackie/) (2 stages)   | New York City               | 7.4 km       | tarmac, bridges    | playable      |
 | [Forest Rally](maps/test/)              | procedural forest           | 1.7 km       | gravel             | physics       |
@@ -82,7 +82,7 @@ The stages run at any time of day, night included:
 | [Audi Quattro GTO](cars/audi-quatro-gto/)        | AWD   | 1989 IMSA GTO racer, five-cylinder turbo, our own model built in code          |
 | [Norma M20 FC](cars/norma-m20-fc/)               | RWD   | open hill-climb prototype, V8, our own model built in code                     |
 
-[![Skoda Rally](cars/skoda-rally/screenshots/front-34.jpg)](cars/skoda-rally/) [![Zastava Yugo Rally](cars/yugo-rally/screenshots/front-34.jpg)](cars/yugo-rally/) [![Zastava 101 Rally Edition](cars/zastava-rally/screenshots/front-34.jpg)](cars/zastava-rally/)
+[![Audi Quattro GTO](cars/audi-quatro-gto/screenshots/front-34.jpg)](cars/audi-quatro-gto/) [![Norma M20 FC](cars/norma-m20-fc/screenshots/front-34.jpg)](cars/norma-m20-fc/) [![Zastava Yugo Rally](cars/yugo-rally/screenshots/front-34.jpg)](cars/yugo-rally/)
 
 ## Documentation
 

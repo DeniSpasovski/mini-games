@@ -51,16 +51,17 @@ route must not move.
 2. `leaf_type.py`: evergreen, mixed and broadleaf woods from Sentinel-2 (`landcover.leafType`).
 3. `canopy.py`: real tree positions and heights in `canopy.json` (`canopyHeight.tile`). Then `landcover.canopy`, scatter
    `canopy: { full, min, height }` and `MapDef.realTrees` use them.
-4. `horizon.py`, and `rivers.py`.
-5. `culverts.py --preview <png>`: an estimate from the elevation, which the README must say. Only Vodno keeps them.
-6. `network.py`: the road graph for road engine v2, which every new map uses ([SKILL.md](SKILL.md) "Road engine v2 maps").
+4. `s2_cover.py`: ground cover repainted from Sentinel-2 (Petralica).
+5. `horizon.py`, and `rivers.py`.
+6. `culverts.py --preview <png>`: an estimate from the elevation, which the README must say. Only Vodno keeps them.
+7. `network.py`: the road graph for road engine v2, which every new map uses ([SKILL.md](SKILL.md) "Road engine v2 maps").
 
 Commit the baked files with the config. Each source and its licence go in the map's DETAILS and README table.
 
 ### 3. Map file
 
 `terrain.heightmap` (+ `offset` so the start is near y = 0, small noise `layers`, `edgeRise: 0`), `landcover` (+ `splat` per cover, `fields`),
-`geo`, `credits: data.meta.sources`, `country` (`'mk'` / `'us'`, the flag fans wave), `lakes: data.lakes`, and the roads (step 6 above).
+`geo`, `credits: data.meta.sources`, `country` (`'mk'` / `'us'`, the flag fans wave), `lakes: data.lakes`, and the roads (step 7 above).
 
 | To get                         | Use                                                                                                                                                    |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -366,6 +366,36 @@ export const ASSET_CATALOG: AssetMeta[] = [
     ],
     tint: 0.1,
   },
+  {
+    id: 'clipped_hedge',
+    name: 'Clipped hedge',
+    category: 'vegetation',
+    fade: true,
+    description:
+      'A 2.1 m stretch of a garden hedge clipped square, 1.5 m high, laid end to end. Evergreen. Drive-through.',
+    variants: 3,
+    lods: [
+      { maxDistance: 30, castShadow: true },
+      { maxDistance: 90, castShadow: true },
+      { maxDistance: 300, castShadow: false },
+    ],
+    tint: 0.06,
+  },
+  {
+    id: 'cabbage_row',
+    name: 'Cabbages',
+    category: 'vegetation',
+    fade: true,
+    description:
+      'A 3 m row of head cabbages for a kitchen garden, laid end to end. Drive-through.',
+    variants: 3,
+    lods: [
+      { maxDistance: 7, castShadow: true },
+      { maxDistance: 22, castShadow: true },
+      { maxDistance: 60, castShadow: false },
+      { maxDistance: 160, castShadow: false },
+    ],
+  },
   // Pack oaks, firs, birches, maples, elms and willows: their models are a chunk of their own (`loadTreePacks`, tree-packs.ts).
   {
     id: 'pack_oak',
@@ -949,8 +979,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Village sign',
     category: 'props',
     description:
-      'Village name board on two posts, "Ajvatovci / Ајватовци" (Latin + Cyrillic), front faces +Z, back plate has the red end-of-village slash. Solid posts.',
-    variants: 1,
+      'Village name board on two posts (variant 0 Ajvatovci, 1 Ginovci; Latin + Cyrillic), front faces +Z, back plate has the red end-of-village slash. Solid posts.',
+    variants: 2,
     lods: [
       { maxDistance: 140, castShadow: true },
       { maxDistance: 600, castShadow: false },
@@ -1170,6 +1200,16 @@ export const ASSET_CATALOG: AssetMeta[] = [
     variants: 1,
     lods: carLods(40, 120, 600),
     colliders: [{ kind: 'box', hx: 4.0, hz: 1.3, h: 3.1, r: 4.3 }],
+  },
+  {
+    id: 'old_tractor',
+    name: 'Old tractor',
+    category: 'props',
+    description:
+      'Small 1950s farm tractor, red with grey rims (its own model and textures; 2.9 m). Faces +X. Solid.',
+    variants: 1,
+    lods: carLods(35, 110, 420),
+    colliders: [{ kind: 'box', hx: 1.45, hz: 0.8, h: 1.3, r: 1.7 }],
   },
   {
     id: 'ambulance',
@@ -1900,15 +1940,28 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Yard fence',
     category: 'structures',
     description:
-      'Street front of a house plot in a Macedonian town, 3 m panels along local X (street on +Z). Variants: 0-2 railing on a concrete plinth (green, brown, white), 3-4 rendered wall, 5 bare hollow block, 6 boards, 7 railing gate, 8 sheet steel gate. Solid.',
-    variants: 9,
-    // (a set would draw all nine kinds for every panel, and a town has thousands of them)
+      'Street front of a house plot in a Macedonian town, 3 m panels along local X (street on +Z). Variants: 0-2 railing on a concrete plinth (green, brown, white), 3-4 rendered wall, 5 bare hollow block, 6 boards, 7 railing gate, 8 sheet steel gate, 9-10 iron railing on a kerb (black, green), 11 stone-faced plinth and piers with a railing, 12 blue sheet gate between stone piers, 13 low block wall with firewood behind boards, 14 cobble piers with rusty bars, 15 pink block wall with flower boxes. Solid.',
+    variants: 16,
+    // (a set would draw every kind for every panel, and a town has thousands of them)
     lods: [
       { maxDistance: 40, castShadow: true, separateVariants: true },
       { maxDistance: 110, castShadow: true, separateVariants: true },
       { maxDistance: 320, castShadow: false, separateVariants: true },
     ],
     colliders: [{ kind: 'box', hx: 1.5, hz: 0.12, h: 1.45, r: 1.5 }],
+  },
+  {
+    id: 'fence_corner',
+    name: 'Yard fence corner',
+    category: 'structures',
+    description:
+      'The pier or post where two sides of a yard fence meet. Variants: 0 cast column of a block wall, 1 pier of the white railing, 2 stone pier, 3-4 iron post on a kerb (black, green), 5 tall gate post beside the firewood wall, 6 cobble pier, 7 pink block pier. Solid.',
+    variants: 8,
+    lods: [
+      { maxDistance: 40, castShadow: true },
+      { maxDistance: 320, castShadow: false },
+    ],
+    colliders: [{ kind: 'box', hx: 0.13, hz: 0.13, h: 1.45, r: 0.18 }],
   },
   // --- markers ---------------------------------------------------------------------
   {

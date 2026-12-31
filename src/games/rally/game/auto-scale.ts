@@ -45,7 +45,16 @@ export class AutoScale {
   private uselessUntil = -Infinity;
   private uselessFor = USELESS;
 
-  constructor(public scale = 1) {}
+  private readonly floor: number;
+
+  /** `floor`: its last step is the lowest one not under this. */
+  constructor(
+    public scale = 1,
+    floor = 0,
+  ) {
+    this.floor = Math.min(...SCALE_STEPS.filter((s) => s >= floor));
+    this.scale = Math.max(scale, this.floor);
+  }
 
   /** The scale from now on, for frames that take the graphics card `ms`; called for each frame it timed. */
   next(now: number, ms: number): number {
@@ -57,9 +66,10 @@ export class AutoScale {
     this.last = now;
     const at = (s: number) =>
       ms * (FIXED + (1 - FIXED) * (s / this.scale) ** 2);
-    const best =
-      SCALE_STEPS.find((s) => at(s) <= AIM) ??
-      SCALE_STEPS[SCALE_STEPS.length - 1];
+    const best = Math.max(
+      this.floor,
+      SCALE_STEPS.find((s) => at(s) <= AIM) ?? 0,
+    );
     // (the road itself costs more or less from one second to the next: a step that helped shows it at some point)
     const since = now - this.wentDown;
     if (!this.judged && since > 500 && ms <= this.before * 0.97) {
@@ -104,6 +114,18 @@ export class AutoScale {
     return (this.scale = best);
   }
 }
+
+/**
+ * For a browser that times no graphics (Safari): what `AutoScale.next` is told in place of it, from the smoothed ms between
+ * frames, which are to be `wanted` apart. A steady rate says nothing of the room left, so it only ever goes down. A 50 Hz
+ * screen (1.2 of a 60 fps frame) is not late.
+ */
+export function msFromGap(gap: number, wanted: number): number {
+  const late = gap / wanted;
+  return late > 1.25 ? (late * 1000) / 60 : HOLD;
+}
+/** Neither late nor room for more pixels. */
+const HOLD = (LATE + AIM) / 2;
 
 const KEY = 'rally.auto-scale';
 

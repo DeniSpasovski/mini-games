@@ -25,6 +25,7 @@ import {
   shaderGrass,
 } from './shader-grass';
 import { mix32 } from '../trees/math';
+import { FIRST_HEIGHTS } from '../trees/first-heights';
 import { variantFoliage, variantInfo } from '../trees/variants';
 import {
   packObjects,
@@ -88,6 +89,8 @@ export interface ScatterContext {
   roadwayAt?: (x: number, z: number) => boolean;
   /** The crop standing at a point (rules with `crop`; world/terrain-gen.ts `cropAt`). */
   cropAt?: (x: number, z: number) => string | undefined;
+  /** In a dug garden bed (`terrain.tilled`): only rows (`rows`) are planted there. */
+  tilledAt?: (x: number, z: number) => boolean;
   /** Direction of the field strips (rad, `landcover.fields.angle`): `rows.fields` rules run along it. */
   fieldAngle?: number;
   /** Distance to the edge of the field parcel at a point (rules with `fieldEdge`; world/terrain-gen.ts `fieldEdgeAt`). */
@@ -204,7 +207,8 @@ function typeHeight(asset: string): number {
   let h = typeHeights.get(asset);
   if (h === undefined) {
     const def = speciesOfType(asset);
-    h = (variantInfo(def.name, 0).height * (def.scale[0] + def.scale[1])) / 2;
+    const first = FIRST_HEIGHTS[def.name] ?? variantInfo(def.name, 0).height;
+    h = (first * (def.scale[0] + def.scale[1])) / 2;
     typeHeights.set(asset, h);
   }
   return h;
@@ -719,6 +723,7 @@ export class ScatterField {
       !this.inBounds(x, z) ||
       this.onCut(x, z, this.q, rd) ||
       this.excluded(x, z) ||
+      this.ctx.tilledAt?.(x, z) ||
       this.nearPath(x, z, 0.4)
     ) {
       out.fill(0);
@@ -883,12 +888,12 @@ export class ScatterField {
     const minPath = def.minPathDist ?? 1.5;
     const tiltM = ((def.tilt ?? 0) * Math.PI) / 180;
     let placed = 0;
-    let poses: number | undefined;
+    let poses: number | undefined = def.ownPoses ? this.fixedTrees : undefined;
     for (let i = 0; i + 2 < t.length; i += 3) {
       const added = addedTypes[(i - def.trees.length) / 3];
       // (their pose numbers apart: the trees placed after keep theirs)
       if (i === def.trees.length) {
-        poses = this.fixedTrees;
+        poses ??= this.fixedTrees;
         this.fixedTrees = SURVEYED_POSES;
       }
       const at = `${t[i]},${t[i + 1]}`;
@@ -896,6 +901,7 @@ export class ScatterField {
       const species = known ?? woods.get(at);
       for (const p of def.poseFrom ?? [])
         if (p.tree * 3 === i) this.fixedTrees = p.number;
+      if (def.ownPoses) this.fixedTrees = i / 3;
       const h = hash3(i, 0x7ea1, 0, this.seed);
       const u = (k: number) => hash3(h, k, 0, 0x7ea1) / 4294967296;
       // The CHM's 1 m pixel: anywhere in it.
@@ -1459,6 +1465,7 @@ export class ScatterField {
           if (zone < 0 || !coverMask[zone]) continue;
         }
         if (rule.within && !isWithin(rule.within, x, z)) continue;
+        if (!rule.rows && this.ctx.tilledAt?.(x, z)) continue;
         if (rule.crop && this.ctx.cropAt?.(x, z) !== rule.crop) continue;
         if (rule.notCrop && this.ctx.cropAt?.(x, z) === rule.notCrop) continue;
         if (rule.fieldEdge) {

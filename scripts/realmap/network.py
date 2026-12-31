@@ -257,7 +257,7 @@ def main():
     print(f'  {len(nodes)} nodes, {len(ways)} ways')
 
     print('route...')
-    raw, route_ids = bake.route_through(cfg['waypoints'], nodes, ways, proj, opts=cfg.get('route'))
+    raw, route_ids = bake.route_through(cfg['waypoints'], nodes, ways, proj, cfg.get('extraWays', ()), opts=cfg.get('route'))
     bake.report_route(route_ids, ways)
     cps, smooth = bake.control_points(raw, cfg['routeSmoothSigma'], cfg['routeTolerance'], cfg.get('minCornerRadius', 12))
     acc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(smooth, axis=0), axis=1))])
