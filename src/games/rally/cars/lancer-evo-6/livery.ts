@@ -92,9 +92,13 @@ const SILL: Pt[] = [
   [0.6, 0.304],
   [0.9, 0.302],
 ];
-/** Front lip top ([|x|, y] front): level all round, over the slots at its ends. */
+/** Front lip top ([|x|, y] front): the ends with their slots, only the lower edge between them. */
 const LIP_F: Pt[] = [
-  [0, 0.242],
+  [0, 0.211],
+  [0.3, 0.212],
+  [0.45, 0.22],
+  [0.58, 0.238],
+  [0.66, 0.242],
   [1.05, 0.242],
 ];
 const LIP_F_SIDE = 0.242;
