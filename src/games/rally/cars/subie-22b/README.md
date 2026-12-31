@@ -35,6 +35,8 @@ python scripts/car-model/glb-to-parts-stl.py $M <kit.glb> <parts.stl>
 node scripts/car-model/stl-to-glb.mjs $M <parts.stl>
 node scripts/car-model/bimmer-gt2/cabin.mjs public/models/cars/subie_22b.glb $M
 python scripts/car-model/subie-22b/lamps.py $M <oriented.glb>   # numpy, scipy
+node scripts/car-model/glb-thin-parts.mjs public/models/cars/subie_22b.glb headbowl=0.4 tailbowl=0.4 brakebowl=0.4 \
+  fogbowl=0.4 lampflutes=0.4 tailred=0.4 cabin=0.4 trim=0.3 gap=0.3 amberweave=0.3
 node scripts/car-model/park-lods.mjs subie_22b
 # wheel
 python scripts/car-model/glb-wheel-extract.py <oriented.glb> '*' <rim.stl> <tyre.stl> --box 0.55,0.95,-0.05,0.7,0.9,1.65 \
