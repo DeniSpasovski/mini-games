@@ -256,7 +256,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     cross-fades into it over `NEAR_FADE` m (no brightness step where they hand over);
   - past both, the baked canopy shadows (World shading below).
   - Terrain casts into both maps (`TerrainOptions.castShadow`), but only from inside their boxes; a low sun's shadow of a
-    ridge runs on for a kilometre. `world/terrain-light.ts` (8 m texels, baked in slices of the frame's slack after the
+    ridge runs on for a kilometre. `world/terrain-light.ts` (8 m texels, baked by the terrain worker after the
     start, faded in) bakes the height a point must reach to see the sun past every hill (a crown or a car over a shaded
     slope still stands in the sun) and dims the ground's sky light by the sky its surroundings leave in view (valleys,
     the foot of a slope; `TERRAIN_SKY` in `engine/world-shading.ts`: `lightsEnd` writes it with the forest floor and the wet

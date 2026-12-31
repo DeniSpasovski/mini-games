@@ -889,10 +889,16 @@ export class RallyGame {
     setTrunkShade(this.trunks ? trunkK : 0);
     this.terrainLight = new TerrainLight(
       (x, z) => this.world.analytic.height(x, z),
-      map.bounds,
-      this.env.sunDir,
-      // (a road network map: its cuts' banks are cast by the shadow maps; ridges further off still shade)
-      this.world.gen.net ? TERRAIN_LIGHT_SKIP_NEAR : 0,
+      {
+        bounds: map.bounds,
+        sunDir: {
+          x: this.env.sunDir.x,
+          y: this.env.sunDir.y,
+          z: this.env.sunDir.z,
+        },
+        // (a road network map: its cuts' banks are cast by the shadow maps; ridges further off still shade)
+        skipNear: this.world.gen.net ? TERRAIN_LIGHT_SKIP_NEAR : 0,
+      },
     );
     if (skyGridOn(q, this.renderer))
       this.skyGrid = new SkyGrid(
@@ -3215,11 +3221,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     this.skyGrid?.update(p);
     const tl = this.terrainLight;
     if (tl && slack !== undefined && tl.strength < 1) {
-      // Only in the time this frame has left over (it is the last background job): it never lengthens a frame; a
-      // device without spare time keeps the plain shadow maps.
+      // Without a worker only in the time this frame has left over (it is the last background job): it never lengthens a
+      // frame; a device without spare time keeps the plain shadow maps.
       const left = slack - (performance.now() - t0);
       if (!tl.done) {
-        if (left > 0.25) tl.step(Math.min(1.5, left));
+        if (!this.terrainJobs?.light(tl) && left > 0.25)
+          tl.step(Math.min(1.5, left));
       } else tl.strength = Math.min(1, tl.strength + TERRAIN_LIGHT_FADE);
       if (tl.done) setTerrainLight(tl.texture, tl.map, tl.strength);
     }

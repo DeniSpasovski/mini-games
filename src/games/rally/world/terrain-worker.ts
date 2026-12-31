@@ -41,6 +41,15 @@ const grassFields = new WeakMap<
   import('./gpu-grass-field').GrassField
 >();
 
+/** The terrain light being baked, and what for. */
+let light: {
+  world: World;
+  key: string;
+  bake: import('./terrain-light').TerrainLight;
+} | null = null;
+/** A slice of it (ms): the longest it keeps another job waiting. */
+const LIGHT_SLICE = 6;
+
 const plantSamplers = new WeakMap<
   World,
   import('./plant-samples').PlantSampler
@@ -148,6 +157,26 @@ scope.onmessage = async (e) => {
       scope.postMessage({ id: job.id, sky } satisfies TerrainAnswer, [
         sky.buffer as ArrayBuffer,
       ]);
+    } else if (job.kind === 'light') {
+      const { TerrainLight } = await import('./terrain-light');
+      const { bounds, sunDir, skipNear } = job;
+      const key = JSON.stringify([bounds, sunDir, skipNear]);
+      if (light?.world !== world || light.key !== key)
+        light = {
+          world,
+          key,
+          bake: new TerrainLight((x, z) => world.analytic.height(x, z), {
+            bounds,
+            sunDir,
+            skipNear,
+          }),
+        };
+      const made = light.bake.bake(LIGHT_SLICE);
+      if (made) light = null;
+      scope.postMessage(
+        { id: job.id, light: made } satisfies TerrainAnswer,
+        made ? [made.out.buffer as ArrayBuffer] : [],
+      );
     } else if (job.kind === 'roads') {
       const [, , , , , , , { chunkArrays, chunkBuffers }] = await modules;
       const roads = await sliced(chunkArrays(world, job.chunk));
