@@ -1,0 +1,257 @@
+{
+  "$comment": "Input for scripts/car-model/glb-to-parts-stl.py + stl-to-glb.mjs (see .claude/skills/rally-car-import). Source: sources/cars/rimac-nevera/model-01-nevera.glb = '2020 | Rimac Nevera' by kevin (CC BY 4.0), metres, +x left, +y up, +z nose. Mapped by material and node only (no cuts). The wheels, discs and suspension arms are dropped (the game builds its own; the rim is the model's: rimac_nevera_wheel.glb), so are the badges and all lettering. The offset puts the front hub (model z 1.247, y 0.365) on physics front.z 1.425 at the front tyre radius 0.35. The atlas block is also read by livery.ts at runtime - edit it only here.",
+  "source": "sources/cars/rimac-nevera/model-01-nevera.glb -> glb-to-parts-stl.py -> sources/cars/rimac-nevera/rimac-nevera-parts.stl",
+  "output": "public/models/cars/rimac_nevera.glb",
+  "axes": ["x", "y", "z"],
+  "scale": 1.0,
+  "offset": [0, -0.0153, 0.178],
+  "groundAtMin": false,
+  "targetTriangles": 130000,
+  "creaseDeg": 40,
+  "wheels": {
+    "$comment": "the wheels are separate primitives (dropped below) - nothing to cut",
+    "radius": 0,
+    "minAbsX": 9,
+    "centres": []
+  },
+  "atlas": {
+    "pxPerMetre": 256,
+    "width": 5.25,
+    "height": 9.15,
+    "undersides": "skin",
+    "bounds": {
+      "x": [-1.1, 1.1],
+      "y": [0, 1.5],
+      "z": [-2.6, 2.6]
+    },
+    "charts": {
+      "left": [0, 0],
+      "right": [0, 1.55],
+      "top": [0, 3.1],
+      "front": [0, 5.35],
+      "rear": [2.25, 5.35],
+      "bottom": [0, 6.9]
+    },
+    "chartBoxes": [
+      {
+        "$comment": "the wing alone on the rear chart: some colours have it black",
+        "chart": "rear",
+        "any": true,
+        "x": [0, 0.795],
+        "y": [0.8, 0.87],
+        "z": [-2.1, -1.55],
+        "whole": true
+      },
+      {
+        "$comment": "the front splitter alone on the front chart: dark on the two-tone paint",
+        "chart": "front",
+        "any": true,
+        "x": [0, 0.97],
+        "y": [0.08, 0.25],
+        "z": [1.77, 2.56],
+        "whole": true
+      },
+      {
+        "$comment": "the hollow door: its ledges take the side's colour at their height (two-tone paint)",
+        "chart": "side",
+        "x": [0.6, 1.0],
+        "y": [0.1, 0.7],
+        "z": [-1.05, 1.1],
+        "minNy": -1.01,
+        "maxNy": 1.01
+      }
+    ]
+  },
+  "gltf": {
+    "drop": [
+      "Tyre",
+      "brakedisc",
+      "rim2",
+      "material",
+      "detail",
+      "steel_727473FF",
+      "rubber_smooth",
+      "blue",
+      "knopki",
+      "knopki2",
+      "Object_45",
+      "Object_47"
+    ],
+    "parts": [
+      {
+        "$comment": "the brake calipers (the game builds its own)",
+        "node": ["Object_20", "Object_21"],
+        "islandTris": [682, 682],
+        "y": [0.14, 0.6],
+        "whole": true,
+        "material": "logo"
+      },
+      {
+        "$comment": "badge on the nose (its black backing; the chrome shield is dropped)",
+        "node": "Object_11",
+        "x": [-0.05, 0.05],
+        "y": [0.45, 0.55],
+        "z": [2.15, 2.3],
+        "whole": true,
+        "material": "logo"
+      },
+      {
+        "node": "Object_11",
+        "material": "trim"
+      },
+      {
+        "$comment": "the light strip round the top of the lamp",
+        "node": "Object_44",
+        "islandTris": [2464, 2464],
+        "material": "headled"
+      },
+      {
+        "node": "Object_44",
+        "material": "chrome"
+      },
+      {
+        "node": ["Object_18", "Object_19"],
+        "material": "lamphousing"
+      },
+      {
+        "mat": "chrome",
+        "material": "chrome"
+      },
+      {
+        "$comment": "the light line of the tail lamps, under its red glass",
+        "mat": "mattemetal",
+        "material": "tailled"
+      },
+      {
+        "$comment": "lights with the brake itself: the line under it is too thin to read by day",
+        "mat": "redglass",
+        "material": "brakecover"
+      },
+      {
+        "mat": "clearglass",
+        "material": "lenscover"
+      },
+      {
+        "mat": "windowglass",
+        "material": "glass"
+      },
+      {
+        "mat": "mirrors",
+        "material": "mirror"
+      },
+      {
+        "$comment": "the bonnet vent insert: bare carbon on the real car, whatever its colour",
+        "mat": "carpaint",
+        "x": [-0.4, 0.4],
+        "y": [0.55, 0.75],
+        "z": [1.5, 1.86],
+        "whole": true,
+        "material": "carbon"
+      },
+      {
+        "$comment": "the mirror housings: the same",
+        "mat": "carpaint",
+        "|x|": [0.88, 1.08],
+        "y": [0.85, 0.97],
+        "z": [0.2, 0.47],
+        "whole": true,
+        "material": "carbon"
+      },
+      {
+        "mat": "carpaint",
+        "material": "body"
+      },
+      {
+        "mat": "carbon",
+        "material": "carbon"
+      },
+      {
+        "node": ["Object_12", "Object_13"],
+        "material": "interior"
+      },
+      {
+        "mat": "interior",
+        "material": "interior"
+      },
+      {
+        "mat": "carbon_int",
+        "material": "interior"
+      },
+      {
+        "mat": "leather1",
+        "material": "interior"
+      },
+      {
+        "mat": "leather_blue",
+        "material": "interior"
+      },
+      {
+        "mat": "leather_brown",
+        "material": "leather"
+      },
+      {
+        "$comment": "the screens: dark, their pictures (maker lettering) are not kept",
+        "mat": "digital_gauges",
+        "material": "gloss"
+      },
+      {
+        "mat": "hud2a",
+        "material": "gloss"
+      },
+      {
+        "mat": "engine",
+        "material": "trim"
+      },
+      {
+        "mat": "black",
+        "material": "trim"
+      },
+      {
+        "mat": "black1",
+        "material": "trim"
+      },
+      {
+        "mat": "black_ao",
+        "material": "trim"
+      }
+    ],
+    "default": "trim"
+  },
+  "parts": {
+    "materials": [
+      "body",
+      "trim",
+      "glass",
+      "lenscover",
+      "chrome",
+      "interior",
+      "leather",
+      "gloss",
+      "logo",
+      "carbon",
+      "mirror",
+      "lamphousing",
+      "headled",
+      "tailled",
+      "brakecover"
+    ],
+    "drop": ["logo"],
+    "blocks": {
+      "$comment": "thinning the whole car at once left needle triangles: hairline marks on the bonnet and the front lip",
+      "size": 0.4,
+      "error": 0.0001
+    },
+    "maxTriangles": {
+      "interior": 14000,
+      "leather": 9000,
+      "chrome": 7000,
+      "lamphousing": 3500,
+      "headled": 1200,
+      "lenscover": 4000,
+      "tailled": 3000,
+      "brakecover": 4000,
+      "carbon": 26000,
+      "trim": 16000
+    }
+  }
+}

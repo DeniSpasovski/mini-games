@@ -138,7 +138,7 @@
     },
     "blocks": {
       "size": 0.4,
-      "error": 0.0001
+      "error": 0.00025
     },
     "exact": ["gap", "gloss", "brakestripred"],
     "drop": ["logo"],

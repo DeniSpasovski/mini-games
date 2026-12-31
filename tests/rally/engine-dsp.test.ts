@@ -11,6 +11,8 @@ import {
 } from '../../src/games/rally/game/engine-dsp';
 
 const SR = 48000;
+/** Every car with a combustion engine: an electric one never plays this synth (its tones: electric-drive.test.ts). */
+const ENGINE_CARS = ALL_CARS.filter((c) => !c.sound.motor);
 
 /** Render `seconds` at a steady rpm / load; returns tip A + tip B (mono) after a 0.4 s settle. */
 function render(
@@ -113,7 +115,7 @@ describe('engine dsp', () => {
   });
 
   test('every car renders a sane level, louder on load than on the overrun', () => {
-    for (const car of ALL_CARS) {
+    for (const car of ENGINE_CARS) {
       const cfg = engineDspConfig(car, SR);
       const rpm = car.physics.engine.redlineRpm * 0.7;
       const on = rms(render(cfg, rpm, 1, 0.3));
@@ -179,7 +181,7 @@ describe('engine dsp', () => {
       }
       return out;
     };
-    for (const car of ALL_CARS) {
+    for (const car of ENGINE_CARS) {
       const cfg = engineDspConfig(car, SR);
       const e = car.physics.engine;
       const idle = mix(cfg, e.idleRpm, 0, 2, 2);
@@ -195,7 +197,7 @@ describe('engine dsp', () => {
   test('off the throttle no car is a near-pure tone, nor a hiss', () => {
     let sum = 0;
     let count = 0;
-    for (const car of ALL_CARS) {
+    for (const car of ENGINE_CARS) {
       const cfg = engineDspConfig(car, SR);
       let tone = 0;
       const at = [0.55, 0.65, 0.75];
@@ -255,7 +257,7 @@ describe('engine dsp', () => {
   test('full throttle is engine notes, not noise (heard as static / a vacuum cleaner)', () => {
     // The same drive with other dice: what does not repeat is noise. Up to ~4 kHz (averages of 6 samples), weighted to the
     // highs like the ear (their difference). A hissing engine sits at 0.8-0.95.
-    for (const car of ALL_CARS) {
+    for (const car of ENGINE_CARS) {
       const cfg = engineDspConfig(car, SR);
       for (const at of [0.6, 0.8, 0.95]) {
         const rpm = car.physics.engine.redlineRpm * at;
@@ -280,7 +282,7 @@ describe('engine dsp', () => {
   });
 
   test('an in-line four sings its firing note, not the octave over it', () => {
-    for (const car of ALL_CARS.filter((c) => c.sound.layout === 'i4')) {
+    for (const car of ENGINE_CARS.filter((c) => c.sound.layout === 'i4')) {
       const cfg = engineDspConfig(car, SR);
       const at = [0.45, 0.55, 0.7, 0.8, 0.94];
       let db = 0;
@@ -333,7 +335,7 @@ describe('engine dsp', () => {
   test('the rasp bursts with each firing instead of hissing under the engine (heard as static)', () => {
     // Share of the jet noise's energy in the quieter half of the engine cycle: steady noise 0.5, a burst per firing ~0.05.
     let sum = 0;
-    for (const car of ALL_CARS) {
+    for (const car of ENGINE_CARS) {
       const cfg = engineDspConfig(car, SR);
       const rpm = car.physics.engine.redlineRpm * 0.75;
       const all = render(cfg, rpm, 1, 0.3);
@@ -349,7 +351,7 @@ describe('engine dsp', () => {
       expect(quiet, car.id).toBeLessThan(0.25);
       sum += quiet;
     }
-    expect(sum / ALL_CARS.length).toBeLessThan(0.12);
+    expect(sum / ENGINE_CARS.length).toBeLessThan(0.12);
   });
 
   test('a turbine smooths the pulses: less top end than the same engine without', () => {

@@ -12,6 +12,8 @@ export interface HudState {
   rpm: number;
   redline: number;
   gear: number;
+  /** One-gear electric car: shows D instead of 1. */
+  electric: boolean;
   automatic: boolean;
   tc: boolean;
   tcActive: boolean;
@@ -110,7 +112,16 @@ export class Hud {
 
   update(dt: number, s: HudState, stage: HudStage): void {
     this.set('speed', String(Math.round(Math.abs(s.speedKmh))));
-    this.set('gear', s.gear === -1 ? 'R' : s.gear === 0 ? 'N' : String(s.gear));
+    this.set(
+      'gear',
+      s.gear === -1
+        ? 'R'
+        : s.gear === 0
+          ? 'N'
+          : s.electric
+            ? 'D'
+            : String(s.gear),
+    );
     this.set('box', s.automatic ? 'AUTO' : 'MAN');
     this.refs.hold.className = s.hold ? 'on active' : '';
     this.refs.tc.className = s.tc ? (s.tcActive ? 'on active' : 'on') : '';

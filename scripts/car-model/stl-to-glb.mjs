@@ -243,7 +243,8 @@ if (cfg.parts?.freeBorders) {
 // parts.blocks: { size, error } (metres) - thins the mesh in cubes of `size` first, to within `error` of the source. Over
 // a whole car the simplifier's own rounding is about a millimetre: it leaves flat faces full of tiny triangles and takes
 // them from the rounded edges instead. Each round moves the cubes, so the edges between them are thinned too.
-// `fine`: [{ x, y, z, error }] boxes (|x|) held closer to the source: a pressed shape whose highlights show every facet.
+// `fine`: [{ x, y, z, error }] boxes (|x|) held closer to the source: a pressed shape whose highlights show every facet
+// (`asIs`: left alone).
 if (cfg.parts?.blocks) {
   const { size, error, fine = [] } = cfg.parts.blocks;
   const before = kept.length / 3;
@@ -271,11 +272,16 @@ if (cfg.parts?.blocks) {
       if (!cube) {
         cubes.set(key, (cube = []));
         cube.error = fine[box]?.error ?? error;
+        cube.asIs = fine[box]?.asIs;
       }
       cube.push(kept[t], kept[t + 1], kept[t + 2]);
     }
     kept.length = 0;
     for (const cube of cubes.values()) {
+      if (cube.asIs) {
+        for (const i of cube) kept.push(i);
+        continue;
+      }
       const [small] = MeshoptSimplifier.simplify(
         Uint32Array.from(cube),
         positions,
@@ -481,7 +487,7 @@ const isArch = (t) => {
   });
 };
 /**
- * `atlas.chartBoxes`: [{ chart, x, y, z, minNy? }] model-space boxes (x mirrored: |x|) that
+ * `atlas.chartBoxes`: [{ chart, x, y, z, minNy?, whole? }] model-space boxes (x mirrored: |x|) that
  * override the facing rule for body triangles whose centre is inside:
  * - `chart: 'top'`: every triangle facing up at all (normal y > minNy, default 0) -> top chart.
  *   For crease walls inside a painted top-chart shape (a bonnet band) that would land on a
@@ -497,8 +503,41 @@ const isArch = (t) => {
  *   With `maxNy`, also any triangle whose normal y is in (`minNy`, `maxNy`) - `minNy` defaults to
  *   -maxNy (steep shoulders the facing rule put on the top chart, where a painted edge above
  *   them turned into tall slivers; maxNy 1.01 + minNy -0.2 = horizontal ledges at a side's height).
+ * - `whole: true` (any chart): only connected pieces that lie inside the box completely, so a wing or splitter that is a piece
+ *   of its own takes the chart without triangles of the panels next to it (cars/rimac-nevera).
  */
 const CHART_BOXES = A.chartBoxes ?? [];
+/** Bounding box [x0, x1 (of |x|), y0, y1, z0, z1] of the connected piece each vertex belongs to. */
+const pieceBox = (() => {
+  if (!CHART_BOXES.some((b) => b.whole)) return null;
+  const up = new Map();
+  const root = (v) => {
+    let r = v;
+    while ((up.get(r) ?? r) !== r) r = up.get(r);
+    up.set(v, r);
+    return r;
+  };
+  for (let i = 0; i < simple.length; i += 3) {
+    const r = root(simple[i]);
+    up.set(root(simple[i + 1]), r);
+    up.set(root(simple[i + 2]), r);
+  }
+  const boxes = new Map();
+  for (const v of new Set(simple)) {
+    const r = root(v);
+    let b = boxes.get(r);
+    if (!b)
+      boxes.set(
+        r,
+        (b = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity]),
+      );
+    [Math.abs(P(v, 0)), P(v, 1), P(v, 2)].forEach((c, k) => {
+      b[k * 2] = Math.min(b[k * 2], c);
+      b[k * 2 + 1] = Math.max(b[k * 2 + 1], c);
+    });
+  }
+  return (v) => boxes.get(root(v));
+})();
 const boxChart = (t) => {
   if (!CHART_BOXES.length) return null;
   const c = [0, 1, 2].map(
@@ -513,6 +552,11 @@ const boxChart = (t) => {
   for (const b of CHART_BOXES) {
     if (ax < b.x[0] || ax > b.x[1] || c[1] < b.y[0] || c[1] > b.y[1]) continue;
     if (c[2] < b.z[0] || c[2] > b.z[1]) continue;
+    if (b.whole) {
+      const p = pieceBox(simple[t * 3]);
+      if (p[1] > b.x[1] || p[2] < b.y[0] || p[3] > b.y[1]) continue;
+      if (p[4] < b.z[0] || p[5] > b.z[1]) continue;
+    }
     if (b.chart === 'top' && ny > (b.minNy ?? 0) && nz < (b.maxNz ?? 2))
       return 'top';
     if (

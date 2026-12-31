@@ -120,6 +120,20 @@ export interface EngineDef {
   engineBrake: number;
   /** RPM the clutch lets the engine rev to when launching from standstill. */
   launchRpm: number;
+  /**
+   * An electric motor (all of the car's motors as one): pulls from standstill, so no clutch or idle (`idleRpm`,
+   * `launchRpm` and `engineBrake` 0, one ratio, no shift time). Its torque curve must fall to ~0 at `redlineRpm`.
+   */
+  electric?: ElectricDef;
+}
+
+export interface ElectricDef {
+  /** Motor torque (Nm) that slows the car with the pedal up (energy recovery). */
+  regen: number;
+  /** Motor power (kW) recovery is capped at: weaker than `regen` at high speed. */
+  regenPower: number;
+  /** Share of the recovery on the front axle (default: the drive split). A rear-heavy one lets the tail go on a lift. */
+  regenFront?: number;
 }
 
 export interface GearboxDef {

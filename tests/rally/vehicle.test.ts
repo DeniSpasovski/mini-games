@@ -127,6 +127,7 @@ const BANDS: Record<
   },
   subie_wrx_sti: { zeroTo100: [3, 10], brake100: [25, 75], top: [180, 260] },
   audi_rs6: { zeroTo100: [2.5, 10], brake100: [25, 75], top: [200, 330] },
+  rimac_nevera: { zeroTo100: [2, 10], brake100: [25, 75], top: [200, 420] },
   audi_quatro_gto: {
     zeroTo100: [2.5, 10],
     brake100: [25, 75],

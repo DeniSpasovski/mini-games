@@ -255,7 +255,7 @@ export const renaultClio: CarDef = {
       autoFit: false,
       atlas: renaultClioLivery,
       // The main reflector of each lamp: the night glare sits on it.
-      headBulbs: [[0.527, 0.597, 1.486]],
+      headBulbs: [[0.527, 0.597, 1.481]],
       bulbGlares: true,
     },
   },

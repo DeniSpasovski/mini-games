@@ -1647,7 +1647,7 @@ class MainMenu {
           2,
         );
       },
-      detail: `<p>${fixed ? 'No configuration available - road car gearbox.' : gid === 'short' ? 'Harder pull, lower top speed.' : gid === 'long' ? 'Higher top speed, softer pull.' : 'Standard final drive.'}</p>
+      detail: `<p>${d.engine.electric ? 'One fixed gear: the motors pull from standstill to top speed.' : fixed ? 'No configuration available - road car gearbox.' : gid === 'short' ? 'Harder pull, lower top speed.' : gid === 'long' ? 'Higher top speed, softer pull.' : 'Standard final drive.'}</p>
         <dl>
           <dt>Top speed</dt><dd>${Math.round(topSpeed(d, this.tyre) * 3.6)} km/h</dd>
           <dt>Final drive</dt><dd>${d.gearbox.finalDrive.toFixed(2)}</dd>
