@@ -117,7 +117,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
 - **One at a time** (`MainMenu.oneAtATime`, `.menu-root.one`): Select stage and Select car on any landscape screen, Stage
   times too on phones (under 560 px high: `PHONE_SCREEN`, `.phone`). ‹ ›, left / right or a swipe step; **All stages** /
-  **All cars** opens the list as a grid, a pick closes it (`pickerScreen`); down goes into the card, up to the top bar
+  **All cars** opens the list as a grid, a pick closes it (`pickerScreen`; the cars' silhouettes are baked, `game/car-silhouettes.ts`); down goes into the card, up to the top bar
   (`pickerNav`). The car / map is framed between the bar and the card (`Showroom.freeArea`). On phones Options has two
   columns and About folds its sections. Windows taller than wide keep the list with the card beside or over it.
 - **Options** (main and pause menu, `buildOptions`): **Game** tab = gearbox, traction assist and ABS (each hidden for cars

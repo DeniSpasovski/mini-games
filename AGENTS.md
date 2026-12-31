@@ -135,6 +135,7 @@ into `DETAILS.md`, never up.
 - `scripts/hole/measure.mjs`: draw calls and triangles at each map's start spot; `scripts/hole/models/bake.py`: bakes our Blender-built item models
 - `scripts/click-click-connect/`: `bake-cards.py` (the card animals, Blender), `bake-cars.mjs` (the car cards, from the rally car viewer), `table.py` (the felt tiles), `screenshots.mjs` (cover and README pictures, dev server running)
 - `scripts/rally/screenshots.mjs` + `screenshots.json`: retakes every rally README / map / car / cover picture and the link preview from a stage, car, spot, season and hour (dev server running; table in rally `DETAILS.md` -> Screenshots)
+- `scripts/rally/car-silhouettes.mjs`: bakes the side silhouettes on the All cars tiles from the car models (a new car, a changed body)
 - `scripts/rally/verify.mjs` + `verify-spots.json`: the same views as proof of a change (before | after sheet, console errors, draw calls, triangles); add a spot for a feature worth re-checking
 
 ## Skills - read before these tasks (`.claude/skills/<name>/SKILL.md`)

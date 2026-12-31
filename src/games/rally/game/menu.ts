@@ -78,6 +78,7 @@ import {
   loadDisplayMode,
   saveDisplayMode,
 } from '../engine/display';
+import { CAR_SILHOUETTES } from './car-silhouettes';
 import { CAMERA_MODES, type CameraMode } from './camera-rig';
 import { isTouchDevice } from './touch-controls';
 import {
@@ -1410,7 +1411,7 @@ class MainMenu {
       b.classList.toggle('selected', i === this.carIndex);
       const best = times.find((r) => r.car === c.id);
       const stale = best && isOldRun(best, timesVersion(this.map.id));
-      b.innerHTML = `<span><b>${c.name}${testBadge(isTestCar(c.id))}</b><small>${c.className}</small></span>
+      b.innerHTML = `${silhouette(c.id)}<span><b>${c.name}${testBadge(isTestCar(c.id))}</b><small>${c.className}</small></span>
         <span class="menu-car-best${stale ? ' old' : ''}">${best ? formatTime(best.time) : ''}</span>`;
       b.addEventListener('click', () => {
         this.grid = false;
@@ -2827,6 +2828,11 @@ function routeSvg(m: StageInfo): string {
     <circle cx="${sx}" cy="${sy}" r="3.2" class="start"/>
     <circle cx="${fx}" cy="${fy}" r="3.2" class="finish"/>
   </svg>`;
+}
+
+/** The car from the side (car-silhouettes.ts), all cars at one scale. */
+function silhouette(car: string): string {
+  return `<svg class="menu-silhouette" viewBox="-264 -166 528 180" aria-hidden="true"><path d="${CAR_SILHOUETTES[car] ?? ''}"/></svg>`;
 }
 
 /**

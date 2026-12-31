@@ -65,6 +65,8 @@ ratings from the `--ui-rate-*` set (its orange is not the accent). "Recommended"
   shows through it.
 - **Card** (`.menu-card`): same as a button; the selected card gets the amber bar and a 20% amber tint (solid amber is for
   primary buttons only, so the second text line stays readable). All cards in a list have one height: tags stay on one row, long text truncates.
+- **Route and silhouette** (`.menu-route`, `.menu-silhouette`): amber drawing in a dark window at the start of a stage / car row;
+  the cars share one scale. The best time sits under the silhouette in the grid.
 - **Segmented control** (`.menu-seg`): slanted chips, the active one amber.
 - **Tabs** (`.menu-tabs`): split a screen whose settings no longer fit (Options: Game / Graphics). Condensed uppercase on
   the title's line, over a hairline; the shown tab is white with a slanted amber underline, the rest `--ui-text-2`. Only the
