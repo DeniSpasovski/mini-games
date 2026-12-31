@@ -45,6 +45,7 @@ import {
   lightEnd,
   plantLamp,
   skyOf,
+  standLights,
 } from './lights';
 import { depthPush, farForest, horizon } from './backdrop';
 import { asphalt } from './asphalt';
@@ -220,8 +221,10 @@ function worldShading(node: NodeMaterial, cast: boolean): void {
     if ('RALLY_CAR_WET' in defs && lit.isMeshStandardNodeMaterial)
       cars.carBeads(node);
   }
+  // (the tall grass ends before the far forest begins)
   if ('RALLY_GROUND' in defs && !cast)
     after(node, 'setupVariants', () => {
+      if (standLights.has(node)) return;
       const k = forestShare(positionWorld as unknown as V3).toVar();
       diffuseColor.rgb.assign(mix(diffuseColor.rgb, ws.forest.xyz, k));
       if (lit.isMeshStandardNodeMaterial)
