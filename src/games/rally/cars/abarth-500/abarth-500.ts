@@ -178,7 +178,8 @@ export const abarth500: CarDef = {
     drivetrain: {
       frontSplit: 1,
       centerLock: 0,
-      frontDiffLock: 500,
+      // The lock acts once per physics step: frontDiffLock / wheelInertia / 240 stays under 1 (2 = the wheels swing apart).
+      frontDiffLock: 200,
       rearDiffLock: 0,
     },
     brakes: BRAKES,
