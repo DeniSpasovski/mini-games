@@ -2837,7 +2837,7 @@ function routeSvg(m: StageInfo): string {
 
 /** The car from the side (car-silhouettes.ts), all cars at one scale. */
 function silhouette(car: string): string {
-  return `<svg class="menu-silhouette" viewBox="-264 -166 528 180" aria-hidden="true"><path d="${CAR_SILHOUETTES[car] ?? ''}"/></svg>`;
+  return `<svg class="menu-silhouette" viewBox="-264 -174 528 188" aria-hidden="true"><path d="${CAR_SILHOUETTES[car] ?? ''}"/></svg>`;
 }
 
 /**

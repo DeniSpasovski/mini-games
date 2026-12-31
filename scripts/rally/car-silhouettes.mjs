@@ -27,6 +27,8 @@ const list = readFileSync(
 ).match(/CARS_LIST[^=]*=\s*[[{]([\s\S]*?)\n[\]}]/)[1];
 const all = [...list.matchAll(/id: '([^']+)'/g)].map((m) => m[1]);
 const ids = args.length ? args : all;
+/** Cars with no glass in the driver's window. */
+const OPEN_WINDOW = new Set(['audi_quatro_gto']);
 
 const browser = await (
   await chromium()
@@ -40,9 +42,11 @@ const browser = await (
 });
 
 /** In the page: load the car and look at it from its left side (nose to the left). Returns the SVG path (cm, ground = 0). */
-async function trace(id) {
+async function trace({ id, openWindow }) {
   const CELL = 0.006;
   const GAP = 0.03;
+  /** Cells: the least roof and pillar round a window. */
+  const FRAME = 6;
   const show = window.__rallyMenu.showroom;
   show.setCar(id, 0);
   await show.model.ready;
@@ -52,7 +56,8 @@ async function trace(id) {
   const tris = [];
   const wheels = [];
   car.traverseVisible((o) => {
-    if (!o.isMesh || o.name === 'body shadow') return;
+    // (what only casts a shadow is drawn elsewhere: car-shadow.ts moves the windows' along the sun's rays)
+    if (!o.isMesh || / shadow$/.test(o.name)) return;
     const pos = o.geometry.attributes.position;
     if (!pos) return;
     const m = inv.clone().multiply(o.matrixWorld);
@@ -80,7 +85,8 @@ async function trace(id) {
       p,
       idx,
       n: (idx ?? pos).count,
-      glass: o.name === 'glass shadow',
+      glass: o.children.some((c) => c.name === 'glass shadow'),
+      inside: /^(interior|cage|rubber|steel|flagred)/.test(o.userData.partName),
     });
   });
   let [u0, u1, y1] = [Infinity, -Infinity, 0];
@@ -96,7 +102,7 @@ async function trace(id) {
   const H = Math.ceil((y1 - ground) / CELL) + 12;
   const depth = new Float32Array(W * H).fill(-Infinity);
   const kind = new Uint8Array(W * H);
-  for (const { p, idx, n, glass } of tris)
+  for (const { p, idx, n, glass, inside } of tris)
     for (let t = 0; t < n; t += 3) {
       const q = [0, 1, 2].map((k) => (idx ? idx.getX(t + k) : t + k) * 3);
       const X = q.map((i) => (p[i] - u0) / CELL);
@@ -116,7 +122,7 @@ async function trace(id) {
           const k = j * W + i;
           if (z <= depth[k]) continue;
           depth[k] = z;
-          kind[k] = glass ? 2 : 1;
+          kind[k] = glass ? 2 : inside ? 3 : 1;
         }
     }
 
@@ -142,20 +148,41 @@ async function trace(id) {
   };
   const open = (m, r) => morph(morph(m, r, false), r, true);
   const close = (m, r) => morph(morph(m, r, true), r, false);
-  // Everything the car covers, without the aerial; then the panes, without what is thinner than a pillar.
-  const solid = open(
+  // The car's outline without the aerial, filled: `out` = what the background reaches from the picture's edge.
+  const cover = open(
     close(
       kind.map((k) => (k ? 1 : 0)),
       3,
     ),
     1,
   );
+  const out = new Uint8Array(W * H);
+  const todo = [0];
+  while (todo.length) {
+    const k = todo.pop();
+    if (out[k] || cover[k]) continue;
+    out[k] = 1;
+    const i = k % W;
+    if (i) todo.push(k - 1);
+    if (i < W - 1) todo.push(k + 1);
+    if (k >= W) todo.push(k - W);
+    if (k < W * (H - 1)) todo.push(k + W);
+  }
+  const solid = out.map((v) => (v ? 0 : 1));
+  // The windows: glass, or (open, with a net) a view right through the car or of the cabin, no lower than the glass.
+  let low = H;
+  kind.forEach((k, i) => {
+    if (k === 2) low = Math.min(low, Math.floor(i / W));
+  });
+  const clear = kind.map((k, i) => {
+    if (k === 2 || (!k && solid[i])) return 1;
+    return openWindow && i >= low * W && (k === 3 || depth[i] < 0.25) ? 1 : 0;
+  });
+  // A frame stays round them: the windscreen, seen from its edge, would take a bite out of the outline.
+  const frame = morph(solid, FRAME, false);
   const panes = open(
-    close(
-      kind.map((k) => (k === 2 ? 1 : 0)),
-      2,
-    ),
-    3,
+    close(clear, 2).map((v, i) => (v && frame[i] ? 1 : 0)),
+    4,
   );
   const mask = solid.map((v, i) => (v && !panes[i] ? 1 : 0));
   for (let j = 0; j < H; j++)
@@ -220,7 +247,7 @@ async function trace(id) {
     let area = 0;
     for (let i = 1; i < loop.length; i++)
       area += loop[i - 1][0] * loop[i][1] - loop[i][0] * loop[i - 1][1];
-    if (Math.abs(area / 2) * CELL * CELL < 0.02) continue;
+    if (Math.abs(area / 2) * CELL * CELL < 0.03) continue;
     const pts = simplify(loop, 1.2).slice(0, -1);
     d += `M${pts.map(([i, j]) => `${cm((u0 + (i - 0.5) * CELL) * 100 - mid)} ${cm(-(j - 6.5) * CELL * 100)}`).join('L')}Z`;
   }
@@ -247,7 +274,10 @@ try {
     timeout: 90000,
   });
   for (const id of ids) {
-    done[id] = await page.evaluate(trace, id);
+    done[id] = await page.evaluate(trace, {
+      id,
+      openWindow: OPEN_WINDOW.has(id),
+    });
     console.log(`${id}: ${done[id].length} characters`);
   }
 } finally {
