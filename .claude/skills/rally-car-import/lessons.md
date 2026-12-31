@@ -113,7 +113,7 @@ render in random colours), then write the boxes.
 - **Triangle budget** (`stl-to-glb.mjs`): `parts.maxTriangles` (`{"interior": 24000}`) thins one part on its own; raise `targetTriangles`
   by the same amount, or the body pays. `parts.exact` keeps small modelled parts untouched, since thinning dents lamp lenses.
 - **Hairline dark marks or streaks on smooth panels**, seen close up and clean in an exact build: the simplifier made needle triangles. Thin in
-  cubes, `parts.blocks: { "size": 0.4, "error": 0.0001 }` (`cars/audi-quatro-gto/`), then rerun `hull-fit.test.ts`: the underside can move a millimetre.
+  cubes, `parts.blocks: { "size": 0.4, "error": 0.0001 }` (`cars/subie-22b/`; `fine` boxes for pressed shapes: `cars/audi-quatro-gto/`), then rerun `hull-fit.test.ts`: the underside can move a millimetre.
 - **A cap for one small piece** (wipers, a honeycomb): give it a label of its own, cap it in `parts.maxTriangles` and join it back with
   `parts.mergeInto`, so it costs no draw.
 - **A body crease the source lacks**: `glb-crease.py` with a `crease` block (`cars/lancer-evo-6/`). Move the rubber and the door jamb with it, and
@@ -124,23 +124,25 @@ render in random colours), then write the boxes.
 ## GLB lamps
 
 Get a photo of the lamp, and of its inside, first. If the source has textured lamps, keep them (`srcParts`): bowls built by hand under a clear
-lens read as dark boxes. An amber indicator that turns into black speckle at night goes in `gltf.headDark`.
+lens read as dark boxes. An amber indicator that turns into black speckle at night goes in `model.gltf.headDark` (a box, in `<car>.ts`).
 
-| The model's lamp                                     | Do                                                                                                                                                                                     |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Own nodes with a photo texture                       | `corner`-wrap part, both sides' nodes in `lampSheet`, then `bake-lamp-sheet.py` (colour, emissive and normal rows: use all three, or it reads flat)                                    |
-| Look is all in the texture (reflectors, bulbs, ribs) | `gltf.drop` + `srcParts`, then `glb-src-parts.py` after every `stl-to-glb.mjs`: keeps the source UVs and sheet, names below (`cars/skoda-rally/`)                                      |
-| Painted into the body texture                        | `uv` rule per lamp, its art cut into a lamp sheet (check the orientation: `corner` u runs from the car's centre outwards, v down)                                                      |
-| Plain shells, no texture                             | stock parts `lenscover`, `headled`, `amber`, `brakecover`, `tailled`; with no housing behind, a `parts.solids` prism (`lamphousing`), or the ground shows through (`cars/bimmer-gt2/`) |
-| Modelled bowls                                       | keep them: `chrome` bowls, `amber` indicator, `lenscover` in front; a flat lamp gets real cups and bulbs from `gltf.lampCups`                                                          |
-| Tail lamp with its red painted on the dish           | `tailLamp` (`glb-tail-lamp.py`): frame, bowls and bulbs between dish and cover, the cover becomes the red filter (`cars/citroen-c4/`)                                                  |
-| Photo on solid glass over a backwards reflector      | `headlamps` (`glb-headlamps.py`): turns the bowl and bulb round, gives the lens sheet an alpha channel; then `gltf.headBowls`, `headBulbs`, `headScatter` (`cars/porsche-911-930/`)    |
-| Amber top and red bottom in one primitive            | split with a `y` box rule; a slanted border needs a clean cut (`region`), whole triangles leave a saw edge                                                                             |
+| The model's lamp                                     | Do                                                                                                                                                                                                        |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Own nodes with a photo texture                       | `corner`-wrap part, both sides' nodes in `lampSheet`, then `bake-lamp-sheet.py` (colour, emissive and normal rows: use all three, or it reads flat)                                                       |
+| Look is all in the texture (reflectors, bulbs, ribs) | `gltf.drop` + `srcParts`, then `glb-src-parts.py` after every `stl-to-glb.mjs`: keeps the source UVs and sheet, names below (`cars/skoda-rally/`)                                                         |
+| Painted into the body texture                        | `uv` rule per lamp, its art cut into a lamp sheet (check the orientation: `corner` u runs from the car's centre outwards, v down)                                                                         |
+| Plain shells, no texture                             | stock parts `lenscover`, `headled`, `amber`, `brakecover`, `tailled`; with no housing behind, a `parts.solids` prism (`lamphousing`), or the ground shows through (`cars/bimmer-gt2/`)                    |
+| Modelled bowls                                       | keep them: `chrome` bowls (lit through `model.gltf.headBowls`) or `headchrome` (lights by itself), `amber` indicator, `lenscover` in front; a flat lamp gets real cups and bulbs from `gltf.lampCups`     |
+| Tail lamp with its red painted on the dish           | `tailLamp` (`glb-tail-lamp.py`): frame, bowls and bulbs between dish and cover, the cover becomes the red filter (`cars/citroen-c4/`)                                                                     |
+| Photo on solid glass over a backwards reflector      | `headlamps` (`glb-headlamps.py`): turns the bowl and bulb round, gives the lens sheet an alpha channel; then `headBowls`, `headBulbs`, `headScatter` in `<car>.ts` `model.gltf` (`cars/porsche-911-930/`) |
+| Amber top and red bottom in one primitive            | split with a `y` box rule; a slanted border needs a clean cut (`region`), whole triangles leave a saw edge                                                                                                |
 
-- Judge a lamp beside a photo of the real one, on a red and a white livery: the same lens looks grey on red paint. Chrome behind a red
-  cover turns it pink: `lamphousing` behind red, chrome only behind the clear reversing lens.
-- Clear cover over a red tail lamp: `tailgloss` (reflections only), not `lensclear`, which whitens the red; `redhousing` round the lenses,
-  `tailled` for the lenses.
+- Put the render beside a photo from the same angle, lights off and lit, on a red and a white livery (a lens looks grey on red paint). It shows
+  which part really lights (often only half of the red), whether there are lines between the rooms, and which market's lamp the photo has.
+- Red tail lamp, from the inside out: bowl `redhousing` (`lamphousing` where nothing lights), round lens `tailled`, the filter `tailred` over the
+  red part, the whole cover `tailgloss`. Chrome behind red turns pink and looks lit by day; `redcover` turns pink and disappears on a red car.
+  Trim the red layer to the lamp's opening, or it tints the surround and the paint. No insides, the cover itself must light: `brakecover`.
+- Frame round the head lamp bowls `gloss`, only the bowl chrome, or the lamp loses its dark mask.
 - A clear head lamp cover has to be seen: `lensclear` shows only 12 % of its reflection (normal blending multiplies it by the opacity).
   Draw the glass as reflections only (black, additive), like `tailgloss`, on the outermost shell alone: on inner lenses too, it washes the lamp out.
   `lampflutes` is that glass with upright flutes, for nineties lamps.
@@ -154,18 +156,11 @@ lens read as dark boxes. An amber indicator that turns into black speckle at nig
 - Dark teeth at a lamp's corner: leftover wall faces in the dark part; split them off with rules on facing.
 - Two lamps side by side (wing and boot lid): flush in depth as well as level, or they look out of line from every angle but straight behind.
   Fit the second lens to the first one's glass.
-- Before sending a lamp: put the render beside a photo from the same angle, lights off and lit. It shows which part really lights (often only
-  half of the red), whether there are lines between the rooms, and which market's lamp the photo has (all red, or red and clear).
 - Red glass spreads the light: dark red with one soft bright spot. Keep a lamp's inside under the lens's rolled edge, or a grey line shows round it.
-- After adding lamp parts: new lamp materials go into `LAMPS` in `side-profile.mjs`, and look at the parked copy (`park-lods.mjs`) front and back,
-  since it gives a whole part one colour (red head lamps on one car).
-- Red tail lamp from the model's own parts: bowl `redhousing`, round lens `tailled`, `tailred` over the red part, whole cover `tailgloss`. Trim the
-  red layer to the lamp's opening, or it tints the surround and the paint. A chrome bowl behind it looks lit by day.
+- After adding lamp parts, look at the parked copy (`park-lods.mjs`) front and back: it gives a part one colour, except `lampfilter` and
+  `lampflutes` (their `COLOR_0`).
 - Flat lamp bowls: `clearribs` behind clear glass, `reverseribs` for reversing, `runningribs` behind a red cover. Ribs bend on a curved bowl
   because part UVs pick their axis per triangle: `parts.wrap: { "<material>": [a, b] }` keeps them straight (`cars/citroen-saxo/`).
-- A tail lamp needs depth: chambers with a dish and a bulb behind see-through glass (`glb-tail-lamp.py`), not a colour painted on one lens.
-- Lamp without its dark mask: the frame round the bowls was mapped to chrome. Frame `gloss`, only the bowl `headchrome`. Red bowls of a tail
-  lamp: `tailred` over them, since `redcover` turns pink and disappears on a red car.
 - Modelled reversing lens: `reverselamp` (bright white with a glow), or wrap its own material in `reversing()` (`part-materials.ts`).
 
 `srcParts` names (`srcPart` in `part-materials.ts`):
@@ -175,8 +170,6 @@ lens read as dark boxes. An amber indicator that turns into black speckle at nig
 - `src:reverse:<png>`: reversing lamp behind red glass (`cars/audi-rs6/`).
 - `src:int:<png>`: matt, double-sided: seat fabric, a weathered bumper.
 - `src:tile:<colour>.png:<normal>.png`: a repeating grille texture; list the material in `srcParts.textures` with `out` + `normalOut` (`cars/audi-rs6/`).
-
-Brake light weak by day with the lit strip under red glass: map the glass to `brakecover`, not `redcover`.
 
 Bulbs and bowls face straight ahead or straight back, never along a leaning cover: look from directly in front and behind.
 
@@ -208,8 +201,8 @@ Worked example: `cars/fiesta/`.
 - **Small black shape on a bumper**: a small part (tow eye, thin strip) folded up when the car was thinned. Compare it with the source close up.
   `parts.keep` (boxes in model space, needs `parts.normalWeight`) holds its vertices.
 - **Bumpy highlights on round panels**: `parts.normalWeight: 0.5` makes thinning respect the shading, at the same triangle count.
-  Streaks still there: `glb-source-normals.py` right after `stl-to-glb.mjs` gives the source's own normals back. It helped the Lancer and tore
-  highlights on the Saxo: compare before and after on each car.
+  Streaks still there: `glb-source-normals.py` right after `stl-to-glb.mjs` gives the source's own normals back. It can
+  tear highlights: compare before and after.
 - **Dark dash or sliver on the paint**: often an inner part (door frame, radiator plate) poking 1 mm through, not a gap. Cast a ray at the spot,
   see which part it hits first, and clip that corner with a `region` rule.
 - **Pale block inside a wheel arch**: a cage foot, floor or bulkhead of a code-built cabin sits in the wheel well; keep them inboard of the wheels.
@@ -217,7 +210,7 @@ Worked example: `cars/fiesta/`.
 - **Rebuild from the raw download before reporting**: a scratch script that skips a step leaves the config and the shipped GLB apart.
 - **New body on a released car** misses the hull-fit test at the tail: change the model's overhang, not the hull, or times move.
 - **Too many draw calls**: each material is a draw, plus one per shadow pass. Give cabin pieces of the same look one part name (`cabin` with
-  `swatchUv` colours, `cars/bimmer-gt2/`); a new interior or lens part goes into `NO_SHADOW_PARTS` (`car-model.ts`).
+  `swatchUv` colours, `cars/bimmer-gt2/`).
 - **Too many triangles**: `glb-drop-hidden.py <model.source.json>` as the last step removes what no outside view reaches. Do that before
   thinning a cockpit, which tears its thin parts.
 

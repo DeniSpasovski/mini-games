@@ -24,7 +24,7 @@ our first car (a Printables STL: "no modifying, sharing, hosting") and the Bimme
    textures): each can have its own licence.
    **A free licence on the page only counts if the uploader made the model.** Many car uploads are game rips or copies of paid-store
    models. Search the car's name on the same site and compare triangle and vertex counts with earlier uploads, read the description and the uploader's profile, and look at node, material and texture names (game LOD or
-   suspension node names, a store's name on the plates). A match or a doubt goes to the user before any conversion.
+   suspension node names, a store's name on the plates). A match = stop (table below); a doubt goes to the user before any conversion.
 2. **Quote it.** Put the licence name, the verbatim restriction sentence, the author, title and URL in the car
    `DETAILS.md` links table (create the folder + file now; **never write "TODO" for a licence and carry on**).
 3. **Give a verdict** and report it to the user before step 0:
@@ -101,8 +101,9 @@ python scripts/car-model/segment-stl.py <model.source.json> <in.stl> <out.stl> -
 - Physics: start from the closest existing car and adjust mass / power / wheelbase / track / tyre radius; add the
   car's band to `tests/rally/vehicle.test.ts`.
 - Differential lock: `frontDiffLock` (or `rearDiffLock`) / `wheelInertia` / 240 stays under 1. The lock acts once per physics step: at 2 the two
-  wheels swing against each other at walking pace and the car stalls on a steep climb. A front-drive car with a light wheel gets there first.
-- Triangle budget: 60k. At 45k the simplifier crumpled fenders and arches; above 80k gains nothing. **Compare the
+  wheels swing against each other at walking pace and the car stalls on a steep climb. Copy the value from `cars/citroen-saxo/`, not from the
+  Yugo or Zastava rally cars (1.58: stable, but released, so left alone).
+- Triangle budget (`targetTriangles`): 60k for a print STL (45k crumpled fenders and arches), 80k - 170k for a detailed GLB. **Compare the
   simplified GLB against the raw mesh** with a plain material before believing any texture problem is a texture
   problem (`view-glb.py` draws the GLB; `segment-stl.py --preview` draws the raw mesh).
 
@@ -283,7 +284,14 @@ afar hides all of this, and one side hides what only shows in the sun or in shad
 | Wheel arches                   | dark all round, no white specks                                          | leftovers of the old body inside the well                                                            |
 | Smooth panels                  | no hairlines, dashes or pinholes                                         | the triangle target is too low, a mesh refined on one side of an edge only, a needle triangle        |
 
-Then the lamps in every state (`scripts/rally/lamp-sheet.mjs --car <id>`).
+Then the lamps in every state (`scripts/rally/lamp-sheet.mjs --car <id>`), and three comparisons:
+
+- **With the photo or sheet it is built to**: every view (front, side, rear, top, three-quarter) at the same angle. One angle hides wrong openings,
+  scoops, flares and livery shapes.
+- **With the car it replaces in the game**: feature by feature (lamps, creases, corners, vents, skirts, bumper openings). A photo of the real car
+  decides each difference; the source can be a tuned car. Report what stays out.
+- **With the source GLB**, same camera, close up, on white paint: front, each lamp, grille, wheels, cabin. The import is what usually loses
+  detail: lamp sheets, reflectors, clear covers, a grille texture, panels dented by too few body triangles.
 
 ## 8. Done
 
@@ -291,13 +299,6 @@ Then the lamps in every state (`scripts/rally/lamp-sheet.mjs --car <id>`).
   wheel (`wcam=FL|FR|RL|RR`). Only the game's disc (dark, with a hat) and a caliper may show. Any other flat plate, floating
   piece or black disc is a source part that was not dropped or recoloured: find its island (`glb-to-parts-stl.py` warning, or
   bbox of the part around the hub) and drop it.
-- **A car built to a photo or sheet**: put ours beside it from every view (front, side, rear, top, three-quarter), same angle, before a picture goes
-  out. One angle hides wrong openings, scoops, flares and livery shapes; the close-ups are step 7, when to send pictures is in `AGENTS.md`
-  "Order of work".
-- **A model that replaces a car in the game**: compare it with that car too, feature by feature (lamps, creases, corners, vents, skirts, bumper
-  openings). A photo of the real car decides each difference; the source can be a tuned car. Report what stays out.
-- **Compare with the source GLB**, same camera, close up, on white paint: front, each lamp, grille, wheels, cabin. The import is what
-  usually loses detail: lamp sheets, reflectors, clear covers, a grille texture, panels dented by too few body triangles.
 - **A shared file changes more than one car**: search `src/` and `scripts/` for the old car's file names before replacing a model. Rims are borrowed
   (`wheelModel`, `wheelByCompound`), and the service-park copy, the card game's car pictures and the README pictures are made from it.
 - **Look for holes and turned faces** from below, from above and into the wheel wells.
@@ -327,8 +328,8 @@ worked examples `cars/bimmer-m3/bimmer-m3.ts`, `cars/skoda-rally/`). The test th
 viewer with `hull=1`. `tests/rally/car-setup.test.ts`, `car-matrix.test.ts` and `tyre-mesh.test.ts` run every
 registered car; see `src/games/rally/PHYSICS.md`.
 
-**Tests a new car trips over**: its own `suspensionStyle` (`suspension-mesh.test.ts`), a `public/models/CREDITS.md` row (`credits.test.ts`), base
-axle travel equal to the medium preset's (`car-setup.test.ts`), the slow-launch list there for a small front-wheel-drive car, low mud flaps
+**Tests a new car trips over**: a `public/models/CREDITS.md` row (`credits.test.ts`), base
+axle travel equal to the default preset's (`physics.setup`, `car-setup.test.ts`), the slow-launch list there for a small front-wheel-drive car, low mud flaps
 in `isRubber` (`hull-fit.test.ts`), the hood camera clear of the paint (`car-cameras.test.ts`).
 
 ## Per-compound wheels and a GLB's own wheel (Bimmer GT2)
