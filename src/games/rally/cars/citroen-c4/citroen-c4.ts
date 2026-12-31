@@ -332,7 +332,7 @@ export const citroenC4: CarDef = {
     },
     // No procedural suspension: the model carries its own arms and dampers (trim).
     gltf: {
-      tailHalo: 1.5,
+      tailHalo: 2.2,
       file: 'citroen_c4.glb',
       credit:
         '"Citroen C4 WRC Red Bull 2007" by Max, sketchfab.com/3d-models/citroen-c4-wrc-red-bull-2007-97d128fb4b2a4558a02d65af542486dc, CC BY 4.0 (converted + repainted)',

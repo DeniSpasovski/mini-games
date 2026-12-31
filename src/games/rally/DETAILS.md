@@ -33,6 +33,7 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
   or an axle camera, pose (`steer`, `susp`, `spin`, `turntable`), scene (weather, time, `backdrop` studio / road with `trees`, `season`, sun), lights
   (`beam`, `lamps`), wheels (`wheels=1` overlay, `wangle`, `tyres` / `rims` / `brakes` / `body`, axle camera `wcam`), debug (`wire`, `hull`, `fallback`),
   specs (numbers, torque / power chart, test-drive links, model credit) and sound (`debug/sound-debug.ts`). Console: `__carViewer`.
+  Lamp sheet: `node scripts/rally/lamp-sheet.mjs [--car <id>,<id>]` pictures the lamps of every car off, lit, braking and reversing, each with a close-up (about 20 s a car in a cloud container), and names a lamp that stays dark on one or both sides.
 - **Asset debugger** (`pages/asset-debug.ts`): the assets plus the options of the picked kind only (spectators, props, box buildings `size=w,h,d` in m, trees with live tuning, livery number, texture repeat), info, camera and scene; `F6` tree debug views.
 - **GPU trial** (`pages/gpu-trial.ts`, `gpu-trial/`): a stretch of a stage (`stage`, `from` / `len` in m along the stage road) with plain shading,
   drawn by `r=webgpu` (`cull=gpu`: compute-pass culling + indirect draws; `cull=cpu`), `r=webgl2` (WebGPURenderer's fallback) or `r=classic`
@@ -83,15 +84,13 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
 
 ## Controls
 
-| Input    | Keys                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Keyboard | `W` / `S` throttle / brake (hold `S` when stopped = reverse), `A` / `D` steer, `Space` handbrake                                                                                                                                                                                                                                                                                                                                    |
-|          | `R` reset to road, `C` camera, `Esc` menu, `Q` / `E` shift (`G` manual gearbox), `T` traction / stability assist, `B` ABS                                                                                                                                                                                                                                                                                                           |
-|          | `M` mute, `F2` telemetry, `F3` stats, `F4` force vectors + hull, `F6` tree debug view, `F8` autopilot, `` ` `` perf panel, `F9` save the portal thumbnail (dev)                                                                                                                                                                                                                                                                     |
-| Gamepad  | RT / LT throttle / brake, left stick steer, right stick look around (chase: the stick's position is the camera's around the car, up = in front looking back; in-car: right = look right, down = look back; back on release), A / X handbrake, B reset, Y camera, LB / RB shift; menus: d-pad / stick, A / B (the B that closes the pause menu is not a reset); steering mode: Options -> Pad steering (PHYSICS.md "Steering input") |
-| Replay   | `Space` / `K` play, `←` / `→` / `J` / `L` ±5 s (`Shift` ±1 s), `,` / `.` frame, `[` / `]` speed, `Home` / `End`, `C` / `1`-`8` camera, `H` clean feed, `P` photo mode, `V` export, `Esc` exit; pad X play, Y clean feed, LB / RB camera, B exit                                                                                                                                                                                     |
-| Photo    | drag orbit, right-drag / `Shift`-drag pan, wheel zoom, `W` `A` `S` `D` / arrows orbit, `Q` / `E` zoom, `R` recentre, `Enter` / `P` take photo, `H` hide, `Esc` back; pad left stick orbit, right stick zoom / pan, LT / RT focal length, A take photo, Y hide, B back; touch drag orbit, two fingers pan / pinch zoom                                                                                                               |
-| Touch    | floating steering stick (or arrows: Options -> Touch steering), BRAKE / GAS, reset to road and pause, landscape only (`game/touch-controls.ts`)                                                                                                                                                                                                                                                                                     |
+- **Keyboard:** `W` / `S` throttle / brake (hold `S` when stopped = reverse), `A` / `D` steer, `Space` handbrake,
+  `R` reset to road, `C` camera, `Esc` menu, `Q` / `E` shift (`G` manual gearbox), `T` traction / stability assist, `B` ABS,
+  `M` mute, `F2` telemetry, `F3` stats, `F4` force vectors + hull, `F6` tree debug view, `F8` autopilot, `` ` `` perf panel, `F9` save the portal thumbnail (dev)
+- **Gamepad:** RT / LT throttle / brake, left stick steer, right stick look around (chase: the stick's position is the camera's around the car, up = in front looking back; in-car: right = look right, down = look back; back on release), A / X handbrake, B reset, Y camera, LB / RB shift; menus: d-pad / stick, A / B (the B that closes the pause menu is not a reset); steering mode: Options -> Pad steering (PHYSICS.md "Steering input")
+- **Replay:** `Space` / `K` play, `←` / `→` / `J` / `L` ±5 s (`Shift` ±1 s), `,` / `.` frame, `[` / `]` speed, `Home` / `End`, `C` / `1`-`8` camera, `H` clean feed, `P` photo mode, `V` export, `Esc` exit; pad X play, Y clean feed, LB / RB camera, B exit
+- **Photo:** drag orbit, right-drag / `Shift`-drag pan, wheel zoom, `W` `A` `S` `D` / arrows orbit, `Q` / `E` zoom, `R` recentre, `Enter` / `P` take photo, `H` hide, `Esc` back; pad left stick orbit, right stick zoom / pan, LT / RT focal length, A take photo, Y hide, B back; touch drag orbit, two fingers pan / pinch zoom
+- **Touch:** floating steering stick (or arrows: Options -> Touch steering), BRAKE / GAS, reset to road and pause, landscape only (`game/touch-controls.ts`)
 
 ## Game flow
 
@@ -104,15 +103,17 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands on the stages' gravel in a 3D showroom (`game/showroom.ts`, `groundFirst`): car
   screens add studio strip lights to the env map (`Environment` `studio`) and a shallow depth of field
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
-- **Options** (main and pause menu): quality, object distance, volume, gearbox, traction assist and ABS (each hidden for
-  cars with `physics.noTractionControl` / `noAbs`), car number (doors, some bonnets), start camera, stage cache. Saved in localStorage (`game/settings.ts`).
+- **Options** (main and pause menu, `buildOptions`): **Game** tab = gearbox, traction assist and ABS (each hidden for cars
+  with `physics.noTractionControl` / `noAbs`), car number (doors, some bonnets), start camera, steering, volume, menu music;
+  **Graphics** tab = quality, object distance, render scale, frame limit, display, post effects, stage cache. Saved in
+  localStorage (`game/settings.ts`).
 - **Auto quality**: with no `?quality`, saved choice or earlier measurement, the first Select car / stage screen measures the median
   frame time for 2.5 s (`Showroom.measureFrameTime`) and saves a preset under its own key (`engine/quality.ts`); an integrated GPU (`isIntegratedGpu`) always gets Low; phones and tablets (`onPhone`) start on Low unmeasured; a manual choice always wins. High (picked or measured) also sets object distance Far and Display HDR.
 - **Menu music** (main menu only): `game/menu-music.ts` loops `sources/music/*.mp3` (git-ignored, copied on build; only files present then
   play and are credited, so a CI / Pages build is silent), starts on the first click / key, shows "now playing" bottom
   right and pauses with the tab. Options slider `musicVolume` (0 = off); `?mute=1` silences it. Add a track = file + `MENU_TRACKS` row
   (+ `THIRD-PARTY.md`).
-- **Pause** (`Esc`): resume, restart, free-drive pad <-> stage, options, main menu (a page reload: the loading box goes up
+- **Pause** (`Esc`; not on a finished run, `setPaused`): resume, restart, free-drive pad <-> stage, options, main menu (a page reload: the loading box goes up
   first, `leaveTo` in pages/play.ts, or the frozen stage stays on screen until the menu paints).
 - **Stage times** (welcome menu): stage list on the left (↑↓), the selected stage's saved runs over its map view in a card docked beside the list (`.menu-times-card`); current versions first, older ones dimmed below.
 - **About:** every external source per map (`MapDef.sources` + its stages' `StageDef.sources`) and car (`CarDef.sources`), menu music
@@ -314,7 +315,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   `?surround=0..1`): per 2.8 deg of azimuth round the car, how much of 8 elevation bands its scatter trees (crowns as
   cylinders, trunks), the far forest's canopy map and the terrain horizon cover, in their colour lit like the env map's
   ground, plus the shade of the forest floor; eased, blurred per roughness row, one 128 x 12 texture, made on the CPU (a
-  cube-map probe costs milliseconds a face). The covered
+  cube-map probe costs milliseconds a face). Its terrain heights are kept in grids that move with the car (`Heights`), past
+  100 m read from the far forest's stored ground: a new lookup is only for ground the car has not been near. The covered
   share of the sky also dims the car's diffuse sky light (`wsSurroundOn.y`). The showroom / car viewer turn it off.
 - **World shading** (tune live with `__worldShading`): cloud shadows, a canopy shadow texture that keeps woods dark where
   neither shadow map reaches (`world/canopy-shadows.ts`: a coarse whole-map texture plus a 1.5 m local window of 768 m
@@ -348,7 +350,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   too); on, it moves to its `LampNight` glow and gets a soft halo plus a camera-facing corona per lit lens. Brake and reversing lamps follow the pedal and
   gear R (in R the throttle key is the brake pedal). Red glows stay low and pure red because AgX turns a bright red salmon pink. Special cases: a centre-line
   piece (the third brake light) is split off at load (`lamp-islands.ts`) and lights with the brake only; `gltf.bootLamps` does the same for a boot-lid half
-  (Bimmer GT2); `lamp()` `idleGlow` / `chamberGlow` and `gltf.tailHalo` / `reverseHalo` cover sheet lamps and lamps with one glow map; the running light stays on in reverse (`reverseRunning`), `ONE_BULB` sheets (Skoda) also keep the white on with the brake. At night `game/headlights.ts`
+  (Bimmer GT2), `gltf.reverseLamps` makes the inner lamps white reversing ones (Norma); a modelled white lens lights at `REVERSE_ON` with a glow (`reversing()`); `lamp()` `idleGlow` / `chamberGlow` and `gltf.tailHalo` / `reverseHalo` cover sheet lamps and lamps with one glow map; the running light stays on in reverse (`reverseRunning`), `ONE_BULB` sheets (Skoda) also keep the white on with the brake. At night `game/headlights.ts`
   `TailLight` adds two dim red spots at the model's own tail lamps, never ahead of the bumper (`CarModel.onTaillamps`; none on a rain / fog day) that follow the brake and tint the
   dust behind (`ParticleSystem.setTaillight`); a wet road shows each lit lamp as a streak (`game/lamp-reflections.ts`). Check lamps in the car viewer: `tod=1`
   (night; `tod=17.5` = evening) with `lamps=off|on|brake|reverse`, `beam=0` hides the beam, `quality=high` adds the bloom.
@@ -593,7 +595,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Road paint** (`RoadDef.markings`): lane lines (solid or dashed) and left / straight arrows as thin meshes over the road
   (`world/road-markings.ts`: `roadPaint` is the pure geometry, `roadMarkingsMesh` the meshes; textures `road_paint`,
   `road_arrow_left`, `road_arrow_straight`). Positions are measured from the road's left or right edge, so a lane keeps its
-  place where the road widens on the other side (Vodno's crossroad: `maps/vodno/crossroad.ts`).
+  place where the road widens on the other side (Vodno's crossroad: `maps/vodno/crossroad.ts`); a line's `edge: 'centre'`
+  measures from the middle instead, so a centre line does not step where the width changes.
 - **Other roads** (`paths`): tarmac ribbons, dirt paint or canals with their own surface; side roads carved with grade limits and extended to meet the stage
   road, the stage's `closures` close the mouths (`world/junctions.ts`). Dirt tracks / paths are painted into the splat (`splat` `minPathHw` keeps them lines
   from afar) and drawn as gravel ribbons too on maps with `trackRibbons` (a foot way, <= `FOOT_WIDTH`, is worn earth with
@@ -656,7 +659,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - Plaza queries look only at the plazas listed on a 16 m candidate grid (`Plazas.candidates`); same answers as a loop over all.
 
 City-map rules (streets keep their own height line, no terrain through decks, bug-fix workflow): rally-maps skill "Bridges and
-underpasses". Tests: `tests/rally/` `bridges`, `city-maps`, `junctions`, `side-roads`, `water`, `railways`, `stage-signs`.
+underpasses". Tests: `tests/rally/` `bridges`, `junctions`, `side-roads`, `water`, `railways`, `stage-signs`.
 
 ## Road engine v2 (`world/v2/`, maps with `MapDef.network`)
 
@@ -664,69 +667,27 @@ A map with `network` gets every road from one model instead of the per-feature r
 maps run the per-feature rules above). Plan + research: local `sources/rally/ROADS-V2.md`. The data shape is the switch: `World` / `TerrainGenerator` build a
 `Network` when `map.network` is set, and `road-mesh.ts` draws it (`v2/mesh.ts` `netGeometry`, then `netMeshes` for the materials) instead of the stage / path ribbons.
 
-| Step      | File                         | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| --------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| import    | `scripts/realmap/network.py` | OSM ways -> `network.json`: junction-to-junction edges (way joints chained away, a tunnel is its own edge), nodes with OSM ids, per-segment tags, the stage route                                                                                                                                                                                                                                                                                                                                                                                                 |
-| survey    | `network_survey.py`          | config `survey`: `surveyWidth` per edge (NYC roadbed minus medians, curb to curb), `stage.widths`, `survey.heights` (spot heights), `survey.walls`, `survey.lidar` (1 m lidar ground tiles in `data.json` + lidar spot heights on the roadbed near the stage, one source per area); `--survey-only` re-applies it without an OSM fetch; `--city-buildings` adds the NYC footprints the bake lacks (`buildings.city_buildings`)                                                                                                                                    |
-| patches   | `v2/patches.ts`              | `network-patches.json`: `moveNode` (`hold`), `holdLine` (an edge keeps its traced line), `plainSide` (no kerb or planted strip on a side, paving widened by `apron`, on to a stage barrier within `gore` m and a `step`), `streetSide` (never a median strip), `sideWidths` (measured pavement and walk), `dropEdge`, `addEdge`, `setTemplate`, `setLanes`, `pinHeight`, `roofLevel` (the street over a bore's openings), `holdHeights` (an edge's own heights), `setStructure` (edge `stage`: the route's own OSM spans) by stable id (unknown ids are reported) |
-| templates | `v2/templates.ts`            | cross-section per OSM class and region pack (`nyc`, `mk-rural`): lanes, parking, shoulders, kerb, lawn, sidewalk, paint, barriers, daylight rule, design grade                                                                                                                                                                                                                                                                                                                                                                                                    |
-| props     | `v2/props.ts`                | roads 2.5: what a road is, by distance along its curve (`Way.props`, a `PropTrack`): role, lanes, paving, condition. The one list of pavings (`SURFACINGS`). See "Roads 2.5" below                                                                                                                                                                                                                                                                                                                                                                                |
-| network   | `v2/network.ts`              | sections (a side facing a parallel road gets a median, no parking / sidewalk), right of way (`separate`), stage merges, junctions, crossings, profiles, banking, walls                                                                                                                                                                                                                                                                                                                                                                                            |
-| junctions | `v2/junction.ts`             | arms cut back at their kerb corners + kerb returns, one polygon per node, clusters (divided roads) as a union outline, sidewalk corners                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| islands   | `v2/islands.ts`              | roads 2.5: the spaces lanes enclose (`NetworkDef.islands`): gaps between pavements on a raster, their paved fill and kerbed islands (straight kerbs, round noses, planted when big). See "Roads 2.5" below                                                                                                                                                                                                                                                                                                                                                        |
-| mouths    | `v2/mouths.ts`               | a side road meeting the stage road across it (a T) ends at its edge: gravel flared round two arcs onto the edge, running in under it (`mesh-ways.ts` `mouthSurface`), its profile eased onto the edge (`Network.mouthLandings`); an asphalt side road only on an `atGrade` country road, in its own asphalt (`pavedMouth`); each corner rounds off as far as the map measured it (`NetworkDef.mouthCorners`, aerial photos)                                                                                                                                       |
-| field     | `v2/field.ts`                | `ground` (terrain conform: sections own the ground, the lower one wins, daylight slopes / walls) and `top` (the physics surface)                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| meshes    | `v2/mesh*.ts`                | `mesh.ts` runs one module per stage (`mesh-base`, `-ways`, `-paint`, `-junctions`, `-street-space`, `-walls`, `-decks`, `-tunnels`, `-barriers`): sections with a body, kerbs, sidewalks, junction paving, paint, walls, decks, tunnels, barriers; `integration-tests/rally/road-geometry.test.ts` checks the result (hole ratchet, budgets)                                                                                                                                                                                                                      |
-| dressing  | `v2/dressing.ts`             | lamps, street trees, parked cars, signals (instances) and the colliders of barriers, parapets, walls, piers                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+- **import** (`scripts/realmap/network.py`): OSM ways -> `network.json`: junction-to-junction edges (way joints chained away, a tunnel is its own edge), nodes with OSM ids, per-segment tags, the stage route
+- **survey** (`network_survey.py`): config `survey`: `surveyWidth` per edge (NYC roadbed minus medians, curb to curb), `stage.widths`, `survey.heights` (spot heights), `survey.walls`, `survey.lidar` (1 m lidar ground tiles in `data.json` + lidar spot heights on the roadbed near the stage, one source per area); `--survey-only` re-applies it without an OSM fetch; `--city-buildings` adds the NYC footprints the bake lacks (`buildings.city_buildings`)
+- **patches** (`v2/patches.ts`): `network-patches.json`: `moveNode` (`hold`), `holdLine` (an edge keeps its traced line), `plainSide` (no kerb or planted strip on a side, paving widened by `apron`, on to a stage barrier within `gore` m and a `step`), `streetSide` (never a median strip), `sideWidths` (measured pavement and walk), `dropEdge`, `addEdge`, `setTemplate`, `setLanes`, `pinHeight`, `roofLevel` (the street over a bore's openings), `holdHeights` (an edge's own heights), `setStructure` (edge `stage`: the route's own OSM spans) by stable id (unknown ids are reported)
+- **templates** (`v2/templates.ts`): cross-section per OSM class and region pack (`nyc`, `mk-rural`): lanes, parking, shoulders, kerb, lawn, sidewalk, paint, barriers, daylight rule, design grade
+- **props** (`v2/props.ts`): roads 2.5: what a road is, by distance along its curve (`Way.props`, a `PropTrack`): role, lanes, paving, condition. The one list of pavings (`SURFACINGS`). See "Roads 2.5" below
+- **network** (`v2/network.ts`): sections (a side facing a parallel road gets a median, no parking / sidewalk), right of way (`separate`), stage merges, junctions, crossings, profiles, banking, walls
+- **junctions** (`v2/junction.ts`): arms cut back at their kerb corners + kerb returns, one polygon per node, clusters (divided roads) as a union outline, sidewalk corners
+- **islands** (`v2/islands.ts`): roads 2.5: the spaces lanes enclose (`NetworkDef.islands`): gaps between pavements on a raster, their paved fill and kerbed islands (straight kerbs, round noses, planted when big). See "Roads 2.5" below
+- **mouths** (`v2/mouths.ts`): a side road meeting the stage road across it (a T) ends at its edge: gravel flared round two arcs onto the edge, running in under it (`mesh-ways.ts` `mouthSurface`), its profile eased onto the edge (`Network.mouthLandings`); an asphalt side road only on an `atGrade` country road, in its own asphalt (`pavedMouth`); each corner rounds off as far as the map measured it (`NetworkDef.mouthCorners`, aerial photos)
+- **field** (`v2/field.ts`): `ground` (terrain conform: sections own the ground, the lower one wins, daylight slopes / walls) and `top` (the physics surface)
+- **meshes** (`v2/mesh*.ts`): `mesh.ts` runs one module per stage (`mesh-base`, `-ways`, `-paint`, `-junctions`, `-street-space`, `-walls`, `-decks`, `-tunnels`, `-barriers`): sections with a body, kerbs, sidewalks, junction paving, paint, walls, decks, tunnels, barriers; `integration-tests/rally/road-geometry.test.ts` checks the result (hole ratchet, budgets)
+- **dressing** (`v2/dressing.ts`): lamps, street trees, parked cars, signals (instances) and the colliders of barriers, parapets, walls, piers
 
-**Roads 2.5** (the engine's next step, built in steps on top of v2; research and plan in the project's road network doc).
-A road is a curve that carries its own properties. Step 1 (done): every `Way` has a property track (`v2/props.ts`
-`PropTrack`, `way.props.at(s)`): its **role** (`primary` ... `trail`: who runs through at a junction), **lanes**,
-**paving** (one list for the network's own asphalts and the maps' road tiles, `SURFACINGS`, each with its junction
-asphalt) and the paving's **condition** (age, cracks, patches, edges, wear). `Network.resolveProps` fills it, later
-sources winning: the template, the OSM lane tags run by run, the map's own road tiles under `stageRibbon` (the stage
-road's `sections`, a side way's tile by class), then `setProps` patches (`{ op: 'setProps', edge, from?, to?, role?,
-material?, condition? }`, `edge: 'stage'` = the stage road). The meshes take every pavement material from the track
-(`mesh-ways.ts` `pavingAt`): a way whose paving changes along it is drawn in one mesh per stretch, cut square across. Tests: `tests/rally/road-props`.
-Step 2 (`NetworkDef.throughJunctions`, Vodno and Jackie): **through junctions**. Where two arms of a T are one road
-(`Network.throughPair`: three paved arms, two in line within ~32 deg with matching widths, the third at 45 deg or more,
-judged at the node and 16 m out) that road is not cut back: `joinThrough` bends its two ways into one line, so pavement,
-kerbs and sidewalks run on unbroken. The third road ends in a mouth on its edge (`stageMouth` with the through road as
-host, `Junction.mouth.host`: rounded corners, sidewalks turned onto the host's, crosswalks each side, `mouth.hostArms`,
-no stop bar); the host's kerb and sidewalk open over it (`Way.mouthGaps`). Crossings, slip lanes, Y's, width changes,
-loops, junctions within 26 m of another, slip roads (`_link`), survey plazas and `stageTarmac` lanes stay pads. No wall or
-rail crosses a mouth (`roadMouths`, `openThroughWalls`; `wallsPastMouths` lists T's whose far wall runs on). Jackie: `levelCorners` (sidewalk corners level with their streets'), `streetAhead` (the next block is no median), `poseFrom` keeps tree shapes.
+**Roads 2.5** (built on v2): a road is a curve that carries its own properties. Tests: `tests/rally/road-props`,
+`road-islands`, `road-stage-lines`.
 
-Step 3, first part (`NetworkDef.islands`, on for Vodno): **islands from the lanes** (`v2/islands.ts`,
-`Network.buildChannels`). Where lanes part and meet again (a slip lane round a corner, a channelised junction) their
-pavements enclose a space. On a real road that space is never bare land, so the rule reads it off the pavements alone: a
-**gap** is a space wholly enclosed by carriageways and junction paving (3 to 600 m2: a block of land between streets is
-no gap; two pavements half a metre apart still close one); its **island** is the gap set back 0.5 m from every pavement
-and opened by a 0.75 m disc - so no island narrower than 1.5 m, every nose rounded, none under 4 m2; the **fill** is the
-rest of the gap, paved in the asphalt of the road beside it. All on a 0.2 m raster of the pavements with an exact
-distance transform; the kerb is a builder's line, so the set-back space is first drawn as a polygon of straight sides
-(the raster's ripple taken out, `straight`) and the island is that polygon grown by the nose radius, read off its exact
-distance: straight kerbs, round noses. An island with 12 m2 or more inside its kerb stones is planted (stones round a
-grass bed), a smaller one is concrete. Round a channel the roads' own kerbs and sidewalks give way (`Way.mouthGaps`; a
-junction's sidewalk corner standing in it is dropped): the island carries the kerb. The fill lies level with the
-pavements' edges (`NetField.channelLevel`: the road surface at its rim carried across) and dips 3 cm under them outside
-the gap; the land is held under both, the field drives them (`top`: asphalt, concrete, grass on a bed) and nothing is
-scattered there (`occupied`). `islands: { except: [[minX, minZ, maxX, maxZ]] }` leaves a place to the map's own drawing:
-Vodno's big hairpin keeps its hand-drawn islands. Tests: `tests/rally/road-islands`, `tests/rally/road-props`.
-
-Step 4 (`NetworkDef.stageOnNetwork`, Vodno, Ajvatovci): **the network draws the stage road**. The ribbon's edges are the
-network stage way's pavement edges per side (`stageEdges`: a lane added along the road widens its side alone), and its
-**lines are paint on its curve**, not part of its tile. A lined tile names its plain twin and its lines (`Surfacing.plain`: inset, width, tone, and each line's
-paint pieces per tile length, measured off the tile, so the old road's worn and broken lines stay as they were). The
-ribbon lays the twin (`road-mesh.ts ribbonSurface`), `v2/mesh-paint.ts stageLines` paints each edge line `inset` in from its
-own pavement edge (per-side scale `Way.kx`) and the centre line on the reference line; an edge line stops at a mouth, a
-lane or a landmark's paving beside it. New roads get even paint (`fresh`). Dev only, `?lines=shader`: the ribbon's shader draws them from a line table instead (`v2/stage-line-shader.ts`), to compare. **Lines follow the lanes** (`laneLines`):
-the track's `lanes` place the centre line (single / double / none, `RoadProps.centre`) and the lines between lanes of
-one direction; with the template's lanes the directions meet on the reference line, where a side gains lanes the other
-keeps `laneW` per lane from its own edge and the gaining side shares the rest (a line between lanes shows once the lane
-it opens has room). A span can bring its own line set (`lines`, `LINE_SETS`) and edge gaps (`gap`); such a stretch
-opens its edges only by data. Vodno's first crossroad is this (`crossroad.ts CROSSROAD_PROPS`: a third lane uphill,
-white paint), its hand-painted lines are no longer drawn on the network map. Tests: `tests/rally/road-stage-lines`.
+- **Property track** (`v2/props.ts` `PropTrack`, `way.props.at(s)`): role (`primary` ... `trail`: who runs through at a junction), lanes, paving (`SURFACINGS`, each with its junction asphalt) and condition (age, cracks, patches, edges, wear). `Network.resolveProps` fills it, later sources winning: the template, the OSM lane tags run by run, the map's road tiles under `stageRibbon` (the stage road's `sections`, a side way's tile by class), then `setProps` patches (`{ op: 'setProps', edge, from?, to?, role?, material?, condition? }`, `edge: 'stage'` = the stage road). The meshes take every pavement material from it (`mesh-ways.ts` `pavingAt`: one mesh per paving stretch, cut square across).
+- **Through junctions** (`NetworkDef.throughJunctions`, Vodno, Jackie): where two arms of a T are one road (`Network.throughPair`: three paved arms, two in line within ~32 deg with matching widths, the third at 45 deg or more, judged at the node and 16 m out) `joinThrough` bends its two ways into one line, so pavement, kerbs and sidewalks run on unbroken. The third road ends in a mouth on its edge (`stageMouth` with the through road as host, `Junction.mouth.host`: rounded corners, sidewalks turned onto the host's, crosswalks each side, `mouth.hostArms`, no stop bar; the host's kerb and sidewalk open over it, `Way.mouthGaps`). Crossings, slip lanes, Y's, width changes, loops, junctions within 26 m of another, slip roads (`_link`), survey plazas and `stageTarmac` lanes stay pads. No wall or rail crosses a mouth (`roadMouths`, `openThroughWalls`; `wallsPastMouths` lists T's whose far wall runs on). Jackie: `levelCorners` (sidewalk corners level with their streets'), `streetAhead` (the next block is no median), `poseFrom` keeps tree shapes.
+- **Islands from the lanes** (`NetworkDef.islands`, Vodno; `v2/islands.ts`, `Network.buildChannels`): where lanes part and meet again, the pavements alone decide. A **gap** is a space wholly enclosed by carriageways and junction paving (3 to 600 m2; bigger is a block of land); its **island** is the gap set back 0.5 m from every pavement and opened by a 0.75 m disc (none under 1.5 m wide or 4 m2), with straight kerbs and round noses (`straight`), planted from 12 m2 inside the kerb stones, else concrete; the **fill** (the rest) takes the asphalt of the road beside it. All on a 0.2 m raster with an exact distance transform. The roads' kerbs and sidewalks give way (`Way.mouthGaps`; a sidewalk corner in the space is dropped). The fill lies level with the pavement edges (`NetField.channelLevel`), 3 cm under them outside the gap; the field drives it (`top`) and nothing is scattered there (`occupied`). `islands: { except: [[minX, minZ, maxX, maxZ]] }` keeps the map's own drawing (Vodno's big hairpin).
+- **The network draws the stage road** (`NetworkDef.stageOnNetwork`, Vodno, Ajvatovci): the ribbon's edges are the stage way's pavement edges per side (`stageEdges`: an added lane widens its side alone), and its lines are paint on its curve. A lined tile names its plain twin and its lines (`Surfacing.plain`: inset, width, tone, and each line's paint pieces per tile length, measured off the tile); the ribbon lays the twin (`road-mesh.ts ribbonSurface`), `v2/mesh-paint.ts stageLines` paints each edge line `inset` in from its own edge (per-side scale `Way.kx`; it stops at a mouth, a lane or a landmark's paving) and the centre line on the reference line. New roads get even paint (`fresh`). Dev only, `?lines=shader`: the ribbon's shader draws them (`v2/stage-line-shader.ts`), to compare.
+- **Lines follow the lanes** (`laneLines`): the track's `lanes` place the centre line (`RoadProps.centre`: single / double / none) and the lane lines. With the template's lanes the directions meet on the reference line; where a side gains lanes the other keeps `laneW` per lane from its own edge and the gaining side shares the rest (a lane line shows once the new lane has room). A span can bring its own line set (`lines`, `LINE_SETS`) and edge gaps (`gap`); it opens its edges only by data. Vodno's first crossroad: `crossroad.ts CROSSROAD_PROPS`.
 
 Rules the solver keeps (each one replaces v1 per-site fixes):
 
@@ -1010,26 +971,31 @@ between carriageways, colliders off other pavements), the generic world / stage 
 | `bimmer_gt2`      | Bimmer GT2         | RWD   | wide-body E92 GT2 racer from a CC BY Sketchfab model, clean livery                    |
 | `subie_22b`       | Subaru WRX STI 22B | AWD   | 1998 22B coupe from a CC BY Sketchfab model, side swoosh                              |
 | `zastava_101`     | Zastava 101        | FWD   | stock "Stojadin", body hand-built from dimensions and a blueprint                     |
-| `zastava_rally`   | Zastava 101 Rally  | FWD   | two-door 101, 10 cm shorter, rally kit built in code, 1.6 16V, test car               |
-| `yugo_rally`      | Zastava Yugo Rally | FWD   | wide-arch Yugo: CC BY shell, rally kit built by script, 143 hp, test car              |
+| `zastava_rally`   | Zastava 101 Rally  | FWD   | two-door 101, 10 cm shorter, rally kit built in code, 1.6 16V                         |
+| `abarth_500`      | Abarth 500         | FWD   | R3T-style: CC BY shell, rally kit built by script, 180 hp turbo, test car             |
+| `yugo_rally`      | Zastava Yugo Rally | FWD   | wide-arch Yugo: CC BY shell, rally kit built by script, 143 hp                        |
+| `renault_clio`    | Renault Clio       | FWD   | 1990s 2.0 kit car: road-car shell, own Maxi kit, race cabin, 255 hp, test car         |
 | `fiesta`          | Fiesta WRC         | AWD   | World Rally Car from a CC BY model with its cockpit, own rim and livery               |
 | `citroen_c4`      | Citroen C4 WRC     | AWD   | 2007 World Rally Car from a CC BY model with its cockpit, own rim and livery          |
-| `lancer_evo_6`    | Lancer EVO VI      | AWD   | 1999-style Lancer from a CC BY model with its cockpit, own rim and livery             |
+| `citroen_saxo`    | Citroen Saxo       | FWD   | 1.6 kit car with its cockpit, rim from the Fiesta, own liveries (test car)            |
+| `lancer_evo_6`    | Lancer EVO VI      | AWD   | 1999-style Lancer from a CC BY model with its cockpit, our rim and livery             |
 | `ford_gt3`        | Ford Mustang GT3   | RWD   | 2024 GT3 racer from a CC BY model (own cockpit, lamps, rim), flat dark blue paint     |
 | `merc_190`        | Mercedes 190E      | RWD   | 2.5-16 Evolution from a CC BY model (own cockpit, lamps, rim), no badges, dark grey   |
 | `peugeot_206`     | Peugeot 206        | FWD   | tuned widebody 206 from a CC BY model (own cockpit, lamps, rim), flat paint           |
 | `audi_rs6`        | Audi RS6           | AWD   | C8 RS6 Avant from a CC BY model (own cockpit, lamps, rim), flat grey paint            |
+| `rimac_nevera`    | Rimac Nevera       | AWD   | electric hypercar, 1,914 hp, from a CC BY model (own cockpit, lamps, rim), test car   |
 | `porsche_911_930` | Porsche 911 (930)  | RWD   | 1975 911 Turbo from a CC BY model (own lamps, rim), cabin from a second one, cut gaps |
 | `subie_wrx_sti`   | Subaru WRX STI     | AWD   | 2019 STI saloon from a CC BY model (own cockpit, lamps, rim), flat blue paint         |
 | `pezetka`         | Fiat 126p          | RWD   | 1970s rear-engined city car from a CC BY model (own cockpit, lamps, rim), blue-grey   |
-| `audi_quatro_gto` | Audi Quattro GTO   | AWD   | 1989 IMSA GTO racer (five-cylinder turbo, 720 hp), own model built in code, test car  |
-| `norma_m20_fc`    | Norma M20 FC       | RWD   | open hill-climb prototype (V8, ~750 hp), own model built in code, test car            |
+| `audi_quatro_gto` | Audi Quattro GTO   | AWD   | 1989 IMSA GTO racer (five-cylinder turbo, 720 hp), own model built in code            |
+| `norma_m20_fc`    | Norma M20 FC       | RWD   | open hill-climb prototype (V8, ~750 hp), own model built in code                      |
 
 - A car is `cars/<car>/<car>.ts` (a `CarDef`: physics + model + sound) with its README. A GLB in `public/models/cars/` replaces the
   car's own body (`cars/shared/car-gltf.ts`; credits in `public/models/CREDITS.md`). Imports: rally-car-import skill.
 - **Liveries:** `model.paints` lists liveries (`design`) and plain colours (that model's factory colours; the maker's classic ones on
   a race car, whose `gltf.liveryParts` follow them). A livery is one number everywhere (settings, `?livery=`, replays): the index in
   that list (add at the end only) or `0x1000000 + rgb`, the player's **Custom colour**. Shared by sister cars (`cars/shared/designs/`): `flag`, `blocks` (needs a `girth.json`), `tricolour`, `swoosh`, `twin`. `team` = the car's shapes in a parked team's colours.
+  A plain colour can also set `finish` (`cars/shared/paint-finish.ts`; `pearl` turns to `flip` where the body curves away), `rim`, `caliper` and `lower` (two-tone, a car whose painter draws the line: Rimac).
 - Every car has a body without its GLB: hand-built `model.custom` (Zastava) or `model.profile` (`cars/<car>/profile.ts`,
   baked by `scripts/car-model/side-profile.mjs`): the boxy side outline extruded to the body width with its glass and lamps
   tagged (`cars/shared/profile-body.ts`), shown only if the GLB fails to load. It wears the car's livery, box-projected
@@ -1058,8 +1024,12 @@ between carriageways, colliders off other pavements), the generic world / stage 
   own triangles (welded, never simplified) and textures, the code adds nothing to lamps or grilles; `cab` / `paint` parts take the placement's colour through
   a tint mask (`truckMaps`) and the `tyre` model is the template for the axles. Textures + masks: `scripts/car-model/bake-truck-textures.py` (run after
   `street-pack-extract.py --images`, then `bake-trucks.mjs`); the hub-cap emblem is blanked there.
-- Car GLBs are committed plain (the model scripts and `hull-fit.test.ts` read them); the build copies them meshopt-compressed
-  (`scripts/car-model/glb-meshopt.mjs`, about half the size, same meshes; `car-glb-meshopt.test.ts` checks every file).
+- Car GLBs are committed plain (the model scripts and `hull-fit.test.ts` read them); the build copies them meshopt-compressed, without
+  the uvs of parts whose material has no picture (`NO_UV`, `scripts/car-model/glb-meshopt.mjs`; `car-glb-meshopt.test.ts`).
+- **Draws, not triangles, are a car's cost** (page thread). `join-parts.ts` (WebGPU) joins a body's plain parts, those of
+  a steering wheel or wiper and a brake (each corner carries its part's finish, so all cars share the shader), and draws the
+  corner suspension in two (`joinKinds`). `castSolid` casts the body as one mesh. What turns on the body gets
+  `userData.moves`; a material with `userData.noShadow` (tyre lettering) casts nothing.
 - **Crew** (`game/car-crew.ts`, `assets/builders/crew.ts` + `crew-*.ts`): a driver and co-driver in every car whose cockpit shows through its
   glass, built for it in the people worker from `model.cockpit` (seat, wheel, roof and floor as modelled; `rhd` swaps the seats; measured with
   `scripts/car-model/cockpit.py`). A mid level by default, the full one within a few metres. `game/car-crew.ts` moves both with the car, takes
@@ -1079,6 +1049,7 @@ The car is synthesised (Web Audio), tuned per car by `CarDef.sound` (`CarSoundDe
 - **Engine** (`EngineDsp`, an AudioWorklet): one exhaust pulse per firing, with jitter, at the crank angles of the firing
   order (`firing()`), through header and turbine per bank, merge (`pipes.layout`), tail pipe and silencer. Rasp = steep pulse fronts,
   not noise; the deep note = unequal bank runs on a V8 (`tipLag`), long pulses on a four. Second output: intake and valve train.
+- **Electric drive** (`sound.motor`, `motor-sound.ts`): a few tones at fixed cycles per motor turn (magnets, gear stages) instead of the engine, shaped by the body's resonances (`BODY`). Loudness = how hard the motors work (`motorLoad()`), faint while recovering. Wind and tyre roll are turned down for it (`EV_WIND`, `EV_ROLL`): no engine covers them.
 - **Levels**: `engineNorm()` measures each car once: a common level at full load, idle under it.
 - **Worklet module**: a Blob URL of `EngineDsp.toString()`, so no imports, helpers or class fields. Without AudioWorklet a
   PeriodicWave plays (`engineWave`).
@@ -1122,7 +1093,7 @@ within 9 m of the camera; a ~3k-triangle tyre with the same normal map further a
 (dithered crossfade) the same low tyre with the tread smeared along the rolling direction (no strobing). Replays scale the speed by
 the playback rate (paused = full detail). Never called (car viewer, showroom, setup bench) = full detail.
 Cars whose model has empty wheel wells set `model.cornerSuspension` (`cars/shared/corner-suspension.ts`): a coil-over in the car's
-style plus arms / drive shafts, following the live wheel travel (Zastava, M3, GT2, C4, Lancer; Skoda, Fiesta, 22B show the model's own).
+style plus arms / drive shafts, following the live wheel travel (Zastava, M3, GT2, C4, Lancer, 22B; Skoda and Fiesta show the model's own).
 A wheel GLB rim with `COLOR_0` vertex colours (two-tone, Porsche 930) gets its own `vertexColors` material (`rimColored` in
 `car-model.ts`); `rim.caliper: false` draws no caliper.
 
@@ -1257,8 +1228,9 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   (`ScatterField.detailSteps`), instance re-bucketing. Whole-map work uses `world.analytic` and spatial grids, never
   all-against-all.
 - Scatter chunks past 1.25 x the view distance are dropped (`ScatterField.pruneChunks`), so memory stays flat.
-- **Page memory:** WebGL on Low or a touch device keeps no copy of what the graphics card has: road, tree leaves and streamed shapes
-  but plants (`engine/free-arrays.ts`). `uploadShapes` sends the road once built: nothing after may read its arrays.
+- **Page memory:** WebGL on Low or a touch device keeps no copy of what the graphics card has (`engine/free-arrays.ts`): road, trees,
+  ground, plant pictures, streamed shapes but plants; nothing may read them. WebGL on Low halves big pictures
+  (`engine/small-pictures.ts`, `loadPicture`). Phones run 2 workers a pool (`limitWorkers`).
 - Nothing is drawn past the streamed terrain (`quality.viewDistance`; the road group via `world/distance-cull.ts`).
   Knobs: `engine/quality.ts`, LOD distances in `assets/catalog.ts`, `TERRAIN_LODS`, the **Object distance** option.
 
@@ -1291,7 +1263,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   under `netGeometry` may touch a canvas or a material. Its searches use `near-lists.ts`.
 - **Roads near the race first** (`NetworkDef.loadFirst`, an outline; Ajvatovci): only its roads are meshed at load. The rest
   is built in ~512 m chunks (`v2/net-chunks.ts`) by the terrain worker in free drive, 1.2 km ahead of the camera (`world/far-roads.ts`),
-  a mesh a frame; a race never has them. On Low a race loads only those within 250 m of its road (`roadsWithin`). The network is solved whole: ground and drive never wait.
+  a mesh a frame; a race never has them. The network is solved whole, but for a race on Low: only
+  the roads within 250 m of its own (`roadsNear`; the ground is not the network's there, `stageKept`).
 - Every map samples its terrain tiles and the map of its tall plants (`plant-samples.ts`) in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`), with its own `World`:
   1 m chunks and coarse tiles (`terrain-samples.ts`). The load asks for them before the roads (`request`) and goes on once
   they are there (`OPEN_GROUND` m out where the low-detail ground lies below). The page samples inline until the worker is ready, for a late
@@ -1349,13 +1322,16 @@ colder at the top. Select stage shows "At the top" for climbs of 50 m or more (`
 
 ## Screenshots
 
-README / map / car / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some, `--settle <s>`
-for the wait that lets trees stream in, default 60; ids and every setting in `scripts/rally/screenshots.json`). Cars stand on their `pictureRoad`; a stage one is the WebGPU game canvas at 1536x864 (no HUD), `quality=high` (night `medium`), car on
+README / map / car / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some; ids and every
+setting in `scripts/rally/screenshots.json`). Cars stand on their `pictureRoad`; a stage one is the WebGPU game canvas at 1536x864 (no HUD), `quality=high` (night `medium`), car on
 the road at `?spawn=<m>` (`start` = the stage start) in free drive, chase camera, dry, default livery, the stage's
 own season and hour unless the row says otherwise. The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
 
 `scripts/rally/verify.mjs` (`npm run verify:rally`) takes the same views as evidence for a change: `--spot <id>` (any id of `screenshots.json` or `verify-spots.json`, `--list`) on the running dev server, and with `--vs <url>` also on a second one (a checkout of `main`), then prints per spot the console errors, draw calls and triangles of one frame (compare counts on road spots: at a `start` they vary by load) and writes a before | after sheet to `.verify/` (git-ignored; attach it to the PR thread). Exit code 1 on a console error.
+While working, `--view "<play link or its query>&at=3,1.6,-7&look=0,0.5,4"` takes any view (`at` / `look` = right, up, forward of the car in metres; none = chase camera; repeat it for more views in one go). Give several views to one call, `--size 960x540` for a quick look.
+
+Both scripts share a headless browser that stays open (`scripts/rally/browser.mjs`): a stage loads once, further pictures of it (same car, season, hour) skip the load, and it loads again by itself after a source file changed here (another checkout's server moved, main's `--vs` too: `--fresh`). A second run waits for the first. It closes after 20 idle minutes, or with `node scripts/rally/browser.mjs close`.
 
 | Picture                        | Stage            | Car             | Position                    | Season, time  | Shows                                                                                                          |
 | ------------------------------ | ---------------- | --------------- | --------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -1383,7 +1359,7 @@ own season and hour unless the row says otherwise. The same link plays the spot:
 | `vodno/start-line.jpg`         | vodno            | skoda_rally     | start                       | summer 10:00  | Car just short of the VODNO HILLCLIMB arch                                                                     |
 | `vodno/hairpins.jpg`           | vodno            | skoda_rally     | 1325 m                      | summer 10:00  | Left-hand hairpin with the two-tier steel guard rail                                                           |
 | `vodno/cross-ridge.jpg`        | vodno            | skoda_rally     | 4400 m (free camera)        | summer 08:30  | Free camera 100 m above the north slope at [170, -31], aimed at [-600, 775]: mast, cable car, Millennium Cross |
-| `start.jpg`                    | ajvatovci        | zastava_101     | start                       | summer 07:30  | Zastava 101 at the start line of Ajvatovci Hill                                                                |
+| `start.jpg`                    | ajvatovci        | zastava_rally   | start                       | summer 07:30  | Zastava 101 Rally (blue) at Ajvatovci Hill start                                                               |
 | `ui-stage.jpg`                 | menu             | -               | Start rally -> Select stage | stage default | first stage highlighted, 1280x720                                                                              |
 | `thumbnail.jpg`                | jackie           | skoda_rally     | 3500 m                      | summer 08:00  | Portal cover, with thumbnail-640.jpg                                                                           |
 | `public/og-image.jpg`          | portal home page | -               | -                           | -             | link preview 1200x630, taken after the cover                                                                   |

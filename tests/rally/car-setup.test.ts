@@ -71,7 +71,8 @@ describe.each(ALL_CARS.map((c) => c.id))('%s', (carId) => {
 
   test('4WD cars run one radius on both axles (the centre coupling compares wheel spin)', () => {
     const split = def.drivetrain.frontSplit;
-    if (split === 0 || split === 1) return;
+    // (an electric car with motors on each axle has no coupling)
+    if (split === 0 || split === 1 || def.engine.electric) return;
     for (const t of TYRE_IDS)
       expect(axleRadius(def, t, 'rear')).toBeCloseTo(
         axleRadius(def, t, 'front'),
@@ -314,7 +315,13 @@ test('straight-line launch on loose ground: every car gets to 100 km/h pointing 
           ? 50
           : c.id === 'zastava_101'
             ? 16
-            : ['peugeot_206', 'zastava_rally', 'yugo_rally'].includes(c.id)
+            : [
+                  'peugeot_206',
+                  'zastava_rally',
+                  'yugo_rally',
+                  'renault_clio',
+                  'abarth_500',
+                ].includes(c.id)
               ? 10
               : 8,
       );

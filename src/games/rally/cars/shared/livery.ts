@@ -34,11 +34,11 @@ export type LiveryDesign =
   | 'fade'
   /** White, yellow along the sills and over the rear quarters, black, grey and red bars (both Audis). */
   | 'bars'
-  /** White, teal and navy wedges along the doors, chevrons into a blue tail (Zastava Rally). */
+  /** White, teal and navy wedges along the doors, chevrons into a blue tail (Zastava Rally); orange and white arrow heads on blue (Saxo). */
   | 'shards'
   /** Black with fine silver lines over the whole car, silver sills (190E). */
   | 'grid'
-  /** White over a yellow that climbs to the tail, green and red lines (190E). */
+  /** White over a yellow that climbs to the tail, green and red lines (190E); white over a climbing red (Saxo). */
   | 'split'
   /** White with a red arrow head on the bonnet and a red wedge to the tail (190E). */
   | 'arrow'
@@ -54,10 +54,16 @@ export interface CarPaint {
   design?: Exclude<LiveryDesign, 'plain' | 'team'>;
   /** Paint finish (default: the car's own). */
   finish?: PaintFinish;
+  /** `pearl` only: the colour the paint turns to where the body curves away. */
+  flip?: string;
+  /** Two-tone paint: the lower body (a car whose painter knows where the line runs). */
+  lower?: string;
   /** Colour of the car's `liveryParts` (default: the body colour, their own colours in the car's `own` design). */
   parts?: string;
   /** Wheel colour (default: the car's own). */
   rim?: string;
+  /** Brake caliper colour (default: the car's own). */
+  caliper?: string;
   /** The player's car number on the bonnet (race cars; default: only on the door plates). */
   bonnetNumber?: BonnetNumber;
 }
@@ -70,8 +76,11 @@ export interface LiveryInfo {
   accent2: string;
   design: LiveryDesign;
   finish?: PaintFinish;
+  flip?: string;
+  lower?: string;
   parts?: string;
   rim?: string;
+  caliper?: string;
   bonnetNumber?: BonnetNumber;
 }
 
@@ -130,8 +139,11 @@ export function liveryInfo(def: CarDef, livery: number): LiveryInfo {
     accent2: p.base,
     design: p.design ?? 'plain',
     finish: p.finish,
+    flip: p.flip,
+    lower: p.lower,
     parts: p.parts,
     rim: p.rim,
+    caliper: p.caliper,
     bonnetNumber: p.bonnetNumber,
   };
 }

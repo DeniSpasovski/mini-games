@@ -116,6 +116,18 @@ export interface CarSoundDef {
   roughness?: number;
   /** Misfires (0 = none .. 1 = constant): the engine skips firings and spits through the carburettor, most at idle and on a low-rpm tip-in. */
   sputter?: number;
+  /** Electric car: this is all it plays, the combustion fields stay unused (`electricSound()` fills them in). */
+  motor?: MotorSoundDef;
+}
+
+/** How an electric drive sounds (game/motor-sound.ts). */
+export interface MotorSoundDef {
+  /** Magnet pole pairs: the motor hums at multiples of 6 x this per turn. */
+  polePairs: number;
+  /** Tooth rates of the reduction gears (cycles per motor turn): output stage, the motor's pinion. */
+  gears: [number, number];
+  /** 0 = well insulated road car .. 1 = bare race shell. */
+  level: number;
 }
 
 /**
@@ -286,6 +298,8 @@ export interface CarGltfDef {
    * dark as a running lamp, lit with the brake and white in reverse gear (CarModel.splitCentreLamps).
    */
   bootLamps?: number;
+  /** Tail lamps inboard of |x| = this (m) are the reversing lamps: white lenses, lit in reverse gear only. */
+  reverseLamps?: number;
   /** Scales the tail lamps' halo (a big flat lamp, such as the 190E's, needs more than the default 1 to read as lit by day). */
   tailHalo?: number;
   /** Strength of the white glow round the reversing lens (default 1). */

@@ -6,8 +6,8 @@ import {
   MeshStandardMaterial,
   SRGBColorSpace,
   Texture,
-  TextureLoader,
 } from 'three';
+import { loadPicture } from '../../engine/small-pictures';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { gpuMaterial } from '../../engine/gpu/switch';
 import atlasUrl from './street-car-atlas.jpg';
@@ -154,7 +154,7 @@ let material: Material | undefined;
 export function streetCarMaterial(): Material {
   if (material) return material;
   const load = (uri: string, srgb: boolean): Texture => {
-    const t = new TextureLoader().load(uri);
+    const t = loadPicture(uri);
     // glTF uv: origin top left.
     t.flipY = false;
     t.anisotropy = 4;

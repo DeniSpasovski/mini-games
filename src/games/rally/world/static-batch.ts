@@ -75,7 +75,8 @@ export function releaseStaticRoad(road: Object3D): void {
       b.computeBoundingBox();
       b.computeBoundingSphere();
     }
-    freeOnUpload(m.geometry);
+    // (a batch copied its tiles into arrays of its own)
+    freeOnUpload(m.geometry, b.isBatchedMesh);
   }
   for (const c of road.children) releaseStaticRoad(c);
 }

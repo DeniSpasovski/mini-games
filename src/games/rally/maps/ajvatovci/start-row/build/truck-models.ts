@@ -5,8 +5,8 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
   Texture,
-  TextureLoader,
 } from 'three';
+import { loadPicture } from '../../../../engine/small-pictures';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   TRUCK_DATA,
@@ -104,7 +104,7 @@ export function truckMaps(key: string): TruckMaps | undefined {
   let made: TruckMaps | undefined;
   if (typeof document !== 'undefined') {
     const load = (uri: string, srgb: boolean): Texture => {
-      const t = new TextureLoader().load(uri);
+      const t = loadPicture(uri);
       // glTF uv: origin top left; the models tile (the dump truck's dirt).
       t.flipY = false;
       t.wrapS = t.wrapT = RepeatWrapping;

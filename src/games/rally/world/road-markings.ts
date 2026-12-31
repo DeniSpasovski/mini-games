@@ -99,13 +99,17 @@ export function roadPaint(
   /** A point `lat` m to the left of the road centre at `d`. */
   const point = (
     d: number,
-    edge: 'left' | 'right',
+    edge: 'left' | 'right' | 'centre',
     offset: number,
     off: number,
   ) => {
     const s = road.at(d);
     const lat =
-      (edge === 'left' ? s.halfWidth - offset : offset - s.halfWidth) + off;
+      (edge === 'left'
+        ? s.halfWidth - offset
+        : edge === 'right'
+          ? offset - s.halfWidth
+          : offset) + off;
     const x = s.x + s.tz * lat;
     const z = s.z - s.tx * lat;
     return [x, height(x, z) + LIFT, z] as const;

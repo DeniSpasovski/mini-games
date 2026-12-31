@@ -1,8 +1,15 @@
 /**
- * The Bimmer GT2's race cabin, our own geometry (the source model is an empty shell): lined shell, floor and bulkheads,
- * roll cage, dash with its display, bucket seat with belts, steering wheel.
+ * A race cabin of our own geometry, for a model that is an empty shell (made for the Bimmer GT2): lined shell, floor and
+ * bulkheads, roll cage, dash with its display, bucket seat with belts, steering wheel.
  *
- *   node scripts/car-model/bimmer-gt2/cabin.mjs [car.glb]      (after stl-to-glb.mjs; default the game's bimmer_gt2.glb)
+ *   node scripts/car-model/bimmer-gt2/cabin.mjs [car.glb] [model.source.json]   (after stl-to-glb.mjs; default the game's
+ *                                                                               bimmer_gt2.glb, left-hand drive, one seat)
+ *
+ * The config's `cabin` block fits it to another car of about this size: `{"rhd": true, "codriver": true}` puts the wheel
+ * on the right and a second seat beside the driver's (the extinguisher moves behind them). `"wells": {"x", "y", "z"}` pulls
+ * everything forward of z and below y in to |x| (and leaves the lining out there), where the car's front wheels turn.
+ * `"roof": {"up", "back"}` = how far the cage's roof bars go up, and the one behind the windscreen back, under a higher roof.
+ * `"deck": {"x", "back"}` = half width and rear end of the deck under the rear window, for a car that narrows sooner.
  *
  * Adds its parts to the GLB: carbon, and every plain finish in the one `cabin` material (cars/shared/cabin-swatches.ts). Sizes are model space, metres (+x left, +y up, +z nose);
  * the driver's seat and wheel here are `model.cockpit` in cars/bimmer-gt2/bimmer-gt2.ts. It does not run twice on one
@@ -30,6 +37,9 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { swatchUv } from '../../../src/games/rally/cars/shared/cabin-swatches.ts';
 
 const file = process.argv[2] ?? 'public/models/cars/bimmer_gt2.glb';
+const options = process.argv[3]
+  ? JSON.parse(fs.readFileSync(process.argv[3], 'utf8')).cabin
+  : {};
 
 /** Driver (left) and the wheel: keep in step with `model.cockpit`. */
 const SEAT_X = 0.37;
@@ -180,6 +190,7 @@ function strap(name, points, width, thick = 0.005) {
 
 /** Flat floor, firewall, the wall behind the seat and the deck under the rear window. */
 function shell() {
+  const deck = options.deck ?? { x: 0.72, back: 1.95 };
   prism(
     'carbonmatte',
     [
@@ -214,19 +225,20 @@ function shell() {
       [-0.99, 0.77],
       [-0.99, 0.79],
       [-1.45, 0.91],
-      [-1.95, 0.9],
-      [-1.95, 0.88],
+      [-deck.back, 0.9],
+      [-deck.back, 0.88],
       [-1.45, 0.89],
     ],
-    -0.72,
-    0.72,
+    -deck.x,
+    deck.x,
     0.004,
   );
   // door cards, which also hide the light through the skin's panel splits, and a bin at the foot
   for (const s of [1, -1]) {
     box('carbonmatte', [s * 0.795, 0.515, -0.07], [0.012, 0.57, 1.5]);
     box('carbonmatte', [s * 0.77, 0.34, 0.08], [0.04, 0.13, 0.95]);
-    box('carbonmatte', [s * 0.795, 0.485, 0.78], [0.012, 0.51, 0.25]);
+    if (!options.wells)
+      box('carbonmatte', [s * 0.795, 0.485, 0.78], [0.012, 0.51, 0.25]);
     // over the back of the vent behind the door
     box('interior', [s * 0.772, 0.51, -0.895], [0.012, 0.56, 0.2]);
   }
@@ -236,6 +248,7 @@ function shell() {
 
 function cage() {
   const R = 0.022;
+  const { up, back } = options.roof ?? { up: 0, back: 0 };
   const both = (points, r = R) => {
     for (const s of [1, -1])
       tube(
@@ -250,8 +263,8 @@ function cage() {
     [
       [0.67, 0.23, -0.82],
       [0.66, 0.86, -0.82],
-      [0.52, 1.22, -0.82],
-      [-0.52, 1.22, -0.82],
+      [0.52, 1.22 + up, -0.82],
+      [-0.52, 1.22 + up, -0.82],
       [-0.66, 0.86, -0.82],
       [-0.67, 0.23, -0.82],
     ],
@@ -261,8 +274,8 @@ function cage() {
   );
   // front legs: along the roof edge, down the screen pillar to the floor
   both([
-    [0.52, 1.22, -0.82],
-    [0.5, 1.21, -0.1],
+    [0.52, 1.22 + up, -0.82],
+    [0.5, 1.21 + up, -0.1 - back],
     [0.64, 0.95, 0.46],
     [0.71, 0.8, 0.66],
     [0.72, 0.23, 0.72],
@@ -270,8 +283,8 @@ function cage() {
   tube(
     'cage',
     [
-      [0.5, 1.205, -0.1],
-      [-0.5, 1.205, -0.1],
+      [0.5, 1.205 + up, -0.1 - back],
+      [-0.5, 1.205 + up, -0.1 - back],
     ],
     R,
   );
@@ -279,8 +292,8 @@ function cage() {
   tube(
     'cage',
     [
-      [0.51, 1.22, -0.82],
-      [-0.49, 1.2, -0.11],
+      [0.51, 1.22 + up, -0.82],
+      [-0.49, 1.2 + up, -0.11 - back],
     ],
     R * 0.85,
   );
@@ -288,7 +301,7 @@ function cage() {
     'cage',
     [
       [0.66, 0.3, -0.83],
-      [-0.51, 1.21, -0.83],
+      [-0.51, 1.21 + up, -0.83],
     ],
     R * 0.85,
   );
@@ -310,7 +323,7 @@ function cage() {
   );
   // rear stays to the deck
   both([
-    [0.5, 1.22, -0.84],
+    [0.5, 1.22 + up, -0.84],
     [0.56, 0.86, -1.34],
   ]);
   // door bars, crossed
@@ -350,7 +363,8 @@ function digit(n, draw, h, at = 0) {
   };
   for (const k of lit) {
     const [u, v, bw, bh] = bars[k];
-    draw(at + u, v, bw, bh);
+    // A mirrored cabin would read its digits backwards.
+    draw((options.rhd ? -1 : 1) * (at + u), v, bw, bh);
   }
 }
 
@@ -482,12 +496,13 @@ function dash() {
     );
   }
 
-  // extinguisher on the passenger's floor
+  // extinguisher on the passenger's floor, or across the floor behind the seats when someone sits there
+  const [y, z] = options.codriver ? [0.31, -0.9] : [0.31, 0.42];
   tube(
     'flagred',
     [
-      [-0.6, 0.31, 0.42],
-      [-0.28, 0.31, 0.42],
+      [-0.6, y, z],
+      [-0.28, y, z],
     ],
     0.062,
     16,
@@ -496,8 +511,8 @@ function dash() {
     tube(
       'steel',
       [
-        [x - 0.012, 0.31, 0.42],
-        [x + 0.012, 0.31, 0.42],
+        [x - 0.012, y, z],
+        [x + 0.012, y, z],
       ],
       0.065,
       16,
@@ -505,8 +520,8 @@ function dash() {
   tube(
     'gloss',
     [
-      [-0.28, 0.31, 0.42],
-      [-0.22, 0.31, 0.42],
+      [-0.28, y, z],
+      [-0.22, y, z],
     ],
     0.022,
   );
@@ -526,8 +541,7 @@ function dash() {
 
 // ---- seat -------------------------------------------------------------------------------------------------------
 
-function seat() {
-  const x = SEAT_X;
+function seat(x) {
   // carbon bucket: base and back in one shell, side bolsters, head wings
   prism(
     'carbonmatte',
@@ -773,8 +787,29 @@ function wheel() {
 shell();
 cage();
 dash();
-seat();
+seat(SEAT_X);
+if (options.codriver) seat(-SEAT_X);
 wheel();
+/** In a front wheel well (the `wells` option). */
+const inWell = (x, y, z) => {
+  const w = options.wells;
+  return !!w && z > w.z && y < w.y && Math.abs(x) > w.x;
+};
+if (options.wells)
+  for (const { position } of parts.values())
+    for (let i = 0; i < position.length; i += 3)
+      if (inWell(position[i], position[i + 1], position[i + 2]))
+        position[i] = Math.sign(position[i]) * options.wells.x;
+if (options.rhd)
+  for (const { position, normal } of parts.values()) {
+    for (const of of [position, normal])
+      for (let i = 0; i < of.length; i += 3) of[i] = -of[i];
+    // The mirror turned every triangle over: turn each back.
+    for (const of of [position, normal])
+      for (let i = 0; i < of.length; i += 9)
+        for (let k = 3; k < 6; k++)
+          [of[i + k], of[i + k + 3]] = [of[i + k + 3], of[i + k]];
+  }
 
 // ---- the GLB ----------------------------------------------------------------------------------------------------
 
@@ -836,7 +871,7 @@ function lining() {
     const facing = [0, 1, 2].map((k) => n[0][k] + n[1][k] + n[2][k]);
     // Only skin that looks outwards, away from a line down the middle of the cabin.
     const away = facing[0] * mid[0] + facing[1] * (mid[1] - 0.6);
-    if (!inCabin(mid) || away <= 0) continue;
+    if (!inCabin(mid) || inWell(...mid) || away <= 0) continue;
     for (const k of [0, 2, 1]) {
       const way = push.get(spot(corners[k]));
       const long = Math.hypot(...way) || 1;
@@ -910,6 +945,7 @@ for (const name of ['position', 'normal'])
 /** uv per metre of the model's carbon parts, so that our panels wear the weave at the same size. */
 function weaveScale() {
   const c = prims.find((p) => p.name === 'carbon');
+  if (!c) return 1; // no carbon panels of the model's own to match
   const ratios = [];
   for (let i = 0; i < c.indices.length; i += 3) {
     const [a, b] = [c.indices[i], c.indices[i + 1]];

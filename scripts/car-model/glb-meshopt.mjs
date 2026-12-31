@@ -10,7 +10,8 @@
  * filter with `BITS` mantissa bits, every other view is lossless. Each file is decoded again and checked against
  * `MAX_ERROR` (units of our converters: metres / unit wheel space, unit normals, UV) - the build fails
  * rather than ship a car that moved. A file it can't handle (textures, external or several buffers, interleaved
- * views, already compressed) is returned unchanged.
+ * views, already compressed) is returned unchanged. Parts of a plain colour (`NO_UV`) go without their UVs: nothing
+ * reads them, and they are a sixth of a car's download.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,6 +24,33 @@ const BITS = { POSITION: 18, NORMAL: 14, TEXCOORD_0: 20 };
 export const MAX_ERROR = { POSITION: 5e-5, NORMAL: 5e-4, TEXCOORD_0: 1e-5 };
 const SIZE = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
 const COMPONENTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+/**
+ * Body parts whose material has no picture (part-materials.ts; `tests/rally/car-glb-meshopt.test.ts` checks each), also as
+ * `<part>:2s`.
+ */
+export const NO_UV = [
+  'trim',
+  'interior',
+  'interiorgrey',
+  'leather',
+  'cage',
+  'cagedark',
+  'chrome',
+  'headchrome',
+  'headbulb',
+  'satin',
+  'steel',
+  'exhaust',
+  'rubber',
+  'gloss',
+  'blackpanel',
+  'lamphousing',
+  'mirror',
+  'amber',
+  'glass',
+  'lenscover',
+  'lensclear',
+];
 const align4 = (n) => (n + 3) & ~3;
 
 function readGlb(buf) {
@@ -60,6 +88,49 @@ function writeGlb(json, bin) {
     chunk(binPad.length, 0x004e4942), // BIN
     binPad,
   ]);
+}
+
+/** `json` without the UVs of the `NO_UV` parts, and without the accessors and views only those used. */
+function dropUnreadUvs(json) {
+  const out = structuredClone(json);
+  const drop = new Set();
+  const kept = new Set();
+  for (const mesh of out.meshes ?? [])
+    for (const p of mesh.primitives) {
+      const name = out.materials?.[p.material]?.name ?? '';
+      if (
+        NO_UV.includes(name.replace(/:2s$/, '')) &&
+        'TEXCOORD_0' in p.attributes
+      ) {
+        drop.add(p.attributes.TEXCOORD_0);
+        delete p.attributes.TEXCOORD_0;
+      }
+      for (const a of Object.values(p.attributes)) kept.add(a);
+    }
+  for (const a of kept) drop.delete(a);
+  if (!drop.size) return json;
+  const accessors = out.accessors.map((_, i) => i).filter((i) => !drop.has(i));
+  const viewOf = (i) => out.accessors[i].bufferView;
+  const read = new Set(accessors.map(viewOf));
+  const unread = new Set([...drop].map(viewOf).filter((v) => !read.has(v)));
+  const views = out.bufferViews.map((_, i) => i).filter((i) => !unread.has(i));
+  const at = (list) => new Map(list.map((old, i) => [old, i]));
+  const accessorAt = at(accessors);
+  const viewAt = at(views);
+  out.accessors = accessors.map((i) => {
+    const a = out.accessors[i];
+    return a.bufferView === undefined
+      ? a
+      : { ...a, bufferView: viewAt.get(a.bufferView) };
+  });
+  out.bufferViews = views.map((i) => out.bufferViews[i]);
+  for (const mesh of out.meshes)
+    for (const p of mesh.primitives) {
+      for (const k of Object.keys(p.attributes))
+        p.attributes[k] = accessorAt.get(p.attributes[k]);
+      if (p.indices !== undefined) p.indices = accessorAt.get(p.indices);
+    }
+  return out;
 }
 
 /** How each bufferView is encoded: { mode, size, count, semantic? } or null (copied as is). */
@@ -101,7 +172,8 @@ export async function meshoptGlb(input) {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input);
   const glb = readGlb(buf);
   if (!glb?.bin) return buf;
-  const { json, bin } = glb;
+  const { bin } = glb;
+  let { json } = glb;
   if (
     json.extensionsUsed?.length ||
     json.extensionsRequired?.length ||
@@ -110,6 +182,7 @@ export async function meshoptGlb(input) {
     json.images?.length
   )
     return buf;
+  json = dropUnreadUvs(json);
   await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
   const plans = plan(json);
   const parts = []; // the new BIN chunk = buffer 0 (compressed data + views copied as is)

@@ -4,7 +4,7 @@ Point-to-point gravel and tarmac rally on **real-world roads**: stages are baked
 elevation data, driven with a custom raycast-vehicle physics model. Built with three.js to learn the library, so the
 look is "late-2000s rally game" and the feel is grounded sim-lite that is still fun on a keyboard.
 
-![Zastava 101 at the Ajvatovci start](screenshots/start.jpg)
+![Zastava 101 Rally Edition at the Ajvatovci start](screenshots/start.jpg)
 
 ## Play
 
@@ -63,22 +63,26 @@ The stages run at any time of day, night included:
 | [Bimmer GT2](cars/bimmer-gt2/)                   | RWD   | E92 GT2 racer from a CC BY Sketchfab GLB                                       |
 | [Subaru WRX STI 22B](cars/subie-22b/)            | AWD   | 1998 22B coupe from a CC BY Sketchfab GLB, yellow side swoosh                  |
 | [Zastava 101](cars/zastava-101/)                 | FWD   | hand-built from a blueprint                                                    |
-| [Zastava 101 Rally Edition](cars/zastava-rally/) | FWD   | the Zastava as a two-door wide-arch rally car (test)                           |
-| [Zastava Yugo Rally](cars/yugo-rally/)           | FWD   | wide-arch Yugo rally car on the shell of a CC BY Sketchfab model (test)        |
+| [Zastava 101 Rally Edition](cars/zastava-rally/) | FWD   | the Zastava as a two-door wide-arch rally car                                  |
+| [Abarth 500](cars/abarth-500/)                   | FWD   | small R3T-style rally car on the shell of a CC BY Sketchfab model (test)       |
+| [Zastava Yugo Rally](cars/yugo-rally/)           | FWD   | wide-arch Yugo rally car on the shell of a CC BY Sketchfab model               |
+| [Renault Clio](cars/renault-clio/)               | FWD   | 1990s Maxi kit car: own wide-body kit on two Sketchfab models (test)           |
 | [Fiesta WRC](cars/fiesta/)                       | AWD   | WRC Fiesta with a visible cockpit                                              |
 | [Citroen C4 WRC](cars/citroen-c4/)               | AWD   | 2007 WRC C4 with a visible cockpit                                             |
+| [Citroen Saxo](cars/citroen-saxo/)               | FWD   | 1.6 kit car, light and high-revving (test car)                                 |
 | [Lancer EVO VI](cars/lancer-evo-6/)              | AWD   | 1999-style Lancer with a visible cockpit                                       |
 | [Ford Mustang GT3](cars/ford-gt3/)               | RWD   | 2024 GT3 racer from a CC BY Sketchfab GLB, kept as is                          |
 | [Mercedes 190E](cars/merc-190/)                  | RWD   | 2.5-16 Evolution saloon from a CC BY Sketchfab GLB, kept as is, badges removed |
 | [Peugeot 206](cars/peugeot-206/)                 | FWD   | tuned 206 hot hatch from a CC BY Sketchfab GLB, kept as is                     |
 | [Audi RS6](cars/audi-rs6/)                       | AWD   | C8 RS6 Avant from a CC BY Sketchfab GLB, kept as is                            |
+| [Rimac Nevera](cars/rimac-nevera/)               | AWD   | electric hypercar from a CC BY Sketchfab GLB, kept as is (test)                |
 | [Porsche 911 (930)](cars/porsche-911-930/)       | RWD   | 1975 911 Turbo from a CC BY Sketchfab GLB, cabin from a second one             |
 | [Subaru WRX STI](cars/subie-wrx-sti/)            | AWD   | 2019 STI saloon from a CC BY Sketchfab GLB, kept as is                         |
 | [Fiat 126p](cars/pezetka/)                       | RWD   | 1970s rear-engined "Maluch" from a CC BY Sketchfab GLB, kept as is             |
-| [Audi Quattro GTO](cars/audi-quatro-gto/)        | AWD   | 1989 IMSA GTO racer, five-cylinder turbo, our own model built in code (test)   |
-| [Norma M20 FC](cars/norma-m20-fc/)               | RWD   | open hill-climb prototype, V8, our own model built in code (test)              |
+| [Audi Quattro GTO](cars/audi-quatro-gto/)        | AWD   | 1989 IMSA GTO racer, five-cylinder turbo, our own model built in code          |
+| [Norma M20 FC](cars/norma-m20-fc/)               | RWD   | open hill-climb prototype, V8, our own model built in code                     |
 
-[![Skoda Rally](cars/skoda-rally/screenshots/front-34.jpg)](cars/skoda-rally/) [![Zastava](cars/zastava-101/screenshots/front-34.jpg)](cars/zastava-101/)
+[![Skoda Rally](cars/skoda-rally/screenshots/front-34.jpg)](cars/skoda-rally/) [![Zastava Yugo Rally](cars/yugo-rally/screenshots/front-34.jpg)](cars/yugo-rally/) [![Zastava 101 Rally Edition](cars/zastava-rally/screenshots/front-34.jpg)](cars/zastava-rally/)
 
 ## Documentation
 

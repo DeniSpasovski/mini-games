@@ -9,6 +9,7 @@ import {
   type Material,
   type WebGLRenderer,
 } from 'three';
+import { freeOnUpload, freesArrays } from '../engine/free-arrays';
 import { isGpu } from '../engine/gpu/switch';
 import { multiDrawExt, TREE_MULTI_DRAWS, treeUniforms } from './materials';
 
@@ -311,6 +312,8 @@ class MergedGeometry {
     }
     g.setIndex(new BufferAttribute(index, 1));
     g.boundingSphere = first.boundingSphere;
+    // (made again from its sources when one more joins)
+    if (freesArrays()) freeOnUpload(g, true);
     this.geometry.dispose();
     this.geometry = g;
     for (const m of this.users) m.geometry = g;

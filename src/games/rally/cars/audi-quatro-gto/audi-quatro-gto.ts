@@ -86,7 +86,6 @@ export const audiQuatroGto: CarDef = {
   pictureRoad: 'tarmac',
   description:
     'Audi 90 quattro IMSA GTO (1989): a tubular race chassis under wide composite bodywork, a 2.2 five-cylinder turbo with 720 hp, permanent four-wheel drive and a side-exit exhaust. The boost arrives late, then all at once.',
-  sources: [],
   // The road car's glass lamps (the race car mostly ran with covers over them).
   headlights: {
     power: 1.05,
@@ -278,8 +277,7 @@ export const audiQuatroGto: CarDef = {
     },
     gltf: {
       file: 'audi_quatro_gto.glb',
-      credit:
-        'own model, built in code from published dimensions and photos; gravel wheel: "Mitsubishi Lancer Evolution 6" by vecarz, sketchfab.com/3d-models/mitsubishi-lancer-evolution-6-wwwvecarzcom-c3d5dcd8ff724bc88c46760d92fc5188, CC BY 4.0 (converted + repainted)',
+      credit: 'own model, built in code from published dimensions and photos',
       autoFit: false,
       atlas: audiQuatroGtoLivery,
     },

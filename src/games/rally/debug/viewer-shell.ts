@@ -222,15 +222,20 @@ export class ViewerShell {
       if (this.paused) return;
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      this.controls.update();
-      for (const cb of this.callbacks) cb(dt);
-      this.env.update(this.controls.target);
-      this.env.follow(this.camera.position);
-      if (this.bloom?.active) this.bloom.render();
-      else this.renderer.render(this.scene, this.camera);
+      this.step(dt);
       this.stats.end();
     };
     requestAnimationFrame(loop);
+  }
+
+  /** One frame, `dt` s on (the loop's; picture scripts call it while `paused`). */
+  step(dt: number): void {
+    this.controls.update();
+    for (const cb of this.callbacks) cb(dt);
+    this.env.update(this.controls.target);
+    this.env.follow(this.camera.position);
+    if (this.bloom?.active) this.bloom.render();
+    else this.renderer.render(this.scene, this.camera);
   }
 
   onFrame(cb: (dt: number) => void): void {

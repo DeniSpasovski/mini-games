@@ -1,6 +1,8 @@
 import {
   BufferAttribute,
   type BufferGeometry,
+  type DataArrayTexture,
+  type DataTexture,
   InstancedBufferAttribute,
   MeshBasicMaterial,
   type Object3D,
@@ -11,12 +13,30 @@ import {
   WebGLRenderTarget,
 } from 'three';
 
+let freeing = false;
+/** Whether this page lets its copies go (`freeOnUpload`, `freePicture`). Set before the stage is built. */
+export function setFreeArrays(on: boolean): void {
+  freeing = on;
+}
+export const freesArrays = (): boolean => freeing;
+
+/** Lets the pixels of a picture that never changes go with its next upload, where the page does that. */
+export function freePicture(t: DataTexture | DataArrayTexture): void {
+  if (!freeing) return;
+  t.onUpdate = () => {
+    // (new objects: the disk cache may still have to write the old ones)
+    t.mipmaps = [];
+    (t as { image: unknown }).image = { ...t.image, data: null };
+  };
+}
+
 /**
  * Lets a still shape's vertices go from the page once the graphics card has them (three keeps both for good). Only with
  * `WebGLRenderer`, for a page that draws one stage and reloads when its context is lost, and only where nothing reads or
- * writes the arrays afterwards. Per-instance and changing arrays stay.
+ * writes the arrays afterwards. Per-instance and changing arrays stay. `own`: no other shape has these arrays, so their
+ * memory goes at once and not when the browser next cleans up (hundreds of MB wait for that while a stage loads).
  */
-export function freeOnUpload(g: BufferGeometry): void {
+export function freeOnUpload(g: BufferGeometry, own = false): void {
   // Bounds are worked out from the vertices when first asked for: ask now.
   if (!g.boundingBox) g.computeBoundingBox();
   if (!g.boundingSphere) g.computeBoundingSphere();
@@ -26,7 +46,19 @@ export function freeOnUpload(g: BufferGeometry): void {
       !(a instanceof InstancedBufferAttribute) &&
       a.usage === StaticDrawUsage
     )
-      a.onUpload(free);
+      a.onUpload(own ? freeNow : free);
+}
+
+function freeNow(this: BufferAttribute): void {
+  const { array } = this;
+  free.call(this);
+  dropArray(array);
+}
+
+/** Gives an array's memory back at once: nothing may read it, or another view of its buffer, afterwards. */
+export function dropArray(array: ArrayLike<number>): void {
+  const { buffer } = array as Uint8Array;
+  (buffer as { transfer?(size: number): unknown }).transfer?.(0);
 }
 
 /** An empty array of the same kind (three still asks a freed one for its element size). */

@@ -1002,6 +1002,21 @@ export class FarForest {
     };
   }
 
+  /** The ground at xz as the canopy map keeps it (from points COARSE cells apart), NaN outside the map: no terrain work. */
+  sampleGround(x: number, z: number): number {
+    const u = (x - this.x0) / this.res - 0.5;
+    const v = (z - this.z0) / this.res - 0.5;
+    const i = Math.floor(u);
+    const j = Math.floor(v);
+    const { nx, ground: g } = this;
+    if (i < 0 || j < 0 || i >= nx - 1 || j >= this.nz - 1) return NaN;
+    const k = j * nx + i;
+    const f = u - i;
+    const near = g[k] + (g[k + 1] - g[k]) * f;
+    const next = g[k + nx] + (g[k + nx + 1] - g[k + nx]) * f;
+    return near + (next - near) * (v - j);
+  }
+
   /**
    * The canopy map's cell at xz on the CPU (the car's reflections, world/car-surround.ts): cover 0..1 (0 outside the map
    * or without trees); `out` gets [canopy top height (m), r, g, b (linear crown colour)].

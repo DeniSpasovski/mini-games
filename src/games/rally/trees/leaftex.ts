@@ -138,7 +138,7 @@ export function leafPhoto(style: LeafStyle): LeafPhoto | undefined {
  */
 export function atlasShape(style: LeafStyle): AtlasShape {
   const p = LEAF_PHOTOS[style];
-  if (!p) return spriteAtlas(style);
+  if (!p) return shapes.get(style) ?? spriteAtlas(style);
   return {
     width: p.image * CLUSTER_COLS,
     height: p.image * CLUSTER_ROWS,
@@ -329,6 +329,16 @@ const LONG_NEEDLE = 52;
 const LONG_RADIUS = 1.05;
 
 const atlases = new Map<LeafStyle, SpriteAtlas>();
+const shapes = new Map<LeafStyle, AtlasShape>();
+
+/** Lets the drawn atlases go (17 MB each), all but their shapes: one asked for again is drawn again. */
+export function dropAtlases(): void {
+  for (const [style, atlas] of atlases) {
+    const { width, height, aligned, grow, outlines, mean } = atlas;
+    shapes.set(style, { width, height, aligned, grow, outlines, mean });
+  }
+  atlases.clear();
+}
 const profiles = new Map<LeafStyle, Float32Array>();
 
 const PROFILE_STEPS = 256;

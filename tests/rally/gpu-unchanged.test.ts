@@ -8,6 +8,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
+  RenderObjectRefreshType,
   Scene,
   Texture,
   type Material,
@@ -58,6 +59,8 @@ function setup(material: Material) {
     },
     _nodes: {
       nodeFrame,
+      // (three's own answer for an object that did not change)
+      needsRefresh: (_o: unknown): number => RenderObjectRefreshType.NONE,
       updateBefore: nothing,
       updateForRender: nothing,
       updateAfter: nothing,
@@ -107,7 +110,7 @@ function setup(material: Material) {
     }
     return [...log];
   };
-  return { frame, unchanged };
+  return { frame, unchanged, nodes: r._nodes };
 }
 
 describe('scenery drawn as it was', () => {
@@ -127,6 +130,22 @@ describe('scenery drawn as it was', () => {
     expect(unchanged.stats.kept).toBe(1);
     frame();
     expect(unchanged.stats.kept).toBe(2);
+  });
+
+  it('binds every draw again after a shared texture was replaced, whenever it is next drawn', () => {
+    // (three does not look at textures all shaders share: the ground kept reading the blank hill map, and went dark)
+    const { unchanged, nodes } = setup(new MeshStandardMaterial());
+    const { NONE, FULL } = RenderObjectRefreshType;
+    const [seen, away] = [{}, {}];
+    for (const o of [seen, away]) {
+      nodes.needsRefresh(o);
+      expect(nodes.needsRefresh(o)).toBe(NONE);
+    }
+    unchanged.forget();
+    expect(nodes.needsRefresh(seen)).toBe(FULL);
+    expect(nodes.needsRefresh(seen)).toBe(NONE);
+    expect(nodes.needsRefresh(away)).toBe(FULL);
+    expect(nodes.needsRefresh(away)).toBe(NONE);
   });
 
   it('goes the full way when its picture was drawn again', () => {

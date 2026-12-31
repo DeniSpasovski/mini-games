@@ -1,7 +1,7 @@
 # Audi Quattro GTO (`audi_quatro_gto`)
 
 The 1989 Audi 90 quattro in IMSA GTO form. **The model is our own**, built in code from published dimensions and shaped
-against photos: no third-party mesh. Test car (`hideInProd`).
+against photos: no third-party mesh.
 
 - **Body:** boxy wings over very wide wheels, deep front bumper with a set-back middle, two radiators behind wire grids and
   three upright vanes ahead of each wheel, louvred plates in the bonnet, skirts, NACA-shaped intakes with wire mesh at the back, behind
@@ -54,8 +54,7 @@ thins the flat faces cube by cube (about 100,000 triangles in all), and `shell_n
 
 ## Credits
 
-Body, paint and physics: this project (PolyForm Noncommercial, see the root `LICENSE`). The gravel wheel is the rim of
-["Mitsubishi Lancer Evolution 6" by vecarz](https://sketchfab.com/3d-models/mitsubishi-lancer-evolution-6-wwwvecarzcom-c3d5dcd8ff724bc88c46760d92fc5188)
-(Sketchfab, CC BY 4.0), converted and painted white. The glass lamps are our own
+Body, paint and physics: this project (PolyForm Noncommercial, see the root `LICENSE`). The gravel wheel is our own
+ten-spoke rim (`scripts/car-model/rally-rim.py`), shared with the Lancer. The glass lamps are our own
 rally-ready take: the race car usually ran with them covered. About the real car (reference only):
 [Audi - quattro on the racetrack](https://www.audi.com/en/quattro-on-the-racetrack-17313).

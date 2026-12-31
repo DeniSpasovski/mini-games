@@ -253,11 +253,12 @@
     "id": "rally-start",
     "file": "src/games/rally/screenshots/start.jpg",
     "stage": "ajvatovci",
-    "car": "zastava_101",
+    "car": "zastava_rally",
+    "livery": 5,
     "season": "summer",
     "tod": 7.5,
     "spawn": "start",
-    "note": "Zastava 101 at the start line of Ajvatovci Hill"
+    "note": "Zastava 101 Rally Edition (blue) at the start line of Ajvatovci Hill"
   },
   {
     "id": "ui-stage",
@@ -381,6 +382,13 @@
     }
   },
   {
+    "id": "car-rimac_nevera",
+    "kind": "car",
+    "car": "rimac_nevera",
+    "file": "src/games/rally/cars/rimac-nevera/screenshots",
+    "views": ["front-34", "rear-34", "cockpit"]
+  },
+  {
     "id": "car-porsche_911_930",
     "kind": "car",
     "car": "porsche_911_930",
@@ -428,5 +436,44 @@
     "car": "yugo_rally",
     "file": "src/games/rally/cars/yugo-rally/screenshots",
     "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-renault_clio",
+    "kind": "car",
+    "car": "renault_clio",
+    "file": "src/games/rally/cars/renault-clio/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-citroen_saxo",
+    "kind": "car",
+    "car": "citroen_saxo",
+    "file": "src/games/rally/cars/citroen-saxo/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-citroen_saxo-blue",
+    "kind": "car",
+    "car": "citroen_saxo",
+    "livery": 1,
+    "suffix": "-blue",
+    "file": "src/games/rally/cars/citroen-saxo/screenshots",
+    "views": ["front-34", "rear-34"]
+  },
+  {
+    "id": "car-abarth_500",
+    "kind": "car",
+    "car": "abarth_500",
+    "file": "src/games/rally/cars/abarth-500/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-abarth_500-blue",
+    "kind": "car",
+    "car": "abarth_500",
+    "livery": 1,
+    "suffix": "-blue",
+    "file": "src/games/rally/cars/abarth-500/screenshots",
+    "views": ["front-34"]
   }
 ]
