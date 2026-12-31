@@ -628,7 +628,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   join flush) and none round the mouth corners (their dust strip is the edge). The cut fades to 0 over 6 m onto bridge decks and plazas.
 - **Water:** canals / drains / rivers (`paths` surface `water`) and `lakes`, with real banks and water physics
   (`world/lakes.ts`, `water-mesh.ts`). `Lakes.query` reads only the outline edges near the point (a 16 m grid per outline): exact `sd` within
-  `LAKE_REACH` of the shore, `-LAKE_REACH` further inside (every user stops at `LAKE_SHELF`); test `lakes-index`.
+  `LAKE_REACH` of the shore, `-LAKE_REACH` further inside (every user stops at `LAKE_SHELF`); test `lakes-index`. A `brook` runs over the stage road as a trickle
+  (`TerrainGenerator.channelCrossings`, `BROOK`: its depth, a little more in the rain); Petralica's stones there: `maps/petralica/brook-crossing.ts`.
 - **Railways:** OSM tracks as `rail` paths with a drivable ballast hump, rails and catenary (`world/railways.ts`, `rail-mesh.ts`);
   the bed is the `rail_track` canvas (sleepers, rust) with the gravel ground scan's stones between the sleepers.
 - **Buildings:** placeholder boxes with stable ids (`buildings.csv`, viewer `?building=N`) or mesh buildings from the real

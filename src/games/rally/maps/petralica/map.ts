@@ -198,7 +198,12 @@ export const petralicaMap: MapDef = {
   buildings,
   // Fenced hazelnut farm + yard, tall trees along the road through the hedge (properties/); the village street, shop and
   // old main road at the start (ginovci/); the roadside from there to past the motorway bridge (valley/).
-  landmarks: ['petralica-properties', 'petralica-ginovci', 'petralica-valley'],
+  landmarks: [
+    'petralica-properties',
+    'petralica-ginovci',
+    'petralica-valley',
+    'petralica-brook-crossing',
+  ],
   // Far land around the map (terrain + land cover) as a backdrop: scripts/realmap/horizon.py.
   horizon: horizon as HorizonDef,
   terrain: {
@@ -213,6 +218,8 @@ export const petralicaMap: MapDef = {
     edgeRise: 0,
     pads: [...ginovciPads(), ...valleyPads()],
     flatAreas: [],
+    // The brook beside the hill track runs over washed stones.
+    streamBeds: ['brook'],
     lawns: villageLawns.map((l) => ({ ...l, holes: STRIPS })),
     tilled: beds.soil,
   },

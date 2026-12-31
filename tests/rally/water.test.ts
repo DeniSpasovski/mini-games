@@ -29,6 +29,8 @@ describe.each(
       // culvert whose embankment reaches further over it.
       const s = Math.min(1, gen.channelDepth(ci) / 0.7);
       const skip = s < 1 ? 16 : 8;
+      const brook = p.kind === 'brook';
+      const least = brook ? 0.02 : 0.3 * s;
       let wet = 0;
       let n = 0;
       let minDepth = Infinity;
@@ -56,7 +58,8 @@ describe.each(
             `${pt.x.toFixed(0)},${pt.z.toFixed(0)}`,
           ];
         // Bank top just outside the water on both sides is above the water.
-        const hw = gen.channelWaterHalfWidth(ci) / 0.675;
+        // (a brook's trickle fills the middle of its bed only: past the bed's edge)
+        const hw = brook ? 1.1 : gen.channelWaterHalfWidth(ci) / 0.675;
         net.pointAt(ci, Math.min(L, a + 1), rqPt);
         const tl = Math.hypot(rqPt.x - pt.x, rqPt.z - pt.z) || 1;
         for (const s of [-1, 1]) {
@@ -79,10 +82,35 @@ describe.each(
       console.info(
         `[${map.id}] ${p.kind} #${ci} ${L.toFixed(0)} m: water on ${((wet / n) * 100).toFixed(0)}% (depth >= ${minDepth.toFixed(2)} m at ${shallow}, banks >= ${minFreeboard.toFixed(2)} m above at ${low})`,
       );
-      if (wet / n < 0.9 || minDepth < 0.3 * s || minFreeboard < 0.2 * s)
+      if (wet / n < 0.9 || minDepth < least || minFreeboard < 0.2 * s)
         fails.push(`${p.kind} #${ci}`);
     });
     expect(fails).toEqual([]);
+  });
+
+  test('a brook crosses the stage road as a trickle, under 5 cm deep', () => {
+    const brooks = net.paths.filter((p) => p.kind === 'brook').length;
+    const crossings = net.paths.flatMap((_, ci) => gen.channelCrossings(ci));
+    expect(crossings.length >= brooks).toBe(true);
+    if (!crossings.length) return;
+    let deepest = 0;
+    let wet = 0;
+    for (let s = 0; s < gen.road.length; s += 0.25) {
+      const p = gen.road.at(s);
+      for (const l of [-0.95, -0.5, 0, 0.5, 0.95]) {
+        const o = l * p.halfWidth;
+        const [x, z] = [p.x - p.tz * o, p.z + p.tx * o];
+        const level = gen.waterLevelAt(x, z);
+        if (Number.isNaN(level)) continue;
+        wet++;
+        deepest = Math.max(deepest, level - gen.height(x, z));
+        // (a little deeper in the rain)
+        expect(gen.brookInRain(x, z, 1)).toBeLessThan(0.08);
+      }
+    }
+    expect(wet).toBeGreaterThan(0);
+    expect(deepest).toBeGreaterThan(0.01);
+    expect(deepest).toBeLessThan(0.05);
   });
 
   test('water level never rises downstream', () => {

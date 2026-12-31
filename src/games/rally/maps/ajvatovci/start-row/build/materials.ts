@@ -193,6 +193,23 @@ export const MATS = {
     shadow: false,
     blend: true,
   },
+  /** Wet earth and washed stones laid on the stage road (Petralica's brook): over its own polygon offset (-3 / -6). */
+  creekEarth: {
+    map: 'facade_aggregate',
+    tile: [2.6, 2.6],
+    roughness: 1,
+    decal: 2,
+    shadow: false,
+    blend: true,
+  },
+  creekStone: {
+    map: 'facade_limestone',
+    tile: [1.2, 1.2],
+    roughness: 0.8,
+    envMapIntensity: 0.6,
+    // (and over the water between them)
+    decal: 3,
+  },
   /** Concrete block paving (yards, sidewalks). */
   pavers: {
     map: 'lot_pavers',

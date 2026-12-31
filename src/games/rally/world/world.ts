@@ -2098,7 +2098,11 @@ export class World implements GroundProvider {
 
   /** Water on the road (physics `Ground.puddle`): a surveyed stage's holes fill (relief.ts), elsewhere the puddles. */
   puddle(x: number, z: number, wet: number): number {
-    return this.gen.netField?.holeWater(x, z, wet) ?? puddleDepth(x, z, wet);
+    return (
+      this.gen.brookInRain(x, z, wet) ??
+      this.gen.netField?.holeWater(x, z, wet) ??
+      puddleDepth(x, z, wet)
+    );
   }
 
   waterLevel(x: number, z: number): number {
