@@ -532,6 +532,9 @@ const NO_SHADOW_PARTS = new Set([
   'smokedred',
 ]);
 
+/** How far a wheel drops below its standing height when the car is on stands (m). */
+const STAND_DROOP = 0.07;
+
 export class CarModel {
   readonly root = new Group();
   readonly body = new Group();
@@ -611,6 +614,9 @@ export class CarModel {
   private brakeMat: MeshStandardMaterial | null = null;
   /** Ride height last set by `setRideHeight` (showroom pose; null = the vehicle drives the wheels). */
   private ride: number | null = null;
+  /** On axle stands (`setStands`): how far the body is raised, and how far the wheels are slid off their hubs (m). */
+  private standLift = 0;
+  private wheelOut = 0;
   /** Optional suspension detail (model.suspension): hub uprights follow the wheel, links join them to the body. */
   private uprights?: InstancedMesh;
   private links?: InstancedMesh;
@@ -1365,7 +1371,12 @@ export class CarModel {
         right ? -this.wheelSpin[i] : this.wheelSpin[i],
       );
       this.tmpQ2.copy(this.q).multiply(this.tmpQ);
-      this.m.compose(this.wheelPos[i], this.tmpQ2, this.one);
+      const at = this.wheelOut
+        ? this.tmpE
+            .copy(this.wheelPos[i])
+            .setX(this.wheelPos[i].x + (right ? -1 : 1) * this.wheelOut)
+        : this.wheelPos[i];
+      this.m.compose(at, this.tmpQ2, this.one);
       g.tire.setMatrixAt(k, this.m);
       g.tireSharp.setMatrixAt(k, this.m);
       g.tireBlur.setMatrixAt(k, this.m);
@@ -1524,11 +1535,23 @@ export class CarModel {
     const r = (['front', 'rear'] as const).map((a) =>
       axleRadius(p, this.tyre, a),
     );
-    this.root.position.y = p.comHeight + ride + this.tyreLift;
+    this.root.position.y = p.comHeight + ride + this.tyreLift + this.standLift;
+    // Off the ground the wheels hang on their droop.
+    const hung = Math.max(0, this.standLift - STAND_DROOP);
     this.wheelPos.forEach(
-      (w, i) => (w.y = r[i < 2 ? 0 : 1] - this.root.position.y),
+      (w, i) => (w.y = r[i < 2 ? 0 : 1] + hung - this.root.position.y),
     );
     this.syncWheels();
+  }
+
+  /**
+   * Showroom only (after `setRideHeight`): raise the body `lift` m as on axle stands, with every tyre and rim slid `out`
+   * m off its hub (a wheel being changed).
+   */
+  setStands(lift: number, out = 0): void {
+    this.standLift = lift;
+    this.wheelOut = out;
+    if (this.ride !== null) this.setRideHeight(this.ride);
   }
 
   /**

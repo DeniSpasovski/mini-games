@@ -1081,17 +1081,20 @@ Each stage recommends a tyre (`MapDef.tyre`) and with it a suspension preset (gr
 has its own tyre sizes per tyre family and a tyre grade (road / rally / slick) (`physics.tyres`), suspension presets (`physics.setups`) and gearings (`physics.gearings`). Grip =
 surface x compound x tyre size / grade x set-up. Details and tuning workflow: [PHYSICS.md](PHYSICS.md), rally-physics-tuning skill.
 
-**Setup screen** (`game/menu.ts` `setupSelect`, `game/setup-bench.ts`, `Showroom.renderBoxes`): optional; most players never
+**Setup screen** (`game/menu.ts` `setupSelect`, `game/setup-screen.ts`, `Showroom.showSetup`): optional; most players never
 open it.
 
-- The menu slab with one row per setting: **Tyres** (five: soft and hard tarmac, mixed, hard and soft gravel; grip pips per
-  surface of the stage), **Suspension** (travel, ride height, spring, rebound, the car's soft-stiff range), **Gearing** (top speed,
-  final drive, pull; race cars only, else "Standard"). `RECOMMENDED` marks the stage's pick.
-- ↑↓ / D-pad pick the row, ←→ or the row's arrows change it, Enter / A on the active row steps to the next option, Esc / B back.
-  Choices are not saved (they reset with the stage or car); the URL and the leaderboard carry them.
-- The part window top right shows the active row's pick: a transparent DOM element; `renderBoxes` draws the showroom, then the
-  part's studio camera (`setup-bench.ts`) into it; gearing shows its speed-per-gear chart there. Call `showSetup(carId, boxes)`
-  again after the menu re-renders. Styles: `game/menu.css` "Setup screen".
+- Three tabs on the slab, each listing every option: **Tyres** (the car's compounds, grip pips), **Suspension** (travel, ride
+  height), **Gearing** (top speed; "Standard" alone where fixed). The card top right explains the pick (grip per surface of the
+  stage, spring / rebound and the car's soft-stiff range, gear chart); the strip bottom right is the stage (`stage-profile.ts`
+  draws the height profile and splits from the card's route, plus climb, air / road temperature and sky).
+- ↑↓ / D-pad pick the option, ←→ switch tabs, Y reaches the buttons, Esc / B back. Choices are not saved (they reset with the
+  stage or car); the URL and the leaderboard carry them.
+- The car stands in a service park (`setup-park.ts`, placed by `setup-park-layout.ts`: stage assets, team colour nearest the
+  car's paint) on a worn mat (`service-mat.ts`, one flat textured quad). Low graphics: mat and axle stands only.
+- The camera starts wide, then moves to what the open tab changes (`setupShot`). On the Tyres tab the car is up on stands
+  (`CarModel.setStands`) and a new compound slides off and on. For the side and rear shots the crew on the camera's side steps
+  out (`ParkItem.near`).
 - In game: no set-up HUD; a "hold on!" line at GO for a poor tyre pick; the dash shows the four tyre temperatures
   and a disc mark per wheel (PHYSICS.md "Tyre temperature" / "Brakes"); `F2` shows tyre, set-up, per-wheel grip, tyre and disc temperature.
 
@@ -1101,7 +1104,7 @@ normal + groove maps, materials, dust tint), `tyre-sidewall.ts` (wordmark, tyre 
 Tyre detail levels (`tyre-lod.ts`, `CarModel.setTyreLod` from the game loop): the full displaced tread at rest, below 20 km/h and
 within 9 m of the camera; a ~3k-triangle tyre with the same normal map further away (no lettering past 25 m); above 20-40 km/h
 (dithered crossfade) the same low tyre with the tread smeared along the rolling direction (no strobing). Replays scale the speed by
-the playback rate (paused = full detail). Never called (car viewer, showroom, setup bench) = full detail.
+the playback rate (paused = full detail). Never called (car viewer, showroom) = full detail.
 Cars whose model has empty wheel wells set `model.cornerSuspension` (`cars/shared/corner-suspension.ts`): a coil-over in the car's
 style plus arms / drive shafts, following the live wheel travel (Zastava, M3, GT2, C4, Lancer, 22B; Skoda and Fiesta show the model's own).
 A wheel GLB rim with `COLOR_0` vertex colours (two-tone, Porsche 930) gets its own `vertexColors` material (`rimColored` in

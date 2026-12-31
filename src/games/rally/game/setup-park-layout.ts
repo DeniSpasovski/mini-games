@@ -1,0 +1,198 @@
+/**
+ * The setup screen's service park, as data (no three.js, no DOM): where the crew, the kit and the trucks stand round
+ * the car, and where the camera goes for each thing being changed. The car is at the origin on its wheels, nose +Z,
+ * its left side +X: the side every camera looks from, so nobody stands between it and the part in the shot.
+ * `setup-park.ts` builds it, `showroom.ts` moves the camera.
+ */
+import { TEAM_COUNT, TEAMS } from '../assets/builders/teams';
+import type { CarPhysicsDef } from '../physics/types';
+
+/** What the camera looks at: the whole park, or the part being changed. */
+export type SetupShot = 'park' | 'tyres' | 'susp' | 'gear';
+
+export interface ParkItem {
+  asset: string;
+  variant: number;
+  x: number;
+  z: number;
+  /** Yaw (rad). People and most props face +Z, vehicles +X. */
+  rotY: number;
+  /** On the camera's side of the car: steps out of the way for the shots that look at the whole flank. */
+  near?: boolean;
+}
+
+export interface CarSize {
+  /** Half the body length / width (m). */
+  halfLength: number;
+  halfWidth: number;
+  frontZ: number;
+  rearZ: number;
+  /** Half the front track (m): where the wheel is from the centre line. */
+  halfTrack: number;
+  wheelRadius: number;
+}
+
+export function carSize(p: CarPhysicsDef): CarSize {
+  return {
+    halfLength: p.length / 2,
+    halfWidth: p.width / 2,
+    frontZ: p.front.z,
+    rearZ: p.rear.z,
+    halfTrack: p.front.track / 2,
+    wheelRadius: p.wheelRadius,
+  };
+}
+
+const rgb = (hex: string): number[] =>
+  [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+/** The team whose overalls are nearest the car's paint. */
+export function teamForPaint(base: string): number {
+  const [r, g, b] = rgb(base);
+  let best = 0;
+  let bd = Infinity;
+  TEAMS.forEach((t, i) => {
+    const [tr, tg, tb] = rgb(t.base);
+    const d = (r - tr) ** 2 + (g - tg) ** 2 + (b - tb) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = i;
+    }
+  });
+  return best;
+}
+
+/** Yaw that turns a +Z facing figure at (x, z) towards (tx, tz). */
+const face = (x: number, z: number, tx: number, tz: number): number =>
+  Math.atan2(tx - x, tz - z);
+
+/** How far a mechanic's middle is from the body side: hands on the wheel, not in the air. */
+export const REACH = 0.42;
+
+/** The crew, their kit and the park around them. */
+export function parkLayout(car: CarSize, team: number): ParkItem[] {
+  const { halfLength: L, halfWidth: W, frontZ: fz, rearZ: rz } = car;
+  const hub = car.halfTrack;
+  const q = Math.PI / 2;
+  const items: ParkItem[] = [];
+  const put = (
+    asset: string,
+    variant: number,
+    x: number,
+    z: number,
+    rotY = 0,
+  ) => items.push({ asset, variant, x, z, rotY });
+  const at = (
+    asset: string,
+    variant: number,
+    x: number,
+    z: number,
+    tx: number,
+    tz: number,
+  ) => put(asset, variant, x, z, face(x, z, tx, tz));
+  // Mechanics at the car (variant = team + pose: 0 crouched, 1 bent over, 2 kneeling). The one at the near front
+  // wheel stands behind it, so the camera on that wheel sees past them.
+  const crouch = team;
+  const bend = team + TEAM_COUNT;
+  const kneel = team + 2 * TEAM_COUNT;
+  at('mechanic', crouch, W + REACH, fz - 0.78, hub, fz);
+  items[items.length - 1].near = true;
+  at('mechanic', kneel, -(W + REACH), fz, -hub, fz);
+  at('mechanic', bend, -0.35, L + 0.36, -0.35, 0);
+  at('mechanic', kneel, -(W + REACH), rz, -hub, rz);
+  // The rest of the team: a tyre carried in, the engineer with the laptop, the manager, the two drivers.
+  at('crew', team, W + 0.75, rz - 1.0, hub, fz);
+  items[items.length - 1].near = true;
+  at('crew', team + TEAM_COUNT, -(W + 1.0), 0.15, 0, 0.15);
+  at('crew', team + 2 * TEAM_COUNT, -(W + 1.4), -2.3, 0, 0);
+  at('driver', team, -(W + 1.9), 1.7, 0, 1.2);
+  at('driver', team + TEAM_COUNT, -(W + 2.3), 1.0, -0.5, 2);
+  // Kit round the mat.
+  put('tyre_stack', 0, -(W + 0.85), fz + 0.95);
+  put('tyre_stack', 1, -(W + 1.1), rz - 0.75);
+  put('tyre_stack', 2, W + 0.95, rz - 1.9);
+  items[items.length - 1].near = true;
+  put('trolley_jack', 0, 0.45, L + 0.95, 2.4);
+  put('tool_chest', 3, -(W + 1.95), fz + 0.1, q);
+  put('jerrycan', 0, -(W + 2.0), -0.9, 0.2);
+  put('jerrycan', 1, -(W + 2.05), -1.25, -0.3);
+  put('generator', 0, -(W + 3.1), fz + 2.2, q);
+  put('tripod_light', 0, -(W + 2.9), fz + 1.4, q);
+  put('wheelie_bin', 0, -8.4, 5.0, 0.4);
+  // Behind: the team's tent and truck.
+  put('gazebo_long', team, -(W + 3.5), -0.5, q);
+  put('table_chairs', 0, -(W + 3.9), -1.8);
+  put('service_truck', team, -(W + 7.4), -1.5, q);
+  put('feather_flag', team, -6.6, 6.2, q);
+  put('feather_flag', team, -6.6, -7.2, q);
+  put('feather_flag', team, 2.6, -10.5);
+  // The rest of the park, far enough to sit in the blur.
+  const other = (n: number) => (team + n) % TEAM_COUNT;
+  put('service_van', team, -2.5, -11.5);
+  put('gazebo', team, 4.5, -10);
+  put('gazebo_long', other(3), -9, -14, q);
+  put('service_truck', other(3), -14, -13, q);
+  put('service_semi', other(5), -20, 4, q);
+  put('service_truck', other(7), -4, -20);
+  put('service_van', other(1), 8, -18, 0.4);
+  put('gazebo', other(4), -16, 14);
+  put('service_truck', other(9), -14, 18, q * 1.5);
+  // Guests and a photographer at the edge.
+  put('visitor', 5, -2.0, -8.2, 0.3);
+  put('visitor', 14, -1.0, -8.4, -0.6);
+  at('photographer', 1, 3.2, -6.5, 0, 0);
+  return items;
+}
+
+/** A camera: the point looked at, and where from (yaw round it from +Z towards +X, distance along the ground, height). */
+export interface ShotPose {
+  look: [number, number, number];
+  yaw: number;
+  dist: number;
+  height: number;
+  fov: number;
+}
+
+const pose = (
+  look: [number, number, number],
+  [dx, dz]: [number, number],
+  height: number,
+  fov: number,
+): ShotPose => ({
+  look,
+  yaw: Math.atan2(dx, dz),
+  dist: Math.hypot(dx, dz),
+  height,
+  fov,
+});
+
+export function setupShot(shot: SetupShot, car: CarSize): ShotPose {
+  const { frontZ: fz, rearZ: rz, halfTrack: t, wheelRadius: r } = car;
+  switch (shot) {
+    case 'tyres':
+      // Close on the near front wheel.
+      return pose(
+        [t * 0.7, r * 1.6, fz * 0.75],
+        [2.95, 2.3],
+        r * 1.6 + 0.36,
+        33,
+      );
+    case 'susp':
+      // Low and nearly side on: the ride height against the wheels.
+      return pose([0.2, 0.6, 0], [6.4, 1.9], 0.72, 31);
+    case 'gear':
+      // Rear three-quarter.
+      return pose([0.2, 0.6, rz * 0.5], [4.7, -4.2], 1.35, 32);
+    default:
+      return pose([-0.5, 0.55, -0.4], [7.2, 6.2], 1.75, 33);
+  }
+}
+
+/** Where the camera of a pose stands. */
+export function shotPosition(s: ShotPose): [number, number, number] {
+  return [
+    s.look[0] + Math.sin(s.yaw) * s.dist,
+    s.height,
+    s.look[2] + Math.cos(s.yaw) * s.dist,
+  ];
+}

@@ -271,6 +271,9 @@ export const jerrycan: AssetBuilder = ({ variant, lod }) => {
   );
 };
 
+/** One axle stand on its own (the setup screen's car stands on four; `park` group). */
+export const jackStand = (lod = 0) => finish([model('jack_stand', lod)]);
+
 /** A pair of axle stands with a small red pail beside them (works bay floor). */
 export const jackStands: AssetBuilder = ({ lod }) =>
   finish([
