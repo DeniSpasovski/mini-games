@@ -19,6 +19,7 @@ export const jackieInfo: MapInfo = {
     'Elevation: USGS 3D Elevation Program (3DEP) bare-earth DEM and NYC lidar point cloud (ground, road heights, house roofs), public domain; horizon: AWS Terrain Tiles (Terrarium)',
     'Land cover: ESA WorldCover 10 m 2021 v200 (CC BY 4.0)',
     'Roadside look: YouTube drive videos of the parkway - reference only, nothing copied',
+    'Houses along the service road at the start: Google Street View and aerial pictures - reference only, nothing copied',
   ],
   sources: [
     {
