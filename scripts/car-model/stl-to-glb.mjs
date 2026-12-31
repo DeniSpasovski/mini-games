@@ -113,12 +113,14 @@ function P(i, k) {
 // --- 4. simplify ----------------------------------------------------------------------------
 await MeshoptSimplifier.ready;
 // parts.normalWeight: how much a change of the smooth shading counts beside the shape (0.5 = strong; default off). A rounded
-// edge beside a flat panel keeps its narrow triangles, or the bend shades far into the flat.
+// edge beside a flat panel keeps its narrow triangles, or the bend shades far into the flat. Use it with
+// glb-source-normals.py.
 const NORMAL_WEIGHT = cfg.parts?.normalWeight ?? 0;
 const smoothNormals = NORMAL_WEIGHT ? vertexNormals(positions, kept) : null;
 // parts.keep: [[[x0, x1], [y0, y1], [z0, z1]], ...] - boxes in model space whose vertices all stay (a small part or strip that
 // folds into dark slivers when thinned); needs `parts.normalWeight`.
-const locked = cfg.parts?.keep
+// The ledge pressed in by glb-crease.py (`crease` block) keeps every vertex too: thinned, its narrow roundings shade in patches.
+const boxed = cfg.parts?.keep
   ? Uint8Array.from(
       { length: positions.length / 3 },
       (_, i) =>
@@ -127,6 +129,25 @@ const locked = cfg.parts?.keep
         ),
     )
   : null;
+const locked = cfg.crease ? creaseVertices(cfg.crease) : boxed;
+if (cfg.crease && boxed) boxed.forEach((v, i) => (locked[i] |= v));
+/** 1 for each vertex on the ledge of a `crease` block (needs `parts.normalWeight`), 0 for the others. */
+function creaseVertices({ line, minX, ledge, round, ends }) {
+  const at = [...line].sort((a, b) => a[0] - b[0]);
+  const mask = new Uint8Array(positions.length / 3);
+  for (let i = 0; i < mask.length; i++) {
+    const [x, y, z] = [P(i, 0), P(i, 1), P(i, 2)];
+    if (Math.abs(x) < minX || z < ends[0] || z > ends[3]) continue;
+    const k = Math.max(
+      1,
+      at.findIndex((p) => p[0] >= z),
+    );
+    const [[z0, y0], [z1, y1]] = [at[k - 1], at[k]];
+    const over = y - (y0 + ((y1 - y0) * (z - z0)) / (z1 - z0));
+    mask[i] = over > -ledge - round * 2 && over < round * 2 ? 1 : 0;
+  }
+  return mask;
+}
 /** meshoptimizer's simplify, by shape alone or (`parts.normalWeight`) by shape and shading. */
 function simplify(indices, target, error, flags) {
   if (!smoothNormals)
@@ -179,6 +200,15 @@ for (const [name, cap] of Object.entries(cfg.parts?.maxTriangles ?? {})) {
   for (const i of rest) kept.push(i);
   for (const i of small) kept.push(i);
 }
+// parts.mergeInto: { label: material } - a label that only exists to give one piece (a honeycomb, the wipers) its own
+// `maxTriangles` joins that material here, so it costs no draw call of its own.
+for (const [label, into] of Object.entries(cfg.parts?.mergeInto ?? {})) {
+  const [from, to] = [label, into].map((name) => MATERIALS.indexOf(name));
+  if (from < 0 || to < 0)
+    throw new Error(`parts.mergeInto: unknown material ${label} / ${into}`);
+  for (let i = 0; i < vertPart.length; i++)
+    if (vertPart[i] === from) vertPart[i] = to;
+}
 // parts.exact: [material, ...] - small modelled parts kept triangle for triangle (a lamp's lens and bowl: the global
 // pass would thin their rings unevenly, which shows as a dented lens). They still count toward `targetTriangles`.
 const EXACT = new Set(
@@ -213,7 +243,8 @@ if (cfg.parts?.freeBorders) {
 // parts.blocks: { size, error } (metres) - thins the mesh in cubes of `size` first, to within `error` of the source. Over
 // a whole car the simplifier's own rounding is about a millimetre: it leaves flat faces full of tiny triangles and takes
 // them from the rounded edges instead. Each round moves the cubes, so the edges between them are thinned too.
-// `fine`: [{ x, y, z, error }] boxes (|x|) held closer to the source: a pressed shape whose highlights show every facet.
+// `fine`: [{ x, y, z, error }] boxes (|x|) held closer to the source: a pressed shape whose highlights show every facet
+// (`asIs`: left alone).
 if (cfg.parts?.blocks) {
   const { size, error, fine = [] } = cfg.parts.blocks;
   const before = kept.length / 3;
@@ -241,11 +272,16 @@ if (cfg.parts?.blocks) {
       if (!cube) {
         cubes.set(key, (cube = []));
         cube.error = fine[box]?.error ?? error;
+        cube.asIs = fine[box]?.asIs;
       }
       cube.push(kept[t], kept[t + 1], kept[t + 2]);
     }
     kept.length = 0;
     for (const cube of cubes.values()) {
+      if (cube.asIs) {
+        for (const i of cube) kept.push(i);
+        continue;
+      }
       const [small] = MeshoptSimplifier.simplify(
         Uint32Array.from(cube),
         positions,
@@ -451,7 +487,7 @@ const isArch = (t) => {
   });
 };
 /**
- * `atlas.chartBoxes`: [{ chart, x, y, z, minNy? }] model-space boxes (x mirrored: |x|) that
+ * `atlas.chartBoxes`: [{ chart, x, y, z, minNy?, whole? }] model-space boxes (x mirrored: |x|) that
  * override the facing rule for body triangles whose centre is inside:
  * - `chart: 'top'`: every triangle facing up at all (normal y > minNy, default 0) -> top chart.
  *   For crease walls inside a painted top-chart shape (a bonnet band) that would land on a
@@ -467,8 +503,41 @@ const isArch = (t) => {
  *   With `maxNy`, also any triangle whose normal y is in (`minNy`, `maxNy`) - `minNy` defaults to
  *   -maxNy (steep shoulders the facing rule put on the top chart, where a painted edge above
  *   them turned into tall slivers; maxNy 1.01 + minNy -0.2 = horizontal ledges at a side's height).
+ * - `whole: true` (any chart): only connected pieces that lie inside the box completely, so a wing or splitter that is a piece
+ *   of its own takes the chart without triangles of the panels next to it (cars/rimac-nevera).
  */
 const CHART_BOXES = A.chartBoxes ?? [];
+/** Bounding box [x0, x1 (of |x|), y0, y1, z0, z1] of the connected piece each vertex belongs to. */
+const pieceBox = (() => {
+  if (!CHART_BOXES.some((b) => b.whole)) return null;
+  const up = new Map();
+  const root = (v) => {
+    let r = v;
+    while ((up.get(r) ?? r) !== r) r = up.get(r);
+    up.set(v, r);
+    return r;
+  };
+  for (let i = 0; i < simple.length; i += 3) {
+    const r = root(simple[i]);
+    up.set(root(simple[i + 1]), r);
+    up.set(root(simple[i + 2]), r);
+  }
+  const boxes = new Map();
+  for (const v of new Set(simple)) {
+    const r = root(v);
+    let b = boxes.get(r);
+    if (!b)
+      boxes.set(
+        r,
+        (b = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity]),
+      );
+    [Math.abs(P(v, 0)), P(v, 1), P(v, 2)].forEach((c, k) => {
+      b[k * 2] = Math.min(b[k * 2], c);
+      b[k * 2 + 1] = Math.max(b[k * 2 + 1], c);
+    });
+  }
+  return (v) => boxes.get(root(v));
+})();
 const boxChart = (t) => {
   if (!CHART_BOXES.length) return null;
   const c = [0, 1, 2].map(
@@ -483,6 +552,11 @@ const boxChart = (t) => {
   for (const b of CHART_BOXES) {
     if (ax < b.x[0] || ax > b.x[1] || c[1] < b.y[0] || c[1] > b.y[1]) continue;
     if (c[2] < b.z[0] || c[2] > b.z[1]) continue;
+    if (b.whole) {
+      const p = pieceBox(simple[t * 3]);
+      if (p[1] > b.x[1] || p[2] < b.y[0] || p[3] > b.y[1]) continue;
+      if (p[4] < b.z[0] || p[5] > b.z[1]) continue;
+    }
     if (b.chart === 'top' && ny > (b.minNy ?? 0) && nz < (b.maxNz ?? 2))
       return 'top';
     if (
@@ -712,7 +786,12 @@ for (const f of cfg.parts?.fills ?? []) {
   for (const p of f.poly) {
     out.pos.push(...p);
     out.nrm.push(...nn);
-    out.uv.push(p[0], p[2]);
+    // The picture lies flat on the patch, in metres: from above, or an upright one from its front / side.
+    out.uv.push(
+      ...(Math.abs(nn[1]) > 0.5
+        ? [p[0], p[2]]
+        : [Math.abs(nn[2]) > Math.abs(nn[0]) ? p[0] : p[2], p[1]]),
+    );
   }
   for (let i = 1; i < f.poly.length - 1; i++)
     out.idx.push(

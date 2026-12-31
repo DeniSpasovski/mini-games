@@ -483,6 +483,7 @@ const NO_SHADOW_PARTS = new Set([
   'cabin',
   'interior',
   'interiorgrey',
+  'leather',
   'cage',
   'cagedark',
   'glass',
@@ -494,7 +495,11 @@ const NO_SHADOW_PARTS = new Set([
   'brakebowl',
   'tailred',
   'tailgloss',
+  'lampfilter',
   'lampflutes',
+  'prismshade',
+  'prismglass',
+  'lampgloss',
   'runningled',
   'brakeled',
   'redhousing',
@@ -958,9 +963,10 @@ export class CarModel {
     const wheelModel = wheelModelFor(def.model, this.tyre);
     let wheelsLoaded: Promise<unknown> = Promise.resolve();
     this.calMat = caliperMat;
-    if (def.model.rim.caliper) {
+    const caliper = info.caliper ?? def.model.rim.caliper;
+    if (caliper) {
       this.calMat = caliperMat.clone();
-      this.calMat.color.set(def.model.rim.caliper);
+      this.calMat.color.set(caliper);
       this.owned.push(this.calMat);
     }
     let hasDiscs = false;
@@ -1155,9 +1161,12 @@ export class CarModel {
     map.colorSpace = SRGBColorSpace;
     map.flipY = false; // glTF UV convention
     map.anisotropy = 8;
-    const mat = new MeshPhysicalMaterial({ map, ...paintParams(finish) });
+    const mat = new MeshPhysicalMaterial({
+      map,
+      ...paintParams(finish, info.flip),
+    });
     mat.userData.carPaint = true; // wears on a stage (engine/world-shading.ts `dirtyCar`)
-    mat.userData.beads = finish === 'candy'; // its clear coat is thin, but the rain beads on it like on any glossy paint
+    mat.userData.beads = finish === 'candy' || finish === 'pearl'; // its clear coat is thin, but the rain beads on it like on any glossy paint
     if (atlas.matteRect && !matte) {
       // Matte patch (wheel arches): rough + no clearcoat where the atlas says so.
       const [rx, ry, rw, rh] = atlas.matteRect;
@@ -2167,18 +2176,12 @@ export class CarModel {
   ): MeshStandardMaterial {
     const lamp = m.userData.brakeLamp as {
       night: LampNight;
-      solidCentre?: boolean;
       [k: string]: unknown;
     };
     const c = m.clone();
     gpuCopy(c, m);
     c.onBeforeCompile = m.onBeforeCompile;
     c.customProgramCacheKey = m.customProgramCacheKey;
-    // A sheet whose third brake light is a speckled texture: the whole strip glows by the sheet's own red, without holes.
-    if (lamp.solidCentre && !reverse) {
-      c.emissive.set(0xff0000);
-      c.emissiveMap = c.map;
-    }
     c.userData = {
       ...m.userData,
       brakeOwner: this,

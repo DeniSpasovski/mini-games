@@ -124,7 +124,7 @@ const COARSE: [number, number, number][] = [
 
 /** Below this glow a point counts as dark (a material's `userData.haloFrom`: its own, for a lens lit unevenly by a bulb). */
 const LIT = 0.02;
-/** A dark lamp part at least this opaque (its texture's alpha) hides a lit part behind it: no glow comes through (Lancer: the amber blinker). */
+/** A dark lamp part at least this opaque (its texture's alpha) hides a lit part behind it: no glow comes through. */
 const OPAQUE = 0.8;
 /** A lit surface this much (m) behind an opaque dark part counts as hidden by it. */
 const HIDDEN = 0.003;

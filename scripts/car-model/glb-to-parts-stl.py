@@ -37,7 +37,8 @@ follows the old surface again and shares its corners with the panel above the bo
 
 `lampCups` adds real round lamp cups + bulbs behind a lamp shell whose depth is only texture (see lamp_cups).
 `node` can also be a list of node names. `move: [dx, dy, dz]` (source units) shifts the rule's triangles - e.g. the model's own
-springs / dampers pulled in to the game's wheel track when the physics track is narrower than the model's.
+springs / dampers pulled in to the game's wheel track when the physics track is narrower than the model's. `flip: true` turns the
+rule's triangles round (a lamp reflector modelled inside out, seen only because the source draws both sides).
 
 A rule can also be an exact outline cut - `"region": {"view": "front", "poly": [[x, y], ...], "depth": [zmin, zmax], "mirror": true}` in
 MODEL coordinates (after the config's offset), convex polygon: the primitive's triangles are CLIPPED along the outline and the
@@ -764,6 +765,8 @@ def main():
                 keep &= arch_mask(T, r['arch'])
             if not keep.any():
                 continue
+            if r.get('flip'):
+                T = np.where(keep[:, None, None], T[:, ::-1], T)
             if keep.all():
                 label = r['material']
                 move = r.get('move')

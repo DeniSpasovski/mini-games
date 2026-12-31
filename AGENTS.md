@@ -19,6 +19,9 @@
 - `npm run verify:rally -- --spot <id> [--vs <url of main's dev server>]` - evidence for a visual rally change: the spot's picture, console errors and frame cost, before | after (`--list` shows the spots; rally `DETAILS.md` -> Screenshots).
   Any view while working: `-- --view "stage=vodno&spawn=1100"` (a play link works too). The stage stays loaded between calls: use this, not a
   script of your own; `node scripts/rally/browser.mjs close` when done
+- `node scripts/rally/map.mjs check|plan|near|pin --stage <id>` - placed things, from the data alone (seconds): badly placed ones, a
+  top-down drawing, what stands at a distance, what is under a pin on a picture; `tour.mjs` / `photo.mjs` take street and
+  photo-matched pictures (rally `DETAILS.md` "Map tools")
 
 ## Checking a change
 
@@ -124,7 +127,7 @@ into `DETAILS.md`, never up.
   get a row in that folder's `DETAILS.md`; reference photos only in the local `NOTES.md`.
 - `scripts/ci-affected.mjs` - which integration tests CI runs for a change, `scripts/ci-shards.mjs` - how CI splits the slow suites into balanced shards (`testing` skill); `scripts/pr-hygiene.mjs` - the PR description / commit message check (`pr-hygiene` workflow)
 - `scripts/<dir>/`: bake and tool scripts; the header of each says what it does, its inputs and how to run it. Directories: `car-model` (GLB / STL car import: scan,
-  segment, convert, rims, boxy profile, cockpit, lamp sheets, `car-model/<car>/` = one car's own steps (the code-built race cabin in `bimmer-gt2/`, also used by the Subaru 22B, whose own bumper, vents and lamps are in `subie-22b/`, the Yugo's and the Abarth's rally kits in `yugo-rally/`, `abarth-500/`); the steps are in the `rally-car-import` skill, the street-car and truck bakes in rally `DETAILS.md`),
+  segment, convert, rims, boxy profile, cockpit, lamp sheets, `car-model/<car>/` = one car's own steps (the code-built race cabin in `bimmer-gt2/`, also used by the Subaru 22B, whose own bumper, vents and lamps are in `subie-22b/`, the Lancer's lamps and added parts in `lancer-evo-6/`, the Yugo's and the Abarth's rally kits in `yugo-rally/`, `abarth-500/`); the steps are in the `rally-car-import` skill, the street-car and truck bakes in rally `DETAILS.md`),
   `asphalt`, `crew` (the race suit and helmet of the crew in the cars), `ground`, `facades` (tiles baked from Poly Haven scans), `kaboom` (HDRIs, textures), `people`, `props` (straw, piles, SimReady props), `rocks`, `trees` (pack trees, bark, leaves),
   `particles`, `plants`, `crops`, `rally/night-sky-data.py`, `rally/sky-targets.py` + `rally/sky-check.mjs` (real clear-sky colour targets from CC0 HDRIs, numbers only; the atmosphere against them), `portal` (wordmarks, link preview), `data/data-bin.mjs` (moves a baked `*.data.ts`'s packed meshes into `<name>.data.bin`; every mesh baker runs it last),
   `realmap` (the real-map bake: OSM, elevation, buildings, lidar, canopy, road network, satellite check). Baked models and textures from third-party scans get their licence row (see above).

@@ -10,12 +10,15 @@
  * - It keeps its profile in `.verify/browser/` (git-ignored): the generated trees are read back from disk (they are keyed
  *   by content, trees/cache.ts), half of a first load.
  * - `stagePage` opens a stage without the load's warm-up drawing (WebGPU: frames the software GPU needs a minute for and no
- *   picture uses), or hands back the page that already has it. A page is loaded again when a source file changed since.
+ *   picture uses), or hands back the page that already has it. A page is loaded again when the code it runs (every script
+ *   it loaded, compared as the server has it now) or a file in `public/` changed: another map's or a tool's edit does not
+ *   count.
  * - `stageView` puts the car and the camera on a spot and loads everything there at once, as a restart does
  *   (game/rally-game.ts `restart`), so there is no waiting for trees to stream in.
  * - One run at a time: a second one waits for the first (they would close each other's page).
  */
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   closeSync,
   existsSync,
@@ -177,7 +180,7 @@ export async function closeBrowser() {
 }
 
 /** When the newest file the game is built from was changed (ms), in this checkout: another one's server needs `--fresh`. */
-function newestSource() {
+function newestSource(dirs = ['src/games/rally', 'src/shared', 'public']) {
   let newest = 0;
   const walk = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -187,9 +190,55 @@ function newestSource() {
       else newest = Math.max(newest, statSync(p).mtimeMs);
     }
   };
-  for (const d of ['src/games/rally', 'src/shared', 'public'])
+  for (const d of dirs)
     if (existsSync(path.join(root, d))) walk(path.join(root, d));
   return newest;
+}
+
+/** The scripts at `urls` as the server has them now: url -> hash. */
+async function codeOf(urls) {
+  const out = {};
+  await Promise.all(
+    urls.map(async (url) => {
+      const r = await fetch(url);
+      out[url] = createHash('sha1')
+        .update(await r.text())
+        .digest('hex');
+    }),
+  );
+  return out;
+}
+
+/**
+ * Notes on the page what it runs: every script it loaded, with `more` (the workers'). Once after the load and again after
+ * the pictures, for the chunks those loaded; a script keeps the hash it was first seen with.
+ */
+export async function remember(page, more = []) {
+  const urls = await page.evaluate(
+    (more) => [
+      ...new Set(
+        [
+          ...more,
+          ...performance.getEntriesByType('resource').map((e) => e.name),
+        ].filter((n) => /^http.*\.js(\?|$)/.test(n)),
+      ),
+    ],
+    more,
+  );
+  const code = await codeOf(urls);
+  await page.evaluate((code) => {
+    window.__picture.code = { ...code, ...window.__picture.code };
+  }, code);
+}
+
+/** True when the page runs something that has changed since it loaded. */
+async function outdated({ loaded, code }) {
+  if (newestSource() <= loaded) return false;
+  if (!code || newestSource(['public']) > loaded) return true;
+  // (the dev server needs a moment to see a file just saved)
+  if (Date.now() - newestSource() < 3000) await sleep(3000);
+  const now = await codeOf(Object.keys(code)).catch(() => null);
+  return !now || Object.keys(code).some((url) => now[url] !== code[url]);
 }
 
 /**
@@ -238,8 +287,7 @@ function noLiveReload() {
 
 /**
  * A page with the stage of `url` loaded and its loop stopped, `width` x `height`. `key`: what makes two addresses the same
- * page (all but the spot on the road). It is loaded again when a source file changed since, or
- * with `fresh`.
+ * page (all but the spot on the road). It is loaded again when what it runs changed since (`outdated`), or with `fresh`.
  */
 export async function stagePage(
   browser,
@@ -257,7 +305,7 @@ export async function stagePage(
     if (at) open.push({ page, ...at });
   }
   const same = open.find((p) => p.key === key);
-  const stale = same && (fresh || newestSource() > same.loaded);
+  const stale = same && (fresh || (await outdated(same)));
   let page = same?.page;
   const errors = [];
   const listen = () => {
@@ -280,6 +328,9 @@ export async function stagePage(
     await page.addInitScript(compileAtOnce);
     await page.addInitScript(noLiveReload);
     listen();
+    // (the workers' scripts too)
+    const scripts = [];
+    page.on('request', (r) => scripts.push(r.url()));
     const loaded = Date.now();
     await page.goto(url, { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(
@@ -294,6 +345,7 @@ export async function stagePage(
       },
       { at: { key, loaded }, errs: errors },
     );
+    await remember(page, scripts);
     await page.setViewportSize({ width, height });
     console.log(
       `  loaded in ${Math.round((Date.now() - loaded) / 1000)} s${stale ? ' (the code changed)' : ''}`,

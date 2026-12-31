@@ -21,9 +21,11 @@
  * kept in `--out`: `--fresh` once main, or another checkout served at `--base`, has moved.
  *
  * Options: `--base <url>` (default http://localhost:3000), `--out <dir>` (default `.verify/`, git-ignored),
- * `--quality high|medium|low`, `--renderer webgpu|webgl` (default webgpu, what players get), `--size 1536x864` (640x360 is
+ * `--quality high|medium|low`, `--renderer webgpu|webgl` (default webgpu, what players get), `--draft` (WebGL: about half
+ * the wait after an edit, for where things stand; grass and shade differ, so not the picture to send), `--size 1536x864` (640x360 is
  * the quick look), `--fresh` (load again, main's pictures too). Exit code 1 when the changed side logged a console error.
- * Output: `<out>/after/<spot>.jpg`, `<out>/before/<spot>.jpg`, `<out>/compare-<spot>.jpg`, `<out>/summary.md`.
+ * Output: `<out>/after/<spot>.jpg`, `<out>/before/<spot>.jpg`, `<out>/compare-<spot>.jpg` (+ `.pins.json`: `map.mjs pin`
+ * names what is under a pin on it), `<out>/summary.md`.
  * The pictures and the sheet are for the PR thread, not for the repo. Pictures come from `scripts/rally/screenshots.mjs`
  * (headless Chromium, software GPU; PLAYWRIGHT_MODULE / CHROMIUM_PATH as there).
  */
@@ -32,6 +34,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from './browser.mjs';
+import { writeSheet } from './sheet.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -93,6 +96,7 @@ const outDir = path.resolve(opt('out', '.verify'));
 const passed = ['quality', 'renderer', 'size'].flatMap((k) =>
   opt(k) ? [`--${k}`, opt(k)] : [],
 );
+if (args.includes('--draft')) passed.push('--draft');
 const fresh = args.includes('--fresh');
 mkdirSync(outDir, { recursive: true });
 /** The spots of a run as screenshots.mjs takes them; `file` = the picture's name under --out. */
@@ -155,32 +159,13 @@ if (vs) {
   ).launch({
     executablePath: process.env.CHROMIUM_PATH,
   });
-  const uri = (side, id) =>
-    `data:image/jpeg;base64,${readFileSync(path.join(outDir, side, `${id}.jpg`)).toString('base64')}`;
-  for (const id of ids) {
-    const page = await browser.newPage({
-      viewport: { width: 1536, height: 450 },
-    });
-    await page.setContent(
-      `<body style="margin:0;background:#111;color:#eee;font:14px sans-serif;display:flex;gap:4px">${[
-        'before',
-        'after',
-      ]
-        .map(
-          (s) =>
-            `<figure style="margin:0;width:50%"><img src="${uri(s, id)}" style="width:100%;display:block"><figcaption style="padding:4px 8px">${s}: ${id}</figcaption></figure>`,
-        )
-        .join('')}</body>`,
-    );
-    await page.waitForLoadState('load');
-    await page.screenshot({
-      path: path.join(outDir, `compare-${id}.jpg`),
-      type: 'jpeg',
-      quality: 88,
-      fullPage: true,
-    });
-    await page.close();
-  }
+  for (const id of ids)
+    await writeSheet(browser, path.join(outDir, `compare-${id}.jpg`), [
+      ['before', 'after'].map((side) => ({
+        file: path.join(outDir, side, `${id}.jpg`),
+        label: `${side}: ${id}`,
+      })),
+    ]);
   await browser.close();
 }
 

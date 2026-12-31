@@ -85,7 +85,11 @@ export type PartName =
   | 'brakebowl'
   | 'tailred'
   | 'tailgloss'
+  | 'lampfilter'
   | 'lampflutes'
+  | 'prismshade'
+  | 'prismglass'
+  | 'lampgloss'
   | 'runningled'
   | 'brakeled'
   | 'redhousing'
@@ -107,6 +111,7 @@ export type PartName =
   | 'redrubber'
   | 'interior'
   | 'interiorgrey'
+  | 'leather'
   | 'cage'
   | 'cagedark'
   | 'cabin'
@@ -551,19 +556,10 @@ const HEAD_SWATCHES: Record<
     [50 / 512, 420 / 512, 215 / 512, 505 / 512, '#fff'],
   ],
 };
-/** Sheets whose third brake light is a speckled texture (only some pixels strong red): it glows by the sheet's own red instead. */
-const SOLID_CENTRE = new Set(['lancer_evo_6_lamps.png']);
 /** A sheet pixel of a strong red (a bar or reflector), and of a pale red lens body (pink: green and blue about equal). */
 const strongRed = (r: number, gr: number): boolean => r > 2 * gr + 40;
 const paleRed = (r: number, gr: number, b: number): boolean =>
   r > gr + 30 && b > gr * 0.85;
-/**
- * Sheet areas (x0, y0, x1, y1, sheet pixels) with no hot spots: a part seen only as a thin rim round another lamp (Lancer: the
- * edge of the amber blinker, else a lit red arc round it).
- */
-const HOT_SKIP: Record<string, [number, number, number, number][]> = {
-  'lancer_evo_6_lamps.png': [[320, 240, 372, 384]],
-};
 /**
  * Sheet area (x0, y0, x1, y1, sheet pixels) of a clear reversing lens whose photo has dark and warm reflections (Skoda): the
  * whole lens lights in reverse with its own shading, and none of it glows red.
@@ -754,22 +750,12 @@ function srcPart(name: string): Material {
         gm.putImageData(out, 0, 0);
         metal.needsUpdate = true;
       }
-      const skip = HOT_SKIP[file] ?? [];
       // A bulb / LED hot spot: a pale pink pixel of the photo the sheet was made from.
       const hotSpot = (n: number): boolean => {
         const r = px[n * 4];
         const gr = px[n * 4 + 1];
-        if (
-          !split ||
-          !paleRed(r, gr, px[n * 4 + 2]) ||
-          r <= 150 ||
-          gr >= 0.8 * r
-        )
-          return false;
-        const x = n % SRC_SIZE;
-        const y = (n / SRC_SIZE) | 0;
-        return !skip.some(
-          ([x0, y0, x1, y1]) => x >= x0 && x < x1 && y >= y0 && y < y1,
+        return (
+          split && paleRed(r, gr, px[n * 4 + 2]) && r > 150 && gr < 0.8 * r
         );
       };
       const inReverseLens = (n: number): boolean => {
@@ -896,7 +882,6 @@ function srcPart(name: string): Material {
     idleGlow,
   );
   m.userData.brakeLamp.reverseBrake = reverseBrake;
-  if (SOLID_CENTRE.has(file)) m.userData.brakeLamp.solidCentre = true;
   return m;
 }
 
@@ -1193,6 +1178,72 @@ function lensRibs(): { map: CanvasTexture; normal: CanvasTexture } {
     };
   }
   return ribTiles;
+}
+
+let prismTiles: { shade: CanvasTexture; normal: CanvasTexture } | undefined;
+
+/**
+ * Small prisms moulded in the back of a lamp's glass, side by side and in rows, 6 mm each in the UVs' metres (a tile = 4 x 4): how
+ * much light each point lets through, and their slopes. UVs that stay at the middle of a row (3 mm) = plain upright ribs.
+ */
+function lensPrisms(): { shade: CanvasTexture; normal: CanvasTexture } {
+  if (!prismTiles) {
+    const S = 128;
+    const CELL = S / 4;
+    const tile = (
+      pixel: (s: number, t: number) => [number, number, number],
+      color: boolean,
+    ) => {
+      const c = canvas(
+        S,
+        S,
+        (g) => {
+          for (let y = 0; y < S; y++)
+            for (let x = 0; x < S; x++) {
+              const at = (v: number) => (2 * ((v + 0.5) % CELL)) / CELL - 1;
+              const [r, gr, b] = pixel(at(x), at(y)).map(Math.round);
+              g.fillStyle = `rgb(${r},${gr},${b})`;
+              g.fillRect(x, y, 1, 1);
+            }
+        },
+        color,
+      );
+      // Plain ribs do not change along v: sharper sampling would only see that way and leave them dotted from a few metres.
+      c.anisotropy = 1;
+      return tiling(c, 0.024);
+    };
+    prismTiles = {
+      shade: tile((s, t) => {
+        // (each gathers the light to one side of its middle, like the real ones)
+        const across = 1 - Math.min(1, Math.abs(s - 0.15)) ** 1.5;
+        const v = 255 * (0.08 + 0.92 * across * (1 - 0.65 * t ** 4));
+        return [v, v, v];
+      }, false),
+      normal: tile((s, t) => {
+        const nx = 0.55 * s;
+        const ny = -0.45 * t ** 3;
+        return [
+          (nx * 0.5 + 0.5) * 255,
+          (ny * 0.5 + 0.5) * 255,
+          (Math.sqrt(1 - nx * nx - ny * ny) * 0.5 + 0.5) * 255,
+        ];
+      }, false),
+    };
+  }
+  return prismTiles;
+}
+
+/** How much light moulded ribs let through: full on their backs, less in the grooves (a tile = 4 ribs). */
+function ribShade(): CanvasTexture {
+  const t = canvas(64, 4, (g) => {
+    for (let x = 0; x < 64; x++) {
+      const s = 2 * (((x + 0.5) / 16) % 1) - 1;
+      const v = Math.round(255 - 150 * Math.abs(s) ** 4);
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.fillRect(x, 0, 1, 4);
+    }
+  });
+  return tiling(t, 0.024);
 }
 
 function ribbedReflector(): MeshPhysicalMaterial {
@@ -2886,6 +2937,8 @@ const BUILDERS: Record<PartName, () => Material> = {
   /** The same cockpit in a lighter grey-beige (Fiat 126p): the seats and floor read through tinted glass. */
   interiorgrey: () =>
     new MeshStandardMaterial({ color: 0x7a766d, roughness: 0.9 }),
+  /** Tan leather of an imported cockpit (Rimac Nevera: seats, wheel, door cards), the source texture's flat colour. */
+  leather: () => new MeshStandardMaterial({ color: 0x9a4e2c, roughness: 0.75 }),
   /** Every plain finish of a code-built cabin in one material, picked by UV (cabin-swatches.ts). */
   cabin: () => {
     const strip = (color: boolean) => {
@@ -3050,6 +3103,35 @@ const BUILDERS: Record<PartName, () => Material> = {
     m.defines!.RALLY_ADDITIVE = 1; // fades into the fog, does not take its colour (engine/world-shading.ts)
     return m;
   },
+  /** `tailgloss` for smooth red glass: fainter and softer, so that it stays red under a bright sky. */
+  lampgloss: () => {
+    const m = new MeshPhysicalMaterial({
+      color: 0x000000,
+      roughness: 0.1,
+      metalness: 0,
+      specularIntensity: 0.3,
+      blending: AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    });
+    m.defines!.RALLY_ADDITIVE = 1;
+    return m;
+  },
+  /**
+   * Lamp glass over the `*bowl` parts (COLOR_0 = its colour: red, amber and near-clear in one part): `tailred` with ribs moulded in it, whose
+   * grooves let less light through (UVs in metres across and along the ribs, 6 mm = one of them).
+   */
+  lampfilter: () =>
+    new MeshBasicMaterial({
+      vertexColors: true,
+      map: ribShade(),
+      blending: MultiplyBlending,
+      premultipliedAlpha: true,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      fog: false,
+    }),
   /** `tailgloss` with upright flutes moulded in the glass (UVs = its width and height in metres, stretched for another pitch than 6 mm): any clear lamp cover. */
   lampflutes: () => {
     const m = new MeshPhysicalMaterial({
@@ -3061,6 +3143,38 @@ const BUILDERS: Record<PartName, () => Material> = {
       normalMap: lensRibs().normal,
       normalScale: new Vector2(0.5, 0.5),
       envMapIntensity: 1.4,
+      blending: AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    });
+    m.defines!.RALLY_ADDITIVE = 1;
+    return m;
+  },
+  /**
+   * The glass of a car's lamps, all in one part: a filter over the `*bowl` parts in its own colour (COLOR_0: red, smoked, clear), cut up
+   * by the prisms moulded in it (`lensPrisms`), so that a bulb behind it is a soft spot of light. `prismglass` goes over it.
+   */
+  prismshade: () =>
+    new MeshBasicMaterial({
+      vertexColors: true,
+      map: lensPrisms().shade,
+      blending: MultiplyBlending,
+      premultipliedAlpha: true,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      fog: false,
+    }),
+  /** What the same glass reflects: the sky in its smooth outside, glints in the prisms on its back. */
+  prismglass: () => {
+    const m = new MeshPhysicalMaterial({
+      color: 0x000000,
+      roughness: 0.22,
+      metalness: 0,
+      specularIntensity: 0.55,
+      normalMap: lensPrisms().normal,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.03,
       blending: AdditiveBlending,
       transparent: true,
       depthWrite: false,
