@@ -2653,10 +2653,11 @@ function div(className: string): HTMLDivElement {
   return d;
 }
 
-/** A horizontal swipe on `el`: `step` gets +1 for a swipe to the left (next), -1 to the right. */
+/** A horizontal swipe (finger or pen; a mouse has the arrows) on `el`: `step` gets +1 for a swipe to the left (next), -1 to the right. */
 function swipe(el: HTMLElement, step: (d: number) => void): void {
   let from: { x: number; y: number; id: number } | null = null;
   el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
     from = { x: e.clientX, y: e.clientY, id: e.pointerId };
   });
   el.addEventListener('pointerup', (e) => {
