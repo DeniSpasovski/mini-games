@@ -8,8 +8,9 @@ import { stageSeason } from '../../maps/shared/climate';
 import { mapInSeason } from '../../maps/shared/season-map';
 import { seasonParam } from '../../season';
 import { World } from '../../world/world';
+import { BUILDERS } from '../../assets/library';
 import { describeIssue, placementIssues } from './checks';
-import { pick, pinRay, type Pins, type Ray } from './pin';
+import { groundAt, pick, pinRay, type Pins, type Ray } from './pin';
 import { planSvg } from './plan';
 import { drawLandmarks, sourceOf, trace } from './origins';
 import {
@@ -17,6 +18,7 @@ import {
   around,
   describeThing,
   stageAreas,
+  groupOfAsset,
   thingsIn,
   unbuilt,
 } from './things';
@@ -96,12 +98,14 @@ function pinCommand(world: World, rays: Ray[]): void {
   // (a pin is put by eye: the ray through it, then eight round it, about 1% of the picture out)
   const seen = new Set<string>();
   rays.forEach((ray, n) => {
-    const reach = ray.o.clone().addScaledVector(ray.d, 40);
-    const things = thingsIn(
-      world,
-      [around(ray.o.x, ray.o.z, 60), around(reach.x, reach.z, 60)],
-      sourceOf,
-    );
+    // Everything round the ray, from the camera to where it meets the ground.
+    const far = Math.min(groundAt(world, ray), 400);
+    const areas = [];
+    for (let d = 0; d < far + 50; d += 50) {
+      const p = ray.o.clone().addScaledVector(ray.d, Math.min(d, far));
+      areas.push(around(p.x, p.z, 40));
+    }
+    const things = thingsIn(world, areas, sourceOf);
     const hit = pick(world, things, ray);
     const lines: string[] = [];
     const t = hit.thing;
@@ -110,7 +114,7 @@ function pinCommand(world: World, rays: Ray[]): void {
       lines.push(describeThing(t.thing!));
     if (d && (!t || d.dist < t.dist + 0.5))
       lines.push(`${placeOf(world, d.point)}: hand-built surface (${d.src})`);
-    if (!lines.length)
+    if (!lines.length && n === 0)
       lines.push(
         `${placeOf(world, hit.ground)}: the ground (x ${hit.ground.x.toFixed(1)}, z ${hit.ground.z.toFixed(1)})`,
       );
@@ -120,6 +124,42 @@ function pinCommand(world: World, rays: Ray[]): void {
         console.log(`${n === 0 ? 'under the pin ' : 'close by      '}${line}`);
       }
   });
+}
+
+/** The pictures of a street tour: from eye height on the road, to each side and a little ahead. */
+function tourViews(world: World, from: number, to: number) {
+  const road = world.stageRoad;
+  const every = num('every') ?? 40;
+  const sides = opt('side') ? [opt('side')!] : ['left', 'right'];
+  const at = opt('along')?.split(',').map(Number) ?? [];
+  if (!at.length)
+    for (let d = from; d <= Math.min(to, road.length); d += every) at.push(d);
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const views = at.flatMap((d) => {
+    const s = road.at(d);
+    return sides.map((side) => {
+      const k = side === 'left' ? 1 : -1;
+      // (tx, tz) runs ahead, (tz, -tx) to the left
+      return {
+        id: `${String(Math.round(d)).padStart(5, '0')}-${side}`,
+        along: d,
+        side,
+        cam: {
+          atWorld: [round(s.x), round(s.z), 1.7],
+          lookWorld: [
+            round(s.x + s.tx * 5 + k * s.tz * 12),
+            round(s.z + s.tz * 5 - k * s.tx * 12),
+          ],
+          lookUp: 1.2,
+          fov: 70,
+        },
+      };
+    });
+  });
+  const groups = Object.fromEntries(
+    Object.keys(BUILDERS).map((id) => [id, groupOfAsset(id, false)]),
+  );
+  return { views, groups };
 }
 
 async function main(): Promise<void> {
@@ -202,6 +242,8 @@ async function main(): Promise<void> {
     console.log(
       `\n${issues.length} to look at in ${things.length} things, ${from.toFixed(0)}-${to.toFixed(0)} m: ${[...byType].map(([k, n]) => `${k} ${n}`).join(', ')} (${((Date.now() - t0) / 1000).toFixed(1)} s)`,
     );
+  } else if (command === 'views') {
+    console.log(JSON.stringify(tourViews(world, from, to)));
   } else if (command === 'near') {
     const along = num('along');
     if (along === undefined) throw new Error('near: --along <m> is needed');

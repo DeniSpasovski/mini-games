@@ -137,7 +137,7 @@ async function playGroup(group) {
     const start = Date.now();
     await page.evaluate(stageView, e);
     const data = await page.evaluate(
-      async ({ kind, count }) => {
+      async ({ kind, count, probe }) => {
         const g = window.__rally;
         // The picture is the last frame drawn, and `cost` its cost: counted over every pass (the renderer resets its
         // counters on each render call). Two at least, a second each (a tree picked in one has faded in by the next, or
@@ -163,8 +163,18 @@ async function playGroup(group) {
           triangles: info.render?.triangles ?? null,
         };
         info.autoReset = true;
+        // (where this picture was taken from, for pins put on it; and what it draws, by asset)
+        const cam = g.camera;
+        cam.updateMatrixWorld();
+        const view = {
+          matrix: [...cam.matrixWorld.elements],
+          fov: cam.fov,
+          aspect: cam.aspect,
+        };
         const out = {
           cost,
+          view,
+          probe: probe ? window.__rallyProbe?.(true) : null,
           loadMs: g.loadMs,
           full: shot.toDataURL('image/jpeg', 0.9),
         };
@@ -193,15 +203,28 @@ async function playGroup(group) {
         }
         return out;
       },
-      { kind: e.kind, count: !!reportFile },
+      { kind: e.kind, count: !!reportFile, probe: args.includes('--probe') },
     );
     console.log(`${e.id} (${Math.round((Date.now() - start) / 1000)} s)`);
     save(e.file, data.full);
+    // Pictures of a run (not the README's): the camera kept beside each, so a pin on it names what is there
+    // (`node scripts/rally/map.mjs pin <picture> <x%> <y%>`).
+    if (args.includes('--manifest'))
+      writeFileSync(
+        `${target(e.file)}.pins.json`,
+        JSON.stringify({
+          stage: e.stage,
+          season: e.season,
+          tiles: [{ rect: [0, 0, 1, 1], label: e.id, ...data.view }],
+        }),
+      );
     report.push({
       id: e.id,
       file: target(e.file),
       loadMs: data.loadMs,
       ...data.cost,
+      view: data.view,
+      probe: data.probe ?? undefined,
       errors: [...errors],
     });
     if (data.small) save(e.file.replace('.jpg', '-640.jpg'), data.small);

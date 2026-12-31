@@ -62,7 +62,7 @@ export interface Hit {
 }
 
 /** The distance to the ground along the ray (the drawn land), up to `far` m. */
-function groundAt(world: World, { o, d }: Ray, far = 800): number {
+export function groundAt(world: World, { o, d }: Ray, far = 800): number {
   const p = new Vector3();
   let prev = 0;
   for (let t = 0.5; t < far; t += 0.5) {
