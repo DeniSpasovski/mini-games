@@ -428,6 +428,8 @@ export function lotMatOf(
   ids: TextureId[] = layerIds(),
 ): [number, number, number, number] {
   const def: MatDef = MATS[key];
+  if (def.map && !ids.includes(def.map))
+    throw new Error(`lot material "${key}": not in the map's own texture set`);
   return [
     def.map ? ids.indexOf(def.map) : -1,
     def.roughness,
@@ -440,6 +442,15 @@ let array: DataArrayTexture | undefined;
 /** Every grouped key's texture, resampled to LAYER x LAYER, as one sRGB texture array. */
 const lotArray = (): DataArrayTexture =>
   (array ??= textureArray(layerIds(), LAYER));
+
+const ownArrays = new Map<string, DataArrayTexture>();
+/** An array of just these textures, one for all the groups that ask for the same. */
+function ownArray(ids: TextureId[]): DataArrayTexture {
+  const key = ids.join('+');
+  let a = ownArrays.get(key);
+  if (!a) ownArrays.set(key, (a = textureArray(ids, LAYER)));
+  return a;
+}
 
 const groupCache = new Map<string, Material>();
 
@@ -471,7 +482,7 @@ export const groupMaterial = named(
     });
     const maps = plain
       ? undefined
-      : { value: ids ? textureArray(ids, LAYER) : lotArray() };
+      : { value: ids ? ownArray(ids) : lotArray() };
     gpuMaterial(mat, 'lot', { maps });
     mat.onBeforeCompile = (shader) => {
       addWorldUniforms(shader);

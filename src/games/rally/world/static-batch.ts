@@ -29,6 +29,7 @@ const STATIC_ROAD_GROUPS = [
   // Petralica's start and the road to the motorway (their soil and grass films stay: drawn far to near, one over another)
   'ginovci',
   'petralica valley',
+  'petralica hamlets',
 ];
 /** Groups whose see-through meshes are batched too: paint lying on the road, drawn before the other see-through things. */
 const PAINT_GROUPS = new Set(['net', 'markings']);
@@ -40,6 +41,7 @@ const SOUP_GROUPS = new Set([
   'start-row',
   'ginovci',
   'petralica valley',
+  'petralica hamlets',
 ]);
 
 /** The road's whole-map static meshes and those of its STATIC_ROAD_GROUPS, batched (the game and the map viewer). */

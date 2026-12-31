@@ -49,7 +49,7 @@ export interface Gate {
 /** Wooden plank gates on concrete pillars, on the road side of both fences. */
 export const GATES: Gate[] = [
   { ring: ORCHARD, edge: 7, t: 0.45, width: 4.2 },
-  { ring: LOT, edge: 3, t: 0.62, width: 4.2 },
+  { ring: LOT, edge: 3, t: 0.86, width: 4.2 },
 ];
 
 /** Tall trees lining the road where it runs through the hedge below the plantation. */

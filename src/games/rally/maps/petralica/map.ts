@@ -24,6 +24,7 @@ import { LOAD_FIRST } from './load-first';
 import network from './network.json';
 import { GRAVEL, pavedNetwork, trackPaths } from './tracks';
 import { villageBuildings, villageLawns } from './village';
+import { hamletLawns, hamletPads } from './hamlets/layout';
 import { ginovciPads } from './ginovci/layout';
 import {
   EDGING,
@@ -197,11 +198,13 @@ export const petralicaMap: MapDef = {
   // Box houses (the newer bake's building kinds would switch them to mesh buildings); the villages are hand-placed.
   buildings,
   // Fenced hazelnut farm + yard, tall trees along the road through the hedge (properties/); the village street, shop and
-  // old main road at the start (ginovci/); the roadside from there to past the motorway bridge (valley/).
+  // old main road at the start (ginovci/); the roadside from there to past the motorway bridge (valley/); the two hamlets round the first
+  // split (hamlets/).
   landmarks: [
     'petralica-properties',
     'petralica-ginovci',
     'petralica-valley',
+    'petralica-hamlets',
     'petralica-brook-crossing',
   ],
   // Far land around the map (terrain + land cover) as a backdrop: scripts/realmap/horizon.py.
@@ -216,11 +219,14 @@ export const petralicaMap: MapDef = {
       { scale: 18, amplitude: 0.22, octaves: 2 },
     ],
     edgeRise: 0,
-    pads: [...ginovciPads(), ...valleyPads()],
+    pads: [...ginovciPads(), ...valleyPads(), ...hamletPads()],
     flatAreas: [],
     // The brook beside the hill track runs over washed stones.
     streamBeds: ['brook'],
-    lawns: villageLawns.map((l) => ({ ...l, holes: STRIPS })),
+    lawns: [
+      ...villageLawns.map((l) => ({ ...l, holes: STRIPS })),
+      ...hamletLawns,
+    ],
     tilled: beds.soil,
   },
   landcover: {
