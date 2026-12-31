@@ -22,6 +22,9 @@ our first car (a Printables STL: "no modifying, sharing, hosting") and the Bimme
    "no redistribution", "ask before use", "membership for commercial use"). Printables blocks bots (Cloudflare challenge: do not
    try to bypass it) - ask the user to paste the licence text. Also check every extra file you will use (wheels, tyres, interior,
    textures): each can have its own licence.
+   **A free licence on the page only counts if the uploader made the model.** Many car uploads are game rips or copies of paid-store
+   models. Search the car's name on the same site and compare triangle and vertex counts with earlier uploads, read the description and the uploader's profile, and look at node, material and texture names (game LOD or
+   suspension node names, a store's name on the plates). A match = stop (table below); a doubt goes to the user before any conversion.
 2. **Quote it.** Put the licence name, the verbatim restriction sentence, the author, title and URL in the car
    `DETAILS.md` links table (create the folder + file now; **never write "TODO" for a licence and carry on**).
 3. **Give a verdict** and report it to the user before step 0:
@@ -97,7 +100,10 @@ python scripts/car-model/segment-stl.py <model.source.json> <in.stl> <out.stl> -
   physics `front.z`. Put the measured numbers (hub z / y, track) in the DETAILS.md build notes.
 - Physics: start from the closest existing car and adjust mass / power / wheelbase / track / tyre radius; add the
   car's band to `tests/rally/vehicle.test.ts`.
-- Triangle budget: 60k. At 45k the simplifier crumpled fenders and arches; above 80k gains nothing. **Compare the
+- Differential lock: `frontDiffLock` (or `rearDiffLock`) / `wheelInertia` / 240 stays under 1. The lock acts once per physics step: at 2 the two
+  wheels swing against each other at walking pace and the car stalls on a steep climb. Copy the value from `cars/citroen-saxo/`, not from the
+  Yugo or Zastava rally cars (1.58: stable, but released, so left alone).
+- Triangle budget (`targetTriangles`): 60k for a print STL (45k crumpled fenders and arches), 80k - 170k for a detailed GLB. **Compare the
   simplified GLB against the raw mesh** with a plain material before believing any texture problem is a texture
   problem (`view-glb.py` draws the GLB; `segment-stl.py --preview` draws the raw mesh).
 
@@ -113,9 +119,13 @@ cambered: de-camber before centring (`stl-wheel-extract.py` `axis`).
 A GLB rim's barrel is often a one-sided tube: it vanishes from the axle side and the rim looks see-through (ground shows
 between the spokes). Look into the dish from an angle; fix with `wheel-stl-to-glb.mjs --two-sided 20` (back faces for open
 shells) and `--bridge x0,r0,x1,r1` when the barrel stops short of the lip (worked example `cars/peugeot-206/`).
-Lamps: check them in the dark too - `&tod=1&beam=0&view=rear&lamps=on` (running lamps; `off` = dark), `lamps=brake`, `lamps=reverse`, and `tod=17.5`
+Lamps: `node scripts/rally/lamp-sheet.mjs --car <id>` (dev server running) pictures them off, lit, braking and reversing, each with a close-up, and prints CHECK for a dark
+or one-sided one. Look at the reversing light close up at night: a glow beside its lens doesn't show from afar.
+Close up in daylight: can you see the clear cover, is there depth behind the glass, do neighbouring lamps line up? Then check them in the dark too - `&tod=1&beam=0&view=rear&lamps=on` (running lamps; `off` = dark), `lamps=brake`, `lamps=reverse`, and `tod=17.5`
 (evening). A bright red glow turns salmon pink under the night tone mapping (AgX): glow maps in pure red, and a `LampNight` (`RED_NIGHT`,
 `LENS_NIGHT`...) on every red lamp material in `part-materials.ts`; that also gives the lamp its halo (`lamp-halo.ts`).
+Also check brake and reverse together, from straight ahead and straight behind. A dim or flat head lamp: hide its lens and look for a
+reflector behind it whose faces look backwards ([lessons.md](lessons.md) "GLB lamps").
 Only then start on parts and paint - texture work on a bad mesh is wasted twice.
 
 ## 4. Split accent parts off the body (never paint them)
@@ -228,6 +238,7 @@ whenever the GLB is regenerated.
 
 1. Bake it from the plain GLB (axle z and wheel radius from the car's physics):
    `node scripts/car-model/side-profile.mjs public/models/cars/<file>.glb --axles <front z>,<rear z> --wheel <radius> > src/games/rally/cars/<car>/profile.ts`
+   Mirrors painted with the body count as body width: pass the real one with `--width <m>`.
 2. `<car>.ts`: `import { profile } from './profile';` and `model.profile: profile`; an explicit `model.doorBadge` from
    `python scripts/car-model/door-plate.py public/models/cars/<file>.glb --png <scratch>/plate.png` (the door-plate rule,
    after real FIA door panels: tilt = mean of the window line and the sill line, centre at 64 % of the door's height (top
@@ -241,7 +252,7 @@ whenever the GLB is regenerated.
    indices) and name it in the `street_car` description in `assets/catalog.ts`, so the car also parks on the city maps
    (variants 0-11 cycle the shapes, nothing else changes).
 5. A GLB without its own interior keeps tinted glass (no `model.glass`, the default dark tint): no procedural cockpit
-   unless the user asks for one (example: `scripts/car-model/bimmer-gt2/cabin.mjs`).
+   unless the user asks for one (`scripts/car-model/bimmer-gt2/cabin.mjs`; the config's `cabin` block fits it to another car, see `cars/subie-22b/`).
 6. Check: `tests/rally/car-fallback.test.ts` (size, arches, glass, lamps, UVs) and `tests/rally/street-car.test.ts`
    (triangle budget) pass; look at `car-viewer.html?car=<id>&fallback=1` (glass over the windows, lamps on the nose and
    tail, livery) and `asset-debug.html?asset=street_car&variant=<n>`. Tweak `--tol` only if the outline looks wrong.
@@ -273,7 +284,14 @@ afar hides all of this, and one side hides what only shows in the sun or in shad
 | Wheel arches                   | dark all round, no white specks                                          | leftovers of the old body inside the well                                                            |
 | Smooth panels                  | no hairlines, dashes or pinholes                                         | the triangle target is too low, a mesh refined on one side of an edge only, a needle triangle        |
 
-Then the lamps in every state (`scripts/rally/lamp-sheet.mjs --car <id>`).
+Then the lamps in every state (`scripts/rally/lamp-sheet.mjs --car <id>`), and three comparisons:
+
+- **With the photo or sheet it is built to**: every view (front, side, rear, top, three-quarter) at the same angle. One angle hides wrong openings,
+  scoops, flares and livery shapes.
+- **With the car it replaces in the game**: feature by feature (lamps, creases, corners, vents, skirts, bumper openings). A photo of the real car
+  decides each difference; the source can be a tuned car. Report what stays out.
+- **With the source GLB**, same camera, close up, on white paint: front, each lamp, grille, wheels, cabin. The import is what usually loses
+  detail: lamp sheets, reflectors, clear covers, a grille texture, panels dented by too few body triangles.
 
 ## 8. Done
 
@@ -281,10 +299,15 @@ Then the lamps in every state (`scripts/rally/lamp-sheet.mjs --car <id>`).
   wheel (`wcam=FL|FR|RL|RR`). Only the game's disc (dark, with a hat) and a caliper may show. Any other flat plate, floating
   piece or black disc is a source part that was not dropped or recoloured: find its island (`glb-to-parts-stl.py` warning, or
   bbox of the part around the hub) and drop it.
+- **A shared file changes more than one car**: search `src/` and `scripts/` for the old car's file names before replacing a model. Rims are borrowed
+  (`wheelModel`, `wheelByCompound`), and the service-park copy, the card game's car pictures and the README pictures are made from it.
+- **Look for holes and turned faces** from below, from above and into the wheel wells.
+- **Logos** also sit on the steering wheel, wheel caps, seats, inside lamp glass and in the paint texture.
+- Every borrowed part (a rim, a cockpit) has its author in this car's README and `credit`.
 - Boxy profile baked and wired (step 6c): fallback body and street car checked.
 - `cameras` in the car's `.ts` (hood and bumper eye, model space): check `car-viewer.html?car=<id>&view=hood` and `view=bumper`;
   `tests/rally/car-cameras.test.ts` keeps the body out of both.
-- `npm run check`, `npm run test:changed`.
+- `npm run check`, `npm run test:changed`; after a GLB rebuild also `tests/rally/car-glb-meshopt.test.ts`.
 - Car `README.md` (high level: description, 3 screenshots, credits + licence) and a **short** `DETAILS.md` (sources + links tables, the few
   measured numbers the code does not show, rebuild commands (orient -> segment -> convert -> view-glb), one line per non-obvious
   decision, no diary of what was tried - see `AGENTS.md` "Write short"; never a licence TODO: the gate is done before the import). `public/models/CREDITS.md` row,
@@ -305,12 +328,17 @@ worked examples `cars/bimmer-m3/bimmer-m3.ts`, `cars/skoda-rally/`). The test th
 viewer with `hull=1`. `tests/rally/car-setup.test.ts`, `car-matrix.test.ts` and `tyre-mesh.test.ts` run every
 registered car; see `src/games/rally/PHYSICS.md`.
 
+**Tests a new car trips over**: a `public/models/CREDITS.md` row (`credits.test.ts`), base
+axle travel equal to the default preset's (`physics.setup`, `car-setup.test.ts`), the slow-launch list there for a small front-wheel-drive car, low mud flaps
+in `isRubber` (`hull-fit.test.ts`), the hood camera clear of the paint (`car-cameras.test.ts`).
+
 ## Per-compound wheels and a GLB's own wheel (Bimmer GT2)
 
 - A GLB's modelled wheel becomes a game wheel with `scripts/car-model/glb-wheel-extract.py` (rim + tyre STLs of one wheel group, axle = STL z,
   outer face at z max) then `wheel-stl-to-glb.mjs --keep --barrel <bore radius it prints>`. A wrong outer-face sign shows as spokes
   sunk behind the barrel. A rim that ends at its bead seat (no lip above the tyre bore: max rim radius ~0.62 in the GLB) shows a
-  groove between rim and tyre (the game tyre flares out from its bead): add `--flange 0.68` (a lathed lip, `cars/lancer-evo-6/`).
+  groove between rim and tyre (the game tyre flares out from its bead): add `--flange 0.68` (a lathed lip).
+- No usable rim in the source: `rally-rim.py <out.glb>` builds a ten-spoke rally rim from numbers.
 - A busy source rim: `glb-rim-extract.py --min-island 400` drops small islands (wheel nuts / bolts); `wheel-stl-to-glb.mjs --two-tone <r>:<face hex>:<lip hex>`
   paints the rim in two colours as vertex colours (centre / spokes below unit radius r, lip above; the game then ignores `model.rim.color`,
   worked example `cars/porsche-911-930/`: ash-black centre, silver lip, with `--flange 0.68`; the setup screen's tyre
