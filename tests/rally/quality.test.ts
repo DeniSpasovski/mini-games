@@ -60,10 +60,32 @@ test('a phone starts on Low, whatever an earlier build measured; a choice wins',
   });
   expect(loadQuality().name).toBe('medium');
   rs.stubGlobal('matchMedia', () => ({ matches: true }));
+  rs.stubGlobal('devicePixelRatio', 3);
   saved.set('rally.quality.auto', 'high');
   expect(loadQuality().name).toBe('low');
   expect(needsAutoQuality()).toBe(false);
   saved.set('rally.quality', 'medium');
   expect(loadQuality().name).toBe('medium');
+  rs.unstubAllGlobals();
+});
+
+test('a phone is drawn sharper than a PC, and Auto keeps it at one pixel a point or more', () => {
+  const page = (coarse: boolean, quality: string, dpr = 3) => {
+    rs.stubGlobal('matchMedia', () => ({ matches: coarse }));
+    rs.stubGlobal('location', { search: `?quality=${quality}` });
+    rs.stubGlobal('localStorage', { getItem: () => null });
+    rs.stubGlobal('devicePixelRatio', dpr);
+    return loadQuality();
+  };
+  expect(page(false, 'low').maxPixelRatio).toBe(1);
+  expect(page(false, 'low').minAutoScale).toBeUndefined();
+  for (const quality of ['low', 'medium', 'high'])
+    for (const dpr of [1, 1.33, 3]) {
+      const q = page(true, quality, dpr);
+      expect(q.maxPixelRatio).toBeGreaterThanOrEqual(1.5);
+      expect(
+        q.minAutoScale! * Math.min(dpr, q.maxPixelRatio),
+      ).toBeGreaterThanOrEqual(0.999);
+    }
   rs.unstubAllGlobals();
 });

@@ -59,7 +59,11 @@ describe('roads 2.5: stage lines', () => {
 
   test('the maps whose stage the network draws preload the plain twins of its lined tiles', () => {
     const drawn = ALL_MAPS.filter((m) => m.network?.stageOnNetwork);
-    expect(drawn.map((m) => m.id).sort()).toEqual(['ajvatovci', 'vodno']);
+    expect(drawn.map((m) => m.id).sort()).toEqual([
+      'ajvatovci',
+      'petralica',
+      'vodno',
+    ]);
     for (const map of drawn) {
       const ids = roadSurfaceIds(map);
       for (const sec of map.road.sections ?? []) {

@@ -101,6 +101,8 @@ export const MATS = {
   sign: { map: 'lot_sign_mileks', tile: [1, 1], roughness: 0.6 },
   /** Ilinden station name board (maps/ajvatovci/station); UVs 0..1. */
   stationSign: { map: 'lot_sign_station', tile: [1, 1], roughness: 0.55 },
+  /** The boards of Ginovci's market (top half) and post office (maps/petralica/ginovci); UVs 0..1. */
+  villageSigns: { map: 'lot_sign_village', tile: [1, 1], roughness: 0.55 },
   /** Red-white striped barrier. */
   barrier: { map: 'lot_barrier', tile: [1, 1], roughness: 0.8 },
   /** Wire mesh fence (alpha-tested). */
@@ -237,6 +239,15 @@ export const MATS = {
     decal: 1,
     shadow: false,
   },
+  /** Grass that fades out (alpha in the vertex colour) into the land's own. */
+  lawnSoft: {
+    map: 'grass',
+    tile: [3, 3],
+    roughness: 1,
+    decal: 1,
+    shadow: false,
+    blend: true,
+  },
   /** Painted road markings / parking bays: vertex colour on a decal. */
   marking: { tile: [1, 1], roughness: 0.7, decal: 3, shadow: false },
   /** A worn left-or-right lane arrow (u across, v along; one 1.8 x 4 m repeat). */
@@ -275,6 +286,14 @@ export const MATS = {
   rubble: { map: 'lot_rubble', tile: [2, 2], roughness: 0.95 },
   /** Low concrete walls (the hilltop courtyard wall). */
   wall: { map: 'lot_concrete', tile: [4, 4], roughness: 0.92 },
+  /** Spun-concrete power poles (maps/petralica/ginovci/poles.ts): u round the pole, v up it. */
+  castPole: {
+    map: 'facade_cast_pole',
+    tile: [1.2, 2.4],
+    roughness: 0.95,
+    envMapIntensity: 0.7,
+    own: true,
+  },
   /** Clay roof tiles: u along the eaves, v up the slope. */
   tiles: { map: 'lot_roof_tiles', tile: [2, 2], roughness: 0.8 },
   /** Bitumen shingles (the Vodno hairpin's pavilion): u along the eaves, v up the slope. */
@@ -360,6 +379,7 @@ const GROUPS: Partial<Record<MatKey, MatGroup>> = {
   patchAsphalt: 'patch',
   patchPavers: 'patch',
   pantiles: 'solid',
+  castPole: 'solid',
 };
 /** Decal layer of each group (same polygon offsets as the single materials). */
 const GROUP_DECAL: Record<MatGroup, number> = { solid: 0, ground: 1, patch: 2 };

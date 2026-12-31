@@ -22,8 +22,12 @@ export interface FarmModel {
   brick?: boolean;
   /** Houses: a low two-pitch sheet roof instead of a tiled hip. */
   sheet?: boolean;
+  /** Houses: a tiled gable roof, its ends in bare brick over the rendered walls. */
+  gable?: boolean;
   /** Houses: a hip roof of painted steel sheet (`sheet`) or matt dark concrete tiles (`roofing`) instead of clay. */
   painted?: 'sheet' | 'roofing';
+  /** Houses: painted gutters and downpipes (default galvanised). */
+  gutter?: string;
   /** Dark window frames and door (a newer house). */
   dark?: boolean;
   /** Houses: length of the hip roof's ridge (m), when longer than a near-square plan gives (steeper hip ends). */

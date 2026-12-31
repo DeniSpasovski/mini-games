@@ -66,7 +66,13 @@ import {
 } from 'three/tsl';
 import { after } from '../../../../shared/gpu/hooks';
 import type { PlantLook } from '../../world/shader-plants';
-import { lampHooks, plantLamp } from './lights';
+import {
+  lampHooks,
+  plantLamp,
+  standLight,
+  standLights,
+  type StandLight,
+} from './lights';
 import { noise, patchAt, toneAt } from './sward';
 import { coordinatesOf, gpuMaterial } from './switch';
 import { four } from './turf';
@@ -154,7 +160,7 @@ const ROOM = [130_000, 160_000];
 const OAT = { spikelet: 0.0046, hang: 0.11, nod: 0.11, sink: 0.07 };
 const DEAD_HIGH = 1.32;
 /** Vec4s of a listed stem. */
-const SIZE = 3;
+const SIZE = 4;
 
 /** Heights (0..1) of a stem's rows of vertices, near the camera and further out: close together where heads are. */
 const STEM_ROWS = [
@@ -195,6 +201,18 @@ const lot = (cell: V2): F =>
   ) as unknown as F;
 /** 0..1 and back over each whole step: how a stem's width comes and goes along it. */
 const wave = (x: F): F => abs(fract(x).mul(2).sub(1)) as unknown as F;
+
+/** Three numbers of 0..1 in one float, 255 steps each. */
+const packed3 = (a: F, b: F, c: F): F =>
+  floor(
+    clamp(vec3(a, b, c), 0, 1)
+      .mul(255)
+      .add(0.5),
+  ).dot(vec3(1, 256, 65536)) as unknown as F;
+const unpacked3 = (x: F): V3 =>
+  vec3(x.mod(256), floor(x.div(256)).mod(256), floor(x.div(65536))).div(
+    255,
+  ) as unknown as V3;
 
 const KIND = { grass: 0, wheat: 1, reed: 2 };
 /** The ground's slope is packed beside the kind: this many steps each way, up to this slope. */
@@ -529,6 +547,13 @@ export class PlantBlades {
                     KIND.reed,
                     wheat.select(KIND.wheat, KIND.grass),
                   );
+                  // The world's light, once a stem: all of it changes over metres.
+                  const light = standLight(
+                    middle as unknown as V3,
+                    normalize(
+                      vec3(slope.x.negate(), 1, slope.y.negate()),
+                    ) as unknown as V3,
+                  );
                   add([
                     vec4(root.x, foot.sub(ROOT), root.y, high) as unknown as V4,
                     vec4(
@@ -538,7 +563,16 @@ export class PlantBlades {
                         .add(packed.x.mul(4))
                         .add(packed.y.mul(4 * SLOPE.steps)),
                     ) as unknown as V4,
-                    vec4(stem, wheat.select(m.y, m.x), 0) as unknown as V4,
+                    vec4(
+                      stem,
+                      packed3(
+                        wheat.select(m.y, m.x) as unknown as F,
+                        light.dark,
+                        light.open,
+                      ),
+                      packed3(light.sun, light.far, float(0) as unknown as F),
+                    ) as unknown as V4,
+                    vec4(light.sky, 0) as unknown as V4,
                   ]);
                 });
               },
@@ -635,6 +669,9 @@ function bladeGeometry(
 const shown = varyingProperty('vec4', 'vBlade');
 /** How far up the ear of wheat (0..1, over 1 in its bristles) or a reed's plume (from 2), under 0 on everything else. */
 const eared = varyingProperty('float', 'vBladeEar');
+/** The world's light on the stem (`standLight`): sun, far and dark; the sky's glow, then `open`. */
+const sunOf = varyingProperty('vec3', 'vBladeSun');
+const skyOf = varyingProperty('vec4', 'vBladeSky');
 /** The ground's normal: a stand is lit like the ground it hides. */
 const upright = varyingProperty('vec3', 'vBladeUp');
 
@@ -662,6 +699,11 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
     const a = at(0).toVar();
     const b = at(1).toVar();
     const c = at(2).toVar();
+    const kept = unpacked3(c.z as unknown as F).toVar();
+    sunOf.assign(vec3(unpacked3(c.w as unknown as F).xy, kept.y));
+    skyOf.assign(vec4(at(3).xyz, kept.z));
+    /** How thick the plants stand here. */
+    const cover = kept.x;
     const side = positionGeometry.x;
     const s = positionGeometry.y.toVar();
     const blade = positionGeometry.z;
@@ -1088,7 +1130,7 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
       .mul(0.65)
       .add(0.38)
       // (no sky down between the stems: a stand sits on its ground, not over it)
-      .mul(mix(mix(1, 0.45, c.z), 1, smoothstep(0, 0.3, s)))
+      .mul(mix(mix(1, 0.45, cover), 1, smoothstep(0, 0.3, s)))
       .toVar();
     If(reed, () => {
       // A cattail's leaves are bluer than a reed's; old ones turn straw from their tips.
@@ -1142,7 +1184,11 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
         );
         // How deep in the crop: light comes in from the side at a field's edge, and all the way down into green leaves.
         const up = clamp(p.y.sub(a.y).div(a.w), 0, 1).toVar();
-        const deep = mix(0.62, mix(0.58, 0.34, ripe), smoothstep(0.35, 1, c.z));
+        const deep = mix(
+          0.62,
+          mix(0.58, 0.34, ripe),
+          smoothstep(0.35, 1, cover),
+        );
         shade.assign(mix(deep, mix(1.15, 1, ripe), up.mul(mix(1, up, ripe))));
       })
       .Else(() => {
@@ -1272,7 +1318,17 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
     shown.xyz.mul(float(1.1).sub(side.mul(side).mul(0.4))).mul(grains),
     1,
   );
+  const light: StandLight = {
+    sun: sunOf.x as unknown as F,
+    far: sunOf.y as unknown as F,
+    dark: sunOf.z as unknown as F,
+    sky: skyOf.xyz as unknown as V3,
+    open: skyOf.w as unknown as F,
+  };
+  standLights.set(node, light);
   after(node, 'setupDiffuseColor', (b) => {
+    // (the lights ask by the material it was made from)
+    standLights.set(b.material!, light);
     lampHooks.set(b.material!, plantLamp(positionWorld as unknown as V3));
   });
 }

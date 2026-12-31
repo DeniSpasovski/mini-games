@@ -50,9 +50,17 @@ export interface FenceOptions {
   top?: number;
   /** A low concrete base under the mesh (then `bottom` is its height). */
   base?: boolean;
+  /** Its colour (default pale new concrete). */
+  baseColor?: string;
+  /** The rails' paint (default bare steel). */
+  rail?: string;
+  /** A third rail this high (m). */
+  midRail?: number;
   /** Post paint (default galvanised grey). */
   post?: string;
   postTop?: number;
+  /** Half a square post's width (m, default 0.035). */
+  half?: number;
   /** Square posts instead of round. */
   square?: boolean;
   /** Posts spread evenly over the run (ends included) instead of every 2.5 m. */
@@ -86,7 +94,7 @@ export function meshFence(
         [0.1, bottom],
         [0.1, 0.02],
       ],
-      '#d4d1ca',
+      o.baseColor ?? '#d4d1ca',
       { lift },
     );
   f.sweep(
@@ -111,7 +119,7 @@ export function meshFence(
         [-0.02, y + 0.04],
         [-0.02, y],
       ],
-      '#8f969b',
+      o.rail ?? '#8f969b',
       { lift },
     );
   if (o.rails ?? true) {
@@ -128,6 +136,7 @@ export function meshFence(
       '#77797a',
       { lift },
     );
+  if (o.midRail) rail(o.midRail);
   const spots: Vector2[] = [];
   if (o.even) {
     const length = line.reduce(
@@ -145,11 +154,12 @@ export function meshFence(
   const color = o.post ?? '#8d9296';
   for (const at of spots) {
     const y = lift ? lift(at.x, at.y) : 0;
+    const half = o.half ?? 0.035;
     if (o.square)
       f.box(
         'paint',
-        [at.x - 0.035, y, at.y - 0.035],
-        [at.x + 0.035, y + postTop, at.y + 0.035],
+        [at.x - half, y, at.y - half],
+        [at.x + half, y + postTop, at.y + half],
         color,
         {
           bottom: false,
@@ -210,7 +220,7 @@ const WIRE_TOP = 8.85;
 
 /**
  * A concrete power pole at `at` with a crossarm over the road (`dir` is the road's direction), and
- * a street lamp on an arm if `lamp`.
+ * a street lamp on an arm if `lamp`. `shaft` false: the caller stands the shaft itself.
  */
 export function powerPole(
   f: Frame,
@@ -218,20 +228,22 @@ export function powerPole(
   dir: Vector2,
   lamp: boolean,
   lift: Lift,
+  shaft = true,
 ): void {
   const y = lift(at.x, at.y);
   const across = new Vector2(dir.y, -dir.x); // left of travel = north, over the road
   const turn = new Matrix4()
     .makeRotationY(Math.atan2(-across.y, across.x))
     .setPosition(at.x, y, at.y);
-  f.add(
-    'paint',
-    new CylinderGeometry(0.11, 0.17, 9, 8).translate(0, 4.5, 0),
-    '#bdb9b0',
-    {
-      matrix: placeAt(at.x, y, at.y),
-    },
-  );
+  if (shaft)
+    f.add(
+      'paint',
+      new CylinderGeometry(0.11, 0.17, 9, 8).translate(0, 4.5, 0),
+      '#bdb9b0',
+      {
+        matrix: placeAt(at.x, y, at.y),
+      },
+    );
   // Crossarm and insulators.
   f.box('metal', [-0.95, 8.55, -0.06], [0.95, 8.67, 0.06], '#5d6268', {
     matrix: turn,

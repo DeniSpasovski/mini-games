@@ -1,5 +1,9 @@
 import { describe, expect, test } from '@rstest/core';
-import { AutoScale, SCALE_STEPS } from '../../src/games/rally/game/auto-scale';
+import {
+  AutoScale,
+  msFromGap,
+  SCALE_STEPS,
+} from '../../src/games/rally/game/auto-scale';
 
 /** A drive on a graphics card that takes `cost` ms at full scale (a sixth of it whatever the scale); the scales it had. */
 function drive(cost: (s: number) => number, seconds: number, fixed = 1 / 6) {
@@ -77,5 +81,36 @@ describe('render scale Auto', () => {
   test('its steps end at the smallest option', () => {
     expect(SCALE_STEPS[0]).toBe(1);
     expect(SCALE_STEPS[SCALE_STEPS.length - 1]).toBe(0.5);
+  });
+});
+
+describe('render scale Auto on a phone', () => {
+  const run = (
+    gap: (scale: number, t: number) => number,
+    wanted = 1000 / 60,
+  ) => {
+    const auto = new AutoScale(1, 0.7);
+    for (let t = 0; t < 60000; t += 1000 / 60)
+      auto.next(t, msFromGap(gap(auto.scale, t), wanted));
+    return auto.scale;
+  };
+
+  test('without graphics times: frames on time change nothing, late ones cost pixels', () => {
+    expect(run(() => 16.7)).toBe(1);
+    expect(run((s) => Math.max(16.7, 24 * s * s))).toBeLessThan(1);
+  });
+
+  test('a frame rate limit of 30 is no late frame', () => {
+    expect(run(() => 33.4, 1000 / 30)).toBe(1);
+  });
+
+  test('a 50 Hz screen that drops a frame now and then is not late', () => {
+    expect(run(() => 20.6)).toBe(1);
+  });
+
+  test('never under the floor, on one of its steps', () => {
+    expect(run((s) => 60 * s)).toBeGreaterThanOrEqual(0.7);
+    expect(new AutoScale(0.5, 1 / 1.5).scale).toBe(0.7);
+    expect(new AutoScale(0.5, 1).scale).toBe(1);
   });
 });

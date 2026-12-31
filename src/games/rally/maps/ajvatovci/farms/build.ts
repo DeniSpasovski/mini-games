@@ -40,7 +40,7 @@ function clear(
   });
 }
 
-interface Side {
+export interface Side {
   axis: 'x' | 'z';
   sign: number;
 }
@@ -58,7 +58,7 @@ const onFace = (
     : [s.sign * (b.w / 2 + off), y, u];
 
 /** A box on a wall face: u0..u1 along it, y0..y1, from `o0` to `o1` out of it. */
-function onWall(
+export function onWall(
   l: Local,
   b: BuildingDef,
   s: Side,
@@ -122,7 +122,7 @@ function apron(
 }
 
 /** A glass pane on a wall face, `off` out of it: one quad with the pane texture once over it (UV 0..1). */
-function pane(
+export function pane(
   l: Local,
   b: BuildingDef,
   s: Side,
@@ -207,7 +207,7 @@ export function windowOn(
 }
 
 /** Evenly spaced positions along a wall `half` long, about `pitch` apart, `margin` clear of the corners. */
-function spots(half: number, pitch: number, margin: number): number[] {
+export function spots(half: number, pitch: number, margin: number): number[] {
   const len = 2 * (half - margin);
   if (len < 0) return [];
   const n = Math.max(1, Math.round(len / pitch));
@@ -215,12 +215,13 @@ function spots(half: number, pitch: number, margin: number): number[] {
 }
 
 /** Gutter along an eave (local z = `z`, y = `y`) and downpipes at both ends (not where a neighbour stands against it). */
-function gutter(
+export function gutter(
   l: Local,
   b: BuildingDef,
   z: number,
   y: number,
   free: Site['free'] = () => true,
+  color = GUTTER,
 ): void {
   const half = b.w / 2;
   const zs = Math.sign(z);
@@ -228,7 +229,7 @@ function gutter(
     'metal',
     [-half - 0.1, y - 0.14, Math.min(z, z + zs * 0.14)],
     [half + 0.1, y, Math.max(z, z + zs * 0.14)],
-    GUTTER,
+    color,
   );
   for (const x of [-half + 0.25, half - 0.25]) {
     if (!free(x, zs * (b.d / 2 + 0.5))) continue;
@@ -237,7 +238,7 @@ function gutter(
       'metal',
       [x - 0.05, 0.12, zc - 0.05],
       [x + 0.05, y - 0.3, zc + 0.05],
-      GUTTER,
+      color,
     );
     // Swan neck from the gutter to the pipe, the shoe at its foot.
     const zg = z + zs * 0.07;
@@ -245,19 +246,19 @@ function gutter(
       'metal',
       [x - 0.05, y - 0.36, Math.min(zc, zg) - 0.05],
       [x + 0.05, y - 0.12, Math.max(zc, zg) + 0.05],
-      GUTTER,
+      color,
     );
     l.box(
       'metal',
       [x - 0.05, 0.02, Math.min(zc, zc + zs * 0.25) - 0.05],
       [x + 0.05, 0.14, Math.max(zc, zc + zs * 0.25) + 0.05],
-      GUTTER,
+      color,
     );
   }
 }
 
 /** Plinth (concrete, down to `foot`, under the lowest ground round it) and the main walls (`key`) from `y0` to the eaves `h`. */
-function shell(
+export function shell(
   l: Local,
   b: BuildingDef,
   key: MatKey,
@@ -276,7 +277,7 @@ function shell(
  * A two-pitch roof, ridge along x over the eaves at `h`: the two planes (with soffit and fascia), the gable ends filled
  * with `wallKey`, a ridge cap. `tiles` = a clay-tile roof, else steel sheet.
  */
-function gableRoof(
+export function gableRoof(
   l: Local,
   b: BuildingDef,
   h: number,
@@ -349,7 +350,7 @@ export function sheetPlane(
 }
 
 /** A hip roof (tiles, or `key` sheet) over the eaves at `h`, its ridge at least `ridge` long. */
-function hipRoof(
+export function hipRoof(
   l: Local,
   b: BuildingDef,
   h: number,
@@ -720,7 +721,13 @@ function house(
         wallKey: 'render',
         wall: m.walls,
       })
-    : hipRoof(l, b, h, pitch, over, m.roof, m.painted ?? 'tiles', m.ridge);
+    : m.gable
+      ? gableRoof(l, b, h, pitch, over, m.roof, {
+          tiles: true,
+          wallKey: 'brick',
+          wall: '#ffffff',
+        })
+      : hipRoof(l, b, h, pitch, over, m.roof, m.painted ?? 'tiles', m.ridge);
   const ridge = h + (b.d / 2) * Math.tan(pitch);
   // Chimney through the back slope.
   const cx = b.w / 4;
@@ -737,7 +744,8 @@ function house(
     [cx + 0.38, ridge + 0.82, cz + 0.38],
     '#8f8b84',
   );
-  for (const s of [1, -1]) gutter(l, b, s * (b.d / 2 + over), yE, free);
+  for (const s of [1, -1])
+    gutter(l, b, s * (b.d / 2 + over), yE, free, m.gutter);
 }
 
 /** Flat-roofed concrete block: rendered, rows of windows per floor, a roller door and a door on the front, a parapet. */

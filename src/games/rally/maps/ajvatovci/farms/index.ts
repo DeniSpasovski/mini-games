@@ -146,7 +146,12 @@ function plotFence(
 }
 
 /** Inside the footprint grown by `m` (m)? */
-function inside(b: BuildingDef, x: number, z: number, m: number): boolean {
+export function inside(
+  b: BuildingDef,
+  x: number,
+  z: number,
+  m: number,
+): boolean {
   const dx = x - b.x;
   const dz = z - b.z;
   const c = Math.cos(b.angle);
