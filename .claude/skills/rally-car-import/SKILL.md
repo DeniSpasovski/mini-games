@@ -332,6 +332,10 @@ registered car; see `src/games/rally/PHYSICS.md`.
 axle travel equal to the default preset's (`physics.setup`, `car-setup.test.ts`), the slow-launch list there for a small front-wheel-drive car, low mud flaps
 in `isRubber` (`hull-fit.test.ts`), the hood camera clear of the paint (`car-cameras.test.ts`).
 
+**Electric car**: `engine.electric` (`regen`, `regenPower`), one gear ratio, idle, launch and engine brake 0, a torque curve that falls to 0 at
+the redline, `sound: electricSound(...)` (PHYSICS.md "Electric drive", `cars/rimac-nevera/`). Its axles may have different tyre sizes. Run the integration playtest of a gravel stage
+after changing `regen`: braking through the motors on lift-off can lock the rear wheels. Carbon-ceramic brakes: `pad: 'ceramic'`.
+
 ## Per-compound wheels and a GLB's own wheel (Bimmer GT2)
 
 - A GLB's modelled wheel becomes a game wheel with `scripts/car-model/glb-wheel-extract.py` (rim + tyre STLs of one wheel group, axle = STL z,
