@@ -980,7 +980,7 @@ html.touch .menu-btn.big kbd {
 
 /* With a controller: a Y badge where Y leads (menu.ts `extra`). */
 [data-input='pad'] .menu-side-card > .menu-card-min::before,
-[data-input='pad'] .menu-times-card h2::after,
+[data-input='pad'] .menu-times-card:has(button) h2::after,
 [data-input='pad']
   .menu-panel[data-screen='setup']
   .menu-buttons

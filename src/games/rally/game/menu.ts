@@ -503,9 +503,9 @@ class MainMenu {
     undefined,
     () => this.toggleExtra(),
   );
-  /** Y has moved the controller to the screen's extra controls (`extra`), and which of them has the focus. */
+  /** Y has moved the controller to the screen's extra controls (`extra`); `held` = the one to keep over a rebuild. */
   private inExtra = false;
-  private extraAt = -1;
+  private held: { key: string; nth: number } | null = null;
   private tick = new MenuTick(760, 'triangle', () => this.settings.volume);
 
   constructor(
@@ -682,12 +682,7 @@ class MainMenu {
       !entering && ['setup', 'map', 'car', 'times'].includes(screen)
         ? this.panel.scrollTop
         : 0;
-    this.extraAt =
-      !entering && this.inExtra
-        ? focusables(this.extra() ?? this.panel).indexOf(
-            document.activeElement as HTMLElement,
-          )
-        : -1;
+    this.held = !entering && this.inExtra ? this.holdExtra() : null;
     if (entering) this.inExtra = false;
     this.screen = screen;
     this.panel.dataset.screen = screen;
@@ -786,19 +781,29 @@ class MainMenu {
   private toggleExtra(): void {
     const box = this.extra();
     if (!box) return;
-    this.tick.play();
-    if (this.inExtra) return this.leaveExtra();
-    const tab = box.querySelector<HTMLElement>('.menu-card-min');
-    if (box.classList.contains('min')) tab?.click();
-    const items = focusables(box).filter((el) => el !== tab);
-    // Setup car on the car card, Start stage in the setup buttons, a replay on Stage times, else the first control.
-    const first =
-      items.find((el) =>
-        el.matches('[data-a="setup"], [data-primary], .menu-replay'),
-      ) ?? items[0];
+    if (this.inExtra && box.contains(document.activeElement)) {
+      this.tick.play();
+      return this.leaveExtra();
+    }
+    if (box.classList.contains('min'))
+      box.querySelector<HTMLElement>('.menu-card-min')?.click();
+    const first = this.firstExtra(box);
     if (!first) return;
+    this.tick.play();
     this.inExtra = true;
     first.focus();
+  }
+
+  /** Setup car on the car card, Start stage in the setup buttons, a replay on Stage times, else the first control. */
+  private firstExtra(box: HTMLElement): HTMLElement | undefined {
+    const items = focusables(box).filter(
+      (el) => !el.classList.contains('menu-card-min'),
+    );
+    return (
+      items.find((el) =>
+        el.matches('[data-a="setup"], [data-primary], .menu-replay'),
+      ) ?? items[0]
+    );
   }
 
   private leaveExtra(): void {
@@ -806,12 +811,27 @@ class MainMenu {
     this.focusDefault();
   }
 
-  /** A pick rebuilt the screen: the controller stays on the same control of the side card. */
+  /** The focused control of the side card, by what it is (a rebuild may add or drop controls before it). */
+  private holdExtra(): { key: string; nth: number } | null {
+    const box = this.extra();
+    const el = document.activeElement;
+    if (!(el instanceof HTMLElement) || !box?.contains(el)) return null;
+    const key = controlKey(el);
+    const same = focusables(box).filter((c) => controlKey(c) === key);
+    return { key, nth: Math.max(0, same.indexOf(el)) };
+  }
+
+  /** A pick rebuilt the screen: the controller stays on that control of the side card, else on its first one. */
   private focusExtra(): void {
     const box = this.extra();
-    if (this.extraAt < 0 || !this.inExtra || !box) return;
-    const items = focusables(box);
-    items[Math.min(this.extraAt, items.length - 1)]?.focus();
+    if (!this.inExtra || !box || box.contains(document.activeElement)) return;
+    const same = this.held
+      ? focusables(box).filter((c) => controlKey(c) === this.held!.key)
+      : [];
+    const el =
+      same[Math.min(this.held?.nth ?? 0, same.length - 1)] ??
+      this.firstExtra(box);
+    el?.focus();
   }
 
   /** The controller inside the side card (`toggleExtra`). */
@@ -2423,6 +2443,17 @@ export function buildLeaderboard(
 }
 
 // --- helpers ---------------------------------------------------------------------------
+
+/** What a side-card control is, for finding it again after a rebuild. */
+function controlKey(el: HTMLElement): string {
+  const label = el instanceof HTMLButtonElement ? el.textContent : '';
+  return [
+    el.tagName,
+    el.dataset.a,
+    el.className,
+    el.getAttribute('aria-label') ?? label,
+  ].join('|');
+}
 
 /** A labelled dropdown row of the stage description card (Season, Time of day). */
 function pickerRow(
