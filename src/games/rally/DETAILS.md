@@ -40,6 +40,18 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
   (WebGLRenderer); generated trees as pack trees as tall (`trees=0`: none). "Run benchmark" (`run=1`) drives the camera down the
   road at 90 km/h and reports fps, frame / CPU / GPU ms and draws (`__trialResult`). Own shell.
 
+**Map tools** (`tools/map/`, usage in each script's header): for editing where things stand.
+
+- `scripts/rally/map.mjs` builds the world in node, no browser, in seconds: `check` (floating / sunk cars and props,
+  open fence ends, fences across paving, crops on grass, overlaps: a list to look at, not a test; its x, z go in a
+  `--view` camera), `plan` (top-down drawing), `near` (what stands at a distance along the stage and the line that places it), `pin` (what is under a pin).
+- `tour.mjs` (a picture to each side every few metres + draws by kind of thing), `photo.mjs` (a kept street photo
+  beside the game from the same spot; photos stay in git-ignored `sources/`). Every `--manifest` picture run keeps
+  `<picture>.pins.json`: keep it beside a picture that is sent, so a pin on it can be named.
+- Map viewer: a click names the thing, "Notes" collects and copies them (each with its ray for `map.mjs pin --ray`),
+  "Badly placed things" runs the checks round the camera.
+- `--draft` on the picture scripts = WebGL: about half the wait; things stand the same, grass and shade differ.
+
 **URL parameters** (any of the play ones skips the menu):
 
 | Parameter                  | Pages | Effect                                                                                                                                                                                                                                                                       |

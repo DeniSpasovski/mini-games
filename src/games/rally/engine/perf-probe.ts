@@ -24,8 +24,13 @@ export interface ProbeResult {
     string,
     { meshes: number; triangles: number; instances: number }
   >;
-  /** Heaviest instanced assets: "oak_tree lod2" -> instances / triangles. */
-  assets: { name: string; instances: number; triangles: number }[];
+  /** Heaviest instanced assets: "oak_tree lod2" -> instances / triangles / draw calls. */
+  assets: {
+    name: string;
+    instances: number;
+    triangles: number;
+    draws: number;
+  }[];
   /** One frame by pass (`probePasses`). */
   passes?: Record<string, PassCost>;
 }
@@ -34,6 +39,7 @@ export function probeScene(
   scene: Scene,
   camera: Camera,
   renderer: WebGLRenderer,
+  top = 12,
 ): ProbeResult {
   camera.updateMatrixWorld();
   scene.updateMatrixWorld(true);
@@ -87,7 +93,10 @@ export function probeScene(
     );
   };
   const groups: ProbeResult['groups'] = {};
-  const assets = new Map<string, { instances: number; triangles: number }>();
+  const assets = new Map<
+    string,
+    { instances: number; triangles: number; draws: number }
+  >();
   scene.traverse((o: Object3D) => {
     const mesh = o as Mesh;
     if (!mesh.isMesh) return;
@@ -97,18 +106,19 @@ export function probeScene(
     const g = mesh.geometry;
     const per = (g.index ? g.index.count : g.attributes.position.count) / 3;
     const n = inst ? (mesh as unknown as { count: number }).count : 1;
-    let top: Object3D = o;
-    while (top.parent && top.parent !== scene) top = top.parent;
-    const key = top.name || top.type;
+    let root: Object3D = o;
+    while (root.parent && root.parent !== scene) root = root.parent;
+    const key = root.name || root.type;
     const e = (groups[key] ??= { meshes: 0, triangles: 0, instances: 0 });
     e.meshes++;
     e.triangles += per * n;
     if (inst) {
       e.instances += n;
       const name = o.name.replace(/#\d+ lod/, ' lod');
-      const a = assets.get(name) ?? { instances: 0, triangles: 0 };
+      const a = assets.get(name) ?? { instances: 0, triangles: 0, draws: 0 };
       a.instances += n;
       a.triangles += per * n;
+      if (n > 0) a.draws++;
       assets.set(name, a);
     }
   });
@@ -121,7 +131,7 @@ export function probeScene(
     assets: [...assets]
       .map(([name, a]) => ({ name, ...a }))
       .sort((a, b) => b.triangles - a.triangles)
-      .slice(0, 12),
+      .slice(0, top),
   };
 }
 
