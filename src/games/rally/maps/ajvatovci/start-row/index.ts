@@ -204,7 +204,7 @@ const replacedOutlines = (): Corner[][] => [
 type Area = { pts: Float64Array; bounds: number[] };
 let cache: { polygons: Area[]; paving: Area[] } | undefined;
 /**
- * Lots and buildings as world polygons with bounds, for quick point tests; `paving` = the north kerb and sidewalk runs
+ * Lots and buildings as world polygons with bounds, for quick point tests; `paving` = the north shoulder, kerb and sidewalk runs
  * (build/street.ts), kept apart so they keep scatter out without hiding OSM buildings near the street (`replaces`).
  */
 const areas = () => {
@@ -226,7 +226,7 @@ const areas = () => {
       }),
     ),
   ];
-  // The north kerb + sidewalk outside the gates, sampled every 4 m so the strips follow the bend.
+  // The north shoulder, kerb and sidewalk outside the gates, sampled every 4 m so the strips follow the bend.
   const strip = (x0: number, x1: number): Corner[] => {
     const xs: number[] = [];
     for (let x = x0; x < x1; x += 4) xs.push(x);

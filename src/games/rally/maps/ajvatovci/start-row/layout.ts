@@ -902,7 +902,7 @@ const PLOT_LAYOUT: Plot[] = [
   },
   {
     // The dark-clad hall with the red portal frame (ref-17..19): three glazed sectional doors under a
-    // projecting red band, the entrance and a balcony at the east end, an asphalt forecourt with
+    // projecting red band, the entrance and a balcony at the east end, a gravel forecourt with
     // three shrubs, sand behind. Its gate is in the middle of the frontage.
     name: 'north 5',
     fence: 'bars',

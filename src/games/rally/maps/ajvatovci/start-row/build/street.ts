@@ -14,8 +14,8 @@ import type { Frame } from './kit';
 import { meshFence, powerPole, powerWires } from './props';
 
 /**
- * The street at ground level: kerbs, a paver sidewalk on the row's (north) side with concrete
- * aprons at every driveway, the wire fences (street, lots, the Mileks garden wall), the power poles
+ * The street at ground level: a gravel shoulder, then (from the Mileks lot) kerbs and a paver sidewalk on the row's
+ * (north) side, with concrete aprons at every driveway; the fences (street: fences.ts; lots, the Mileks garden wall), the power poles
  * with their wires along the south verge. The asphalt is the game's road. Everything follows the
  * road's own height (the sidewalk stays level across the ditch), the same surface the car feels:
  * `index.ts` raises the physical ground to the kerb and sidewalk (`groundOverride`).
