@@ -242,7 +242,7 @@ function porch(
   l: Local,
   b: BuildingDef,
   m: Cottage,
-  front: 1 | -1 | number,
+  front: number,
   ground: Site['ground'],
   h: number,
   floor: number,
@@ -303,7 +303,6 @@ function porch(
         [k - 0.02, floor + 0.15, p0 + 0.04],
         [k + 0.02, floor + 0.9, p1 - 0.04],
         PALE_WOOD,
-        undefined,
       );
   }
   l.box('timber', [-half, low - 0.06, p0], [half, low + 0.12, p1], WOOD);
@@ -637,19 +636,16 @@ export function villa(l: Local, b: BuildingDef, { foot }: Site): void {
       : top - 0.32 - ((top - 0.32 - h) * (z - ridge)) / (D - ridge);
   const over = 0.45;
   const X = W + over;
-  for (const [z0, z1, up] of [
-    [back - over, ridge, 0],
-    [D + over, ridge, 0.0],
-  ]) {
+  for (const z0 of [back - over, D + over]) {
     const s = Math.sign(z0);
     const [y0, y1] = [s < 0 ? h - 0.13 : h - 0.08, s < 0 ? top : top - 0.32];
     sheetPlane(
       l,
       [
-        [-X, y0 + up, z0],
-        [X, y0 + up, z0],
-        [X, y1 + up, z1],
-        [-X, y1 + up, z1],
+        [-X, y0, z0],
+        [X, y0, z0],
+        [X, y1, ridge],
+        [-X, y1, ridge],
       ],
       '#dcdcd6',
     );

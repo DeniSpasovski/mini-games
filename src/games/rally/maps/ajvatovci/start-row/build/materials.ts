@@ -425,10 +425,11 @@ export const layersOf = (keys: MatKey[]): TextureId[] => [
  */
 export function lotMatOf(
   key: MatKey,
-  ids: TextureId[] = layerIds(),
+  own?: TextureId[],
 ): [number, number, number, number] {
   const def: MatDef = MATS[key];
-  if (def.map && !ids.includes(def.map))
+  const ids = own ?? layerIds();
+  if (own && def.map && !own.includes(def.map))
     throw new Error(`lot material "${key}": not in the map's own texture set`);
   return [
     def.map ? ids.indexOf(def.map) : -1,

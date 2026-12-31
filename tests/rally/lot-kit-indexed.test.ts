@@ -5,6 +5,10 @@ import {
   Frame,
   indexed,
 } from '../../src/games/rally/maps/ajvatovci/start-row/build/kit';
+import {
+  layersOf,
+  lotMatOf,
+} from '../../src/games/rally/maps/ajvatovci/start-row/build/materials';
 
 /** Every corner of every triangle, all its attributes, in the order drawn. */
 const corners = (g: BufferGeometry): number[] => {
@@ -31,4 +35,10 @@ test('the kit’s indexed meshes draw the same triangles from fewer corners', ()
   expect(packed.attributes.position.count).toBeLessThan(
     soup.attributes.position.count / 2,
   );
+});
+
+test('a texture missing from a map’s own list is an error, from the shared set it is not', () => {
+  // (Vodno's roofs use `pantiles`, a texture the shared set leaves out)
+  expect(() => lotMatOf('pantiles')).not.toThrow();
+  expect(() => lotMatOf('pantiles', layersOf(['tiles']))).toThrow('pantiles');
 });

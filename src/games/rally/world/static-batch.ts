@@ -41,7 +41,6 @@ const SOUP_GROUPS = new Set([
   'start-row',
   'ginovci',
   'petralica valley',
-  'petralica hamlets',
 ]);
 
 /** The road's whole-map static meshes and those of its STATIC_ROAD_GROUPS, batched (the game and the map viewer). */

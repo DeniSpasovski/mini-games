@@ -36,7 +36,7 @@ export interface Cottage {
 export type Model =
   | Cottage
   | FarmModel
-  /** Clay-plastered stone, the hall, the long stone barn, the lean-to (houses.ts). */
+  /** Clay-plastered stone, the new white house, the long stone barn, the lean-to (houses.ts). */
   | { kind: 'mudHouse' }
   | { kind: 'villa' }
   | { kind: 'stoneBarn' }

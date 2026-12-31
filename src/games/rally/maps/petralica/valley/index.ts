@@ -96,7 +96,7 @@ function onGravel(x: number, z: number): boolean {
     !!o &&
     Math.abs(o.t) < 4.2 &&
     o.s > NEW_ROAD.from + 8 &&
-    o.s < NEW_ROAD.to &&
+    o.s < NEW_ROAD.to - 12 &&
     (o.s < BRIDGE.from - 2 || o.s > BRIDGE.to + 2)
   );
 }
