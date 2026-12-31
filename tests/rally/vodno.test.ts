@@ -1017,13 +1017,12 @@ describe('vodno car park surroundings', () => {
         [2775, 2826],
       ].map((r) => r.map(S)),
     );
-    // The galvanised rails: between the road and the Vidikovec lot from its grass island's start (two-tier), the left
-    // side after the first crossroad, and the runs the references show.
+    // The galvanised rails: between the road and the Vidikovec lot from its grass island's start (two-tier) and the
+    // runs the references show (the one after the first crossroad is rusty, as the street pictures show it).
     expect(
       rails.filter((b) => !b.rusty).map((b) => [b.side, b.from, b.tiers ?? 1]),
     ).toEqual([
       ['right', S(2854), 2],
-      ['left', 500, 1],
       ['left', 780, 1],
       ['right', 1322, 2],
       ['right', 1388, 1],

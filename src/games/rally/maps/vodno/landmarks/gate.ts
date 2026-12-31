@@ -4,7 +4,7 @@ import { toWorld, type Area, type Site } from './sites';
 
 /**
  * The wooden gate where the Vodno road leaves the suburb, about 200 m past the first crossroad, where the left-hand rail ends: two lattice log towers with pyramid roofs stand either side of the
- * road, with a timber notice board and a log shelter on the gravel beside the right one and an orange information board
+ * road, with a timber notice board and a log shelter on the gravel beside the right one and an orange billboard
  * a little way up the road. Rough shapes, no lettering. `GATE` is the road's centre line at the gate: local x along the
  * road (up the climb), z to its right; every structure has its own site (its own ground height).
  */
@@ -17,30 +17,47 @@ export const TOWER_LEFT = near(0, -6.4);
 export const TOWER_RIGHT = near(0, 7.3);
 export const BOARD = near(1.6, 10.6);
 export const SHELTER = near(5.5, 13.2);
-export const SIGN = near(24, 5.6);
+/** The big billboard past the gate, facing the traffic coming up (square to the road there, not to the gate). */
+export const SIGN: Site = { ...near(21.2, 3.4), yaw: 0.42 };
+/** The hikers' cars on the lot (variants of `street_car`; local to the gate, `turn` from the road's direction). */
+export const GATE_CARS = [
+  { variant: 13, x: -9.8, z: 9.9, turn: 1.5 },
+  { variant: 11, x: 11, z: 8.6, turn: 0.15 },
+];
 
 export const GATE_AREAS: Area[] = [
   { site: TOWER_LEFT, rect: [-1.3, 1.3, -1.3, 1.3] },
   { site: TOWER_RIGHT, rect: [-1.3, 1.3, -1.3, 1.3] },
   { site: BOARD, rect: [-0.8, 0.8, -2.1, 2.1] },
   { site: SHELTER, rect: [-3.2, 3.2, -2.6, 2.6] },
-  { site: SIGN, rect: [-0.8, 0.8, -1.4, 1.4] },
+  { site: SIGN, rect: [-0.8, 1.4, -1.6, 1.6] },
+  // the gravel lot, its outline stepping round the bend
+  { site: GATE, rect: [-40, -30, -3, 5] },
+  { site: GATE, rect: [-30, -20, -0.5, 8.5] },
+  { site: GATE, rect: [-20, -10, 2, 11.5] },
+  { site: GATE, rect: [-10, 14, 3, 13] },
 ];
 
-/** The gravel beside the right tower (the notice board, the shelter): level with the road, cut into the slope above it. */
+/**
+ * The gravel lot on the right before the gate and round its foot: flat, level with the road all along the bend, cut
+ * into the slope behind it.
+ */
 export const GATE_PAD: PadDef = {
   name: 'gate_gravel',
-  polygon: (
-    [
-      [-5, 7.5],
-      [13, 7.5],
-      [13, 16.5],
-      [-5, 16.5],
-    ] as const
-  ).flatMap(([x, z]) => toWorld(GATE, x, z)),
-  blend: 4,
-  frontage: [...toWorld(GATE, -6, 0), ...toWorld(GATE, 14, 0)],
-  lift: 0.15,
+  polygon: [
+    1814.1, -732.1, 1825.1, -712.6, 1841.2, -695.9, 1847.8, -690.5, 1843.4,
+    -682.7, 1831.7, -686.9, 1819.4, -700.9, 1812.8, -716.8, 1811.9, -731.2,
+  ],
+  blend: 6,
+  // (a soft bank of scrub behind the lot, not a cut face)
+  bank: 2.5,
+  // (the road's centre line)
+  frontage: [
+    1815.8, -737.2, 1820, -728.2, 1825.1, -719.6, 1830.4, -711.1, 1837.2,
+    -703.8, 1845, -697.5, 1855, -691,
+  ],
+  bend: true,
+  lift: 0.05,
 };
 
 const LOGS = ['#8c5c38', '#7d5031', '#97653b', '#74492d'];
@@ -235,12 +252,34 @@ export function buildShelter(l: Local): void {
   );
 }
 
-/** The orange information board on two posts, its face to the traffic coming up the road (-x). */
+/**
+ * The billboard: a 2.5 x 3.9 m panel on two steel posts, braced from behind. Orange front with a pale map panel and an
+ * arrow, no lettering, facing the traffic coming up (-x); the back is bare ribbed sheet metal.
+ */
 export function buildSign(l: Local): void {
-  for (const s of [-0.6, 0.6])
-    l.box('paint', [-0.04, FOOT, s - 0.04], [0.04, 2.7, s + 0.04], '#6b6f72');
-  l.box('paint', [-0.12, 0.95, -0.9], [-0.04, 2.7, 0.9], '#e08a2a');
-  l.box('paint', [-0.15, 1.9, -0.72], [-0.12, 2.55, 0.72], '#efe7d3');
-  l.box('paint', [-0.15, 1.15, -0.72], [-0.12, 1.8, -0.05], '#3d4a58');
-  l.box('paint', [-0.15, 1.15, 0.1], [-0.12, 1.8, 0.72], '#c9742a');
+  const steel = '#8b9094';
+  for (const s of [-0.85, 0.85]) {
+    l.box('metal', [0.1, FOOT, s - 0.06], [0.22, 4.9, s + 0.06], steel);
+    strut(l, [1.2, 0, s], [0.2, 3.4, s], 0.08, steel);
+  }
+  l.box('metal', [0, 1.1, -1.25], [0.07, 5, 1.25], '#9aa0a3');
+  for (let y = 1.25; y < 4.95; y += 0.3)
+    l.box('metal', [0.07, y, -1.25], [0.1, y + 0.05, 1.25], '#b3b8ba');
+  const flat = (
+    y0: number,
+    y1: number,
+    z0: number,
+    z1: number,
+    color: string,
+    off = 0.015,
+  ): void => l.box('paint', [-off, y0, z0], [-off + 0.012, y1, z1], color);
+  flat(1.1, 5, -1.25, 1.25, '#e08a2a');
+  flat(1.45, 3.9, -0.45, 1.05, '#e8e4d8', 0.025);
+  // an arrow pointing on up the road, and dark bars where the text is
+  flat(2.4, 4.4, -0.95, -0.83, '#23252a', 0.025);
+  flat(4.2, 4.32, -1.07, -0.71, '#23252a', 0.028);
+  for (const y of [4.7, 4.45, 4.2])
+    flat(y, y + 0.13, -0.45, 1.05, '#23252a', 0.025);
+  flat(1.7, 2.5, -0.2, 0.3, '#3d6a8f', 0.035);
+  flat(2.8, 3.6, 0.2, 0.85, '#7c9a5a', 0.035);
 }

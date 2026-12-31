@@ -64,7 +64,9 @@ import {
   buildShelter,
   buildSign,
   buildTower,
+  GATE,
   GATE_AREAS,
+  GATE_CARS,
   SHELTER,
   SIGN,
   TOWER_LEFT,
@@ -815,7 +817,7 @@ export const restaurantLandmark = landmark({
   },
 });
 
-/** The wooden gate at the foot of the road: two lattice log towers, a notice board, a log shelter and an information board. */
+/** The wooden gate at the foot of the road: two lattice log towers, a notice board, a log shelter and a billboard. */
 export const gateLandmark = landmark({
   id: 'vodno-gate',
   areas: GATE_AREAS,
@@ -829,8 +831,19 @@ export const gateLandmark = landmark({
     ),
     boxCollider(BOARD, [-0.3, 0.3, -1.6, 1.6], base(g, BOARD), 3.6),
     boxCollider(SHELTER, [-2.6, 2.6, -1.9, 1.9], base(g, SHELTER), 4.4),
-    boxCollider(SIGN, [-0.2, 0.2, -0.95, 0.95], base(g, SIGN), 3.6),
+    boxCollider(SIGN, [-0.2, 0.3, -1.3, 1.3], base(g, SIGN), 6),
   ],
+  plants: GATE_CARS.map(({ variant, x, z, turn }) => ({
+    asset: 'street_car',
+    site: GATE,
+    x,
+    z,
+    scale: 1,
+    variant,
+    // The car model faces +x (three.js yaws the other way round).
+    rotY: -(GATE.yaw + turn),
+    fit: true,
+  })),
   build: (at) => {
     buildTower(at(TOWER_LEFT, 'tower-left'), 0);
     buildTower(at(TOWER_RIGHT, 'tower-right'), 2);

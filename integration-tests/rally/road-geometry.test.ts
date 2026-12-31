@@ -42,7 +42,7 @@ const BUDGET: Record<string, Budget> = {
   // (some 4 of its meshes the turning cars' wheel tracks)
   jackie: { trisPerKm: 745_000, meshesPerKm: 140, patchOps: 69 },
   // (some 20 000 and 10 of them the city's far streets, `NetworkDef.farPaths`; 5 000 the start street's block walls)
-  vodno: { trisPerKm: 242_000, meshesPerKm: 160, patchOps: 69 },
+  vodno: { trisPerKm: 242_000, meshesPerKm: 161, patchOps: 69 },
   // (some 1 000 of them turning cars' wheel tracks, `NetworkDef.wornJunctions`)
   glasbach: { trisPerKm: 55_000, meshesPerKm: 38, patchOps: 3 },
   rattler: { trisPerKm: 79_000, meshesPerKm: 11.5, patchOps: 0 },
