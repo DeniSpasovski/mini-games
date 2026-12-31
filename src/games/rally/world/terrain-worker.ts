@@ -15,22 +15,26 @@ const scope = globalThis as unknown as {
 
 // (a message that reaches a module worker before its top-level code has finished finds no handler: the handler is set
 // first and the world code comes in through dynamic imports)
-const modules = Promise.all([
-  import('../maps/index'),
-  import('../maps/shared/season-map'),
-  import('./world'),
-  import('./terrain-samples'),
-  import('./sky-bake'),
-  import('./scatter'),
-  import('./gpu-grass-field'),
-  import('./v2/chunk-meshes'),
-  import('./v2/mesh'),
-  import('./v2/net-geometry'),
-  import('./shader-grass'),
-  import('./plant-samples'),
-  import('./gen-cache'),
-  import('../maps/shared/near-roads'),
-]);
+const modules = import('../../../shared/data-bin').then(({ giveBin }) => {
+  // The world's code brings the spectators' along (9 MB); no person is built here.
+  giveBin('people-cast.data');
+  return Promise.all([
+    import('../maps/index'),
+    import('../maps/shared/season-map'),
+    import('./world'),
+    import('./terrain-samples'),
+    import('./sky-bake'),
+    import('./scatter'),
+    import('./gpu-grass-field'),
+    import('./v2/chunk-meshes'),
+    import('./v2/mesh'),
+    import('./v2/net-geometry'),
+    import('./shader-grass'),
+    import('./plant-samples'),
+    import('./gen-cache'),
+    import('../maps/shared/near-roads'),
+  ]);
+});
 
 type World = InstanceType<Awaited<typeof modules>[2]['World']>;
 let current: { key: string; world: Promise<World> } | null = null;
