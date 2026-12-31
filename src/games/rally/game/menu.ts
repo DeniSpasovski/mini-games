@@ -87,6 +87,7 @@ import {
 } from './pad-steering';
 import {
   activateFocused,
+  focusables,
   GamepadMenuNav,
   watchMenuTick,
   moveFocus,
@@ -497,7 +498,14 @@ class MainMenu {
   private setupRow = 0;
   private music: MenuMusic;
   private onKey = (e: KeyboardEvent) => this.key(e);
-  private pad = new GamepadMenuNav((a) => this.nav(a));
+  private pad = new GamepadMenuNav(
+    (a) => this.nav(a),
+    undefined,
+    () => this.toggleExtra(),
+  );
+  /** Y has moved the controller to the screen's extra controls (`extra`), and which of them has the focus. */
+  private inExtra = false;
+  private extraAt = -1;
   private tick = new MenuTick(760, 'triangle', () => this.settings.volume);
 
   constructor(
@@ -543,6 +551,7 @@ class MainMenu {
     // The start screen car already wears the tyres + suspension it gets by default on the last picked stage.
     this.showSetupCar();
     window.addEventListener('keydown', this.onKey);
+    this.root.addEventListener('pointerdown', () => (this.inExtra = false));
     // Console handle: __rallyMenu.showroom
     (window as unknown as { __rallyMenu: MainMenu }).__rallyMenu = this;
     watchMenuTick(this.root, () => this.tick.play());
@@ -673,6 +682,13 @@ class MainMenu {
       !entering && ['setup', 'map', 'car', 'times'].includes(screen)
         ? this.panel.scrollTop
         : 0;
+    this.extraAt =
+      !entering && this.inExtra
+        ? focusables(this.extra() ?? this.panel).indexOf(
+            document.activeElement as HTMLElement,
+          )
+        : -1;
+    if (entering) this.inExtra = false;
     this.screen = screen;
     this.panel.dataset.screen = screen;
     this.root.dataset.screen = screen;
@@ -728,17 +744,9 @@ class MainMenu {
           if (loadDisplayMode() === 'auto') saveDisplayMode('hdr');
         }
       });
-    // Options start on the first setting, setup on its active row, every other screen on its primary button.
-    this.panel
-      .querySelector<HTMLElement>(
-        screen === 'options'
-          ? OPTIONS_FOCUS
-          : screen === 'setup'
-            ? '.setup-tune.active .setup-tune-main'
-            : '[data-primary]',
-      )
-      ?.focus({ preventScroll: true });
+    this.focusDefault();
     this.panel.scrollTop = keepScroll;
+    this.focusExtra();
     // Coming back to a list: the remembered car / stage may be below the fold.
     if (screen === 'car' && entering) this.reveal('.menu-car.selected');
     if (screen === 'times' && entering) this.reveal('.menu-card.selected');
@@ -749,6 +757,74 @@ class MainMenu {
         .querySelector('.menu-cards .menu-specs')
         ?.scrollIntoView({ block: 'nearest' });
     }
+  }
+
+  /** Options start on the first setting, setup on its active row, every other screen on its primary button. */
+  private focusDefault(): void {
+    this.panel
+      .querySelector<HTMLElement>(
+        this.screen === 'options'
+          ? OPTIONS_FOCUS
+          : this.screen === 'setup'
+            ? '.setup-tune.active .setup-tune-main'
+            : '[data-primary]',
+      )
+      ?.focus({ preventScroll: true });
+  }
+
+  /** The controls the d-pad doesn't walk: the card beside the list, on Setup the button row. Y goes there and back. */
+  private extra(): HTMLElement | null {
+    if (this.screen === 'map' || this.screen === 'car')
+      return this.root.querySelector('.menu-side-card');
+    if (this.screen === 'times')
+      return this.root.querySelector('.menu-times-card');
+    if (this.screen === 'setup')
+      return this.panel.querySelector('.menu-buttons');
+    return null;
+  }
+
+  private toggleExtra(): void {
+    const box = this.extra();
+    if (!box) return;
+    this.tick.play();
+    if (this.inExtra) return this.leaveExtra();
+    const tab = box.querySelector<HTMLElement>('.menu-card-min');
+    if (box.classList.contains('min')) tab?.click();
+    const items = focusables(box).filter((el) => el !== tab);
+    // Setup car on the car card, Start stage in the setup buttons, a replay on Stage times, else the first control.
+    const first =
+      items.find((el) =>
+        el.matches('[data-a="setup"], [data-primary], .menu-replay'),
+      ) ?? items[0];
+    if (!first) return;
+    this.inExtra = true;
+    first.focus();
+  }
+
+  private leaveExtra(): void {
+    this.inExtra = false;
+    this.focusDefault();
+  }
+
+  /** A pick rebuilt the screen: the controller stays on the same control of the side card. */
+  private focusExtra(): void {
+    const box = this.extra();
+    if (this.extraAt < 0 || !this.inExtra || !box) return;
+    const items = focusables(box);
+    items[Math.min(this.extraAt, items.length - 1)]?.focus();
+  }
+
+  /** The controller inside the side card (`toggleExtra`). */
+  private extraNav(box: HTMLElement, a: NavAction): void {
+    if (a === 'back') return this.leaveExtra();
+    if (a === 'confirm') return activateFocused(box);
+    if (a === 'start') {
+      if (this.screen === 'setup') return this.start();
+      this.panel.querySelector<HTMLElement>('[data-primary]')?.click();
+      return;
+    }
+    this.tick.play();
+    moveFocus(box, a);
   }
 
   /** Scroll the picked row of a list into view; the first row brings the title above it back too. */
@@ -774,7 +850,7 @@ class MainMenu {
         ${portal ? `<a class="menu-btn" href="${portal}">‹ All games</a>` : ''}
       </div>
       ${stepPips(0, 'Stage · Car · Go')}
-      <div class="menu-foot">↑↓ select · Enter confirm · Esc back<br>Gamepad: D-pad select · A confirm · B back</div>`;
+      <div class="menu-foot">↑↓ select · Enter confirm · Esc back<br>Gamepad: D-pad select · A confirm · B back · Y side panel</div>`;
     this.panel
       .querySelector('[data-a="start"]')!
       .addEventListener('click', () => this.show('map'));
@@ -877,7 +953,7 @@ class MainMenu {
           : '<p class="menu-none">No time set yet - drive this stage!</p>'
       }</div>`;
     this.root.append(card);
-    void this.addReplays(card, m);
+    void this.addReplays(card, m).then(() => this.focusExtra());
     const list = this.stageList(this.timesMap, false, (i) => {
       this.timesMap = i;
       this.show('times');
@@ -1763,6 +1839,8 @@ class MainMenu {
 
   /** Menu navigation shared by the keyboard and the gamepad. */
   private nav(a: NavAction): void {
+    const box = this.inExtra ? this.extra() : null;
+    if (box?.contains(document.activeElement)) return this.extraNav(box, a);
     const s = this.screen;
     if (a === 'back') {
       if (s === 'options' || s === 'about' || s === 'map' || s === 'times')
