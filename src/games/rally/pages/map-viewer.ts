@@ -51,6 +51,7 @@ import { worldToGeo } from '../world/real-data';
 import { newRoadQuery } from '../world/road';
 import { buildRoadMeshSliced } from '../world/road-mesh';
 import { batchRoad } from '../world/static-batch';
+import type { MapNotes } from './map-notes';
 import type { RoadMeshLayer, RoadMeshMode } from './road-mesh-layer';
 import { getTerrainMaterial } from '../world/terrain-material';
 import { canopyTone, FarForest, forestColor } from '../world/far-forest';
@@ -783,6 +784,26 @@ void loadMap(state.map).then(async (map) => {
     });
   }
 
+  // Notes on things and the placement checks: their own chunk, loaded once the page stands.
+  let notes: MapNotes | undefined;
+  const noteSec = shell.panel.section('Notes', false);
+  const checkSec = shell.panel.section('Badly placed things', false);
+  void import('./map-notes').then(({ MapNotes, addMapNotesStyles }) => {
+    addMapNotesStyles();
+    notes = new MapNotes({
+      world,
+      parent: overlays,
+      section: noteSec,
+      checks: checkSec,
+      target: () => controls.target,
+      fly: (x, z) => {
+        const y = world.heightAt(x, z);
+        controls.target.set(x, y, z);
+        camera.position.set(x + 8, y + 12, z + 8);
+      },
+    });
+  });
+
   const pickSec = shell.panel.section('Picked point');
   const pickInfo = pickSec.info();
   const pickLinks = pickSec.html('Click the terrain to inspect it.');
@@ -814,7 +835,10 @@ void loadMap(state.map).then(async (map) => {
   shell.addSceneSection();
   shell.addHelp(
     [
-      ['Click', 'inspect the terrain (and a building)'],
+      [
+        'Click',
+        'inspect the terrain (and a building); name a thing for a note',
+      ],
       ['F6', 'next tree debug view'],
     ],
     [
@@ -871,6 +895,7 @@ void loadMap(state.map).then(async (map) => {
       -((e.clientY - r.top) / r.height) * 2 + 1,
     );
     ray.setFromCamera(ndc, camera);
+    notes?.click(ray.ray);
     const onRoad = roadMesh?.hitRoad(ray);
     const hit = onRoad
       ? new Vector3(onRoad.x, onRoad.y, onRoad.z)

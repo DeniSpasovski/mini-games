@@ -10,12 +10,11 @@ import { seasonParam } from '../../season';
 import { World } from '../../world/world';
 import { BUILDERS } from '../../assets/library';
 import { describeIssue, placementIssues } from './checks';
-import { groundAt, pick, pinRay, type Pins, type Ray } from './pin';
+import { pick, pinRay, thingsAlong, type Pins, type Ray } from './pin';
 import { planSvg } from './plan';
-import { drawLandmarks, sourceOf, trace } from './origins';
+import { drawLandmarks, kitHit, sourceOf, trace } from './origins';
 import {
   alongOf,
-  around,
   describeThing,
   stageAreas,
   groupOfAsset,
@@ -98,18 +97,12 @@ function pinCommand(world: World, rays: Ray[]): void {
   // (a pin is put by eye: the ray through it, then eight round it, about 1% of the picture out)
   const seen = new Set<string>();
   rays.forEach((ray, n) => {
-    // Everything round the ray, from the camera to where it meets the ground.
-    const far = Math.min(groundAt(world, ray), 400);
-    const areas = [];
-    for (let d = 0; d < far + 50; d += 50) {
-      const p = ray.o.clone().addScaledVector(ray.d, Math.min(d, far));
-      areas.push(around(p.x, p.z, 40));
-    }
-    const things = thingsIn(world, areas, sourceOf);
+    const things = thingsAlong(world, ray, sourceOf);
     const hit = pick(world, things, ray);
+    const land = ray.o.distanceTo(hit.ground);
     const lines: string[] = [];
     const t = hit.thing;
-    const d = hit.drawn;
+    const d = kitHit(ray, land + 0.6);
     if (t && (!d || t.dist <= d.dist + 0.5))
       lines.push(describeThing(t.thing!));
     if (d && (!t || d.dist < t.dist + 0.5))

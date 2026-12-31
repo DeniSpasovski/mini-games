@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { Bucket, Frame } from '../../maps/ajvatovci/start-row/build/kit';
 
 /**
@@ -129,4 +130,40 @@ export function drawLandmarks(world: {
       failed.push(`${(l as unknown as { id: string }).id}: ${String(err)}`);
     }
   return failed;
+}
+
+const e1 = new Vector3();
+const e2 = new Vector3();
+const h = new Vector3();
+const s = new Vector3();
+const q = new Vector3();
+
+/** The nearest hand-built triangle the ray (from `o`, along `d`) meets before `far`. */
+export function kitHit(
+  { o, d }: { o: Vector3; d: Vector3 },
+  far: number,
+): { dist: number; point: Vector3; src: string } | undefined {
+  let best = far;
+  let src: (() => string) | undefined;
+  for (const { p, src: from } of kitTriangles) {
+    e1.set(p[3] - p[0], p[4] - p[1], p[5] - p[2]);
+    e2.set(p[6] - p[0], p[7] - p[1], p[8] - p[2]);
+    h.crossVectors(d, e2);
+    const a = e1.dot(h);
+    if (Math.abs(a) < 1e-9) continue;
+    s.set(o.x - p[0], o.y - p[1], o.z - p[2]);
+    const u = s.dot(h) / a;
+    if (u < 0 || u > 1) continue;
+    q.crossVectors(s, e1);
+    const v = d.dot(q) / a;
+    if (v < 0 || u + v > 1) continue;
+    const t = e2.dot(q) / a;
+    if (t > 0.2 && t < best) {
+      best = t;
+      src = from;
+    }
+  }
+  return src
+    ? { dist: best, point: o.clone().addScaledVector(d, best), src: src() }
+    : undefined;
 }
