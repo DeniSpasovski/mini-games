@@ -99,7 +99,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
 - **Keyboard:** `W` / `S` throttle / brake (hold `S` when stopped = reverse), `A` / `D` steer, `Space` handbrake,
   `R` reset to road, `C` camera, `Esc` menu, `Q` / `E` shift (`G` manual gearbox), `T` traction / stability assist, `B` ABS,
   `M` mute, `F2` telemetry, `F3` stats, `F4` force vectors + hull, `F6` tree debug view, `F8` autopilot, `` ` `` perf panel, `F9` save the portal thumbnail (dev)
-- **Gamepad:** RT / LT throttle / brake, left stick steer, right stick look around (chase: the stick's position is the camera's around the car, up = in front looking back; in-car: right = look right, down = look back; back on release), A / X handbrake, B reset, Y camera, LB / RB shift; menus: d-pad / stick, A / B, Y = the side card (Setup car, livery, season / time / weather, replays; setup: its buttons) (the B that closes the pause menu is not a reset); steering mode: Options -> Pad steering (PHYSICS.md "Steering input")
+- **Gamepad:** RT / LT throttle / brake, left stick steer, right stick look around (chase: the stick's position is the camera's around the car, up = in front looking back; in-car: right = look right, down = look back; back on release), A / X handbrake, B reset, Y camera, LB / RB shift; menus: d-pad / stick, A / B, right stick sideways turns the car, Y = the side card (Setup car, livery, season / time / weather, replays; setup: its buttons) (the B that closes the pause menu is not a reset); steering mode: Options -> Pad steering (PHYSICS.md "Steering input")
 - **Replay:** `Space` / `K` play, `←` / `→` / `J` / `L` ±5 s (`Shift` ±1 s), `,` / `.` frame, `[` / `]` speed, `Home` / `End`, `C` / `1`-`8` camera, `H` clean feed, `P` photo mode, `V` export, `Esc` exit; pad X play, Y clean feed, LB / RB camera, B exit
 - **Photo:** drag orbit, right-drag / `Shift`-drag pan, wheel zoom, `W` `A` `S` `D` / arrows orbit, `Q` / `E` zoom, `R` recentre, `Enter` / `P` take photo, `H` hide, `Esc` back; pad left stick orbit, right stick zoom / pan, LT / RT focal length, A take photo, Y hide, B back; touch drag orbit, two fingers pan / pinch zoom
 - **Touch:** floating steering stick (or arrows: Options -> Touch steering), BRAKE / GAS, reset to road and pause, landscape only (`game/touch-controls.ts`)
@@ -1093,8 +1093,10 @@ open it.
 - The car stands in a service park (`setup-park.ts`, placed by `setup-park-layout.ts`: stage assets, team colour nearest the
   car's paint) on a worn mat (`service-mat.ts`, one flat textured quad). Low graphics: mat and axle stands only.
 - The camera starts wide, then moves to what the open tab changes (`setupShot`). On the Tyres tab the car is up on stands
-  (`CarModel.setStands`) and a new compound slides off and on. For the side and rear shots the crew on the camera's side steps
-  out (`ParkItem.near`).
+  (`CarModel.setStands`) and a new compound slides off and on. For the side and gearing shots the crew on the camera's side
+  steps out (`ParkItem.near`); for gearing a mechanic leans in at the gearbox end (the tail on rear / mid-engined cars).
+- A mouse drag or the right stick turns the menu's car (`Showroom.turn`; touch is left to the screens) and ends its own
+  turning. Here the camera drops back to the whole park, which stays behind the car (`turnsWithView`), until a pick.
 - In game: no set-up HUD; a "hold on!" line at GO for a poor tyre pick; the dash shows the four tyre temperatures
   and a disc mark per wheel (PHYSICS.md "Tyre temperature" / "Brakes"); `F2` shows tyre, set-up, per-wheel grip, tyre and disc temperature.
 

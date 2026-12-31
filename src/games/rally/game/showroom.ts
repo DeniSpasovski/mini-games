@@ -117,6 +117,9 @@ interface SetupState {
   time: number;
   /** The body's underside at each stand spot, over the car's root (m), once the model is in. */
   sills?: number[];
+  /** The player is turning the car: the camera holds the whole park, `spin` rad round from it. */
+  free: boolean;
+  spin: number;
 }
 /** Map view: camera height angle over the stage (rad), ~36 deg. */
 const ORBIT_ELEVATION = Math.atan2(0.7, 0.95);
@@ -254,6 +257,8 @@ export class Showroom {
   /** "Loading model" spinner over the car area while a car's GLB downloads (styles: menu.css `.car-loading`). */
   private loadCue: HTMLElement;
   private angle = 0.7;
+  /** The player has turned the car themselves (`turn`): it no longer turns on its own. */
+  private held = false;
   private running = true;
   private target = new Vector3(0, 0.75, 0);
   private pad = new Group();
@@ -315,6 +320,7 @@ export class Showroom {
     this.pad.add(this.ground);
     this.scene.add(this.pad);
     this.env.update(this.target);
+    this.dragToTurn(this.renderer.domElement);
 
     let last = performance.now();
     const loop = (now: number) => {
@@ -327,6 +333,47 @@ export class Showroom {
       last = now;
     };
     requestAnimationFrame(loop);
+  }
+
+  /**
+   * Turn the car by `angle` (rad, positive = its near side goes right): the mouse or the right stick. From then on
+   * it stays where it is put. On the setup screen the camera drops back to the whole park first. No effect on the
+   * stage views.
+   */
+  turn(angle: number): void {
+    if (this.mapView || this.wanted || !angle) return;
+    this.held = true;
+    const s = this.setup;
+    if (!s) {
+      this.angle -= angle;
+      return;
+    }
+    if (!s.free) {
+      s.free = true;
+      s.park.setShot('park');
+    }
+    // (kept within half a turn, so the way back to a shot is the short one)
+    s.spin = Math.atan2(Math.sin(s.spin - angle), Math.cos(s.spin - angle));
+  }
+
+  /** Dragging the picture with the mouse turns the car: a drag across the canvas is a full turn. */
+  private dragToTurn(el: HTMLCanvasElement): void {
+    let x: number | null = null;
+    el.addEventListener('pointerdown', (e) => {
+      // (touch is left to the screens: the car select swipes)
+      if (e.button !== 0 || e.pointerType !== 'mouse') return;
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      x = e.clientX;
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (x === null) return;
+      this.turn(((e.clientX - x) / (el.clientWidth || 1)) * Math.PI * 2);
+      x = e.clientX;
+    });
+    const up = () => (x = null);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
   }
 
   /**
@@ -417,6 +464,7 @@ export class Showroom {
 
   /** Car mode (turntable). */
   showCar(): void {
+    this.renderer.domElement.style.cursor = 'grab';
     this.wanted = undefined;
     this.leaveSetup();
     this.display(undefined);
@@ -428,6 +476,7 @@ export class Showroom {
    * `shot` and the car up on axle stands when `stands`. Call again after every change.
    */
   showSetup(carId: string, shot: SetupShot, stands: boolean): void {
+    this.renderer.domElement.style.cursor = 'grab';
     this.wanted = undefined;
     this.display(undefined);
     // Right of the panel, like the stage screen: the camera frames the free part of the screen.
@@ -458,10 +507,14 @@ export class Showroom {
         lift: stands ? STAND_LIFT : 0,
         swap: -1,
         time: 0,
+        free: false,
+        spin: 0,
       };
       this.env.apply(SETUP_ENV, true);
       this.env.update(this.target);
     }
+    // A tab or an option picked: back to the view that shows it.
+    s.free = false;
     s.shot = shot;
     s.stands = stands;
     s.park.setShot(shot);
@@ -488,6 +541,7 @@ export class Showroom {
    * until the map's terrain is built, then roads / trees / buildings fill in.
    */
   showMap(mapId: string): void {
+    this.renderer.domElement.style.cursor = '';
     this.leaveSetup();
     this.fixedShift = null;
     this.preloadCards();
@@ -678,7 +732,7 @@ export class Showroom {
     const cam = this.camera;
     if (this.setup) this.setupFrame(dt, this.setup, narrow);
     else {
-      this.angle += dt * 0.18;
+      if (!this.held) this.angle += dt * 0.18;
       const dist = 8.2 * narrow * CAR_DIST_SCALE;
       cam.position.set(
         Math.sin(this.angle) * dist,
@@ -693,7 +747,7 @@ export class Showroom {
   /** The setup screen's camera, jacks and wheel change, each a step nearer to what is wanted. */
   private setupFrame(dt: number, s: SetupState, narrow: number): void {
     s.time += dt;
-    const want = setupShot(s.shot, s.car);
+    const want = setupShot(s.free ? 'park' : s.shot, s.car);
     const k = 1 - Math.exp(-3.5 * dt);
     const pose = s.pose;
     const ease = (a: number, b: number) => a + (b - a) * k;
@@ -705,13 +759,16 @@ export class Showroom {
     pose.dist = ease(pose.dist, want.dist);
     pose.height = ease(pose.height, want.height);
     pose.fov = ease(pose.fov, want.fov);
-    const drift = s.shot === 'park' ? Math.sin(s.time * 0.16) * 0.05 : 0;
+    if (!s.free) s.spin *= 1 - k;
+    s.park.setSpin(s.spin);
+    const drift =
+      s.shot === 'park' && !this.held ? Math.sin(s.time * 0.16) * 0.05 : 0;
     const cam = this.camera;
     cam.fov = pose.fov;
     cam.position.set(
       ...shotPosition({
         ...pose,
-        yaw: pose.yaw + drift,
+        yaw: pose.yaw + s.spin + drift,
         dist: pose.dist * narrow,
       }),
     );

@@ -1,11 +1,13 @@
 import { describe, expect, test } from '@rstest/core';
 import { getAssetMeta } from '../../src/games/rally/assets/catalog';
-import { getCar } from '../../src/games/rally/cars';
+import { CARS, getCar } from '../../src/games/rally/cars';
 import {
   carSize,
   parkLayout,
   setupShot,
   shotPosition,
+  shownIn,
+  turnsWithView,
   teamForPaint,
   type ParkItem,
   type SetupShot,
@@ -62,11 +64,36 @@ describe('setup screen service park', () => {
     for (const shot of ['tyres', 'susp', 'gear'] as const) {
       const inWay = items.filter(
         (i) =>
-          PEOPLE.has(i.asset) &&
-          (shot === 'tyres' || !i.near) &&
-          offSight(i, shot) < 0.45,
+          PEOPLE.has(i.asset) && shownIn(i, shot) && offSight(i, shot) < 0.45,
       );
       expect(inWay, shot).toEqual([]);
+    }
+  });
+
+  test('keeps the park clear of the car when the player turns it', () => {
+    for (const def of CARS) {
+      const size = carSize(def.physics);
+      const corner = Math.hypot(size.halfLength, size.halfWidth);
+      const hit = parkLayout(size, 0).filter(
+        (i) => turnsWithView(i) && Math.hypot(i.x, i.z) < corner + 0.2,
+      );
+      expect(hit, def.id).toEqual([]);
+    }
+  });
+
+  test('leans a mechanic in only for the gearing, at the gearbox end', () => {
+    for (const [id, end] of [
+      ['skoda_rally', 1],
+      ['porsche_911_930', -1],
+    ] as const) {
+      const leaning = parkLayout(carSize(getCar(id).physics), 0).filter(
+        (i) => i.gearOnly,
+      );
+      expect(leaning).toHaveLength(1);
+      expect(Math.sign(leaning[0].z)).toBe(end);
+      expect(shownIn(leaning[0], 'gear')).toBe(true);
+      for (const shot of ['park', 'tyres', 'susp'] as const)
+        expect(shownIn(leaning[0], shot)).toBe(false);
     }
   });
 

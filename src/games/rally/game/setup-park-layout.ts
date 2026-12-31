@@ -19,6 +19,22 @@ export interface ParkItem {
   rotY: number;
   /** On the camera's side of the car: steps out of the way for the shots that look at the whole flank. */
   near?: boolean;
+  /** There only while the gearing is being changed. */
+  gearOnly?: boolean;
+}
+
+/** Whether `item` is in the picture while the camera is on `shot`. */
+export function shownIn(item: ParkItem, shot: SetupShot): boolean {
+  if (item.gearOnly) return shot === 'gear';
+  return !item.near || shot === 'park' || shot === 'tyres';
+}
+
+/**
+ * Whether `item` goes round with the camera when the player turns the car: the park stays behind the car, only the
+ * mechanics stay at it.
+ */
+export function turnsWithView(item: ParkItem): boolean {
+  return item.asset !== 'mechanic';
 }
 
 export interface CarSize {
@@ -30,6 +46,8 @@ export interface CarSize {
   /** Half the front track (m): where the wheel is from the centre line. */
   halfTrack: number;
   wheelRadius: number;
+  /** Rear / mid engined (the weight sits towards the back): the gearbox is worked on over the tail, not the nose. */
+  rearGearbox: boolean;
 }
 
 export function carSize(p: CarPhysicsDef): CarSize {
@@ -40,6 +58,8 @@ export function carSize(p: CarPhysicsDef): CarSize {
     rearZ: p.rear.z,
     halfTrack: p.front.track / 2,
     wheelRadius: p.wheelRadius,
+    // (`z` is from the centre of mass: nearer the rear axle = the mass is at the back)
+    rearGearbox: p.front.z > -p.rear.z,
   };
 }
 
@@ -90,16 +110,20 @@ export function parkLayout(car: CarSize, team: number): ParkItem[] {
     tx: number,
     tz: number,
   ) => put(asset, variant, x, z, face(x, z, tx, tz));
-  // Mechanics at the car (variant = team + pose: 0 crouched, 1 bent over, 2 kneeling). The one at the near front
-  // wheel stands behind it, so the camera on that wheel sees past them.
-  const crouch = team;
+  // Mechanics at the car (variant = team + pose: 1 bent over, 2 down on one knee, 3 the same leaning in low). The one at the near front wheel
+  // kneels behind it, so the camera on that wheel sees past them.
   const bend = team + TEAM_COUNT;
   const kneel = team + 2 * TEAM_COUNT;
-  at('mechanic', crouch, W + REACH, fz - 0.78, hub, fz);
+  const kneelLow = team + 3 * TEAM_COUNT;
+  at('mechanic', kneel, W + REACH, fz - 0.7, hub, fz);
   items[items.length - 1].near = true;
-  at('mechanic', kneel, -(W + REACH), fz, -hub, fz);
-  at('mechanic', bend, -0.35, L + 0.36, -0.35, 0);
+  at('mechanic', kneelLow, -(W + REACH), fz, -hub, fz);
   at('mechanic', kneel, -(W + REACH), rz, -hub, rz);
+  // For the gearing, one leans in over the end the gearbox is at.
+  const end = car.rearGearbox ? -1 : 1;
+  const lean = car.rearGearbox ? 0.55 : 0.35;
+  at('mechanic', bend, lean, end * (L + 0.36), lean, 0);
+  items[items.length - 1].gearOnly = true;
   // The rest of the team: a tyre carried in, the engineer with the laptop, the manager, the two drivers.
   at('crew', team, W + 0.75, rz - 1.0, hub, fz);
   items[items.length - 1].near = true;
@@ -112,7 +136,7 @@ export function parkLayout(car: CarSize, team: number): ParkItem[] {
   put('tyre_stack', 1, -(W + 1.1), rz - 0.75);
   put('tyre_stack', 2, W + 0.95, rz - 1.9);
   items[items.length - 1].near = true;
-  put('trolley_jack', 0, 0.45, L + 0.95, 2.4);
+  put('trolley_jack', 0, -0.9, L + 0.95, 2.4);
   put('tool_chest', 3, -(W + 1.95), fz + 0.1, q);
   put('jerrycan', 0, -(W + 2.0), -0.9, 0.2);
   put('jerrycan', 1, -(W + 2.05), -1.25, -0.3);
@@ -140,7 +164,16 @@ export function parkLayout(car: CarSize, team: number): ParkItem[] {
   // Guests and a photographer at the edge.
   put('visitor', 5, -2.0, -8.2, 0.3);
   put('visitor', 14, -1.0, -8.4, -0.6);
-  at('photographer', 1, 3.2, -6.5, 0, 0);
+  at('photographer', 0, 1.4, -7.8, 0, 0);
+  // Out of reach of the car's corners, which pass here when the player turns it.
+  const clear = Math.hypot(L, W) + 0.35;
+  for (const it of items) {
+    const r = Math.hypot(it.x, it.z);
+    if (turnsWithView(it) && r < clear) {
+      it.x *= clear / r;
+      it.z *= clear / r;
+    }
+  }
   return items;
 }
 
@@ -167,7 +200,7 @@ const pose = (
 });
 
 export function setupShot(shot: SetupShot, car: CarSize): ShotPose {
-  const { frontZ: fz, rearZ: rz, halfTrack: t, wheelRadius: r } = car;
+  const { frontZ: fz, halfTrack: t, wheelRadius: r } = car;
   switch (shot) {
     case 'tyres':
       // Close on the near front wheel.
@@ -181,8 +214,11 @@ export function setupShot(shot: SetupShot, car: CarSize): ShotPose {
       // Low and nearly side on: the ride height against the wheels.
       return pose([0.2, 0.6, 0], [6.4, 1.9], 0.72, 31);
     case 'gear':
-      // Rear three-quarter.
-      return pose([0.2, 0.6, rz * 0.5], [4.7, -4.2], 1.35, 32);
+      // The end the gearbox is at, and the mechanic leaning in over it. The tail comes out on the right of the
+      // picture, where the card is: more from behind, and on the tail itself, to keep the mechanic clear of it.
+      return car.rearGearbox
+        ? pose([0.2, 0.9, -car.halfLength * 0.9], [4.2, -5.2], 2.0, 32)
+        : pose([0.1, 0.65, car.halfLength * 0.45], [5.8, 3.4], 1.85, 32);
     default:
       return pose([-0.5, 0.55, -0.4], [7.2, 6.2], 1.75, 33);
   }

@@ -12,6 +12,7 @@ import {
   Vector3,
 } from 'three';
 import { jackStand, loadSimready } from '../assets/builders/simready';
+import { getAssetMeta } from '../assets/catalog';
 import { getAsset, hasAsset, requestAsset } from '../assets/library';
 import { canRequestPerson } from '../assets/people-pool';
 import { createServiceMat } from './service-mat';
@@ -20,10 +21,15 @@ import {
   type CarSize,
   type ParkItem,
   type SetupShot,
+  shownIn,
+  turnsWithView,
 } from './setup-park-layout';
 
 const Y = new Vector3(0, 1, 0);
 const ONE = new Vector3(1, 1, 1);
+/** Further from the car than this (m), the park is background. */
+const FAR = 7.5;
+const isFar = (it: ParkItem): boolean => Math.hypot(it.x, it.z) > FAR;
 
 export class SetupPark {
   readonly group = new Group();
@@ -35,8 +41,11 @@ export class SetupPark {
   private standGeometries: BufferGeometry[] = [];
   private standTop = 1;
   private instanced: InstancedMesh[] = [];
-  /** The crew and kit on the camera's side of the car (`setShot`). */
-  private near = new Group();
+  /** The park round the car's mechanics: behind the car from the camera, however the car is turned (`setSpin`). */
+  private around = new Group();
+  /** One group per kind of item that comes and goes with the shot (`setShot`), by `ParkItem` flags. */
+  private groups = new Map<string, { group: Group; like: ParkItem }>();
+  private shot: SetupShot = 'park';
   private disposed = false;
 
   /** Where the stands go: under the sills, inboard of each wheel and towards the middle of the car. */
@@ -45,7 +54,7 @@ export class SetupPark {
   /** `full`: with the crew, kit and trucks; else only the mat and the stands. */
   constructor(car: CarSize, team: number, full: boolean, anisotropy: number) {
     this.mat = createServiceMat(car, anisotropy);
-    this.group.add(this.mat, this.near);
+    this.group.add(this.mat, this.around);
     const x = car.halfTrack - 0.2;
     this.standSpots = [car.frontZ - 0.55, car.rearZ + 0.55].flatMap(
       (z): [number, number][] => [
@@ -64,7 +73,13 @@ export class SetupPark {
     this.buildStands();
     const groups = new Map<string, ParkItem[]>();
     for (const it of items) {
-      const key = `${it.asset}:${it.variant}:${!!it.near}`;
+      const key = [
+        it.asset,
+        it.variant,
+        it.near,
+        it.gearOnly,
+        isFar(it),
+      ].join();
       const g = groups.get(key);
       if (g) g.push(it);
       else groups.set(key, [it]);
@@ -76,17 +91,21 @@ export class SetupPark {
         Number(canRequestPerson(b[0].asset)),
     );
     for (const list of order) {
-      const { asset, variant, near } = list[0];
+      const { asset, variant } = list[0];
+      // Out in the blur and past the sun map: a level down, and no shadow.
+      const far = isFar(list[0]);
+      const lod = far ? Math.min(1, getAssetMeta(asset).lods.length - 1) : 0;
+      const into = this.groupOf(list[0]);
       // People build in their worker where there is one: a dozen of them would stall the menu for a second.
       await new Promise<void>((done) => {
         if (
-          hasAsset(asset, variant, 0) ||
-          !requestAsset(asset, variant, 0, done)
+          hasAsset(asset, variant, lod) ||
+          !requestAsset(asset, variant, lod, done)
         )
           done();
       });
       if (this.disposed) return;
-      for (const part of getAsset(asset, variant, 0).parts) {
+      for (const part of getAsset(asset, variant, lod).parts) {
         const mesh = new InstancedMesh(
           part.geometry,
           part.material,
@@ -105,12 +124,25 @@ export class SetupPark {
           ),
         );
         mesh.computeBoundingSphere();
-        mesh.castShadow = true;
+        mesh.castShadow = !far;
         mesh.receiveShadow = true;
         this.instanced.push(mesh);
-        (near ? this.near : this.group).add(mesh);
+        into.add(mesh);
       }
     }
+  }
+
+  private groupOf(it: ParkItem): Group {
+    const turns = turnsWithView(it);
+    const key = [turns, it.near, it.gearOnly].join();
+    let g = this.groups.get(key);
+    if (!g) {
+      g = { group: new Group(), like: it };
+      g.group.visible = shownIn(it, this.shot);
+      (turns ? this.around : this.group).add(g.group);
+      this.groups.set(key, g);
+    }
+    return g.group;
   }
 
   private buildStands(): void {
@@ -137,9 +169,16 @@ export class SetupPark {
     }
   }
 
-  /** Clear the camera's side of the car for the shots along its flank. */
+  /** Who is in the picture for `shot` (`shownIn`). */
   setShot(shot: SetupShot): void {
-    this.near.visible = shot === 'park' || shot === 'tyres';
+    this.shot = shot;
+    for (const { group, like } of this.groups.values())
+      group.visible = shownIn(like, shot);
+  }
+
+  /** The camera has gone `yaw` (rad) round from the shot's own view: the park goes with it. */
+  setSpin(yaw: number): void {
+    this.around.rotation.y = yaw;
   }
 
   /** Stand `i` (`standSpots`) stands `heights[i]` m tall (0 = put away: the car is on its wheels). */

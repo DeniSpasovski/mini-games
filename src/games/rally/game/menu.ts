@@ -484,6 +484,8 @@ class MainMenu {
     (a) => this.nav(a),
     undefined,
     () => this.toggleExtra(),
+    // Right stick: turn the car (rad/s at full tilt).
+    (tilt) => this.showroom.turn(tilt * 2.6),
   );
   /** Y has moved the controller to the screen's extra controls (`extra`); `held` = the one to keep over a rebuild. */
   private inExtra = false;
@@ -854,7 +856,7 @@ class MainMenu {
         ${portal ? `<a class="menu-btn" href="${portal}">‹ All games</a>` : ''}
       </div>
       ${stepPips(0, 'Stage · Car · Go')}
-      <div class="menu-foot">↑↓ select · Enter confirm · Esc back<br>Gamepad: D-pad select · A confirm · B back · Y side panel</div>`;
+      <div class="menu-foot">↑↓ select · Enter confirm · Esc back<br>Gamepad: D-pad select · A confirm · B back · Y side panel<br>Drag or right stick: turn the car</div>`;
     this.panel
       .querySelector('[data-a="start"]')!
       .addEventListener('click', () => this.show('map'));
