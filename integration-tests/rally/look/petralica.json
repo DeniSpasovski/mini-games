@@ -10,15 +10,16 @@
     "mudTracks": "45 meshes 23764 tris eeac381708bedaae",
     "net": "1218 meshes 882799 tris d8dae06f94b9c16c",
     "paths": "45 meshes 2326 tris 7b389dddc1116fb7",
+    "petralica brook crossing": "2 meshes 176940 tris 66dd6d47e74a6af1",
     "petralica valley": "45 meshes 112750 tris 5a41e489eb966669",
     "properties": "2 meshes 7188 tris 5971bac85cbf62ae",
-    "stage-signs": "11 meshes 25400 tris 8cd9e38c2e4e0785",
+    "stage-signs": "11 meshes 25656 tris 775377ec384d68c6",
     "stage:wear": "5 meshes 2214 tris 2c36ae1bd4f77bd8",
     "surfaceFade": "1 meshes 648 tris df0a5b41d7b472c5",
     "turnTracks": "22 meshes 48867 tris a0a94da27148ddae",
-    "water": "6 meshes 23512 tris 1e8eec269ced13b6"
+    "water": "6 meshes 48964 tris c8c350e5dd589e18"
   },
   "ground": "d23dfd26a0bb499d",
-  "tiles": "d4d1fb656c6becd3",
-  "scatter": "9b83c5fa178c9fa6"
+  "tiles": "0c98c2475084ad87",
+  "scatter": "c0605cdbc10f64d5"
 }

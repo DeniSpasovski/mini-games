@@ -1,6 +1,7 @@
 import { BufferAttribute, Color, Mesh, MeshStandardMaterial } from 'three';
 import { Noise2D, smoothstep } from '../../../../../shared/noise';
 import { getTexture } from '../../../engine/textures';
+import { named } from '../../../world/named-materials';
 import type { World } from '../../../world/world';
 import { lotAsphalt } from '../../vodno/landmarks/gap-asphalt';
 import { TILE } from '../../vodno/landmarks/start-lot';
@@ -15,6 +16,20 @@ const OLD = new Color().setRGB(0.92, 0.85, 0.74);
 const STAIN = new Color().setRGB(0.5, 0.44, 0.36);
 const big = new Noise2D(0x81);
 const fine = new Noise2D(0x82);
+
+const material = named('old concrete', () => {
+  const m = new MeshStandardMaterial({
+    map: getTexture('sidewalk'),
+    vertexColors: true,
+    roughness: 0.95,
+    // (under the street's edge, over the land, as the asphalt of the lots)
+    polygonOffset: true,
+    polygonOffsetFactor: -0.5,
+    polygonOffsetUnits: -1,
+  });
+  m.defines = { ...m.defines, RALLY_GROUND: 1 };
+  return m;
+});
 
 export function concrete(
   name: string,
@@ -39,17 +54,7 @@ export function concrete(
     ).toArray(colors, i * 3);
   }
   geometry.setAttribute('color', new BufferAttribute(colors, 3));
-  const material = new MeshStandardMaterial({
-    map: getTexture('sidewalk'),
-    vertexColors: true,
-    roughness: 0.95,
-    // (under the street's edge, over the land, as the asphalt of the lots)
-    polygonOffset: true,
-    polygonOffsetFactor: -0.5,
-    polygonOffsetUnits: -1,
-  });
-  material.defines = { ...material.defines, RALLY_GROUND: 1 };
-  const mesh = new Mesh(geometry, material);
+  const mesh = new Mesh(geometry, material());
   mesh.name = name;
   mesh.receiveShadow = true;
   mesh.matrixAutoUpdate = false;
