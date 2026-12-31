@@ -21,7 +21,8 @@
  * kept in `--out`: `--fresh` once main, or another checkout served at `--base`, has moved.
  *
  * Options: `--base <url>` (default http://localhost:3000), `--out <dir>` (default `.verify/`, git-ignored),
- * `--quality high|medium|low`, `--renderer webgpu|webgl` (default webgpu, what players get), `--size 1536x864` (640x360 is
+ * `--quality high|medium|low`, `--renderer webgpu|webgl` (default webgpu, what players get), `--draft` (WebGL: about half
+ * the wait after an edit, for where things stand; grass and shade differ, so not the picture to send), `--size 1536x864` (640x360 is
  * the quick look), `--fresh` (load again, main's pictures too). Exit code 1 when the changed side logged a console error.
  * Output: `<out>/after/<spot>.jpg`, `<out>/before/<spot>.jpg`, `<out>/compare-<spot>.jpg`, `<out>/summary.md`.
  * The pictures and the sheet are for the PR thread, not for the repo. Pictures come from `scripts/rally/screenshots.mjs`
@@ -93,6 +94,7 @@ const outDir = path.resolve(opt('out', '.verify'));
 const passed = ['quality', 'renderer', 'size'].flatMap((k) =>
   opt(k) ? [`--${k}`, opt(k)] : [],
 );
+if (args.includes('--draft')) passed.push('--draft');
 const fresh = args.includes('--fresh');
 mkdirSync(outDir, { recursive: true });
 /** The spots of a run as screenshots.mjs takes them; `file` = the picture's name under --out. */

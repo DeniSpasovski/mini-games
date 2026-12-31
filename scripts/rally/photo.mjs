@@ -9,7 +9,7 @@
  *
  * The list and copies of the photos go in `sources/maps/<map>/` (git-ignored: reference pictures are never committed);
  * `--list <file>` keeps them elsewhere. `add` takes `--name` and `--height` (camera above the ground, 2.2 m). `show` takes
- * `--base`, `--out` (default `.verify/photo`), `--quality`, `--renderer`, `--season`, `--fresh`, and writes
+ * `--base`, `--out` (default `.verify/photo`), `--quality`, `--renderer`, `--draft`, `--season`, `--fresh`, and writes
  * `<out>/sheet-<n>.jpg` (+ `.pins.json`: `map.mjs pin` names what is under a pin on the game's half).
  */
 import { spawnSync } from 'node:child_process';
@@ -167,7 +167,7 @@ if (command === 'add') {
         ...['--manifest', manifest, '--out', out, '--size', size],
         ...['--base', opt('base', 'http://localhost:3000')],
         ...passed(['quality', 'renderer']),
-        ...(args.includes('--fresh') ? ['--fresh'] : []),
+        ...args.filter((a) => a === '--fresh' || a === '--draft'),
       ],
       { stdio: 'inherit' },
     );

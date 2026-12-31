@@ -7,7 +7,7 @@
  *   node scripts/rally/tour.mjs --stage petralica --along 130,170     only these spots
  *
  * Options: `--base <url>` (default http://localhost:3000), `--out <dir>` (default `.verify/tour`), `--size 768x432`,
- * `--season`, `--quality`, `--renderer`, `--fresh`. Writes `<out>/sheet-<n>.jpg` (+ `.pins.json`: `map.mjs pin` names what
+ * `--season`, `--quality`, `--renderer`, `--draft` (WebGL: quicker, grass and shade differ), `--fresh`. Writes `<out>/sheet-<n>.jpg` (+ `.pins.json`: `map.mjs pin` names what
  * is under a pin on a sheet) and `<out>/cost.md`. Pictures come from screenshots.mjs; a stage loads once (browser.mjs).
  */
 import { spawnSync } from 'node:child_process';
@@ -81,7 +81,7 @@ run(
     ...['--base', opt('base', 'http://localhost:3000')],
     ...['--size', opt('size', '768x432')],
     ...passed(['quality', 'renderer']),
-    ...(args.includes('--fresh') ? ['--fresh'] : []),
+    ...args.filter((a) => a === '--fresh' || a === '--draft'),
   ],
   { stdio: 'inherit' },
 );

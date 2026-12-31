@@ -34,7 +34,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, openBrowser, stagePage, stageView } from './browser.mjs';
+import {
+  chromium,
+  openBrowser,
+  remember,
+  stagePage,
+  stageView,
+} from './browser.mjs';
 import { GPU_ARGS, readableCanvas } from './webgpu-canvas.mjs';
 
 const root = path.resolve(
@@ -50,7 +56,8 @@ const base = opt('base', 'http://localhost:3000').replace(/\/$/, '');
 const outDir = opt('out');
 const quality = opt('quality', 'high');
 // (what players get)
-const renderer = opt('renderer', 'webgpu');
+// (`--draft`: the old WebGL renderer, about half the wait after an edit; things stand the same, grass and shade do not)
+const renderer = args.includes('--draft') ? 'webgl' : opt('renderer', 'webgpu');
 // Seconds of real time the car viewer gets before a car's pictures (a stage loads what a view needs at once).
 const settleSeconds = Number(opt('settle', '60'));
 const only = opt('only')?.split(',');
@@ -229,6 +236,7 @@ async function playGroup(group) {
     });
     if (data.small) save(e.file.replace('.jpg', '-640.jpg'), data.small);
   }
+  await remember(page); // (what the views loaded)
 }
 
 /** The menu's stage screen (the first stage highlighted), 1280x720. */
