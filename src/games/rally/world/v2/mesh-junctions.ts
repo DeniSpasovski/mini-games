@@ -36,6 +36,7 @@ import {
   type TrackPoint,
 } from './junction-tracks';
 import { junctionOf, SURFACINGS } from './props';
+import type { WornEdges } from './worn-edges';
 
 // --- junctions ---------------------------------------------------------------------------------------------------------
 
@@ -446,6 +447,38 @@ export function plazaSurface(
   plazaPaint(field, pl, tiles);
 }
 
+/** The ground may bend this much under a long edge of a draped pad (m); the paving lies 3 cm over it. */
+const PAD_BEND = 0.01;
+
+/**
+ * Which edges of a pad draped on the ground stay as short as the ways' columns (`triangulate`'s `needs`): on its outline
+ * (it meets the ways in the same points), in a worn edge's band, and where the ground bends under them. The flat middle
+ * takes edges twice as long.
+ */
+function drapedPad(
+  field: NetField,
+  j: Junction,
+  poly: number[],
+  worn: WornEdges | undefined,
+): (a: [number, number], b: [number, number]) => boolean {
+  const height = ([x, z]: [number, number]) => field.junctionHeight(j, x, z);
+  return (a, b) => {
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 2 * TRACK_CELL) return true;
+    const at = (f: number): [number, number] => [
+      a[0] + (b[0] - a[0]) * f,
+      a[1] + (b[1] - a[1]) * f,
+    ];
+    const mid = at(0.5);
+    if (polygonDistance(poly, mid[0], mid[1]) < 0.01) return true;
+    if (worn && [a, mid, b].some(([x, z]) => worn.band(j, x, z))) return true;
+    const from = height(a);
+    const rise = height(b) - from;
+    return [0.25, 0.5, 0.75].some(
+      (f) => Math.abs(height(at(f)) - from - rise * f) > PAD_BEND,
+    );
+  };
+}
+
 export function triangulate(
   poly: number[],
   max: number,
@@ -479,6 +512,15 @@ export function triangulate(
   // opens there on a curved surface)
   const len = (p: number, q: number) =>
     Math.hypot(pts[p][0] - pts[q][0], pts[p][1] - pts[q][1]);
+  // (asked once an edge: both its triangles see it, round after round)
+  const asked = new Map<string, boolean>();
+  const must = (p: number, q: number) => {
+    if (!needs) return true;
+    const k = p < q ? `${p},${q}` : `${q},${p}`;
+    let v = asked.get(k);
+    if (v === undefined) asked.set(k, (v = needs(pts[p], pts[q])));
+    return v;
+  };
   let tris = faces.map((f) => [...f]);
   for (let round = 0; round < 5; round++) {
     let split = false;
@@ -486,7 +528,7 @@ export function triangulate(
     for (const t of tris) {
       const long = t.map((p, k) => {
         const q = t[(k + 1) % 3];
-        return len(p, q) > max && (!needs || needs(pts[p], pts[q]));
+        return len(p, q) > max && must(p, q);
       });
       const n = long.filter(Boolean).length;
       if (!n) {
@@ -679,6 +721,10 @@ export function junctionSurface(
     const { pts, tris } = triangulate(
       poly,
       field.net.drape || worn ? TRACK_CELL : along ? TRACK_CELL_FREE : 2.5,
+      [],
+      field.net.drape && !top && !down && rise === 0
+        ? drapedPad(field, j, poly, worn)
+        : undefined,
     );
     const hs = pts.map(([x, z]) =>
       top ? top(x, z) - rise : field.junctionHeight(j, x, z),

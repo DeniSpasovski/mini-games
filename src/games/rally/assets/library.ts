@@ -37,6 +37,8 @@ import {
   houseWindows,
   houseStone,
 } from './builders/buildings';
+import { cabbageRow } from './builders/cabbages';
+import { clippedHedge } from './builders/hedges';
 import {
   packBirch,
   packBush,
@@ -100,6 +102,7 @@ import {
   streetCar,
   taxi,
 } from './builders/vehicles';
+import { oldTractor } from './builders/old-tractor-model';
 import {
   antennaMast,
   gondolaPylon,
@@ -115,7 +118,7 @@ import {
   startLights,
 } from './builders/roadside';
 import { motorwaySignMk } from './builders/motorway-signs';
-import { yardFence } from './builders/yard-fences';
+import { fenceCorner, yardFence } from './builders/yard-fences';
 import {
   carTrailer,
   controlBoard,
@@ -245,6 +248,7 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   jersey_barrier: jerseyBarrier,
   guard_rail: guardRail,
   yard_fence: yardFence,
+  fence_corner: fenceCorner,
   crash_cushion: crashCushion,
   sand_barrel: sandBarrel,
   sand_spill: sandSpill,
@@ -254,6 +258,7 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   police_car: policeCar,
   fire_truck: fireTruck,
   fire_truck_mk: fireTruckMk,
+  old_tractor: oldTractor,
   ambulance,
   ambulance_us: ambulanceUs,
   service_truck: serviceTruck,
@@ -327,6 +332,8 @@ export const BUILDERS: Record<string, AssetBuilder> = {
   pack_pine: packPine,
   pack_lilac: packLilac,
   pack_bush: packBush,
+  clipped_hedge: clippedHedge,
+  cabbage_row: cabbageRow,
   pack_oak: packOak,
   pack_fir: packFir,
   pack_birch: packBirch,

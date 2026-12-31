@@ -212,12 +212,12 @@ export function buildingInstance(
   // Houses: variant = style 0-2 render, 3 clay brick (+ 4 for two floors); rubble stone is its own asset (0 hip, 1 gable,
   // + 2 for two floors). Flat: 0/1 halls, 2/3 blocks (+ 4 for two floors).
   const two = b.floors >= 2 ? 4 : 0;
-  const base = (b.id * 7) % 4;
+  const base = b.walls ?? (b.id * 7) % 4;
   // Mountain villages: lime-plastered rubble stone, more of it the higher up the hill (the old houses): about a
   // quarter at the bottom, nine in ten from 75 m above it.
   const roll = ((b.id * 2654435761) >>> 0) / 4294967296;
   const stoneShare = Math.min(0.9, Math.max(0.25, 0.25 + lo * 0.0087));
-  const rubble = house && stone && roll < stoneShare;
+  const rubble = house && stone && b.stone !== false && roll < stoneShare;
   const style = house
     ? rubble
       ? b.id % 2

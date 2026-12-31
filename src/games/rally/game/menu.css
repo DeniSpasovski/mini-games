@@ -529,6 +529,7 @@ html.touch .menu-btn.big kbd {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  scroll-margin-top: 8px;
 }
 .menu-car small {
   display: block;
@@ -975,6 +976,24 @@ html.touch .menu-btn.big kbd {
 [data-input='pad'] .menu-root .setup-arrow:focus::before {
   border-left-color: var(--ui-accent);
   box-shadow: 0 0 0 2px var(--ui-text);
+}
+
+/* With a controller: a Y badge where Y leads (menu.ts `extra`). */
+[data-input='pad'] .menu-side-card > .menu-card-min::before,
+[data-input='pad'] .menu-times-card:has(button) h2::after,
+[data-input='pad']
+  .menu-panel[data-screen='setup']
+  .menu-buttons
+  .menu-btn:first-child::after {
+  content: 'Y';
+  display: inline-block;
+  min-width: 18px;
+  margin: 0 8px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font: normal 700 11px/18px var(--ui-font-display);
+  text-align: center;
+  vertical-align: middle;
 }
 
 .gear-view svg {

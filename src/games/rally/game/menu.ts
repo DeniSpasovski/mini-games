@@ -87,6 +87,7 @@ import {
 } from './pad-steering';
 import {
   activateFocused,
+  focusables,
   GamepadMenuNav,
   watchMenuTick,
   moveFocus,
@@ -202,6 +203,11 @@ const NPC_CARS: SourceLink[] = [
     label: 'Fire Truck (amongus, Sketchfab)',
     url: 'https://sketchfab.com/3d-models/fire-truck-4a0d8c5bfca643d2aaa9b113ff752c26',
     note: 'fire truck of the USA map - CC BY 4.0',
+  },
+  {
+    label: 'Old tractor - Ferguson TE20 (Fredrik Johansen, Sketchfab)',
+    url: 'https://sketchfab.com/3d-models/old-tractor-ferguson-te20-604cb70b362846ba8a3e835bff65ae7b',
+    note: 'old tractor in the villages, simplified and painted red - CC BY 4.0',
   },
   {
     label: 'Low Poly Truck (FS 3D Studio, Sketchfab)',
@@ -497,7 +503,14 @@ class MainMenu {
   private setupRow = 0;
   private music: MenuMusic;
   private onKey = (e: KeyboardEvent) => this.key(e);
-  private pad = new GamepadMenuNav((a) => this.nav(a));
+  private pad = new GamepadMenuNav(
+    (a) => this.nav(a),
+    undefined,
+    () => this.toggleExtra(),
+  );
+  /** Y has moved the controller to the screen's extra controls (`extra`); `held` = the one to keep over a rebuild. */
+  private inExtra = false;
+  private held: { key: string; nth: number } | null = null;
   private tick = new MenuTick(760, 'triangle', () => this.settings.volume);
 
   constructor(
@@ -543,6 +556,7 @@ class MainMenu {
     // The start screen car already wears the tyres + suspension it gets by default on the last picked stage.
     this.showSetupCar();
     window.addEventListener('keydown', this.onKey);
+    this.root.addEventListener('pointerdown', () => (this.inExtra = false));
     // Console handle: __rallyMenu.showroom
     (window as unknown as { __rallyMenu: MainMenu }).__rallyMenu = this;
     watchMenuTick(this.root, () => this.tick.play());
@@ -667,11 +681,14 @@ class MainMenu {
   }
 
   private show(screen: Screen): void {
-    // Re-rendering the setup / stage screen after a pick keeps its scroll position (rows / cards scroll on small screens).
+    // Re-rendering a list / setup screen after a pick keeps its scroll position.
+    const entering = this.screen !== screen;
     const keepScroll =
-      (screen === 'setup' || screen === 'map') && this.screen === screen
+      !entering && ['setup', 'map', 'car', 'times'].includes(screen)
         ? this.panel.scrollTop
         : 0;
+    this.held = !entering && this.inExtra ? this.holdExtra() : null;
+    if (entering) this.inExtra = false;
     this.screen = screen;
     this.panel.dataset.screen = screen;
     this.root.dataset.screen = screen;
@@ -727,26 +744,119 @@ class MainMenu {
           if (loadDisplayMode() === 'auto') saveDisplayMode('hdr');
         }
       });
-    // Options start on the first setting, setup on its active row, every other screen on its primary button.
-    this.panel
-      .querySelector<HTMLElement>(
-        screen === 'options'
-          ? OPTIONS_FOCUS
-          : screen === 'setup'
-            ? '.setup-tune.active .setup-tune-main'
-            : '[data-primary]',
-      )
-      ?.focus({ preventScroll: true });
+    this.focusDefault();
     this.panel.scrollTop = keepScroll;
+    this.focusExtra();
+    // Coming back to a list: the remembered car / stage may be below the fold.
+    if (screen === 'car' && entering) this.reveal('.menu-car.selected');
+    if (screen === 'times' && entering) this.reveal('.menu-card.selected');
     // Select stage: the picked stage (and, on phones, its description under it) stays in view.
     if (screen === 'map') {
-      this.panel
-        .querySelector('.menu-card.selected')
-        ?.scrollIntoView({ block: 'nearest' });
+      this.reveal('.menu-card.selected');
       this.panel
         .querySelector('.menu-cards .menu-specs')
         ?.scrollIntoView({ block: 'nearest' });
     }
+  }
+
+  /** Options start on the first setting, setup on its active row, every other screen on its primary button. */
+  private focusDefault(): void {
+    this.panel
+      .querySelector<HTMLElement>(
+        this.screen === 'options'
+          ? OPTIONS_FOCUS
+          : this.screen === 'setup'
+            ? '.setup-tune.active .setup-tune-main'
+            : '[data-primary]',
+      )
+      ?.focus({ preventScroll: true });
+  }
+
+  /** The controls the d-pad doesn't walk: the card beside the list, on Setup the button row. Y goes there and back. */
+  private extra(): HTMLElement | null {
+    if (this.screen === 'map' || this.screen === 'car')
+      return this.root.querySelector('.menu-side-card');
+    if (this.screen === 'times')
+      return this.root.querySelector('.menu-times-card');
+    if (this.screen === 'setup')
+      return this.panel.querySelector('.menu-buttons');
+    return null;
+  }
+
+  private toggleExtra(): void {
+    const box = this.extra();
+    if (!box) return;
+    if (this.inExtra && box.contains(document.activeElement)) {
+      this.tick.play();
+      return this.leaveExtra();
+    }
+    if (box.classList.contains('min'))
+      box.querySelector<HTMLElement>('.menu-card-min')?.click();
+    const first = this.firstExtra(box);
+    if (!first) return;
+    this.tick.play();
+    this.inExtra = true;
+    first.focus();
+  }
+
+  /** Setup car on the car card, Start stage in the setup buttons, a replay on Stage times, else the first control. */
+  private firstExtra(box: HTMLElement): HTMLElement | undefined {
+    const items = focusables(box).filter(
+      (el) => !el.classList.contains('menu-card-min'),
+    );
+    return (
+      items.find((el) =>
+        el.matches('[data-a="setup"], [data-primary], .menu-replay'),
+      ) ?? items[0]
+    );
+  }
+
+  private leaveExtra(): void {
+    this.inExtra = false;
+    this.focusDefault();
+  }
+
+  /** The focused control of the side card, by what it is (a rebuild may add or drop controls before it). */
+  private holdExtra(): { key: string; nth: number } | null {
+    const box = this.extra();
+    const el = document.activeElement;
+    if (!(el instanceof HTMLElement) || !box?.contains(el)) return null;
+    const key = controlKey(el);
+    const same = focusables(box).filter((c) => controlKey(c) === key);
+    return { key, nth: Math.max(0, same.indexOf(el)) };
+  }
+
+  /** A pick rebuilt the screen: the controller stays on that control of the side card, else on its first one. */
+  private focusExtra(): void {
+    const box = this.extra();
+    if (!this.inExtra || !box || box.contains(document.activeElement)) return;
+    const same = this.held
+      ? focusables(box).filter((c) => controlKey(c) === this.held!.key)
+      : [];
+    const el =
+      same[Math.min(this.held?.nth ?? 0, same.length - 1)] ??
+      this.firstExtra(box);
+    el?.focus();
+  }
+
+  /** The controller inside the side card (`toggleExtra`). */
+  private extraNav(box: HTMLElement, a: NavAction): void {
+    if (a === 'back') return this.leaveExtra();
+    if (a === 'confirm') return activateFocused(box);
+    if (a === 'start') {
+      if (this.screen === 'setup') return this.start();
+      this.panel.querySelector<HTMLElement>('[data-primary]')?.click();
+      return;
+    }
+    this.tick.play();
+    moveFocus(box, a);
+  }
+
+  /** Scroll the picked row of a list into view; the first row brings the title above it back too. */
+  private reveal(selector: string): void {
+    const el = this.panel.querySelector(selector);
+    if (el && !el.previousElementSibling) this.panel.scrollTop = 0;
+    else el?.scrollIntoView({ block: 'nearest' });
   }
 
   private welcome(): void {
@@ -765,7 +875,7 @@ class MainMenu {
         ${portal ? `<a class="menu-btn" href="${portal}">‹ All games</a>` : ''}
       </div>
       ${stepPips(0, 'Stage · Car · Go')}
-      <div class="menu-foot">↑↓ select · Enter confirm · Esc back<br>Gamepad: D-pad select · A confirm · B back</div>`;
+      <div class="menu-foot">↑↓ select · Enter confirm · Esc back<br>Gamepad: D-pad select · A confirm · B back · Y side panel</div>`;
     this.panel
       .querySelector('[data-a="start"]')!
       .addEventListener('click', () => this.show('map'));
@@ -868,7 +978,7 @@ class MainMenu {
           : '<p class="menu-none">No time set yet - drive this stage!</p>'
       }</div>`;
     this.root.append(card);
-    void this.addReplays(card, m);
+    void this.addReplays(card, m).then(() => this.focusExtra());
     const list = this.stageList(this.timesMap, false, (i) => {
       this.timesMap = i;
       this.show('times');
@@ -1676,6 +1786,7 @@ class MainMenu {
   private selectCar(i: number): void {
     this.carIndex = (i + CARS.length) % CARS.length;
     this.show('car');
+    this.reveal('.menu-car.selected');
   }
 
   /** The car's own colour: the last one picked, else a start from the paint it wears. */
@@ -1753,6 +1864,8 @@ class MainMenu {
 
   /** Menu navigation shared by the keyboard and the gamepad. */
   private nav(a: NavAction): void {
+    const box = this.inExtra ? this.extra() : null;
+    if (box?.contains(document.activeElement)) return this.extraNav(box, a);
     const s = this.screen;
     if (a === 'back') {
       if (s === 'options' || s === 'about' || s === 'map' || s === 'times')
@@ -1800,10 +1913,14 @@ class MainMenu {
       this.timesMap =
         (this.timesMap + (up ? -1 : 1) + STAGES.length) % STAGES.length;
       this.show('times');
+      this.reveal('.menu-card.selected');
     } else if (s === 'map' && (a === 'left' || a === 'right')) {
       this.stepTime(a === 'left' ? -1 : 1);
     } else if (s === 'car' && (a === 'left' || a === 'right')) {
       this.stepLivery(a === 'left' ? -1 : 1);
+    } else if (s === 'setup' && a === 'start') {
+      // The focus is on a setting row here: Start would step it instead.
+      this.start();
     } else if (a === 'confirm' || a === 'start') {
       activateFocused(this.panel);
     } else {
@@ -2331,6 +2448,17 @@ export function buildLeaderboard(
 }
 
 // --- helpers ---------------------------------------------------------------------------
+
+/** What a side-card control is, for finding it again after a rebuild. */
+function controlKey(el: HTMLElement): string {
+  const label = el instanceof HTMLButtonElement ? el.textContent : '';
+  return [
+    el.tagName,
+    el.dataset.a,
+    el.className,
+    el.getAttribute('aria-label') ?? label,
+  ].join('|');
+}
 
 /** A labelled dropdown row of the stage description card (Season, Time of day). */
 function pickerRow(
