@@ -98,8 +98,21 @@ const CHANNEL_BANK = 2.5;
 const CHANNEL_BANK_OF: Record<string, number> = { brook: 0.6 };
 /** Kinds a road fills over (a culvert, the water passes beneath) instead of leaving the channel open under it. */
 const CULVERT_KINDS = new Set(['brook']);
+/** A brook's trickle (m): half its width, its depth in dry weather, how much deeper it runs in full rain. */
+export const BROOK = { half: 0.27, depth: 0.035, rain: 0.03 };
+/** Its bed follows the drawn ground this near the stage road's edge (m): the road's cut and fill change the land there. */
+const CROSSING_REACH = 14;
 /** Water surface sits this fraction of the channel depth below the banks. */
 const WATER_FREEBOARD = 0.5;
+/**
+ * A stretch of a brook over the stage road [from, to] (m along it) and its bed's height each metre: the ground, with the
+ * hollows on its way (the road's ditches) filled up with stones, so it always falls.
+ */
+export interface ChannelCrossing {
+  from: number;
+  to: number;
+  bed: Float32Array;
+}
 /** A drain ending in another channel drops to its bank line over this run (m). */
 const TRIBUTARY_RUN = 60;
 /** Channel bank line smoothing (m). */
@@ -2598,6 +2611,7 @@ export class TerrainGenerator {
   private waterBelowBank(ci: number): number {
     const dd = this.ditchDefs[ci];
     if (dd) return dd.depth - dd.water;
+    if (this.isBrook(ci)) return this.channelDepth(ci) - BROOK.depth;
     return (
       (CHANNEL_DEPTH[this.channels!.paths[ci].kind] ?? 1) * WATER_FREEBOARD
     );
@@ -2629,7 +2643,60 @@ export class TerrainGenerator {
 
   /** Water surface height of channel `ci` at `along` metres. */
   channelWaterLevel(ci: number, along: number): number {
+    for (const c of this.channelCrossings(ci))
+      if (along >= c.from && along <= c.to)
+        return profileAt(c.bed, c.to - c.from, along - c.from) + BROOK.depth;
     return this.channelBankHeight(ci, along) - this.waterBelowBank(ci);
+  }
+
+  private crossings: ChannelCrossing[][] = [];
+  /** Where channel `ci` (a brook) runs over the stage road. */
+  channelCrossings(ci: number): readonly ChannelCrossing[] {
+    const known = this.crossings[ci];
+    if (known) return known;
+    const out: ChannelCrossing[] = (this.crossings[ci] = []);
+    const net = this.channels!;
+    if (!CULVERT_KINDS.has(net.paths[ci].kind)) return out;
+    const L = Math.floor(net.lengths[ci]);
+    const down = this.channelBankHeight(ci, 0) >= this.channelBankHeight(ci, L);
+    const depth = this.channelDepth(ci);
+    const pt = { x: 0, z: 0 };
+    const rq = newRoadQuery();
+    const edgeAt = (a: number): number => {
+      net.pointAt(ci, a, pt);
+      return this.road.query(pt.x, pt.z, rq).found
+        ? rq.distance - rq.halfWidth
+        : Infinity;
+    };
+    let from = -1;
+    let crosses = false;
+    for (let a = 0; a <= L + 1; a++) {
+      const edge = a <= L ? edgeAt(a) : Infinity;
+      if (edge < CROSSING_REACH) {
+        if (from < 0) from = a;
+        crosses ||= edge < 0;
+        continue;
+      }
+      if (crosses && a - from > 1) {
+        const bed = new Float32Array(a - from);
+        let run = -Infinity;
+        // (up against the flow from its lower end: never below what lies further down)
+        for (let k = 0; k < bed.length; k++) {
+          const i = down ? bed.length - 1 - k : k;
+          const near = 1 - smoothstep(9, CROSSING_REACH, edgeAt(from + i));
+          const own = this.channelBankHeight(ci, from + i) - depth;
+          run = Math.max(
+            run + 0.002,
+            own + (this.height(pt.x, pt.z) - own) * near,
+          );
+          bed[i] = run;
+        }
+        out.push({ from, to: a - 1, bed });
+      }
+      from = -1;
+      crosses = false;
+    }
+    return out;
   }
 
   /**
@@ -2639,6 +2706,7 @@ export class TerrainGenerator {
   channelWaterHalfWidth(ci: number): number {
     const dd = this.ditchDefs[ci];
     if (dd) return ditchWaterHalfWidth(dd);
+    if (this.isBrook(ci)) return BROOK.half;
     return (this.channels!.paths[ci].width / 2 + this.bankOf(ci)) * 0.675;
   }
 
@@ -2653,7 +2721,25 @@ export class TerrainGenerator {
     const pq = this.channels.query(x, z, this.pq);
     if (!pq.found || pq.distance > this.channelWaterHalfWidth(pq.path))
       return NaN;
-    return this.channelWaterLevel(pq.path, pq.along);
+    // (`pq` is used again below)
+    const { path, along } = pq;
+    const level = this.channelWaterLevel(path, along);
+    // (over the road, and over the stones that fill its ditch: as deep as it is drawn)
+    return this.isBrook(path)
+      ? Math.min(level, this.height(x, z) + BROOK.depth)
+      : level;
+  }
+
+  private isBrook(ci: number): boolean {
+    return this.channels!.paths[ci].kind === 'brook';
+  }
+
+  /** Depth of a brook's trickle at (x, z) in the rain (`wet` 0..1), where it runs over the stage road; else undefined. */
+  brookInRain(x: number, z: number, wet: number): number | undefined {
+    const pq = this.channels?.query(x, z, this.pq);
+    if (!pq?.found || pq.distance > BROOK.half || !this.isBrook(pq.path))
+      return undefined;
+    return BROOK.depth + BROOK.rain * wet;
   }
 
   /** Water surface height at (x, z), or NaN if there is no open water there. */

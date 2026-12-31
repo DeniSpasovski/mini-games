@@ -8,6 +8,7 @@ import {
   type MeshStandardMaterial,
 } from 'three';
 import { Noise2D, smoothstep } from '../../../../../shared/noise';
+import { named } from '../../../world/named-materials';
 import type { World } from '../../../world/world';
 import { lotMaterial } from '../../ajvatovci/start-row/build/materials';
 import { lotAsphalt } from '../../vodno/landmarks/gap-asphalt';
@@ -80,7 +81,7 @@ function cover(big: Noise2D, fine: Noise2D, x: number, z: number): number {
   return Math.max(0, Math.min(0.9, Math.max(0.85 * soil, stain)));
 }
 
-function mask(): DataTexture {
+function mask(): Uint8Array<ArrayBuffer> {
   const [W, H] = SIZE;
   const [x0, z0, x1, z1] = BOX;
   const big = new Noise2D(0x51);
@@ -94,15 +95,24 @@ function mask(): DataTexture {
       const v = nearPolygon(area, x, z, 0.1) ? cover(big, fine, x, z) : 0;
       data.fill(Math.round(v * 255), (j * W + i) * 4, (j * W + i) * 4 + 4);
     }
-  const t = new DataTexture(data, W, H);
+  return data;
+}
+
+const material = named('lot dust', (cover: Uint8Array<ArrayBuffer>) => {
+  const m = (lotMaterial('gritTint') as MeshStandardMaterial).clone();
+  m.name = 'ginovci lot dust';
+  const t = new DataTexture(cover, ...(SIZE as [number, number]));
   t.channel = 1;
   t.magFilter = LinearFilter;
   t.minFilter = LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   t.anisotropy = 8;
   t.needsUpdate = true;
-  return t;
-}
+  m.alphaMap = t;
+  m.polygonOffsetFactor = -1;
+  m.polygonOffsetUnits = -2;
+  return m;
+});
 
 export function lotDirt(world: World, lift: number, land: Lift): Mesh {
   const mesh = lotAsphalt(
@@ -113,13 +123,7 @@ export function lotDirt(world: World, lift: number, land: Lift): Mesh {
     undefined,
     land,
   );
-  const base = lotMaterial('gritTint') as MeshStandardMaterial;
-  const material = base.clone();
-  material.name = 'ginovci lot dust';
-  material.alphaMap = mask();
-  material.polygonOffsetFactor = -1;
-  material.polygonOffsetUnits = -2;
-  mesh.material = material;
+  mesh.material = material(mask());
   const { position } = mesh.geometry.attributes;
   const n = position.count;
   const uv = new Float32Array(n * 2);

@@ -442,5 +442,6 @@ export const ginovciLandmark: Landmark = {
     return out;
   },
 
+  inWorker: true,
   build: buildGinovci,
 };

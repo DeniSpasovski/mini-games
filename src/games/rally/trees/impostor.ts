@@ -222,12 +222,13 @@ export function endBake(): void {
   own = null;
 }
 
-export function bakeImpostor(
+/** All of it is drawn before the first wait: another bake may start meanwhile. */
+export async function bakeImpostor(
   page: WebGLRenderer,
   parts: BakePart[],
   sphere: { cy: number; r: number },
   fine = false,
-): ImpostorPixels {
+): Promise<ImpostorPixels> {
   const renderer = isGpu(page) ? (own ??= new WebGLRenderer()) : page;
   const N = IMPOSTOR_FRAMES;
   const scale = fine ? FINE_SCALE : 1;
@@ -254,6 +255,7 @@ export function bakeImpostor(
   renderer.shadowMap.autoUpdate = false;
   renderer.autoClear = false;
   renderer.setClearColor(0x000000, 0);
+  const reads: Promise<unknown>[] = [];
   const out: Uint8Array[] = [];
   shared.uCenter.value.copy(center);
   shared.uR.value = R;
@@ -290,13 +292,20 @@ export function bakeImpostor(
       renderer.render(pick, cam);
     }
     const px = new Uint8Array(size * size * 4);
-    renderer.readRenderTargetPixels(small, 0, 0, size, size, px);
+    // (its own renderer goes on with the next; the page's is left as it was found)
+    if (renderer === page)
+      renderer.readRenderTargetPixels(small, 0, 0, size, size, px);
+    else
+      reads.push(
+        renderer.readRenderTargetPixelsAsync(small, 0, 0, size, size, px),
+      );
     out.push(px);
   }
   renderer.setRenderTarget(prevTarget);
   renderer.setClearColor(prevColor, prevAlpha);
   renderer.autoClear = prevAutoClear;
   renderer.shadowMap.autoUpdate = prevShadow;
+  await Promise.all(reads);
   rt.dispose();
   if (pick) {
     small.dispose();
