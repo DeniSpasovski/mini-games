@@ -481,6 +481,7 @@ export class World implements GroundProvider {
             ? this.gen.channelBankHeight(ci, along)
             : undefined,
         cropAt: (x, z) => this.gen.cropAt(x, z),
+        tilledAt: map.terrain.tilled && ((x, z) => this.gen.tilledAt(x, z)),
         fieldEdgeAt: (x, z) => this.gen.fieldEdgeAt(x, z),
         fieldAngle: map.landcover?.fields?.angle,
         stageId: map.id,
@@ -652,10 +653,11 @@ export class World implements GroundProvider {
             )))
       )
         continue;
-      // No crowd standing in a house (a crowd spot in a village).
+      // No crowd standing in a house or trampling a dug garden bed (a crowd spot in a village).
       if (
         PEOPLE_ASSETS.includes(inst.asset) &&
-        this.buildings.contains(inst.x, inst.z, 0.5)
+        (this.buildings.contains(inst.x, inst.z, 0.5) ||
+          this.gen.tilledAt(inst.x, inst.z))
       )
         continue;
       // No crowd standing on another carriageway / parkway lane beside the stage road.
@@ -698,6 +700,8 @@ export class World implements GroundProvider {
       const yards = map.network?.yards;
       if (yards) {
         const pq = newPathQuery();
+        const rq = newRoadQuery();
+        const clear = yards.clear;
         const paths = this.gen.paths;
         for (const inst of yardInstances(
           this.gen.net,
@@ -710,6 +714,9 @@ export class World implements GroundProvider {
             paths?.query(x, z, pq);
             return (
               (pq.found && pq.distance <= pq.halfWidth + r) ||
+              (clear !== undefined &&
+                this.road.query(x, z, rq).found &&
+                rq.distance < clear + r) ||
               this.landmarks.some((l) => l.occupies(x, z, r))
             );
           },

@@ -882,6 +882,7 @@ export const hotelLandmark = landmark({
     variant,
     // The car model faces +x: turned `turn` from the road's direction (three.js yaws the other way round).
     rotY: -(HOTEL.yaw + turn),
+    fit: true,
   })),
   build: buildHotelSite,
 });
@@ -901,6 +902,7 @@ export const startLotLandmark = landmark({
       variant,
       // The car model faces +x: turned `turn` from the site's x axis (three.js yaws the other way round).
       rotY: -turn,
+      fit: true,
     })),
     ...START_LOT_PLANTS.map((p) => ({ ...p, site: START_LOT })),
   ],
@@ -1420,6 +1422,7 @@ export const startLotsLandmark = landmark({
     variant,
     rotY,
     lift: LOTS_LIFT,
+    fit: true,
   })),
   meshes: (_, world) => [
     lotAsphalt('start lots asphalt', START_LOT_SLABS.lot, world, LOTS_LIFT),

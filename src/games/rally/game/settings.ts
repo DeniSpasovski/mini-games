@@ -49,6 +49,8 @@ export interface RallySettings {
   car: string;
   /** Picked livery number per car id (cars/shared/livery.ts; a car not listed wears its first). */
   liveries: Record<string, number>;
+  /** Phones: saved since render scale starts on Auto there. Before that a stored 100 % was just the old default. */
+  scaleAuto: boolean;
 }
 
 export const DEFAULT_SETTINGS: RallySettings = {
@@ -62,7 +64,7 @@ export const DEFAULT_SETTINGS: RallySettings = {
   padSteering: 'buildup',
   touchSteering: 'stick',
   objectDistance: 'normal',
-  renderScale: '100',
+  renderScale: onPhone() ? 'auto' : '100',
   // (a phone at its screen's 90-120 Hz gets hot, then slow)
   frameLimit: onPhone() ? '60' : 'off',
   bloom: 'off',
@@ -72,6 +74,7 @@ export const DEFAULT_SETTINGS: RallySettings = {
   map: '',
   car: '',
   liveries: {},
+  scaleAuto: true,
 };
 
 export type TouchSteering = 'stick' | 'buttons';
@@ -183,7 +186,10 @@ export function sanitizeSettings(raw: unknown): RallySettings {
     padSteering: oneOf(o.padSteering, PAD_STEER_MODES, d.padSteering),
     touchSteering: oneOf(o.touchSteering, TOUCH_STEERING, d.touchSteering),
     objectDistance: oneOf(o.objectDistance, DISTANCES, d.objectDistance),
-    renderScale: oneOf(o.renderScale, SCALES, d.renderScale),
+    renderScale:
+      onPhone() && !o.scaleAuto && o.renderScale === '100'
+        ? 'auto'
+        : oneOf(o.renderScale, SCALES, d.renderScale),
     frameLimit: oneOf(o.frameLimit, LIMITS, d.frameLimit),
     bloom: oneOf(o.bloom, BLOOMS, d.bloom),
     ambientOcclusion: bool(o.ambientOcclusion, d.ambientOcclusion),
@@ -192,6 +198,7 @@ export function sanitizeSettings(raw: unknown): RallySettings {
     map: typeof o.map === 'string' ? o.map : d.map,
     car: typeof o.car === 'string' ? o.car : d.car,
     liveries: sanitizeLiveries(o.liveries),
+    scaleAuto: true,
   };
 }
 

@@ -82,6 +82,7 @@ import {
   startStreets,
 } from './start-area';
 import { START_LOT_PAD, START_LOT_PAVING } from './landmarks/start-lot';
+import { START_LOTS_PADS } from './landmarks/start-lots';
 import { COURT_PADS } from './landmarks/start-courts';
 import {
   FINISH_CORNER_LAWN,
@@ -730,6 +731,8 @@ export const vodnoBase: MapDef = {
       GATE_PAD,
       HOTEL_PAD,
       BUILDING_PAD,
+      // (before the start lot, the courts and the hall: theirs hold where they meet)
+      ...START_LOTS_PADS,
       START_LOT_PAD,
       ...COURT_PADS,
       ...HUT_PADS,

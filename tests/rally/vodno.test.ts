@@ -6,9 +6,12 @@ import {
   START,
 } from '../../src/games/rally/maps/vodno/stages';
 import { Euler, type Mesh, Vector3 } from 'three';
+import { SURFACES } from '../../src/games/rally/physics/surfaces';
 import {
   carParksLandmark,
   trailLotLandmark,
+  startLotLandmark,
+  startLotsLandmark,
   VODNO_FLATS,
 } from '../../src/games/rally/maps/vodno/landmarks';
 import {
@@ -659,6 +662,35 @@ describe('vodno car park surroundings', () => {
           Math.abs(c.y + p.y - top),
           `car corner (${x}, ${z}) off the asphalt`,
         ).toBeLessThan(0.08);
+      }
+    }
+  });
+
+  test('the cars by the start stand with their wheels on the ground', () => {
+    const cars = [startLotLandmark, startLotsLandmark]
+      .flatMap((l) => l.instances(world.analytic))
+      .filter((c) => c.asset === 'street_car');
+    expect(cars.length).toBeGreaterThan(30);
+    const sample = {
+      height: 0,
+      normal: new Vector3(),
+      surface: SURFACES.grass,
+    };
+    for (const c of cars) {
+      const e = new Euler(c.tiltX, c.rotY, c.tiltZ, 'YXZ');
+      for (const [lx, lz] of [
+        [2, 0.8],
+        [2, -0.8],
+        [-2, 0.8],
+        [-2, -0.8],
+      ]) {
+        const p = new Vector3(lx, 0, lz).applyEuler(e);
+        const x = c.x + p.x;
+        const z = c.z + p.z;
+        const y = c.y + p.y;
+        // (a draped lot's asphalt lies 0.1 m over the ground the wheels read)
+        const gap = y - world.sampleGround(x, z, sample, y + 1.2).height;
+        expect(Math.abs(gap), `car corner (${x}, ${z})`).toBeLessThan(0.2);
       }
     }
   });

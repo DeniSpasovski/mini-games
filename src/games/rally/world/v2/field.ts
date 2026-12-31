@@ -388,6 +388,28 @@ class NearWays implements Iterable<[number, Projection]> {
   }
 }
 
+/** Numbers kept by their exact point: a point's slot holds the last one that fell on it. `size` = a power of two. */
+class PointMemo {
+  /** x, z, the number. */
+  readonly v: Float64Array;
+  constructor(private readonly size: number) {
+    this.v = new Float64Array(size * 3).fill(NaN);
+  }
+  slot(x: number, z: number): number {
+    return ((x * 73856.093 + z * 19349.663) & (this.size - 1)) * 3;
+  }
+  has(o: number, x: number, z: number): boolean {
+    return this.v[o] === x && this.v[o + 1] === z;
+  }
+  keep(o: number, x: number, z: number, h: number): number {
+    this.v[o] = x;
+    this.v[o + 1] = z;
+    return (this.v[o + 2] = h);
+  }
+}
+/** Points a `PointMemo` of the road mesh job keeps. */
+const MEMO = 1 << 13;
+
 /** One end of a junction's sidewalk corner: its kerb point, the way to its back, and the sidewalk's height over it (m). */
 interface CornerEnd {
   x: number;
@@ -767,11 +789,10 @@ export class NetField {
     // under it skipped or repeated ways, so the answer depended on whether this sample was asked before)
     const fbest = this.fbest;
     const best = this.best;
-    const fx = this.fx;
-    const fz = this.fz;
+    const { fx, fz, nx, nz } = this;
     this.fbest = new NearWays();
     this.best = new NearWays();
-    this.fx = NaN;
+    this.fx = this.nx = NaN;
     let at: boolean;
     try {
       at = this.besideAtGradeRaw(w, k, side);
@@ -780,6 +801,8 @@ export class NetField {
       this.best = best;
       this.fx = fx;
       this.fz = fz;
+      this.nx = nx;
+      this.nz = nz;
     }
     memo.set(k * 2 + side, at);
     return at;
@@ -1717,6 +1740,18 @@ export class NetField {
    * of the way's height: a 0.7 m step at the hotel lane, Vodno 448 m).
    */
   private mouthHeight(j: Junction, x: number, z: number): number {
+    // (the land round a mouth asks for the corners of its outline over and over)
+    const m = this.mouths;
+    const o = m.slot(x, z);
+    if (m.has(o, x, z) && this.mouthOf[o / 3] === j.index) return m.v[o + 2];
+    const h = this.mouthHeightNew(j, x, z);
+    this.mouthOf[o / 3] = j.index;
+    return m.keep(o, x, z, h);
+  }
+  private readonly mouths = new PointMemo(1 << 12);
+  private readonly mouthOf = new Int32Array(1 << 12);
+
+  private mouthHeightNew(j: Junction, x: number, z: number): number {
     const net = this.net;
     let st = net.stage;
     const m = j.mouth!;
@@ -1769,8 +1804,14 @@ export class NetField {
 
   /** Nearest segment per way near (x, z): fills `best` (way index -> projection). */
   private nearest(x: number, z: number): NearWays {
+    // (as `nearestFoot`: the last answer is still in `best`)
+    if (x === this.nx && z === this.nz) return this.best;
+    this.nx = x;
+    this.nz = z;
     return this.closest(this.segRuns, this.best, x, z);
   }
+  private nx = NaN;
+  private nz = NaN;
 
   /**
    * Nothing of the network reaches into the box (no way's reach, junction, survey plaza or street space): `ground` is
@@ -1989,6 +2030,9 @@ export class NetField {
     for (let k = 0; k < memo.length; k += 4)
       if (memo[k] === x && memo[k + 1] === z && memo[k + 2] === (skip ?? null))
         return memo[k + 3] as number;
+    const kept = skip ? undefined : this.kept?.ground;
+    const o = kept ? kept.slot(x, z) : 0;
+    if (kept?.has(o, x, z)) return kept.v[o + 2];
     let h = this.groundAt(x, z, skip);
     // (just past the city street space's outline, in its edge cells, where the land lies about level with its paving:
     // under the paving's edge - the 1 m terrain cells across a slanted outline stood up through the sidewalk in saw
@@ -2006,7 +2050,25 @@ export class NetField {
     }
     memo.splice(0, 4);
     memo.push(x, z, skip ?? null, h);
+    kept?.keep(o, x, z, h);
     return h;
+  }
+
+  /** The land and the drawn land's sink as last asked for, by their exact point, while `remember` is on. */
+  private kept?: { ground: PointMemo; sink: PointMemo };
+
+  /** Keeps the heights asked for while `on` (`AnalyticTerrain.remember`: neighbouring faces share their corners). */
+  remember(on: boolean): void {
+    this.kept = on
+      ? { ground: new PointMemo(MEMO), sink: new PointMemo(MEMO) }
+      : undefined;
+  }
+
+  /** The network has changed (its walls, its decks): no height from before counts. */
+  forget(): void {
+    this.groundMemo.fill(NaN);
+    this.mouths.v.fill(NaN);
+    if (this.kept) this.remember(true);
   }
 
   /** Last `ground` results, 4 entries of (x, z, skip, height). */
@@ -2827,7 +2889,7 @@ export class NetField {
     );
     this.skinsBuilding = false;
     // (heights asked for meanwhile are the land's without the lots)
-    this.groundMemo.fill(NaN);
+    this.forget();
     return this.skins;
   }
 
@@ -3036,6 +3098,15 @@ export class NetField {
    * decks (no ground there).
    */
   meshSink(x: number, z: number): number {
+    const kept = this.kept?.sink;
+    if (!kept) return this.sinkAt(x, z);
+    const o = kept.slot(x, z);
+    return kept.has(o, x, z)
+      ? kept.v[o + 2]
+      : kept.keep(o, x, z, this.sinkAt(x, z));
+  }
+
+  private sinkAt(x: number, z: number): number {
     let sink = 0;
     // only the ways at ground level cut it: a lane passing under another way (its footprint over (x, z), metres higher)
     // lies below the ground the upper one owns

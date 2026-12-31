@@ -49,7 +49,7 @@ The real times start after a foot of roll-out.
 | 0-300 km/h                  | 9.22 s   | 9.2 s    |
 | 0-400 km/h                  | 21.3 s   | 21.0 s   |
 | Quarter mile                | 8.25 s   | 8.3 s    |
-| 100-0 km/h                  | 29.0 m   | 28.8 m   |
+| 100-0 km/h                  | 29.0 m   | 28.5 m   |
 | Top speed                   | 412 km/h | 412 km/h |
 
 | Stat       | Value                                                                             |

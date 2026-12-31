@@ -92,7 +92,6 @@ def lifted(body, cy, end, y0, y1):
 def filled(body, cy, end):
     """An end without the badge's moulded seat: its triangles out, new ones in on the panel's own curve. `cy` = the badge's
     height, `end` = 1 at the nose, -1 at the tail."""
-    from scipy.interpolate import RBFInterpolator
     from scipy.spatial import Delaunay
     from shapely import contains_xy
     from shapely.geometry import LineString
@@ -109,11 +108,14 @@ def filled(body, cy, end):
     edges, n = np.unique(edges, axis=0, return_counts=True)
     edges = edges[n == 1]
     rim = pts[np.unique(edges)]
-    # the panel round it says how it goes on inside
-    near = np.concatenate([rim, body.reshape(-1, 3)[(r > 1) & (r < 1.9)]])
-    near = near[np.unique(np.round(near[:, :2], 3), axis=0, return_index=True)[1]]
-    curve = RBFInterpolator(near[:, :2] * 100, near[:, 2], smoothing=1e-7)
-    gx, gy = np.meshgrid(np.arange(-0.08, 0.0801, 0.008), np.arange(cy - 0.08, cy + 0.0801, 0.008))
+    # the panel's own rows go on across it (from |x| = 0.07 to 0.09), with their slight crown
+    crown = 0.11
+    beside = body.reshape(-1, 3)[(np.abs(x) > 0.06) & (np.abs(x) < 0.095) & (z > 0.5 if end > 0 else z < -2.9) & (np.abs(y - cy) < 0.047)]
+    row = np.unique(np.round(beside[:, 1] / 0.004), return_inverse=True)[1].ravel()
+    mean = lambda q: np.bincount(row, q) / np.bincount(row)  # noqa: E731
+    up, section = mean(beside[:, 1]), mean(beside[:, 2] + crown * beside[:, 0] ** 2)
+    curve = lambda q: np.interp(q[:, 1], up, section) - crown * q[:, 0] ** 2  # noqa: E731
+    gx, gy = np.meshgrid(np.arange(-0.036, 0.0361, 0.012), up)
     grid = np.column_stack([gx.ravel(), gy.ravel()])
     out = [body[~seat]]
     for poly in polygonize([LineString(pts[e][:, :2]) for e in edges]):
@@ -123,7 +125,7 @@ def filled(body, cy, end):
         # none so near a long edge that the mesh would cross it
         mid, half = (ring + np.roll(ring, -1, 0))[:, :2] / 2, np.linalg.norm((ring - np.roll(ring, -1, 0))[:, :2], axis=1) / 2
         g = g[(np.linalg.norm(g[:, None] - mid[None], axis=2) > half * 1.02).all(1)]
-        p = np.concatenate([ring, np.column_stack([g, curve(g * 100)])]) if len(g) else ring
+        p = np.concatenate([ring, np.column_stack([g, curve(g)])]) if len(g) else ring
         t = Delaunay(p[:, :2]).simplices
         c = p[t].mean(1)
         new = p[t[contains_xy(poly, c[:, 0], c[:, 1])]]
@@ -229,7 +231,7 @@ def eased(body):
     _, same = np.unique(np.round(v, 5), axis=0, return_inverse=True)
     lift = np.bincount(same.ravel(), weights=up & top) > 0
     v[:, 1] += np.where(lift[same.ravel()], w * soft(v[:, [0, 2]]), 0)
-    return np.concatenate([rest, unneedled(body)])
+    return unneedled(np.concatenate([rest, body]))
 
 
 def unfinned(tris):

@@ -20,7 +20,7 @@ import type { NetworkDef } from '../../world/v2/types';
 /** An external resource used by a map or car: data set, model, reference (shared with the other games' About screens). */
 export type { SourceLink };
 
-/** The scanned asphalt under the `road_tarmac` texture (Ajvatovci, Galichica, Petralica). */
+/** The scanned asphalt under the shared `road_tarmac` texture. */
 export const ASPHALT_04_SOURCE: SourceLink = {
   label: 'Asphalt 04 (Poly Haven)',
   url: 'https://polyhaven.com/a/asphalt_04',
@@ -501,6 +501,10 @@ export interface BuildingDef {
   roof?: 'flat' | 'gable';
   /** The roof's colour where a reference shows it (else a grey or brown picked by id). */
   roofColor?: string;
+  /** Box house on a map with stone houses (mountain villages): false = rendered or brick, never rubble stone. */
+  stone?: boolean;
+  /** Box house: the walls a photo shows - 0 white, 1 ochre, 2 pink render, 3 clay brick (else picked by id). */
+  walls?: 0 | 1 | 2 | 3;
   /** The city's record of the building: drawn with its windows, door and details (world/period-building.ts). */
   lot?: BuildingLot;
   /** Real footprint outline, flat [dx, dz, ...] relative to (x, z) in world axes (absent = the box w x d). */
@@ -671,6 +675,11 @@ export interface RealTreesDef {
    * tree here more or less beside a road, re-rolls the shape of every tree after it.
    */
   poseFrom?: { tree: number; number: number }[];
+  /**
+   * A tree's pose number is its own index in `trees`, outside the running count: one tree more or less re-rolls no
+   * other, and the trees placed after these keep the numbers they had without them.
+   */
+  ownPoses?: boolean;
   /** Tree types by the land cover class at the tree, picked by hash (list one twice to weight it); classes left out grow none. */
   assets: Record<string, string[]>;
   /**
@@ -1064,9 +1073,14 @@ export interface TerrainDef {
    * Lawns: closed polygons (flat [x0, z0, x1, z1, ...], world metres) where the terrain itself is painted lush green grass
    * (pure grass in the splat, wet in the grass moisture tint), with a metre of feather outside. For levelled gardens and
    * park strips: paint the ground instead of laying a green decal over a terrain that pokes through it. `{ pts, wet }`
-   * sets its grass moisture (0 = as dry as the land round it, 1 = lush; default 1): a rough, part-dry lawn.
+   * sets its grass moisture (0 = as dry as the land round it, 1 = lush; default 1): a rough, part-dry lawn; `holes` = rings in it that stay as they are (plots under the plough).
    */
-  lawns?: (number[] | { pts: number[]; wet: number })[];
+  lawns?: (number[] | { pts: number[]; wet: number; holes?: number[][] })[];
+  /**
+   * Dug-over beds: closed polygons (flat [x0, z0, ...], world metres) of soil in furrows, drawn as ploughed fields are
+   * (`landcover.fields.ploughed`, needed); only crops in rows grow there.
+   */
+  tilled?: number[][];
   /**
    * Dry ground: closed polygons (flat [x0, z0, ...], world metres) where the grass moisture is held at `moisture` (0 = dry
    * ridge, 0.5 = neutral, 1 = wet) instead of the baked hollows: unwatered meadows and lots a valley floor would paint lush.
@@ -1414,6 +1428,8 @@ export interface RoadDef {
     texture?: RoadTexture;
     /** Tone of this section's baked tarmac, times the road's `tone` (under 1 = darker). Default 1. */
     tone?: number;
+    /** Laid anew: none of the cracks and patches of the map's country roads (`paving`). */
+    relaid?: boolean;
   }[];
   /** Paint laid on the stage road over its texture: lane lines and arrows (world/road-markings.ts). */
   markings?: RoadMarking[];
@@ -1480,17 +1496,24 @@ export type RoadMarking =
 export function roadSurfaceAt(
   road: RoadDef,
   along: number,
-): { surface: SurfaceId; texture: RoadTexture; tone: number } {
+): {
+  surface: SurfaceId;
+  texture: RoadTexture;
+  tone: number;
+  relaid: boolean;
+} {
   let surface = road.surface;
   let texture = road.texture ?? 'road';
   let tone = 1;
+  let relaid = false;
   for (const s of road.sections ?? []) {
     if (along < s.from) break;
     surface = s.surface;
     texture = s.texture ?? texture;
     tone = s.tone ?? 1;
+    relaid = !!s.relaid;
   }
-  return { surface, texture, tone };
+  return { surface, texture, tone, relaid };
 }
 
 /** Start / finish / splits of a stage, measured along the stage road (its own direction, see StageDef.reverse). */
@@ -1717,6 +1740,8 @@ export interface ServicePark {
   crowd?: number;
   /** Timekeeper tent, control boards, marshals and a rescue ambulance beside the start line. */
   startControl?: boolean;
+  /** Where its tent stands: m along from the start line and m off the road's edge, on the right (default [-9, 6.2]). */
+  controlTent?: [along: number, off: number];
   /** Default: hash of the stage id. */
   seed?: number;
 }

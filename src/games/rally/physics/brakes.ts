@@ -10,8 +10,8 @@ import { familyOf, type TyreId } from './tyres';
 
 export type BrakeType = 'vented' | 'solid' | 'drum';
 
-/** Pad classes: road (Zastava), sport (M3, 22B), rally (the WRC-style cars), race (GT2). */
-export type PadId = 'road' | 'sport' | 'rally' | 'race';
+/** Pad classes: road (Zastava), sport (M3, 22B), rally (the WRC-style cars), race (GT2), ceramic (Nevera: carbon-ceramic disc too). */
+export type PadId = 'road' | 'sport' | 'rally' | 'race' | 'ceramic';
 
 /** One wheel's brake. */
 export interface BrakeDef {
@@ -92,6 +92,14 @@ export const PADS: Record<PadId, PadDef> = {
     floor: 0.55,
     cold: 0.65,
   },
+  ceramic: {
+    mu: 0.42,
+    full: 150,
+    fade: 850,
+    floorAt: 1100,
+    floor: 0.6,
+    cold: 0.85,
+  },
 };
 
 /** Drum shoes: a lower window; the self-energising shoe makes the torque follow the friction harder (factor^`exponent`). */
@@ -151,7 +159,7 @@ export function brakeLevel(temp: number, b: BrakeDef): number {
 const IRON_DENSITY = 7200;
 /** Share of the braking work that heats the disc (the rest goes into the linings). */
 const DISC_HEAT_SHARE = 0.94;
-/** Cast iron specific heat (J/(kg K)) against temperature (°C), linear between points. */
+/** Cast iron specific heat (J/(kg K)) against temperature (°C). */
 const IRON_C: [number, number][] = [
   [27, 450],
   [127, 491],
@@ -160,8 +168,35 @@ const IRON_C: [number, number][] = [
   [727, 1034],
 ];
 const STEFAN = 5.67e-8;
-/** Radiation: emissivity of hot iron times the view factor behind the wheel. */
-const EMISSIVITY = 0.45;
+
+/** What a disc is made of. */
+interface DiscMaterial {
+  /** kg/m³. */
+  density: number;
+  /** Specific heat (J/(kg K)) against temperature (°C), linear between points. */
+  heat: [number, number][];
+  /** Radiation: emissivity of the hot disc times the view factor behind the wheel. */
+  emissivity: number;
+}
+
+const IRON: DiscMaterial = {
+  density: IRON_DENSITY,
+  heat: IRON_C,
+  emissivity: 0.45,
+};
+/** Carbon fibre in silicon carbide: a third of the weight of iron, so it runs hotter, but its pads hold there. */
+const CARBON_CERAMIC: DiscMaterial = {
+  density: 2400,
+  heat: [
+    [27, 800],
+    [327, 1050],
+    [727, 1250],
+    [1127, 1350],
+  ],
+  emissivity: 0.7,
+};
+const materialOf = (b: BrakeDef): DiscMaterial =>
+  b.type !== 'drum' && b.pad === 'ceramic' ? CARBON_CERAMIC : IRON;
 /** Cooling of the ring faces by water (W/(m² K)) at 0.2 m depth and deeper. */
 const WATER_H = 2000;
 const DRUM_COOLING = 0.38;
@@ -169,16 +204,16 @@ const DRUM_COOLING = 0.38;
 const VANES = { solid: 1, vented: 2, drum: 1 };
 const DUCT_VANES = 5;
 
-const ironC = (t: number): number => {
-  if (t <= IRON_C[0][0]) return IRON_C[0][1];
-  for (let i = 1; i < IRON_C.length; i++) {
-    const [t1, c1] = IRON_C[i];
+const heatAt = (heat: [number, number][], t: number): number => {
+  if (t <= heat[0][0]) return heat[0][1];
+  for (let i = 1; i < heat.length; i++) {
+    const [t1, c1] = heat[i];
     if (t <= t1) {
-      const [t0, c0] = IRON_C[i - 1];
+      const [t0, c0] = heat[i - 1];
       return c0 + ((c1 - c0) * (t - t0)) / (t1 - t0);
     }
   }
-  return IRON_C[IRON_C.length - 1][1];
+  return heat[heat.length - 1][1];
 };
 
 /** What a disc / drum needs for its temperature, worked out once from its size. */
@@ -191,9 +226,12 @@ export interface BrakeThermal {
   faces: number;
   /** Convection coefficient scale `k` in `h = 8 + k v^0.8` (W/(m² K)). */
   k: number;
+  /** What it is made of. */
+  material: DiscMaterial;
 }
 
 export function brakeThermal(b: BrakeDef): BrakeThermal {
+  const material = materialOf(b);
   const D = b.diameter;
   const t = b.thickness;
   if (b.type === 'drum') {
@@ -202,27 +240,29 @@ export function brakeThermal(b: BrakeDef): BrakeThermal {
     const web = (Math.PI / 4) * D * D * 0.005;
     const faces = (Math.PI / 4) * D * D * 2;
     return {
-      mass: IRON_DENSITY * (shell + web),
+      mass: material.density * (shell + web),
       area: DRUM_COOLING * (faces + Math.PI * D * t),
       faces: DRUM_COOLING * faces,
       k: 2.5 * Math.pow(D / 2 / 0.095, 0.6),
+      material,
     };
   }
-  const ringWidth = (b.pad === 'road' ? 0.18 : 0.15) * D;
+  const ringWidth = (b.pad === 'road' || b.pad === 'ceramic' ? 0.18 : 0.15) * D;
   const inner = D - 2 * ringWidth;
   const ring = (Math.PI / 4) * (D * D - inner * inner);
   const solid =
     b.type === 'solid'
       ? 1
-      : b.pad === 'road' || b.pad === 'sport'
+      : b.pad === 'road' || b.pad === 'sport' || b.pad === 'ceramic'
         ? 0.74
         : 0.65;
   const vanes = b.ducted ? DUCT_VANES : VANES[b.type];
   return {
-    mass: IRON_DENSITY * ring * t * solid,
+    mass: material.density * ring * t * solid,
     area: 2 * ring * vanes + Math.PI * D * t,
     faces: 2 * ring,
     k: 2.5 * Math.pow((D / 2 - ringWidth / 2) / 0.095, 0.6),
+    material,
   };
 }
 
@@ -250,9 +290,15 @@ export function stepBrakeTemp(
   const ak = c.air + 273;
   let out =
     h * th.area * (t - c.air) +
-    EMISSIVITY * STEFAN * th.faces * (tk * tk * tk * tk - ak * ak * ak * ak);
+    th.material.emissivity *
+      STEFAN *
+      th.faces *
+      (tk * tk * tk * tk - ak * ak * ak * ak);
   if (i.water > 0)
     out += WATER_H * th.faces * Math.min(1, i.water / 0.2) * (t - c.air);
   const heat = DISC_HEAT_SHARE * Math.max(0, i.power);
-  return Math.max(c.air, t + ((heat - out) * dt) / (th.mass * ironC(t)));
+  return Math.max(
+    c.air,
+    t + ((heat - out) * dt) / (th.mass * heatAt(th.material.heat, t)),
+  );
 }

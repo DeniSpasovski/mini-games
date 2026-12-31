@@ -218,6 +218,16 @@ describe('disc heat', () => {
     expect(padFactor(skoda, def('skoda_rally').brakes.front)).toBe(1);
   });
 
+  test('carbon-ceramic discs weigh a third of iron ones and keep their bite where a sport pad has faded', () => {
+    const ceramic = def('rimac_nevera').brakes.front;
+    const iron: BrakeDef = { ...ceramic, pad: 'sport' };
+    expect(brakeThermal(ceramic).mass).toBeLessThan(
+      brakeThermal(iron).mass * 0.5,
+    );
+    expect(padFactor(750, ceramic)).toBe(1);
+    expect(padFactor(750, iron)).toBeLessThan(0.6);
+  });
+
   test('a 600 C disc is below 300 C within minutes at 100 km/h, and takes longer standing still', () => {
     const th = brakeThermal(def('skoda_rally').brakes.front);
     const time = (speed: number) => {
@@ -313,6 +323,23 @@ describe('vehicle brakes', () => {
       expect(-w.fx).toBeGreaterThan(expected * 0.85);
       expect(-w.fx).toBeLessThan(expected * 1.15);
     }
+  });
+
+  test('five hard stops from 200 km/h in a row do not wear the Nevera out', () => {
+    const v = build('rimac_nevera', 'tarmac');
+    const lengths: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      v.controls.brake = 0;
+      v.controls.throttle = 1;
+      for (let k = 0; k < 20 * PHYSICS_HZ && v.speed < 200 / 3.6; k++)
+        v.step(DT);
+      v.controls.throttle = 0;
+      v.controls.brake = 1;
+      const z0 = v.position.z;
+      while (v.speed > 60 / 3.6) v.step(DT);
+      lengths.push(v.position.z - z0);
+    }
+    expect(lengths[4]).toBeLessThan(lengths[1] * 1.03);
   });
 
   test('cold brakes pull less than warm ones, a faded disc less still', () => {

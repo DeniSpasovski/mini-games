@@ -326,18 +326,28 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
   };
   (window as unknown as { __rally: RallyGame }).__rally = game;
   // Dev tool: what the camera draws, by group / asset (`__rallyProbe()` in the console, engine/perf-probe.ts).
-  (window as unknown as { __rallyProbe: () => unknown }).__rallyProbe = () => ({
-    ...probeScene(game.scene, game.camera, game.renderer),
-    passes: gpuBackend()
-      ? 'only with ?renderer=webgl'
-      : probePasses(
-          game.renderer,
-          [
-            [game.camera, 'main view'],
-            [game.env.sun.shadow.camera, 'sun shadow'],
-          ],
-          () => void game.benchmark(1),
-        ),
+  // (`all`: every asset, and no extra frame for the passes - scripts/rally/tour.mjs)
+  (
+    window as unknown as { __rallyProbe: (all?: boolean) => unknown }
+  ).__rallyProbe = (all) => ({
+    ...probeScene(
+      game.scene,
+      game.camera,
+      game.renderer,
+      all ? Infinity : undefined,
+    ),
+    passes: all
+      ? undefined
+      : gpuBackend()
+        ? 'only with ?renderer=webgl'
+        : probePasses(
+            game.renderer,
+            [
+              [game.camera, 'main view'],
+              [game.env.sun.shadow.camera, 'sun shadow'],
+            ],
+            () => void game.benchmark(1),
+          ),
   });
 
   const nav = (o: Partial<typeof DEFAULTS>) => {
@@ -627,13 +637,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     if (!box || a === 'start') return;
     if (a === 'confirm') activateFocused(box);
     else if (a === 'back') {
-      if (box === replayUi.box) {
-        replayUi.setClean(false);
-        document
-          .querySelector<HTMLElement>('.replay-ui [data-a="exit"]')
-          ?.click();
-        return;
-      }
+      if (box === replayUi.box) return replayUi.back();
       if (box !== pauseBox) return;
       if (pauseView === 'options') showPauseMenu();
       else game.setPaused(false);

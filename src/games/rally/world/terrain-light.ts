@@ -16,8 +16,9 @@ import {
  * - **G, sky light:** the share of the sky (cosine-weighted) the surrounding terrain leaves in view: valleys, gullies
  *   and the foot of a slope get less sky light than a ridge.
  *
- * Built in the background (`step`, a time budget per frame: no long task), heights first, then rows of texels; it is
- * handed to the shaders when done and faded in (`strength`), so it never pops.
+ * Built in the background, heights first, then rows of texels: by the terrain worker, a slice each time nothing else waits
+ * for it (`TerrainJobs.light`), or without one on the page (`step`, a time budget per frame: no long task). It is handed
+ * to the shaders when done and faded in (`strength`), so it never pops.
  */
 
 /** Texel size (m), and the most texels a side (larger maps get coarser texels). */
@@ -142,6 +143,23 @@ export function skyVisibility(
   return sum / SKY_RAYS;
 }
 
+/** What a terrain light is baked from, besides the ground's heights. */
+export interface TerrainLightJob {
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  sunDir: { x: number; y: number; z: number };
+  /**
+   * Leave out the hills nearer than this (m): the shadow maps cast them, and every wall, exactly around the camera,
+   * and on a road network map the 8 m line of a cut's own bank only smeared dark blotches over the lanes below it.
+   */
+  skipNear?: number;
+}
+
+/** The baked map as plain numbers (`TerrainLight.out`, `TerrainLightMap.baseY`). */
+export interface TerrainLightTexels {
+  out: Uint16Array;
+  baseY: number;
+}
+
 export class TerrainLight {
   /** Null until baked. */
   texture: DataTexture | null = null;
@@ -149,14 +167,15 @@ export class TerrainLight {
   /** 0 -> 1 once baked (rally-game.ts fades it in; world-shading reads it). */
   strength = 0;
   private readonly cell: number;
-  private readonly heights: Float32Array;
+  /** (made with the first slice: none on the page while a worker bakes) */
+  private heights?: Float32Array;
   private readonly hx: number;
   private readonly hz: number;
   /** Texels of the map (inside the margin of the height grid). */
   private readonly nx: number;
   private readonly nz: number;
   /** Line height, sky, penumbra per texel (half floats; 4th channel unused). */
-  private readonly out: Uint16Array;
+  private out?: Uint16Array;
   /** Next sample to bake: the heights first, then the texels. */
   private next = 0;
   private lowest = Infinity;
@@ -166,19 +185,9 @@ export class TerrainLight {
 
   constructor(
     private readonly height: (x: number, z: number) => number,
-    private readonly bounds: {
-      minX: number;
-      maxX: number;
-      minZ: number;
-      maxZ: number;
-    },
-    sunDir: { x: number; y: number; z: number },
-    /**
-     * Leave out the hills nearer than this (m): the shadow maps cast them, and every wall, exactly around the camera,
-     * and on a road network map the 8 m line of a cut's own bank only smeared dark blotches over the lanes below it.
-     */
-    private readonly skipNear = 0,
+    readonly job: TerrainLightJob,
   ) {
+    const { bounds, sunDir } = job;
     const w = bounds.maxX - bounds.minX;
     const d = bounds.maxZ - bounds.minZ;
     this.cell = Math.max(CELL, Math.ceil(Math.max(w, d) / MAX_SIDE));
@@ -187,8 +196,6 @@ export class TerrainLight {
     const m = Math.ceil(MARGIN / this.cell);
     this.hx = this.nx + 2 * m;
     this.hz = this.nz + 2 * m;
-    this.heights = new Float32Array(this.hx * this.hz);
-    this.out = new Uint16Array(this.nx * this.nz * 4);
     const flat = Math.hypot(sunDir.x, sunDir.z);
     this.sx = flat > 1e-6 ? sunDir.x / flat : 0;
     this.sz = flat > 1e-6 ? sunDir.z / flat : 0;
@@ -206,10 +213,20 @@ export class TerrainLight {
     return this.texture !== null;
   }
 
-  /** Bake for up to `budgetMs` (checked every `SLICE` samples: a row takes ms); true when the texture was just made. */
+  /** Bake for up to `budgetMs`; true when the texture was just made. */
   step(budgetMs: number): boolean {
     if (this.texture) return false;
+    const made = this.bake(budgetMs);
+    if (made) this.take(made);
+    return !!made;
+  }
+
+  /** Bake for up to `budgetMs` (checked every `SLICE` samples: a row takes ms); the texels once all are done. */
+  bake(budgetMs: number): TerrainLightTexels | undefined {
     const t0 = performance.now();
+    const { bounds, skipNear } = this.job;
+    const h = (this.heights ??= new Float32Array(this.hx * this.hz));
+    const out = (this.out ??= new Uint16Array(this.nx * this.nz * 4));
     const m = (this.hx - this.nx) / 2;
     const c = this.cell;
     const heights = this.hx * this.hz;
@@ -217,17 +234,17 @@ export class TerrainLight {
       const i = this.next % this.hx;
       const j = (this.next - i) / this.hx;
       const y = this.height(
-        this.bounds.minX + (i - m) * c,
-        this.bounds.minZ + (j - m) * c,
+        bounds.minX + (i - m) * c,
+        bounds.minZ + (j - m) * c,
       );
-      this.heights[this.next] = y;
+      h[this.next] = y;
       this.lowest = Math.min(this.lowest, y);
       if (this.next % SLICE === 0 && performance.now() - t0 > budgetMs) {
         this.next++;
-        return false;
+        return undefined;
       }
     }
-    const baseY = (this.map.baseY = Math.floor(this.lowest));
+    const baseY = Math.floor(this.lowest);
     const half = DataUtils.toHalfFloat;
     const texels = this.nx * this.nz;
     for (; this.next < heights + texels; this.next++) {
@@ -236,7 +253,7 @@ export class TerrainLight {
       const gx = i + m;
       const gz = (n - i) / this.nx + m;
       const [line, width] = shadowLine(
-        this.heights,
+        h,
         this.hx,
         this.hz,
         gx,
@@ -245,29 +262,27 @@ export class TerrainLight {
         this.sz,
         this.tanEl,
         c,
-        this.skipNear,
+        skipNear,
       );
-      this.out[n * 4] = half(line - baseY);
-      this.out[n * 4 + 1] = half(
-        skyVisibility(this.heights, this.hx, this.hz, gx, gz, c),
-      );
-      this.out[n * 4 + 2] = half(width);
+      out[n * 4] = half(line - baseY);
+      out[n * 4 + 1] = half(skyVisibility(h, this.hx, this.hz, gx, gz, c));
+      out[n * 4 + 2] = half(width);
       if (n % SLICE === 0 && performance.now() - t0 > budgetMs) {
         this.next++;
-        return false;
+        return undefined;
       }
     }
-    const t = new DataTexture(
-      this.out,
-      this.nx,
-      this.nz,
-      RGBAFormat,
-      HalfFloatType,
-    );
+    return { out, baseY };
+  }
+
+  /** The baked texels, made here or by the worker. */
+  take({ out, baseY }: TerrainLightTexels): void {
+    this.heights = this.out = undefined;
+    this.map.baseY = baseY;
+    const t = new DataTexture(out, this.nx, this.nz, RGBAFormat, HalfFloatType);
     t.minFilter = t.magFilter = LinearFilter;
     t.needsUpdate = true;
     this.texture = t;
-    return true;
   }
 
   dispose(): void {
