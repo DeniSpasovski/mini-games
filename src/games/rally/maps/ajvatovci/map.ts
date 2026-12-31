@@ -33,7 +33,6 @@ import { startRowPads } from './start-row';
 import { villageFarmPads } from './farms';
 import {
   BARN_YARD,
-  barnYardPad,
   ORCHARD_ANGLE,
   ORCHARD_POLY,
   VILLAGE_POOLS,
@@ -674,7 +673,6 @@ export const ajvatovciBase: MapDef = {
       ...fieldLinkPads(),
       // The village farm buildings' terraces (./farms).
       ...villageFarmPads(),
-      barnYardPad(),
       // Level ground under the garden pools.
       ...villagePoolPads(),
       // The empty swimming pool by the hotel, sunk into the land.

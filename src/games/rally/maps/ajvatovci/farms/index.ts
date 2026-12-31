@@ -10,7 +10,7 @@ import { meshFence } from '../start-row/build/props';
 import { buildFarm } from './build';
 import { FARMS, roofOf, roofRise } from './models';
 import { barnTrees, buildBarnYard } from './roadside-yard';
-import { inPool } from '../village';
+import { BARN_PAD, inPool } from '../village';
 
 /**
  * The village farms and houses the footprint data missed (../village.ts `ADD`): each its own model (models.ts,
@@ -94,9 +94,10 @@ export function villageFarmPads(): PadDef[] {
   return FARMS.map(({ b, m }, i) => {
     const pad = {
       name: `farm_${b.id}`,
-      polygon: cornersOf(b, 1.5).flat(),
-      // (the roadside barn's bank stays off the stage road's verge)
-      blend: m.kind === 'openbarn' ? 3 : 6,
+      polygon: m.kind === 'openbarn' ? BARN_PAD : cornersOf(b, 1.5).flat(),
+      // (the roadside barn's bank stays off the stage road's verge, and grassy)
+      blend: m.kind === 'openbarn' ? 5 : 6,
+      bank: m.kind === 'openbarn' ? 3 : undefined,
       firm: true,
     };
     const { at, road } = LEVEL[i];

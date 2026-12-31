@@ -77,6 +77,20 @@ function leaf(l: Local, frame: Matrix4, w: number): void {
     }
 }
 
+/** The drawn terrain's height: its 1 m grid, two triangles a cell (as `Heightfield.height`). */
+function drawn(ground: TerrainSampler, x: number, z: number): number {
+  const [x0, z0] = [Math.floor(x), Math.floor(z)];
+  const [fx, fz] = [x - x0, z - z0];
+  const h00 = ground.height(x0, z0);
+  const h11 = ground.height(x0 + 1, z0 + 1);
+  if (fz > fx) {
+    const h01 = ground.height(x0, z0 + 1);
+    return h00 + (h11 - h01) * fx + (h01 - h00) * fz;
+  }
+  const h10 = ground.height(x0 + 1, z0);
+  return h00 + (h10 - h00) * fx + (h11 - h10) * fz;
+}
+
 /** The yard's pale crushed stone over the land's gravel, thinning out raggedly at its edges. */
 function gravel(l: Local, ground: TerrainSampler): void {
   const noise = new Noise2D(9027);
@@ -103,14 +117,14 @@ function gravel(l: Local, ground: TerrainSampler): void {
   const stone = new Color('#f2efe6');
   const dust = new Color('#d9c7a4');
   const tris = ShapeUtils.triangulateShape(poly, []).flatMap(([i, j, k]) =>
-    subdivide([poly[i], poly[j], poly[k]], 1.5),
+    subdivide([poly[i], poly[j], poly[k]], 1),
   );
   for (const t of tris) {
     const turn =
       (t[1].x - t[0].x) * (t[2].y - t[0].y) -
       (t[1].y - t[0].y) * (t[2].x - t[0].x);
     for (const p of turn > 0 ? [t[0], t[2], t[1]] : t) {
-      pos.push(p.x - l.site.x, ground.height(p.x, p.y) + 0.03, p.y - l.site.z);
+      pos.push(p.x - l.site.x, drawn(ground, p.x, p.y) + 0.04, p.y - l.site.z);
       nor.push(0, 1, 0);
       uv.push(p.x / tu, p.y / tv);
       c.copy(stone).lerp(

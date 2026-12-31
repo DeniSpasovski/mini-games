@@ -106,28 +106,17 @@ export const BARN_GATE: [[number, number], [number, number]] = [
   [-534.9, -131.6],
   [-537.7, -126.2],
 ];
+/** The barn's level plot: its footprint and the ground the gate swings over. */
+export const BARN_PAD = [
+  -536.5, -143, -494, -139.5, -493.5, -126.8, -533, -129.8, -537, -123.8, -540,
+  -125.5,
+];
 /** Its gravel yard and drive (flat [x0, z0, ...]). */
 export const BARN_YARD = [
   -542.5, -136, -535, -131.5, -496, -130, -495, -141, -489, -139, -488, -120,
   -494, -107, -517, -101, -533, -96, -537, -84, -560, -72, -569, -72, -561, -92,
   -555, -107, -549.5, -121, -548, -126,
 ];
-
-/**
- * The barn's yard levelled at the barn's floor, clear of the road's verge (which keeps the land's own shape).
- */
-export function barnYardPad(): PadDef {
-  return {
-    name: 'barn_yard',
-    polygon: [
-      -534, -130, -495, -127, -492, -110, -518, -103, -538, -92, -547, -106,
-      -541, -122,
-    ],
-    blend: 6,
-    bank: 3,
-    level: { at: [BARN.x, BARN.z], lift: 0.02 },
-  };
-}
 
 /** The young orchard south-east of the road at ~3 620 m (placed by eye): its parcel and the direction of its rows. */
 export const ORCHARD_POLY = [1632, -228, 1683, -236, 1700, -150, 1686, -145];
