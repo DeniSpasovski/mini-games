@@ -314,7 +314,7 @@ export const HOUSES: HouseSpec[] = [
       const beige = '#d6c7a8';
       body(h, x, [h.walk - 0.5, 6.6], [-d, 0], beige);
       h.flatRoof(x, [-d, 0], 6.6, '#efe9da', 0.4);
-      h.pent(x, 6.55, 0, 0.55, 0.35, '#8a6b4d', 'pantiles');
+      h.pent(x, 6.55, 0, 0.55, 0.35, '#8a6b4d', 'tiles');
       h.box(
         'concrete',
         [x[0] + 0.1, x[1] - 0.1],

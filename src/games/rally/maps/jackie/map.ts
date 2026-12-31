@@ -434,9 +434,9 @@ export const jackieMap: MapDef = {
       // metres on the deck behind the bridge's Jersey (opposite lane video 6:29-6:32)
       { way: '1186631751', to: 0, deck: 'jersey' },
     ],
-    // exit 3 runs down past a grass bank behind its rail, no wall (video 1:28-1:29; the land rises 2-3 m over 10-16 m)
     // the service road at the start: each house's own wall, garage and stair instead (landmarks/start-houses)
     ownWalls: START_OWN_WALLS,
+    // exit 3 runs down past a grass bank behind its rail, no wall (video 1:28-1:29; the land rises 2-3 m over 10-16 m)
     banks: [
       { edge: '5700378.0', from: 30, to: 110 },
       // the westbound exit past the Vermont Pl decks: a grass bank behind its rail, no 20 m stone stub standing alone
