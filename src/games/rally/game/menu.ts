@@ -667,9 +667,10 @@ class MainMenu {
   }
 
   private show(screen: Screen): void {
-    // Re-rendering the setup / stage screen after a pick keeps its scroll position (rows / cards scroll on small screens).
+    // Re-rendering a list / setup screen after a pick keeps its scroll position.
+    const entering = this.screen !== screen;
     const keepScroll =
-      (screen === 'setup' || screen === 'map') && this.screen === screen
+      !entering && ['setup', 'map', 'car', 'times'].includes(screen)
         ? this.panel.scrollTop
         : 0;
     this.screen = screen;
@@ -738,15 +739,22 @@ class MainMenu {
       )
       ?.focus({ preventScroll: true });
     this.panel.scrollTop = keepScroll;
+    // Coming back to the car list: the remembered car may be below the fold.
+    if (screen === 'car' && entering) this.reveal('.menu-car.selected');
     // Select stage: the picked stage (and, on phones, its description under it) stays in view.
     if (screen === 'map') {
-      this.panel
-        .querySelector('.menu-card.selected')
-        ?.scrollIntoView({ block: 'nearest' });
+      this.reveal('.menu-card.selected');
       this.panel
         .querySelector('.menu-cards .menu-specs')
         ?.scrollIntoView({ block: 'nearest' });
     }
+  }
+
+  /** Scroll the picked row of a list into view; the first row brings the title above it back too. */
+  private reveal(selector: string): void {
+    const el = this.panel.querySelector(selector);
+    if (el && !el.previousElementSibling) this.panel.scrollTop = 0;
+    else el?.scrollIntoView({ block: 'nearest' });
   }
 
   private welcome(): void {
@@ -1676,6 +1684,7 @@ class MainMenu {
   private selectCar(i: number): void {
     this.carIndex = (i + CARS.length) % CARS.length;
     this.show('car');
+    this.reveal('.menu-car.selected');
   }
 
   /** The car's own colour: the last one picked, else a start from the paint it wears. */
@@ -1800,6 +1809,7 @@ class MainMenu {
       this.timesMap =
         (this.timesMap + (up ? -1 : 1) + STAGES.length) % STAGES.length;
       this.show('times');
+      this.reveal('.menu-card.selected');
     } else if (s === 'map' && (a === 'left' || a === 'right')) {
       this.stepTime(a === 'left' ? -1 : 1);
     } else if (s === 'car' && (a === 'left' || a === 'right')) {

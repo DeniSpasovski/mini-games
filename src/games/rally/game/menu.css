@@ -529,6 +529,7 @@ html.touch .menu-btn.big kbd {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  scroll-margin-top: 8px;
 }
 .menu-car small {
   display: block;
