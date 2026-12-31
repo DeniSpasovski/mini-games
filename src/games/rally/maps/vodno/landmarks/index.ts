@@ -154,6 +154,7 @@ import {
   START_LOT_SLABS,
   START_LOTS_AREAS,
   START_LOTS_CARS,
+  STREET_LOT_AT,
   START_LOTS_SITE,
 } from './start-lots';
 import {
@@ -882,6 +883,7 @@ export const hotelLandmark = landmark({
     variant,
     // The car model faces +x: turned `turn` from the road's direction (three.js yaws the other way round).
     rotY: -(HOTEL.yaw + turn),
+    fit: true,
   })),
   build: buildHotelSite,
 });
@@ -901,6 +903,7 @@ export const startLotLandmark = landmark({
       variant,
       // The car model faces +x: turned `turn` from the site's x axis (three.js yaws the other way round).
       rotY: -turn,
+      fit: true,
     })),
     ...START_LOT_PLANTS.map((p) => ({ ...p, site: START_LOT })),
   ],
@@ -1411,7 +1414,7 @@ export const startLotsLandmark = landmark({
   id: 'vodno-start-lots',
   areas: START_LOTS_AREAS,
   colliders: () => [],
-  plants: START_LOTS_CARS.map(({ x, z, rotY, variant }) => ({
+  plants: START_LOTS_CARS.map(({ x, z, rotY, variant, street }) => ({
     asset: 'street_car',
     site: START_LOTS_SITE,
     x: x - START_LOTS_SITE.x,
@@ -1419,17 +1422,18 @@ export const startLotsLandmark = landmark({
     scale: 1,
     variant,
     rotY,
-    lift: LOTS_LIFT,
+    lift: street ? 0 : LOTS_LIFT,
+    fit: true,
   })),
   meshes: (_, world) => [
-    lotAsphalt('start lots asphalt', START_LOT_SLABS.lot, world, LOTS_LIFT),
-    // (the junction lot: the village street's tarmac, the street through it drawn over by the lot)
-    lotAsphalt(
+    lotAsphalt('start lots asphalt', START_LOT_SLABS, world, LOTS_LIFT),
+    // (the junction lot: the village street's tarmac, on the road network with the street through it)
+    gapAsphalt(
       'street lot asphalt',
-      START_LOT_SLABS.street,
       world,
-      LOTS_LIFT,
       'road_tarmac_junction',
+      true,
+      STREET_LOT_AT,
     ),
   ],
   build: () => {},

@@ -82,6 +82,7 @@ import {
   startStreets,
 } from './start-area';
 import { START_LOT_PAD, START_LOT_PAVING } from './landmarks/start-lot';
+import { START_LOTS_PADS, STREET_LOT_PAVING } from './landmarks/start-lots';
 import { COURT_PADS } from './landmarks/start-courts';
 import {
   FINISH_CORNER_LAWN,
@@ -729,6 +730,8 @@ export const vodnoBase: MapDef = {
       GATE_PAD,
       HOTEL_PAD,
       BUILDING_PAD,
+      // (before the start lot, the courts and the hall: theirs hold where they meet)
+      ...START_LOTS_PADS,
       START_LOT_PAD,
       ...COURT_PADS,
       ...HUT_PADS,
@@ -2066,7 +2069,7 @@ export const vodnoMap: MapDef = {
     levelGaps: ASPHALT_FILL,
     // (the car park at the start of the run-up, landmarks/start-lot.ts)
     // (and the junction's paving out to the kerb before the finish, landmarks/finish-corner.ts)
-    pavedLots: [START_LOT_PAVING, FINISH_CORNER_PAVING],
+    pavedLots: [START_LOT_PAVING, FINISH_CORNER_PAVING, STREET_LOT_PAVING],
     // (the drop's edge past the approach and the side road: a dirt shoulder under the rail, not the rail over the fall)
     shoulders: [{ line: EAST_SHOULDER, width: 1.8 }],
     // (the big hairpin's islands and paving are the owner's drawing, landmarks/hairpin-islands.ts)

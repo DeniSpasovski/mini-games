@@ -1,4 +1,5 @@
 import { hash3 } from '../../../../../shared/rng';
+import type { PadDef } from '../../shared/types';
 import type { V2 } from './common';
 import { toLocal, type Area, type Site } from './sites';
 
@@ -16,7 +17,7 @@ interface Lot {
    * parked `parallel` along it; `fill` = the share of bays taken.
    */
   rows: { a: V2; b: V2; inset: number; fill: number; parallel?: boolean }[];
-  /** The village street runs through it: its asphalt, not the start lot's. */
+  /** The village street runs through it: paved as part of the road network (`STREET_LOT_PAVING`), flush with its lanes. */
   street?: boolean;
 }
 
@@ -103,15 +104,116 @@ const LOTS: Lot[] = [
     // (not in OSM: the paved yard between the hall and the side street, cars nose in to the street's sidewalk)
     name: 'hall-yard',
     outline: [
-      [1583.5, -1097],
+      [1591, -1097],
       [1603.1, -1097],
       [1602.5, -1088],
       [1602.3, -1066],
       [1600, -1056],
-      [1583.5, -1053],
+      [1591, -1054],
     ],
     rows: [{ a: [1602.3, -1095], b: [1602.3, -1060], inset: 2.4, fill: 0.65 }],
   },
+];
+
+/**
+ * The car parks on the steep part of the hillside are graded: an even slope between two points (world x, z, height in m),
+ * as gentle as the streets beside them, so the parked cars stand on flat asphalt. The land banks up to each outline.
+ */
+const graded = (
+  name: string,
+  outline: V2[],
+  from: [number, number, number],
+  to: [number, number, number],
+): PadDef => ({
+  name,
+  polygon: outline.flat(),
+  blend: 4,
+  level: 0,
+  lift: 0,
+  tilt: {
+    from: [from[0], from[1]],
+    to: [to[0], to[1]],
+    lift: [from[2], to[2]],
+  },
+});
+
+export const START_LOTS_PADS: PadDef[] = [
+  // (the block strip's west arm, against the apartment block's terrace)
+  graded(
+    'lot-block-west',
+    [
+      [1537.6, -1190.2],
+      [1540, -1188.1],
+      [1541.5, -1186.3],
+      [1546.1, -1186.7],
+      [1569.6, -1220.2],
+      [1572.2, -1224.6],
+      [1575, -1226],
+      [1572, -1236.2],
+    ],
+    [1543, -1189, -18.35],
+    [1572, -1230, -19.15],
+  ),
+  // (the block strip's south arm, falling to the east)
+  graded(
+    'lot-block-arm',
+    [
+      [1572, -1236.2],
+      [1610.6, -1208],
+      [1622, -1200],
+      [1618.9, -1196.7],
+      [1607.1, -1205.2],
+      [1600.3, -1210.2],
+      [1596, -1203.9],
+      [1593.8, -1205.4],
+      [1593.3, -1208.1],
+      [1593.2, -1214.3],
+      [1578.8, -1224.4],
+      [1575, -1226],
+    ],
+    [1579, -1230, -19.2],
+    [1615, -1203, -21.0],
+  ),
+  // (level with the courts beside it, down to the arm at its north end)
+  graded(
+    'lot-club',
+    LOTS[1].outline,
+    [1595, -1196, -19.45],
+    [1602.5, -1209, -20.45],
+  ),
+  // (OSM 37997768, a lot with a side street through it: the land either side graded to the street. The street's own strip
+  // is left alone - its profile follows the land, and the lot's asphalt takes its height from the lanes.)
+  ...(
+    [
+      [
+        'lot-junction-west',
+        [
+          [1812.1, -816.3],
+          [1843.7, -761.7],
+          [1848.4, -764.5],
+          [1816.9, -819.0],
+        ],
+      ],
+      [
+        'lot-junction-east',
+        [
+          [1822.1, -822.0],
+          [1853.6, -767.5],
+          [1857.5, -769.7],
+          [1826.0, -824.3],
+        ],
+      ],
+    ] as [string, V2[]][]
+  ).map(([name, outline]) =>
+    graded(name, outline, [1829.1, -802.9, 4.75], [1850.1, -766.6, 3.7]),
+  ),
+  // (the hall yard: the street's own fall along it, rising gently towards the hall)
+  graded(
+    'lot-hall-yard',
+    LOTS[4].outline,
+    [1603, -1097, -14.2],
+    [1568.8, -1060.7, -8.35],
+  ),
 ];
 
 /** (x, z) inside the outline (even-odd). */
@@ -128,11 +230,14 @@ const inside = (poly: V2[], x: number, z: number): boolean => {
 
 export const START_LOTS_SITE: Site = { x: 1580, z: -1210, yaw: 0 };
 
-/** The lots with the start lot's asphalt, and those on a street with the street's (`Lot.street`). */
-export const START_LOT_SLABS = {
-  lot: LOTS.filter((l) => !l.street).map((l) => l.outline),
-  street: LOTS.filter((l) => l.street).map((l) => l.outline),
-};
+/** The lots with the start lot's asphalt, draped on the land. */
+export const START_LOT_SLABS = LOTS.filter((l) => !l.street).map(
+  (l) => l.outline,
+);
+
+/** The lot on a street (`NetworkDef.pavedLots`) and a point inside it. */
+export const STREET_LOT_PAVING: number[] = LOTS[3].outline.flat();
+export const STREET_LOT_AT: V2 = [1835, -793];
 
 /** Scatter stays off the lots. */
 export const START_LOTS_AREAS: Area[] = LOTS.map((l) => ({
@@ -140,12 +245,16 @@ export const START_LOTS_AREAS: Area[] = LOTS.map((l) => ({
   poly: l.outline.map(([x, z]) => toLocal(START_LOTS_SITE, x, z)),
 }));
 
-/** The parked cars: world (x, z), the car's three.js yaw (the model faces +x), a variant of `street_car`. */
+/**
+ * The parked cars: world (x, z), the car's three.js yaw (the model faces +x), a variant of `street_car`, `street` = on
+ * the street lot (its asphalt is the ground itself, not a slab over it).
+ */
 export const START_LOTS_CARS: {
   x: number;
   z: number;
   rotY: number;
   variant: number;
+  street: boolean;
 }[] = LOTS.flatMap((lot, li) =>
   lot.rows.flatMap((r, ri) => {
     const dx = r.b[0] - r.a[0];
@@ -158,7 +267,7 @@ export const START_LOTS_CARS: {
     const mz = (r.a[1] + r.b[1]) / 2;
     if (!inside(lot.outline, mx + nx, mz + nz)) [nx, nz] = [tz, -tx];
     const pitch = r.parallel ? 6 : 2.6;
-    const out: { x: number; z: number; rotY: number; variant: number }[] = [];
+    const out: (typeof START_LOTS_CARS)[number][] = [];
     const n = Math.floor(len / pitch);
     const pad = (len - n * pitch) / 2;
     for (let k = 0; k < n; k++) {
@@ -179,6 +288,7 @@ export const START_LOTS_CARS: {
         z,
         rotY: -Math.atan2(fz, fx) + (((h >>> 8) % 7) - 3) * 0.02,
         variant: (h >>> 12) % 10,
+        street: !!lot.street,
       });
     }
     return out;
