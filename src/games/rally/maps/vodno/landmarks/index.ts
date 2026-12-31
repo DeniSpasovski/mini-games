@@ -154,7 +154,6 @@ import {
   START_LOT_SLABS,
   START_LOTS_AREAS,
   START_LOTS_CARS,
-  STREET_LOT_AT,
   START_LOTS_SITE,
 } from './start-lots';
 import {
@@ -1414,7 +1413,7 @@ export const startLotsLandmark = landmark({
   id: 'vodno-start-lots',
   areas: START_LOTS_AREAS,
   colliders: () => [],
-  plants: START_LOTS_CARS.map(({ x, z, rotY, variant, street }) => ({
+  plants: START_LOTS_CARS.map(({ x, z, rotY, variant }) => ({
     asset: 'street_car',
     site: START_LOTS_SITE,
     x: x - START_LOTS_SITE.x,
@@ -1422,18 +1421,18 @@ export const startLotsLandmark = landmark({
     scale: 1,
     variant,
     rotY,
-    lift: street ? 0 : LOTS_LIFT,
+    lift: LOTS_LIFT,
     fit: true,
   })),
   meshes: (_, world) => [
-    lotAsphalt('start lots asphalt', START_LOT_SLABS, world, LOTS_LIFT),
-    // (the junction lot: the village street's tarmac, on the road network with the street through it)
-    gapAsphalt(
+    lotAsphalt('start lots asphalt', START_LOT_SLABS.lot, world, LOTS_LIFT),
+    // (the junction lot: the village street's tarmac, the street through it drawn over by the lot)
+    lotAsphalt(
       'street lot asphalt',
+      START_LOT_SLABS.street,
       world,
+      LOTS_LIFT,
       'road_tarmac_junction',
-      true,
-      STREET_LOT_AT,
     ),
   ],
   build: () => {},

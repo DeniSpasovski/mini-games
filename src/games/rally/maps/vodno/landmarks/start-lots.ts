@@ -17,7 +17,7 @@ interface Lot {
    * parked `parallel` along it; `fill` = the share of bays taken.
    */
   rows: { a: V2; b: V2; inset: number; fill: number; parallel?: boolean }[];
-  /** The village street runs through it: paved as part of the road network (`STREET_LOT_PAVING`), flush with its lanes. */
+  /** The village street runs through it: its asphalt, not the start lot's. */
   street?: boolean;
 }
 
@@ -137,6 +137,41 @@ const graded = (
   },
 });
 
+/**
+ * The two sides of the lot on the side street (world x, z of the lot's start, its direction along and across), graded to
+ * the street's height at each step along it (m along, height).
+ */
+function junctionSides(): PadDef[] {
+  const [ax, az, tx, tz] = [1815, -813.3, 0.5009, 0.8655];
+  const at = (u: number, v: number): V2 => [
+    ax + tx * u + tz * v,
+    az + tz * u - tx * v,
+  ];
+  const street: [number, number][] = [
+    [-4, 4.6],
+    [10, 4.74],
+    [20, 4.69],
+    [30, 4.46],
+    [45, 4.05],
+    [58, 3.68],
+  ];
+  // (the strips either side of the carriageway, across the lot)
+  return [
+    [-1, 4.5],
+    [10.5, 15],
+  ].flatMap(([v0, v1], side) =>
+    street.slice(1).map(([u1, h1], i) => {
+      const [u0, h0] = street[i];
+      return graded(
+        `lot-junction-${side}-${i}`,
+        [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)],
+        [...at(u0, 7), h0],
+        [...at(u1, 7), h1],
+      );
+    }),
+  );
+}
+
 export const START_LOTS_PADS: PadDef[] = [
   // (the block strip's west arm, against the apartment block's terrace)
   graded(
@@ -181,32 +216,9 @@ export const START_LOTS_PADS: PadDef[] = [
     [1595, -1196, -19.45],
     [1602.5, -1209, -20.45],
   ),
-  // (OSM 37997768, a lot with a side street through it: the land either side graded to the street. The street's own strip
-  // is left alone - its profile follows the land, and the lot's asphalt takes its height from the lanes.)
-  ...(
-    [
-      [
-        'lot-junction-west',
-        [
-          [1812.1, -816.3],
-          [1843.7, -761.7],
-          [1848.4, -764.5],
-          [1816.9, -819.0],
-        ],
-      ],
-      [
-        'lot-junction-east',
-        [
-          [1822.1, -822.0],
-          [1853.6, -767.5],
-          [1857.5, -769.7],
-          [1826.0, -824.3],
-        ],
-      ],
-    ] as [string, V2[]][]
-  ).map(([name, outline]) =>
-    graded(name, outline, [1829.1, -802.9, 4.75], [1850.1, -766.6, 3.7]),
-  ),
+  // (OSM 37997768, a lot with a side street through it: the land either side graded to the street, piece by piece along
+  // it. The street's own strip is left alone - its profile follows the land.)
+  ...junctionSides(),
   // (the hall yard: the street's own fall along it, rising gently towards the hall)
   graded(
     'lot-hall-yard',
@@ -230,14 +242,11 @@ const inside = (poly: V2[], x: number, z: number): boolean => {
 
 export const START_LOTS_SITE: Site = { x: 1580, z: -1210, yaw: 0 };
 
-/** The lots with the start lot's asphalt, draped on the land. */
-export const START_LOT_SLABS = LOTS.filter((l) => !l.street).map(
-  (l) => l.outline,
-);
-
-/** The lot on a street (`NetworkDef.pavedLots`) and a point inside it. */
-export const STREET_LOT_PAVING: number[] = LOTS[3].outline.flat();
-export const STREET_LOT_AT: V2 = [1835, -793];
+/** The lots with the start lot's asphalt, and those on a street with the street's (`Lot.street`). */
+export const START_LOT_SLABS = {
+  lot: LOTS.filter((l) => !l.street).map((l) => l.outline),
+  street: LOTS.filter((l) => l.street).map((l) => l.outline),
+};
 
 /** Scatter stays off the lots. */
 export const START_LOTS_AREAS: Area[] = LOTS.map((l) => ({
@@ -245,16 +254,12 @@ export const START_LOTS_AREAS: Area[] = LOTS.map((l) => ({
   poly: l.outline.map(([x, z]) => toLocal(START_LOTS_SITE, x, z)),
 }));
 
-/**
- * The parked cars: world (x, z), the car's three.js yaw (the model faces +x), a variant of `street_car`, `street` = on
- * the street lot (its asphalt is the ground itself, not a slab over it).
- */
+/** The parked cars: world (x, z), the car's three.js yaw (the model faces +x), a variant of `street_car`. */
 export const START_LOTS_CARS: {
   x: number;
   z: number;
   rotY: number;
   variant: number;
-  street: boolean;
 }[] = LOTS.flatMap((lot, li) =>
   lot.rows.flatMap((r, ri) => {
     const dx = r.b[0] - r.a[0];
@@ -267,7 +272,7 @@ export const START_LOTS_CARS: {
     const mz = (r.a[1] + r.b[1]) / 2;
     if (!inside(lot.outline, mx + nx, mz + nz)) [nx, nz] = [tz, -tx];
     const pitch = r.parallel ? 6 : 2.6;
-    const out: (typeof START_LOTS_CARS)[number][] = [];
+    const out: { x: number; z: number; rotY: number; variant: number }[] = [];
     const n = Math.floor(len / pitch);
     const pad = (len - n * pitch) / 2;
     for (let k = 0; k < n; k++) {
@@ -288,7 +293,6 @@ export const START_LOTS_CARS: {
         z,
         rotY: -Math.atan2(fz, fx) + (((h >>> 8) % 7) - 3) * 0.02,
         variant: (h >>> 12) % 10,
-        street: !!lot.street,
       });
     }
     return out;
