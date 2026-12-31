@@ -476,7 +476,7 @@ const DROPPED: Item = {
 const SHEET = [0, 1, 2, 3];
 
 /**
- * People round a car at (cx, cz) whose nose points along `fwd` (+1 / -1 along the bay): a mechanic crouching at the
+ * People round a car at (cx, cz) whose nose points along `fwd` (+1 / -1 along the bay): a mechanic on one knee at the
  * front wheel, one bent over the nose, one kneeling at the rear wheel (a raised car's changed wheel), a crew member
  * carrying a tyre in.
  */
@@ -767,15 +767,19 @@ function ferme(
     bz: number,
     tx: number,
     tz: number,
-  ): void =>
+  ): void => {
+    let pose = rng.int(0, asset === 'driver' ? 1 : 2);
+    // The mechanics here are all at a wheel: down on one knee, never the pose over an open nose (1).
+    if (asset === 'mechanic' && pose === 1) pose = 0;
     bay.put(
       asset,
-      team + TEAM_COUNT * rng.int(0, asset === 'driver' ? 1 : 2),
+      team + TEAM_COUNT * pose,
       bx,
       bz,
       bay.face(bx, bz, tx, tz) + rng.range(-0.3, 0.3),
       { r: 0.4 },
     );
+  };
   if (parallel) {
     const cz = depth - STREET_CAR_V;
     bay.put('team_car', team, w / 2, cz, Math.PI, { must: true, r: 2.2 });

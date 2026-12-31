@@ -284,14 +284,6 @@ const POSES = {
     armR: limb(0.35, 0.1, 1.1, -0.1),
     head: 0.1,
   },
-  crouch: {
-    lean: 0.5,
-    head: -0.25,
-    legL: limb(1.35, 0.15, 1.5),
-    legR: limb(1.25, 0.2, 1.4),
-    armL: limb(1.1, 0.1, 0.45, 0.05),
-    armR: limb(1.2, 0.15, 0.35, 0.05),
-  },
   // Over an open end of a car: hands down on the work, one reaching further in.
   bend: {
     lean: 0.85,
@@ -1679,13 +1671,12 @@ function propParts(
 
 /** Far stand-in at 220-520 m (LOD 3): tapered 4-sided silhouette (<40 tris) respecting seated/squat height and outfit colours. */
 function farSilhouette(o: Outfit, pose: PoseName = 'stand'): BufferGeometry {
-  const low =
-    pose === 'sitGround' ||
-    pose === 'sitKnees' ||
-    pose === 'squat' ||
-    pose === 'crouch';
+  const low = pose === 'sitGround' || pose === 'sitKnees' || pose === 'squat';
   const kneel =
-    pose === 'kneel' || pose === 'shootKneel' || pose === 'shootLow';
+    pose === 'kneel' ||
+    pose === 'kneelLow' ||
+    pose === 'shootKneel' ||
+    pose === 'shootLow';
   const legTop = low ? 0.36 : kneel ? 0.56 : 0.86;
   const torsoTop = legTop + 0.58;
   const legColor = o.skirt ?? (o.shorts ? o.skin : o.legs);
@@ -2014,7 +2005,7 @@ export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
 /** Pose sets: the variant is `team + TEAMS.length * poseIndex`. */
 // --- staff and visitors ------------------------------------------------------------------------
 
-const MECHANIC_POSES: PoseName[] = ['crouch', 'bend', 'kneel', 'kneelLow'];
+const MECHANIC_POSES: PoseName[] = ['kneelLow', 'bend', 'kneel'];
 const CREW_POSES: PoseName[] = ['carry', 'laptop', 'crossed'];
 const SUITS = ['team_a', 'team_b', 'team_c'].map(castIndex);
 /** Without caps or gloves: drivers, and the crew in long sleeves. */
@@ -2054,7 +2045,7 @@ function teamFigure(
   return castFigure(pose, cast, o, lod, false, paint);
 }
 
-/** Mechanic in team overalls: crouching at a wheel, bent over the nose, kneeling (upright or low). */
+/** Mechanic in team overalls: down on one knee at a wheel (leaning in low or upright), or bent over the nose. */
 export const mechanic: AssetBuilder = ({ seed, variant, lod }) => {
   const team = variant % TEAMS.length;
   const p = Math.floor(variant / TEAMS.length) % MECHANIC_POSES.length;

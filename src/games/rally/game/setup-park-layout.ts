@@ -119,11 +119,11 @@ export function parkLayout(car: CarSize, team: number): ParkItem[] {
     tx: number,
     tz: number,
   ) => put(asset, variant, x, z, face(x, z, tx, tz));
-  // Mechanics at the car (variant = team + pose: 1 bent over, 2 down on one knee, 3 the same leaning in low). The one
+  // Mechanics at the car (variant = team + pose: 0 on one knee leaning in low, 1 bent over, 2 on one knee). The one
   // at the near front wheel kneels behind it, so the camera on that wheel sees past them.
   const bend = team + TEAM_COUNT;
   const kneel = team + 2 * TEAM_COUNT;
-  const kneelLow = team + 3 * TEAM_COUNT;
+  const kneelLow = team;
   at('mechanic', kneel, W + REACH, fz - 0.7, hub, fz);
   items[items.length - 1].near = true;
   at('mechanic', kneelLow, -(W + REACH), fz, -hub, fz);
