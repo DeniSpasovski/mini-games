@@ -3,6 +3,7 @@ import { getAssetMeta } from '../../src/games/rally/assets/catalog';
 import { CARS, getCar } from '../../src/games/rally/cars';
 import {
   carSize,
+  heel,
   parkLayout,
   setupShot,
   shotPosition,
@@ -74,8 +75,16 @@ describe('setup screen service park', () => {
     for (const def of CARS) {
       const size = carSize(def.physics);
       const corner = Math.hypot(size.halfLength, size.halfWidth);
-      const hit = parkLayout(size, 0).filter(
-        (i) => turnsWithView(i) && Math.hypot(i.x, i.z) < corner + 0.2,
+      const layout = parkLayout(size, 0);
+      // (the car's corners, and the back feet of the mechanics kneeling at it)
+      const reach = Math.max(
+        corner,
+        ...layout
+          .filter((i) => !turnsWithView(i) && !i.gearOnly)
+          .map((i) => Math.hypot(...heel(i))),
+      );
+      const hit = layout.filter(
+        (i) => turnsWithView(i) && Math.hypot(i.x, i.z) < reach + 0.3,
       );
       expect(hit, def.id).toEqual([]);
     }

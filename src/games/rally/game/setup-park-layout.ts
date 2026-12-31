@@ -89,6 +89,15 @@ const face = (x: number, z: number, tx: number, tz: number): number =>
 /** How far a mechanic's middle is from the body side: hands on the wheel, not in the air. */
 export const REACH = 0.42;
 
+/** How far a kneeling mechanic's back foot reaches behind their middle. */
+const HEEL = 0.65;
+
+/** Where the back foot of the kneeling figure `it` is. */
+export const heel = (it: ParkItem): [number, number] => [
+  it.x - Math.sin(it.rotY) * HEEL,
+  it.z - Math.cos(it.rotY) * HEEL,
+];
+
 /** The crew, their kit and the park around them. */
 export function parkLayout(car: CarSize, team: number): ParkItem[] {
   const { halfLength: L, halfWidth: W, frontZ: fz, rearZ: rz } = car;
@@ -110,8 +119,8 @@ export function parkLayout(car: CarSize, team: number): ParkItem[] {
     tx: number,
     tz: number,
   ) => put(asset, variant, x, z, face(x, z, tx, tz));
-  // Mechanics at the car (variant = team + pose: 1 bent over, 2 down on one knee, 3 the same leaning in low). The one at the near front wheel
-  // kneels behind it, so the camera on that wheel sees past them.
+  // Mechanics at the car (variant = team + pose: 1 bent over, 2 down on one knee, 3 the same leaning in low). The one
+  // at the near front wheel kneels behind it, so the camera on that wheel sees past them.
   const bend = team + TEAM_COUNT;
   const kneel = team + 2 * TEAM_COUNT;
   const kneelLow = team + 3 * TEAM_COUNT;
@@ -165,8 +174,14 @@ export function parkLayout(car: CarSize, team: number): ParkItem[] {
   put('visitor', 5, -2.0, -8.2, 0.3);
   put('visitor', 14, -1.0, -8.4, -0.6);
   at('photographer', 0, 1.4, -7.8, 0, 0);
-  // Out of reach of the car's corners, which pass here when the player turns it.
-  const clear = Math.hypot(L, W) + 0.35;
+  // Out of reach of the car's corners and of the kneeling mechanics' back feet, which both pass here when the player
+  // turns the car.
+  const clear = Math.max(
+    Math.hypot(L, W) + 0.35,
+    ...items
+      .filter((it) => !turnsWithView(it) && !it.gearOnly)
+      .map((it) => Math.hypot(...heel(it)) + 0.45),
+  );
   for (const it of items) {
     const r = Math.hypot(it.x, it.z);
     if (turnsWithView(it) && r < clear) {
