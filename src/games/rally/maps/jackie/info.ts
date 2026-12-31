@@ -20,6 +20,7 @@ export const jackieInfo: MapInfo = {
     'Land cover: ESA WorldCover 10 m 2021 v200 (CC BY 4.0)',
     'Roadside look: YouTube drive videos of the parkway - reference only, nothing copied',
     'Houses along the service road at the start: Google Street View and aerial pictures - reference only, nothing copied',
+    'Row houses and shops on 82nd Avenue: Google Street View and aerial pictures - reference only, nothing copied',
   ],
   sources: [
     {
