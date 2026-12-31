@@ -1,3 +1,4 @@
+import { BoxGeometry, CylinderGeometry, Matrix4 } from 'three';
 import type { Local, V3 } from '../hilltop/build/shapes';
 import type { MatKey } from '../start-row/build/materials';
 import type { BuildingDef } from '../../shared/types';
@@ -595,6 +596,39 @@ function barn(
   });
 }
 
+/** A solar water heater on the road side of a gable roof: the tilted collector and the white tank over it. */
+function heater(
+  l: Local,
+  b: BuildingDef,
+  h: number,
+  pitch: number,
+  front: number,
+): void {
+  const x = -b.w / 4;
+  // Roof height halfway down that slope.
+  const y = h + (b.d / 4) * Math.tan(pitch) + 0.15;
+  const z = (front * b.d) / 4;
+  const tilt = new Matrix4()
+    .makeTranslation(x, y + 0.55, z)
+    .multiply(new Matrix4().makeRotationX(front * 0.75));
+  l.add('metal', new BoxGeometry(2, 0.08, 1.6), '#26303c', tilt);
+  l.add(
+    'paint',
+    new CylinderGeometry(0.29, 0.29, 2.2, 14),
+    '#eef0f1',
+    new Matrix4()
+      .makeTranslation(x, y + 1.2, z - front * 0.7)
+      .multiply(new Matrix4().makeRotationZ(Math.PI / 2)),
+  );
+  for (const dx of [-0.9, 0.9])
+    l.box(
+      'metal',
+      [x + dx - 0.03, y - 0.2, z - front * 0.7 - 0.03],
+      [x + dx + 0.03, y + 1.1, z - front * 0.7 + 0.03],
+      '#8b9094',
+    );
+}
+
 /** Village house: rendered, a plinth, windows with roller-shutter boxes, a door, a balcony over it, a chimney. */
 function house(
   l: Local,
@@ -605,7 +639,8 @@ function house(
   const h = b.h;
   const { pitch, over } = roofOf(m);
   const y0 = 0.6;
-  shell(l, b, 'render', m.walls, y0, h, foot);
+  const key: MatKey = m.brick ? 'brick' : 'render';
+  shell(l, b, key, m.walls, y0, h, foot);
   const floors = Math.max(1, b.floors);
   const storey = (h - y0) / floors;
   const frame = m.dark ? '#3b3e41' : '#f4f3ef';
@@ -641,6 +676,7 @@ function house(
           { frame, shutter, free },
         );
       }
+  if (m.heater) heater(l, b, h, pitch, front);
   // Front door with a step and, upstairs, the balcony over it.
   onWall(
     l,
@@ -716,7 +752,7 @@ function house(
     );
   const yE = m.sheet
     ? gableRoof(l, b, h, pitch, over, m.roof, {
-        wallKey: 'render',
+        wallKey: key,
         wall: m.walls,
       })
     : hipRoof(l, b, h, pitch, over, m.roof, m.painted ?? 'tiles', m.ridge);
@@ -725,7 +761,7 @@ function house(
   const cx = b.w / 4;
   const cz = -front * Math.min(1.6, b.d / 4);
   l.box(
-    'render',
+    key,
     [cx - 0.3, h - 0.5, cz - 0.3],
     [cx + 0.3, ridge + 0.7, cz + 0.3],
     m.walls,
@@ -899,6 +935,160 @@ function shed(
   for (const s of [1, -1]) gutter(l, b, s * (D + over), yE, free);
 }
 
+/**
+ * A concrete frame with bare brick infill, its windows still holes and part of the ground floor open on its columns:
+ * the village's unfinished houses.
+ */
+function unfinished(
+  l: Local,
+  b: BuildingDef,
+  m: FarmModel,
+  { front, foot }: Site,
+): void {
+  const h = b.h;
+  const W = b.w / 2;
+  const D = b.d / 2;
+  const floors = Math.max(1, b.floors);
+  const storey = h / floors;
+  const concrete = '#c6c2b8';
+  l.box(
+    'wall',
+    [-W - 0.04, foot, -D - 0.04],
+    [W + 0.04, 0.12, D + 0.04],
+    PLINTH,
+  );
+  // Floor slabs, proud of the walls.
+  for (let f = 1; f <= floors; f++)
+    l.box(
+      'wall',
+      [-W - 0.1, f * storey - 0.24, -D - 0.1],
+      [W + 0.1, f * storey, D + 0.1],
+      concrete,
+    );
+  const sides: Side[] = [
+    { axis: 'z', sign: front },
+    { axis: 'z', sign: -front },
+    { axis: 'x', sign: 1 },
+    { axis: 'x', sign: -1 },
+  ];
+  sides.forEach((s, k) => {
+    const half = halfOf(b, s);
+    const n = Math.max(1, Math.round((2 * half) / 3.8));
+    const wide = (2 * half) / n;
+    const part = (
+      key: MatKey,
+      u: [number, number],
+      y: [number, number],
+      color: string,
+      off: [number, number] = [-0.25, -0.03],
+    ) => onWall(l, b, s, key, u, y, off, color);
+    for (let i = 0; i <= n; i++) {
+      const u = -half + i * wide;
+      part(
+        'wall',
+        [Math.max(-half, u - 0.18), Math.min(half, u + 0.18)],
+        [0, h],
+        concrete,
+        [-0.34, 0.03],
+      );
+    }
+    for (let i = 0; i < n; i++) {
+      const [u0, u1] = [-half + i * wide, -half + (i + 1) * wide];
+      for (let f = 0; f < floors; f++) {
+        const y0 = f * storey + 0.02;
+        const y1 = (f + 1) * storey - 0.24;
+        // The dark inside behind every opening.
+        part('paint', [u0, u1], [y0, y1], '#302c29', [-0.6, -0.58]);
+        if (f === 0 && k === 0 && i % 3 !== 2) continue;
+        const [a, c] = [u0 + wide * 0.22, u1 - wide * 0.22];
+        const [sill, lintel] = [y0 + 0.95, Math.min(y1, y0 + 2.3)];
+        part('brick', [u0, a], [y0, y1], m.walls);
+        part('brick', [c, u1], [y0, y1], m.walls);
+        part('brick', [a, c], [y0, sill], m.walls);
+        part('brick', [a, c], [lintel, y1], m.walls);
+      }
+      // A parapet laid to uneven heights.
+      part('brick', [u0, u1], [h, h + 0.3 + 0.2 * ((i + k) % 3)], m.walls);
+    }
+  });
+}
+
+/** A new flat-roofed house: the upper floor cantilevered over wide glazing, grey slab edges, a stone strip. */
+function modern(
+  l: Local,
+  b: BuildingDef,
+  m: FarmModel,
+  { front, foot, ground, free }: Site,
+): void {
+  const h = b.h;
+  const W = b.w / 2;
+  const D = b.d / 2;
+  const y0 = 0.35;
+  const mid = (h + y0) / 2;
+  const over = 1.3;
+  const fs: Side = { axis: 'z', sign: front };
+  const span = (out: number): [number, number] =>
+    front > 0 ? [-D - (out - over), D + out] : [-D - out, D + (out - over)];
+  const tier = (
+    key: MatKey,
+    x: number,
+    y: [number, number],
+    out: number,
+    color: string,
+  ) => {
+    const [z0, z1] = span(out);
+    l.box(key, [-x, y[0], z0], [x, y[1], z1], color);
+  };
+  shell(l, b, 'render', m.walls, y0, mid, foot);
+  tier('render', W, [mid, h], over, m.walls);
+  for (const y of [mid, h])
+    tier('paint', W + 0.18, [y - 0.16, y + 0.22], over + 0.18, m.roof);
+  for (const u of spots(W, 4.4, 0.5))
+    windowOn(l, b, fs, u, y0 + 1.3, 3.3, 2.3, { frame: '#2e3134', free });
+  // Upstairs: the glazing on the cantilever and a balcony front along half of it.
+  for (const u of spots(W, 4.4, 0.7))
+    pane(l, b, fs, [u - 1.5, u + 1.5], [mid + 0.35, h - 0.45], over + 0.02);
+  onWall(
+    l,
+    b,
+    fs,
+    'render',
+    [-W, W * 0.15],
+    [mid + 0.2, mid + 1.2],
+    [over + 0.9, over + 1.05],
+    m.walls,
+  );
+  onWall(
+    l,
+    b,
+    fs,
+    'paint',
+    [-W, W * 0.15],
+    [mid - 0.16, mid + 0.2],
+    [over, over + 1.1],
+    m.roof,
+  );
+  onWall(
+    l,
+    b,
+    fs,
+    'wall',
+    [W * 0.15, W * 0.15 + 1.1],
+    [y0, h + 0.4],
+    [0, over + 0.1],
+    '#cdb996',
+  );
+  for (const s of [
+    { axis: 'z', sign: -front },
+    { axis: 'x', sign: 1 },
+    { axis: 'x', sign: -1 },
+  ] as Side[])
+    for (const u of spots(halfOf(b, s), 3.6, 1.2))
+      for (const y of [y0 + 1.4, mid + 1.4])
+        windowOn(l, b, s, u, y, 1.4, 1.3, { frame: '#2e3134', free });
+  apron(l, b, fs, [-1.2, 1.2], ground);
+}
+
 /** One farm building into its frame. */
 export function buildFarm(
   l: Local,
@@ -906,7 +1096,8 @@ export function buildFarm(
   m: FarmModel,
   site: Site,
 ): void {
-  ({ hall, barn, house, block, shed })[m.kind](l, b, m, site);
+  const build = { hall, barn, house, block, shed, unfinished, modern };
+  build[m.kind](l, b, m, site);
 }
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

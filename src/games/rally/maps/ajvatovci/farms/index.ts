@@ -8,6 +8,12 @@ import { Local } from '../hilltop/build/shapes';
 import { Bucket, tileKey } from '../start-row/build/kit';
 import { meshFence } from '../start-row/build/props';
 import { buildFarm } from './build';
+import {
+  buildFrontages,
+  frontageColliders,
+  frontagePlants,
+  onFrontage,
+} from './frontage';
 import { FARMS, roofOf, roofRise } from './models';
 import { inPool } from '../village';
 
@@ -90,11 +96,12 @@ export function fitOf(
  * up downhill, as the real farms are. Firm: a neighbour's bank never runs into it.
  */
 export function villageFarmPads(): PadDef[] {
-  return FARMS.map(({ b }, i) => {
+  return FARMS.map(({ b, m }, i) => {
     const pad = {
       name: `farm_${b.id}`,
       polygon: cornersOf(b, 1.5).flat(),
-      blend: 6,
+      blend: m.pad ?? 6,
+      bank: m.pad ? 3 : undefined,
       firm: true,
     };
     const { at, road } = LEVEL[i];
@@ -152,18 +159,27 @@ function inside(b: BuildingDef, x: number, z: number, m: number): boolean {
   );
 }
 
+/** Open ground the pictures show in front of a house (x, z, radius): no tree of the canopy data hides it. */
+const CLEAR: [number, number, number][] = [[1507, -170, 5]];
+
 export const villageFarmsLandmark: Landmark = {
   id: 'ajvatovci-village-farms',
 
   // (and the garden pools: no tree or bush growing out of one)
   occupies: (x, z, m) =>
     FARMS.some(({ b, m: model }) => inside(b, x, z, m + roofOf(model).over)) ||
+    onFrontage(x, z, m) ||
+    CLEAR.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + m) ||
     inPool(x, z, m),
+
+  // No bench, bin or table of the street dressing against a wall or fence.
+  keepsClear: (x, z) => onFrontage(x, z, 2),
 
   replaces: (b) => IDS.has(b.id),
 
-  colliders: (ground) =>
-    FARMS.map(({ b, m }): StaticCollider => {
+  colliders: (ground) => [
+    ...frontageColliders(ground),
+    ...FARMS.map(({ b, m }): StaticCollider => {
       const hx = b.w / 2;
       const hz = b.d / 2;
       return {
@@ -178,8 +194,9 @@ export const villageFarmsLandmark: Landmark = {
         r: Math.hypot(hx, hz),
       };
     }),
+  ],
 
-  instances: () => [],
+  instances: frontagePlants,
 
   *build(world) {
     const bucket = new Bucket();
@@ -222,6 +239,7 @@ export const villageFarmsLandmark: Landmark = {
         );
       yield;
     }
+    buildFrontages(bucket, world.analytic);
     return bucket.build('village-farms');
   },
 };

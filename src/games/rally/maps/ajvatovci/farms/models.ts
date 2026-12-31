@@ -9,15 +9,20 @@ import { VILLAGE_ADDED } from '../village';
  * - house: a two-storey village house, rendered, a hip (or low sheet gable) roof, a balcony over the door.
  * - block: a flat-roofed two- / three-storey concrete farm building (offices, stores), rows of windows.
  * - shed: an open-fronted machinery shed on steel posts, block back and end walls, a low two-pitch sheet roof.
+ * - unfinished: a concrete frame with bare brick infill and empty window holes, a flat slab roof.
+ * - modern: a new flat-roofed house, the upper floor cantilevered over wide glazing.
  */
-export type FarmKind = 'hall' | 'barn' | 'house' | 'block' | 'shed';
+export type FarmKind =
+  'hall' | 'barn' | 'house' | 'block' | 'shed' | 'unfinished' | 'modern';
 
 export interface FarmModel {
   kind: FarmKind;
   walls: string;
   roof: string;
-  /** Brick walls (barns) instead of render. (Clay tiles take `roof` as a tint over their own colour.) */
+  /** Brick walls (barns, houses) instead of render. (Clay tiles take `roof` as a tint over their own colour.) */
   brick?: boolean;
+  /** Max blend of its terrace back into the land (m, default 6): short for a building close to a road. */
+  pad?: number;
   /** Houses: a low two-pitch sheet roof instead of a tiled hip. */
   sheet?: boolean;
   /** Houses: a hip roof of painted steel sheet (`sheet`) or matt dark concrete tiles (`roofing`) instead of clay. */
@@ -36,26 +41,45 @@ export interface FarmModel {
   street?: boolean;
   /** A wire-mesh fence round its plot, local x0, x1, z0, z1 (m), with a gate on the side nearest the road. */
   fence?: [number, number, number, number];
+  /** A solar water heater on the roof (a collector and its tank). */
+  heater?: boolean;
 }
 
 const WHITE_SHEET = '#efeee9';
 
 export const FARM_MODELS: Record<number, FarmModel> = {
-  // ~2 850 m: the concrete farm complex (two flat-roofed blocks and a white hall).
-  900001: {
-    kind: 'block',
-    walls: '#f1e4c9',
-    roof: '#8d8c87',
-    back: true,
-    yard: 'complex',
+  // ~2 500 m: the low house under red sheet behind the cast white fence.
+  900030: {
+    kind: 'house',
+    walls: '#ece6d8',
+    roof: '#a4493a',
+    sheet: true,
+    pad: 3,
+    heater: true,
   },
-  900002: {
-    kind: 'block',
-    walls: '#e9dcc2',
-    roof: '#8d8c87',
-    yard: 'complex',
+  // (the long low house behind it, over the yard)
+  900040: { kind: 'house', walls: '#e4ddcc', roof: '#9a4a3c', sheet: true },
+  // ~2 580 m: the three-storey cream house behind the brick wall.
+  900031: { kind: 'house', walls: '#eadfcd', roof: '#e0a58c', ridge: 4 },
+  // ~2 720 m: the tall cream house with its gable to the road.
+  900032: { kind: 'house', walls: '#e9e0c8', roof: '#62483c', sheet: true },
+  // ~2 800 m: the unfinished brick building, the new house and the white one beside it.
+  900001: { kind: 'unfinished', walls: '#f6e9df', roof: '#a9a59c' },
+  900002: { kind: 'unfinished', walls: '#f6e9df', roof: '#a9a59c' },
+  900003: { kind: 'modern', walls: '#ecebe7', roof: '#7d8084' },
+  900035: { kind: 'block', walls: '#f5f4f0', roof: '#9a9b98', back: true },
+  // ~2 930 m: the unplastered brick house across the road.
+  900036: { kind: 'house', walls: '#f2e2d6', roof: '#c9a090', brick: true },
+  // ~3 160 m: the single-storey cream house at the road's edge.
+  900037: {
+    kind: 'house',
+    walls: '#efe7d4',
+    roof: '#74473a',
+    sheet: true,
+    street: true,
   },
-  900003: { kind: 'hall', walls: '#f3efe4', roof: WHITE_SHEET },
+  // ~3 400 m: the cream house with a balcony.
+  900039: { kind: 'house', walls: '#f0e4c8', roof: '#d2907a' },
   // ~3 240 m: the teal-roofed machinery shed.
   900004: { kind: 'shed', walls: '#b8b3a8', roof: '#6f9c97' },
   // ~3 290 m: the green-roofed house and the tiled barns.
@@ -85,9 +109,9 @@ export const FARM_MODELS: Record<number, FarmModel> = {
   // ~3 400 m: the dark-roofed new house.
   900017: {
     kind: 'house',
-    walls: '#f2f0ea',
-    roof: '#55575a',
-    painted: 'roofing',
+    walls: '#f4f2ec',
+    roof: '#4c4e52',
+    sheet: true,
     dark: true,
     street: true,
   },
@@ -114,7 +138,8 @@ export const FARM_MODELS: Record<number, FarmModel> = {
     yard: 'halls',
     levelAt: [1523.5, -214.5],
   },
-  900023: { kind: 'house', walls: '#ebe6da', roof: WHITE_SHEET, sheet: true },
+  // (still bare brick)
+  900023: { kind: 'unfinished', walls: '#f6e9df', roof: '#a9a59c' },
   // ~3 600 m: the farm building in its fenced yard.
   900025: {
     kind: 'hall',
@@ -132,6 +157,8 @@ export const ROOF = {
   sheetHouse: { pitch: 0.2, over: 0.5 },
   block: { pitch: 0, over: 0 },
   shed: { pitch: 0.2, over: 0.45 },
+  unfinished: { pitch: 0, over: 0 },
+  modern: { pitch: 0, over: 0 },
 } as const;
 
 export const roofOf = (m: FarmModel) =>
@@ -140,7 +167,7 @@ export const roofOf = (m: FarmModel) =>
 /** Height of the roof's top over the wall top (m). */
 export function roofRise(b: BuildingDef, m: FarmModel): number {
   const r = roofOf(m);
-  if (m.kind === 'block') return 0.6;
+  if (!r.pitch) return 0.6;
   return (b.d / 2) * Math.tan(r.pitch) + 0.2;
 }
 
