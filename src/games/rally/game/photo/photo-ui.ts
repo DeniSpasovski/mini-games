@@ -104,6 +104,8 @@ export class PhotoUi {
   show(onClose: () => void): void {
     this.photo = this.game.enterPhoto();
     this.onClose = onClose;
+    // A button still held from opening photo mode (A on "Photo mode") is not a new press.
+    this.padPrev = Array(17).fill(true);
     this.setHidden(false);
     this.el.classList.remove('hidden');
     this.root.classList.add('photo-mode');
@@ -340,7 +342,8 @@ export class PhotoUi {
     if (x || y) p.orbit(x * turn, y * turn);
     if (z) p.zoom(Math.exp(-z * dt * 1.2));
     this.pollPad(dt);
-    if (p.settings.autoFocus) this.syncFocus();
+    // B on the pad may just have closed photo mode.
+    if (this.photo && p.settings.autoFocus) this.syncFocus();
   }
 
   private key(e: KeyboardEvent, down: boolean): void {
