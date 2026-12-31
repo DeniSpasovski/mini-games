@@ -20,7 +20,7 @@ export interface RoadLine {
 }
 
 export const ROAD_LINES: RoadLine[] = [
-  // the start street (Todor Aleksandrov), left side, from the street pictures: the block wall with iron bars in front of
+  // the start street (Salvador Aljende), left side, from the street pictures: the block wall with iron bars in front of
   // the blocks of flats (their driveway gate in it), open verge by the parking yard, old chain-link in front of the
   // yellow block, then the block wall with timber rails up to the panel fence (start-wall.ts)
   { kind: 'wall', type: 'picket', side: 'left', from: 8, to: 93, offset: 1.9 },
