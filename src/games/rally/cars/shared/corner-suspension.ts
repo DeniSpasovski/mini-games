@@ -42,7 +42,7 @@ export interface CornerSuspensionDef {
 
 const Y = new Vector3(0, 1, 0);
 const RODS_PER_CORNER = 9;
-/** Coil-over thickness vs the setup screen's unit (a car-sized unit is stouter than a bench model). */
+/** Coil-over thickness vs `buildCoilover`'s unit (a car-sized unit is stouter than that model). */
 const GIRTH = 1.35;
 
 const armMat = new MeshStandardMaterial({

@@ -25,7 +25,8 @@
  *                       so the stage loads its terrain and trees there
  *   cam.lookWorld       target as world [x, z] + `cam.lookUp` metres above the ground (the car frame `at` stays)
  *   cam.fov             vertical field of view (deg)
- * `kind`: `play` (default), `stage-select` (the stage screen of the menu, 1280x720), `thumbnail` (the portal cover:
+ * `kind`: `play` (default), `stage-select` (the stage screen of the menu, 1280x720), `setup` (its setup screen, the
+ * same size), `thumbnail` (the portal cover:
  * thumbnail.jpg 1280x720 + thumbnail-640.jpg of a play view), `og` (public/og-image.jpg from the portal page) and `car`
  * (a car's README pictures, 1280x720: the car viewer's short road, gravel or tarmac as the car's `pictureRoad` says, one
  * file per name in `views` under `file`; `fov` overrides a view's field of view, `livery` picks a paint and `suffix`
@@ -239,7 +240,7 @@ async function playGroup(group) {
   await remember(page); // (what the views loaded)
 }
 
-/** The menu's stage screen (the first stage highlighted), 1280x720. */
+/** A menu screen, 1280x720: the stage screen (the first stage highlighted), or `kind: 'setup'` the setup screen. */
 async function stageSelect(e) {
   console.log(`${e.id}`);
   const page = await newPage({
@@ -254,8 +255,16 @@ async function stageSelect(e) {
       timeout: 120000,
     },
   );
-  await page.click('.menu-btn[data-a="start"]', { timeout: 120000 });
-  await page.waitForSelector('text=Select stage', { timeout: 60000 });
+  if (e.kind === 'setup') {
+    // (dev server only: the menu's handle)
+    await page.waitForFunction(() => window.__rallyMenu, null, {
+      timeout: 120000,
+    });
+    await page.evaluate(() => window.__rallyMenu.show('setup'));
+  } else {
+    await page.click('.menu-btn[data-a="start"]', { timeout: 120000 });
+    await page.waitForSelector('text=Select stage', { timeout: 60000 });
+  }
   await sleep(e.settle ?? 20000);
   await page.evaluate(async () => {
     for (const canvas of document.querySelectorAll('canvas')) {
@@ -357,7 +366,9 @@ for (const e of entries.filter(
 }
 const browser = groups.size ? await openBrowser() : null;
 for (const group of groups.values()) await playGroup(group);
-for (const e of entries.filter((x) => x.kind === 'stage-select'))
+for (const e of entries.filter((x) =>
+  ['stage-select', 'setup'].includes(x.kind),
+))
   await stageSelect(e);
 for (const e of entries.filter((x) => x.kind === 'og')) {
   // The portal page as scripts/portal/og-image.mjs takes it (its Gravel Rally card shows thumbnail.jpg, so after the cover).

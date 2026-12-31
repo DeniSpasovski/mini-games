@@ -310,9 +310,9 @@ bumps, rolls on tarmac), the Bimmer M3 always stiff-ish (sharp on tarmac, skips 
 
 A third setup row: **Short / Medium / Long** final drive (the gearbox ratios stay - like a rally team swapping the final
 drive for a fast or a twisty stage). Only the race cars carry presets (`CarPhysicsDef.gearings`); the Zastava's gearing is
-fixed (setup screen: one "Standard" box, "no configuration available"). Medium is always the car's own
+fixed (setup screen: one "Standard" option, "no configuration available"). Medium is always the car's own
 `gearbox.finalDrive`. `applyGearing(def, id)` after `applySetup`; `topSpeed(def)` (wheel force vs drag + rolling, capped by
-the redline) is the setup screen's number and matches the sim within 2 km/h; the box chart shows each gear's redline speed
+the redline) is the setup screen's number and matches the sim within 2 km/h; its gear chart shows each gear's redline speed
 capped at that top speed, both for the fitted tyre (a taller tyre gears longer; the table: the default size). A map can recommend a gearing (`MapDef.gearing`, missing = medium): Jackie and Ajvatovci recommend `long`.
 
 Short / Long trade top speed against pull (the setup screen shows the numbers). Long matters only on stages with long fast sections (Jackie: ~5 % faster); on

@@ -475,10 +475,6 @@ class MainMenu {
     setup: SetupId;
     gearing: GearingId;
   } | null = null;
-  /**
-   * Setup screen: 0 = tyre row, 1 = suspension row, 2 = gearing row (cars that can change it) - up / down switch, left /
-   * right change the choice.
-   */
   /** The setup screen's open tab, and whether anything was opened or changed since it came up (the camera's move). */
   private setupTab = 0;
   private setupTouched = false;
@@ -707,7 +703,7 @@ class MainMenu {
     if (screen === 'car') this.carSelect();
     if (screen === 'setup') this.setupSelect();
     // Stage select shows the map from the air, everything else the car.
-    // The setup screen drives the showroom itself (parts bench, see setupSelect).
+    // The setup screen drives the showroom itself (see setupSelect).
     if (screen === 'map') this.showMap(this.map);
     else if (screen !== 'setup' && screen !== 'times') this.showroom.showCar();
     // While the player is on the start menu, get the stage screen's map view ready.

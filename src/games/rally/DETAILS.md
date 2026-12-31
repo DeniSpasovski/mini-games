@@ -1374,6 +1374,7 @@ Both scripts share a headless browser that stays open (`scripts/rally/browser.mj
 | `vodno/cross-ridge.jpg`        | vodno            | skoda_rally     | 4400 m (free camera)        | summer 08:30  | Free camera 100 m above the north slope at [170, -31], aimed at [-600, 775]: mast, cable car, Millennium Cross |
 | `start.jpg`                    | ajvatovci        | zastava_rally   | start                       | summer 07:30  | Zastava 101 Rally (blue) at Ajvatovci Hill start                                                               |
 | `ui-stage.jpg`                 | menu             | -               | Start rally -> Select stage | stage default | first stage highlighted, 1280x720                                                                              |
+| `ui-setup.jpg`                 | menu             | skoda_rally     | Setup car (wide view)       | stage default | the service park, 1280x720                                                                                     |
 | `thumbnail.jpg`                | jackie           | skoda_rally     | 3500 m                      | summer 08:00  | Portal cover, with thumbnail-640.jpg                                                                           |
 | `public/og-image.jpg`          | portal home page | -               | -                           | -             | link preview 1200x630, taken after the cover                                                                   |
 

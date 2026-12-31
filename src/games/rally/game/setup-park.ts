@@ -12,7 +12,7 @@ import {
   Vector3,
 } from 'three';
 import { jackStand, loadSimready } from '../assets/builders/simready';
-import { getAsset, requestAsset } from '../assets/library';
+import { getAsset, hasAsset, requestAsset } from '../assets/library';
 import { canRequestPerson } from '../assets/people-pool';
 import { createServiceMat } from './service-mat';
 import {
@@ -79,7 +79,11 @@ export class SetupPark {
       const { asset, variant, near } = list[0];
       // People build in their worker where there is one: a dozen of them would stall the menu for a second.
       await new Promise<void>((done) => {
-        if (!requestAsset(asset, variant, 0, done)) done();
+        if (
+          hasAsset(asset, variant, 0) ||
+          !requestAsset(asset, variant, 0, done)
+        )
+          done();
       });
       if (this.disposed) return;
       for (const part of getAsset(asset, variant, 0).parts) {

@@ -1,7 +1,7 @@
 /**
  * The mat under the car in the setup screen's service park: a used one. Dark PVC with gravel dust walked and driven
  * onto it, tyre tracks in from the back edge, mud where the wheels stand, oil drips, boot prints, loose stones and
- * creases, painted once on a canvas. A single flat quad at ground level (`MAT_Y`), so the tyres sit on it.
+ * creases, painted once on a canvas. A single flat quad where the tyres stand (`MAT_THICKNESS`), so they sit on it.
  */
 import {
   CanvasTexture,
@@ -13,8 +13,11 @@ import {
 import { Rng } from '../../../shared/rng';
 import type { CarSize } from './setup-park-layout';
 
-/** Height of the mat over the ground (m): under the contact shadow (ground + 3 cm) and the tyres' flat. */
-export const MAT_Y = 0.006;
+/**
+ * How far the mat stands proud of the ground round it (m). It lies at height 0, where the tyres stand; the showroom
+ * sinks the gravel by this much under it.
+ */
+export const MAT_THICKNESS = 0.006;
 const PX_PER_M = 200;
 
 export function createServiceMat(car: CarSize, anisotropy = 8): Mesh {
@@ -35,7 +38,6 @@ export function createServiceMat(car: CarSize, anisotropy = 8): Mesh {
       polygonOffsetUnits: -2,
     }),
   );
-  mat.position.y = MAT_Y;
   mat.receiveShadow = true;
   mat.name = 'service mat';
   return mat;

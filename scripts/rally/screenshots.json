@@ -272,6 +272,17 @@
     "settle": 60000
   },
   {
+    "id": "ui-setup",
+    "file": "src/games/rally/screenshots/ui-setup.jpg",
+    "stage": "test",
+    "car": "skoda_rally",
+    "season": "summer",
+    "spawn": "start",
+    "note": "Menu: Setup car, the service park, 1280x720",
+    "kind": "setup",
+    "settle": 90000
+  },
+  {
     "id": "thumbnail",
     "file": "src/games/rally/thumbnail.jpg",
     "stage": "jackie",

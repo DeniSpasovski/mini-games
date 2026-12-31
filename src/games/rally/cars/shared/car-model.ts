@@ -75,7 +75,7 @@ import {
   wheelModelFor,
 } from './stl-wheel';
 import { BAKED_DUST_GAIN, buildTyre, rimLip, rimRadius } from './tyre-mesh';
-import { dustyTyre, tyreMaterial, type DustyTyre } from './tyre-tread';
+import { dustyTyre, type DustyTyre } from './tyre-tread';
 import { tyreLodShares, type TyreLodShares } from './tyre-lod';
 import { LampHalos, type LampUnit } from './lamp-halo';
 import {
@@ -353,17 +353,6 @@ export function createRimMaterial(
   });
 }
 
-/** The shared wheel materials (the setup screen's parts bench draws the same tyres / rims / brakes). */
-export const wheelMaterials = {
-  /** Tyres: vertex colours (rubber, compound marking, road dust) + the compound's tread maps - tyre-tread.ts. */
-  tire: tyreMaterial,
-  get disc() {
-    return discMat;
-  },
-  get caliper() {
-    return caliperMat;
-  },
-};
 const suspensionMat = new MeshStandardMaterial({
   color: 0xffffff,
   roughness: 0.55,
@@ -1485,7 +1474,7 @@ export class CarModel {
 
   /**
    * Tyre detail for this frame (tyre-lod.ts): the car's speed (km/h) and the camera's distance from the car's centre
-   * (m). Never called = full detail (car viewer, showroom, setup bench).
+   * (m). Never called = full detail (car viewer, showroom).
    */
   setTyreLod(speedKmh: number, camDist: number): void {
     this.lod = this.dusty?.low ? tyreLodShares(speedKmh, camDist) : FULL_TYRE;

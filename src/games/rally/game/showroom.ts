@@ -22,11 +22,13 @@ import { getAssetMeta } from '../assets/catalog';
 import { isTreeType } from '../trees/species';
 import { getCar } from '../cars';
 import { CarModel } from '../cars/shared/car-model';
+import { liveryInfo } from '../cars/shared/livery';
 import type { RallyBadge } from '../cars/shared/rally-badge';
 import { createDepthOfField } from '../engine/depth-of-field';
 import { ContactShadow } from './contact-shadow';
 import { Environment } from '../engine/environment';
 import type { TyreId } from '../physics/tyres';
+import { MAT_THICKNESS } from './service-mat';
 import { SetupPark } from './setup-park';
 import {
   carSize,
@@ -113,7 +115,7 @@ interface SetupState {
   swap: number;
   /** Seconds on the screen (the wide shot drifts a little). */
   time: number;
-  /** Height of the body over each stand spot with the car on its wheels (m), once the model is in. */
+  /** The body's underside at each stand spot, over the car's root (m), once the model is in. */
   sills?: number[];
 }
 /** Map view: camera height angle over the stage (rad), ~36 deg. */
@@ -431,8 +433,7 @@ export class Showroom {
     // Right of the panel, like the stage screen: the camera frames the free part of the screen.
     this.fixedShift = null;
     const def = getCar(carId);
-    const paint = def.model.paints[this.livery] ?? def.model.paints[0];
-    const team = teamForPaint(paint.base);
+    const team = teamForPaint(liveryInfo(def, this.livery).base);
     const key = `${carId}#${team}`;
     let s = this.setup;
     if (s?.key !== key) {
@@ -445,6 +446,8 @@ export class Showroom {
         Math.min(8, maxAnisotropy(this.renderer)),
       );
       this.pad.add(park.group);
+      // The mat lies where the tyres stand: the gravel round it sinks by its thickness, not the tyres into it.
+      this.ground.position.y = -MAT_THICKNESS;
       this.setup = s = {
         key,
         car,
@@ -469,6 +472,7 @@ export class Showroom {
     if (!s) return;
     this.setup = undefined;
     s.park.dispose();
+    this.ground.position.y = 0;
     this.model?.setStands(0);
     if (this.tyre) this.model?.setTyre(this.tyre);
     // The turntable carries on from where the camera stands.
@@ -730,14 +734,19 @@ export class Showroom {
     model.setStands(s.lift, out);
     if (!s.sills && !this.loadCue.classList.contains('on'))
       s.sills = this.measureSills(model, s);
+    // (from the root, so a stand follows the spring set's ride height and the tyre's size)
     s.park.setStands(
-      s.park.standSpots.map((_, i) =>
-        s.lift > 0.02 ? (s.sills?.[i] ?? 0.18) + s.lift : 0,
-      ),
+      s.park.standSpots.map((_, i) => {
+        if (s.lift <= 0.02) return 0;
+        const height = s.sills
+          ? model.root.position.y + s.sills[i]
+          : 0.18 + s.lift;
+        return Math.min(0.5, Math.max(0.1, height));
+      }),
     );
   }
 
-  /** How high the body is over each stand spot, on its wheels: a ray up from under the car. */
+  /** Where the body is over each stand spot: a ray up from under the car. */
   private measureSills(model: CarModel, s: SetupState): number[] {
     const ray = new Raycaster();
     ray.camera = this.camera;
@@ -746,8 +755,8 @@ export class Showroom {
     return s.park.standSpots.map(([x, z]) => {
       ray.set(new Vector3(x, 0.02, z), up);
       const hit = ray.intersectObject(model.root, true)[0];
-      const height = hit ? hit.point.y - s.lift : 0.18;
-      return Math.min(0.34, Math.max(0.1, height));
+      const height = hit ? hit.point.y : 0.18 + s.lift;
+      return height - model.root.position.y;
     });
   }
 
