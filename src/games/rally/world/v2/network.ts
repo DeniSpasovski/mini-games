@@ -1851,6 +1851,7 @@ export class Network {
     this.mouthLandings();
     this.meetStageEdges();
     this.jointLines();
+    this.lineRuns?.settled();
     if (this.kept) return;
     for (let i = 0; i < road.samples.length; i++) {
       const s = road.samples[i];
@@ -3426,7 +3427,7 @@ export class Network {
 
   /**
    * The segments as they lie now, in the cells they were listed in (`indexLines`): a way re-aligned since has a few samples
-   * more or less, so its segments are clamped. Made again after a way moves (`lineRuns` unset).
+   * more or less, so its segments are clamped. After a way moves only its own are laid again (`lineMoved`).
    */
   private runLines(): SegRuns {
     const { way, seg } = this.lineTable;
@@ -3438,6 +3439,18 @@ export class Network {
     }
     t.seal();
     return new SegRuns(this.lines, t);
+  }
+
+  /** Way `w` lies on a new line. */
+  private lineMoved(w: Way): void {
+    if (!this.lineRuns) return;
+    const { x, z, n } = w.al;
+    const t = this.lineNow;
+    for (const id of this.lineRuns.idsOf(w.index)) {
+      const i = Math.min(this.lineTable.seg[id], n - 2);
+      t.put(id, i, x[i], z[i], x[i + 1], z[i + 1]);
+    }
+    this.lineRuns.moved(w.index);
   }
   private lineNow = new SegTable();
   private lineRuns?: SegRuns;
@@ -3910,7 +3923,7 @@ export class Network {
       w.al.tx[i] = d[0];
       w.al.tz[i] = d[1];
     });
-    this.lineRuns = undefined;
+    this.lineMoved(w);
     const nn = w.al.n;
     w.y = new Float64Array(nn);
     w.a = new Float64Array(nn);
@@ -4924,15 +4937,32 @@ export class Network {
     const out = new Map<number, number[]>();
     if (!this.stageBridges.length) return out;
     const { n, x, z, s } = w.al;
+    // (w's box, 0.1 m wider: a line's segments outside it cannot cross w)
+    let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < n; i++) {
+      x0 = Math.min(x0, x[i] - 0.1);
+      z0 = Math.min(z0, z[i] - 0.1);
+      x1 = Math.max(x1, x[i] + 0.1);
+      z1 = Math.max(z1, z[i] + 0.1);
+    }
     // every crossing of w's line with q's: [station on w, x, z, station on q]
     const hits = (q: Way): [number, number, number, number][] => {
       const r: [number, number, number, number][] = [];
       if (this.sharesNode(w, q)) return r;
       const a = q.al;
+      const near: number[] = [];
+      for (let k = 0; k + 1 < a.n; k++)
+        if (
+          Math.max(a.x[k], a.x[k + 1]) >= x0 &&
+          Math.min(a.x[k], a.x[k + 1]) <= x1 &&
+          Math.max(a.z[k], a.z[k + 1]) >= z0 &&
+          Math.min(a.z[k], a.z[k + 1]) <= z1
+        )
+          near.push(k);
       for (let i = 0; i + 1 < n; i++) {
         const ex = x[i + 1] - x[i];
         const ez = z[i + 1] - z[i];
-        for (let k = 0; k + 1 < a.n; k++) {
+        for (const k of near) {
           const fx = a.x[k + 1] - a.x[k];
           const fz = a.z[k + 1] - a.z[k];
           const det = ex * fz - ez * fx;
@@ -5260,7 +5290,7 @@ export class Network {
       }
       const len0 = w.al.length;
       w.al = alignPolyline(pts);
-      this.lineRuns = undefined;
+      this.lineMoved(w);
       if (w.widths) w.widths.scale *= len0 / Math.max(1, w.al.length);
       const nn = w.al.n;
       w.y = new Float64Array(nn);

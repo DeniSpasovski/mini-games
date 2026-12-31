@@ -1,6 +1,7 @@
 import {
   type Alignment,
   cutAt,
+  NOT_NEARER,
   type Projection,
   projectOnSegment,
   sampleAt,
@@ -77,7 +78,17 @@ function project(
 ): Projection {
   let best = Infinity;
   const p: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
+  const { x: X, z: Z } = al;
   for (let i = Math.max(0, i0); i < Math.min(al.n - 1, i1); i++) {
+    // (plainly farther than the nearest so far: most of them, dropped before the full projection)
+    const ex = X[i + 1] - X[i];
+    const ez = Z[i + 1] - Z[i];
+    const dx = x - X[i];
+    const dz = z - Z[i];
+    let f = (dx * ex + dz * ez) / (ex * ex + ez * ez || 1e-9);
+    f = f < 0 ? 0 : f > 1 ? 1 : f;
+    const d2 = (dx - ex * f) ** 2 + (dz - ez * f) ** 2;
+    if (d2 > best * best * NOT_NEARER + 1e-12) continue;
     projectOnSegment(al, i, x, z, p);
     if (p.d < best) {
       best = p.d;
