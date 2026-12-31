@@ -58,15 +58,15 @@ const BRAKES: BrakeSet = {
     type: 'vented',
     diameter: 0.39,
     thickness: 0.038,
-    pad: 'sport',
-    clamp: 24800,
+    pad: 'ceramic',
+    clamp: 27800,
   },
   rear: {
     type: 'vented',
     diameter: 0.39,
     thickness: 0.034,
-    pad: 'sport',
-    clamp: 14900,
+    pad: 'ceramic',
+    clamp: 16700,
   },
 };
 
