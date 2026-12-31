@@ -792,6 +792,7 @@ void loadMap(state.map).then(async (map) => {
     addMapNotesStyles();
     notes = new MapNotes({
       world,
+      season,
       parent: overlays,
       section: noteSec,
       checks: checkSec,

@@ -31,6 +31,8 @@ interface Note {
 
 export interface MapNotesOptions {
   world: World;
+  /** The season shown: the things differ by it. */
+  season: string;
   parent: Object3D;
   section: PanelSection;
   checks: PanelSection;
@@ -141,7 +143,7 @@ export class MapNotes {
   private text(): string {
     const { id } = this.o.world.stageDef;
     return [
-      `Map notes, stage ${id}:`,
+      `Map notes, stage ${id} (--season ${this.o.season}):`,
       ...this.notes.map(
         (n, i) => `${i + 1}. ${n.text} (${n.what}) [ray ${n.ray}]`,
       ),

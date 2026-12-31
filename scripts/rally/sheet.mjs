@@ -1,5 +1,5 @@
 /**
- * A sheet of pictures side by side with a caption under each (tour.mjs, verify.mjs, map.mjs photo), written with its
+ * A sheet of pictures side by side with a caption under each (tour.mjs, photo.mjs, verify.mjs), written with its
  * `<sheet>.pins.json`: a pin on the sheet names what is there, as on a single picture.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
