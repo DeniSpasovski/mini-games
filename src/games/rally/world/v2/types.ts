@@ -342,6 +342,8 @@ export interface YardsDef {
   main: string[];
   /** Lanes the network does not draw (the map's `paths`) with plots along them too. */
   lanes?: { pts: number[]; width: number }[];
+  /** No fence or car within this of the stage road's middle line (m): nothing new on a corner a driver cuts. */
+  clear?: number;
 }
 
 export interface NetworkDef {
@@ -478,6 +480,11 @@ export interface NetworkDef {
   wornJunctions?: boolean;
   /** Junctions with wide sweeping corners (aerial photos): a point at each one's node (x, z) and the radius (m). */
   sweepingCorners?: [number, number, number][];
+  /**
+   * Side ways that meet the stage road with hardly any curve in their corners (a wall or a ditch right there): a point at
+   * each one's node (x, z) and the radius (m) instead of the 4-8 m of the others.
+   */
+  squareMouths?: [number, number, number][];
   /**
    * Older side roads the stage road was re-laid past (way ids): each keeps its own asphalt through its mouth right to
    * the stage road's edge, a straight seam there. Without it a side road fades into the stage road's asphalt in its
@@ -672,6 +679,8 @@ export interface NetworkDef {
    * does not wait: the network itself is solved whole. Absent = everything at load.
    */
   loadFirst?: number[];
+  /** How near the car (m) a road outside `loadFirst` is built in a race, where it shows (default: never; not on Low). */
+  raceReach?: number;
   /** Of the plain roads in `loadFirst` only those this near the stage road (m): set by `roadsNear` (maps/shared/near-roads.ts). */
   within?: number;
   /** The gores of the ramps leaving / joining the stage road hatched in white (paint between their edge lines). */

@@ -2325,6 +2325,9 @@ html.touch .menu-btn.big kbd {
 .one:not(.phone)[data-screen='car'] .menu-side-card > dl dd {
   font-size: 25px;
 }
+.one:not(.phone) .menu-livery .menu-paint {
+  width: 350px;
+}
 .one:not(.phone) .menu-setup-line {
   padding-block: 6px;
   font-size: 14px;

@@ -58,11 +58,11 @@ describe('terrain light', () => {
   });
 
   test('bakes in small slices to a half-float texture', () => {
-    const tl = new TerrainLight(
-      (x) => ridge(x),
-      { minX: -400, maxX: 400, minZ: -200, maxZ: 200 },
-      { x: Math.cos(0.17), y: Math.sin(0.17), z: 0 },
-    );
+    const job = {
+      bounds: { minX: -400, maxX: 400, minZ: -200, maxZ: 200 },
+      sunDir: { x: Math.cos(0.17), y: Math.sin(0.17), z: 0 },
+    };
+    const tl = new TerrainLight((x) => ridge(x), job);
     let slices = 0;
     while (!tl.step(0.5)) slices++;
     expect(slices).toBeGreaterThan(0);
@@ -76,5 +76,17 @@ describe('terrain light', () => {
     expect(sun(-300)).toBe(0);
     expect(sun(300)).toBe(1);
     expect(tl.step(1)).toBe(false);
+
+    // (the worker's: baked over there, only taken here)
+    const there = new TerrainLight((x) => ridge(x), job);
+    let made = there.bake(0.5);
+    while (!made) made = there.bake(0.5);
+    const here = new TerrainLight(() => NaN, job);
+    here.take(made);
+    expect(here.done).toBe(true);
+    expect(here.map).toEqual(tl.map);
+    expect((here.texture!.image as { data: Uint16Array }).data).toEqual(
+      img.data,
+    );
   });
 });

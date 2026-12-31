@@ -84,7 +84,7 @@ export const yugoRally: CarDef = {
   className: 'Historic rally · FWD',
   pictureRoad: 'gravel',
   description:
-    'The little Yugo Koral with everything on it: wide arches full of mesh vents, a big wing, a roll cage and a 143 hp 1.4 that wants to be revved.',
+    'The little Yugo Koral with everything on it: wide arches full of mesh vents, a big wing, a roll cage and a 141 hp 1.4 that wants to be revved.',
   sources: [
     {
       label: '"Yugo Koral 55" by 3DDomino (Sketchfab)',
