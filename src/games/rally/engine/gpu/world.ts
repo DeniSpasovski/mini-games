@@ -385,7 +385,7 @@ export const canopyDark = Fn(([wp, px]: [V3, V4]) => dark(wp, px)).setLayout({
     { name: 'px', type: 'vec4' },
   ],
 });
-const canopyDarkByVertex = Fn(([wp]: [V3]) => dark(wp, null));
+export const canopyDarkByVertex = Fn(([wp]: [V3]) => dark(wp, null));
 
 /** Trunk feet: the ring of shut-out sky round a tree's trunk. */
 export const trunkAt = Fn(([xz]: [V2]) => {
@@ -510,12 +510,13 @@ export const roadNoise = Fn(([p]: [V2]) => {
 });
 
 /** The forest floor's crown cover, its edge ragged. */
-export const floorCover = Fn(([xz, px]: [V2, V4]) => {
+const ragged = (xz: V2, px: V4 | null): F => {
   const warp = vec2(
     floorNoise(xz.mul(0.33)),
     floorNoise(xz.mul(0.33).add(19.1)),
   ).sub(0.5);
-  const c = canopyCover(xz.add(warp.mul(3.4)), px).toVar();
+  const at = xz.add(warp.mul(3.4)) as unknown as V2;
+  const c = (px ? canopyCover(at, px) : canopyCoverByVertex(at)).toVar();
   const n = floorNoise(xz.mul(1.1).add(7.3));
   return clamp(
     c.add(
@@ -527,8 +528,9 @@ export const floorCover = Fn(([xz, px]: [V2, V4]) => {
     ),
     0,
     1,
-  );
-}).setLayout({
+  ) as unknown as F;
+};
+export const floorCover = Fn(([xz, px]: [V2, V4]) => ragged(xz, px)).setLayout({
   name: 'wsFloorCover',
   type: 'float',
   inputs: [
@@ -536,6 +538,8 @@ export const floorCover = Fn(([xz, px]: [V2, V4]) => {
     { name: 'px', type: 'vec4' },
   ],
 });
+
+export const floorCoverByVertex = Fn(([xz]: [V2]) => ragged(xz, null));
 
 /** The sun a particle stands in. */
 export const particleSun = (wp: V3): F =>
@@ -718,10 +722,10 @@ export const shIrradiance = (n: V3, sh: Coefficients): V3 => {
 };
 
 /**
- * The sky grid at a point (world/sky-grid.ts), per vertex: a the change of the constant term and how much it counts,
- * b the change of the direction (y, z, x).
+ * The sky grid at a point (world/sky-grid.ts): a the change of the constant term and how much it counts, b the change of
+ * the direction (y, z, x).
  */
-export const skyGridAt = (wp: V3): { a: V4; b: V3 } => {
+export const skyGridHere = (wp: V3): { a: V4; b: V3 } => {
   const at = Fn(([part]: [F]) => {
     const out = vec4(0).toVar();
     If(ws.skyGridAt.w.greaterThan(0), () => {
@@ -764,12 +768,19 @@ export const skyGridAt = (wp: V3): { a: V4; b: V3 } => {
     return out;
   });
   return {
-    a: at(float(0)).toVarying('vWsSkyA') as unknown as V4,
-    b: (at(float(1)) as unknown as V4).xyz.toVarying(
-      'vWsSkyB',
-    ) as unknown as V3,
+    a: at(float(0)) as unknown as V4,
+    b: (at(float(1)) as unknown as V4).xyz as unknown as V3,
   };
 };
+/** The same, per vertex. */
+export const skyGridAt = (wp: V3): { a: V4; b: V3 } => {
+  const { a, b } = skyGridHere(wp);
+  return {
+    a: (a as Varied).toVarying('vWsSkyA') as V4,
+    b: (b as Varied).toVarying('vWsSkyB') as V3,
+  };
+};
+type Varied = { toVarying(name: string): unknown };
 
 // --- fog ----------------------------------------------------------------------------------
 

@@ -3,7 +3,7 @@
     "id": "ajvatovci-start-street",
     "file": "src/games/rally/maps/ajvatovci/screenshots/start-street.jpg",
     "stage": "ajvatovci",
-    "car": "skoda_rally",
+    "car": "yugo_rally",
     "season": "summer",
     "tod": 7.5,
     "spawn": 200,
@@ -13,7 +13,7 @@
     "id": "ajvatovci-farmland-road",
     "file": "src/games/rally/maps/ajvatovci/screenshots/farmland-road.jpg",
     "stage": "ajvatovci",
-    "car": "skoda_rally",
+    "car": "citroen_c4",
     "season": "summer",
     "tod": 7.5,
     "spawn": 1500,
@@ -23,7 +23,7 @@
     "id": "ajvatovci-hill-road",
     "file": "src/games/rally/maps/ajvatovci/screenshots/hill-road.jpg",
     "stage": "ajvatovci",
-    "car": "skoda_rally",
+    "car": "zastava_rally",
     "season": "summer",
     "tod": 7.5,
     "spawn": 2950,
@@ -34,27 +34,29 @@
     "quality": "medium",
     "file": "src/games/rally/maps/ajvatovci/screenshots/night.jpg",
     "stage": "ajvatovci",
-    "car": "skoda_rally",
+    "car": "bimmer_m3",
     "season": "summer",
     "tod": 1,
     "spawn": 1500,
-    "note": "The farmland road at night, headlights on"
+    "note": "The farmland road at night, headlights on",
+    "cam": { "at": [0, 2.75, -6.3], "look": [0, 0.9, 2.5] }
   },
   {
     "id": "galichica-livada-pass",
     "file": "src/games/rally/maps/galichica/screenshots/livada-pass.jpg",
     "stage": "galichica_west",
-    "car": "skoda_rally",
+    "car": "audi_rs6",
     "season": "autumn",
     "tod": 9,
     "spawn": 14000,
-    "note": "Climb to the Livada pass, bare slope"
+    "note": "Climb to the Livada pass, bare slope",
+    "cam": { "at": [0, 2.75, -6.3], "look": [0, 0.9, 2.5] }
   },
   {
     "id": "galichica-prespa-climb",
     "file": "src/games/rally/maps/galichica/screenshots/prespa-climb.jpg",
     "stage": "galichica_east",
-    "car": "skoda_rally",
+    "car": "merc_190",
     "season": "spring",
     "tod": 9,
     "spawn": 24000,
@@ -64,11 +66,12 @@
     "id": "jackie-city-start",
     "file": "src/games/rally/maps/jackie/screenshots/city-start.jpg",
     "stage": "jackie",
-    "car": "ford_gt3",
+    "car": "bimmer_gt2",
     "season": "summer",
     "tod": 8,
     "spawn": "start",
-    "note": "Start of the stage in East New York"
+    "note": "Start of the stage in East New York",
+    "cam": { "at": [0, 2.75, -6.3], "look": [0, 0.9, 2.5] }
   },
   {
     "id": "jackie-parkway",
@@ -85,27 +88,29 @@
     "quality": "medium",
     "file": "src/games/rally/maps/jackie/screenshots/night.jpg",
     "stage": "jackie",
-    "car": "ford_gt3",
+    "car": "audi_rs6",
     "season": "summer",
     "tod": 1,
     "spawn": 2700,
-    "note": "The parkway at night, street lamps lit"
+    "note": "The parkway at night, street lamps lit",
+    "cam": { "at": [0, 2.75, -6.3], "look": [0, 0.9, 2.5] }
   },
   {
     "id": "jackie-kew-gardens",
     "file": "src/games/rally/maps/jackie/screenshots/kew-gardens.jpg",
     "stage": "jackie",
-    "car": "ford_gt3",
+    "car": "audi_quatro_gto",
     "season": "summer",
     "tod": 8,
     "spawn": 6900,
-    "note": "Kew Gardens, Union Tpke lanes beside the parkway"
+    "note": "Kew Gardens, Union Tpke lanes beside the parkway",
+    "cam": { "at": [0, 2.75, -6.3], "look": [0, 0.9, 2.5] }
   },
   {
     "id": "petralica-valley-road",
     "file": "src/games/rally/maps/petralica/screenshots/valley-road.jpg",
     "stage": "petralica",
-    "car": "skoda_rally",
+    "car": "subie_22b",
     "season": "summer",
     "tod": 16.5,
     "spawn": 1900,
@@ -115,7 +120,7 @@
     "id": "petralica-mountain-climb",
     "file": "src/games/rally/maps/petralica/screenshots/mountain-climb.jpg",
     "stage": "petralica",
-    "car": "skoda_rally",
+    "car": "zastava_rally",
     "season": "summer",
     "tod": 16.5,
     "spawn": 5500,
@@ -126,7 +131,7 @@
     "quality": "medium",
     "file": "src/games/rally/maps/petralica/screenshots/night.jpg",
     "stage": "petralica",
-    "car": "skoda_rally",
+    "car": "yugo_rally",
     "season": "summer",
     "tod": 1,
     "spawn": 5600,
@@ -146,7 +151,7 @@
     "id": "rattler-mine-meadow",
     "file": "src/games/rally/maps/rattler/screenshots/mine-meadow.jpg",
     "stage": "rattler",
-    "car": "subie_wrx_sti",
+    "car": "lancer_evo_6",
     "season": "summer",
     "tod": 15.5,
     "spawn": 1880,
@@ -156,7 +161,7 @@
     "id": "rattler-finish-meadow",
     "file": "src/games/rally/maps/rattler/screenshots/finish-meadow.jpg",
     "stage": "rattler",
-    "car": "subie_wrx_sti",
+    "car": "fiesta",
     "season": "summer",
     "tod": 15.5,
     "spawn": 5480,
@@ -167,7 +172,7 @@
     "quality": "medium",
     "file": "src/games/rally/maps/rattler/screenshots/night.jpg",
     "stage": "rattler",
-    "car": "subie_wrx_sti",
+    "car": "citroen_c4",
     "season": "summer",
     "tod": 1,
     "spawn": 1880,
@@ -187,17 +192,18 @@
     "id": "glasbach-chicane",
     "file": "src/games/rally/maps/glasbach/screenshots/chicane.jpg",
     "stage": "glasbach",
-    "car": "porsche_911_930",
+    "car": "bimmer_gt2",
     "season": "summer",
     "tod": 14,
     "spawn": 2322,
-    "note": "The tyre chicane by the meadow, race-day crowd and gazebos"
+    "note": "The tyre chicane by the meadow, race-day crowd and gazebos",
+    "cam": { "at": [0, 2.75, -6.3], "look": [0, 0.9, 2.5] }
   },
   {
     "id": "glasbach-hairpin",
     "file": "src/games/rally/maps/glasbach/screenshots/hairpin.jpg",
     "stage": "glasbach",
-    "car": "porsche_911_930",
+    "car": "norma_m20_fc",
     "season": "summer",
     "tod": 14,
     "spawn": 4230,
@@ -214,10 +220,30 @@
     "note": "Forest gravel between the pines, white marker posts"
   },
   {
+    "id": "test-forest-run-up",
+    "file": "src/games/rally/maps/test/screenshots/run-up.jpg",
+    "stage": "test",
+    "car": "citroen_c4",
+    "season": "summer",
+    "tod": 15.8,
+    "spawn": 230,
+    "note": "The run-up through the pines, hills behind"
+  },
+  {
+    "id": "test-forest-corner",
+    "file": "src/games/rally/maps/test/screenshots/corner.jpg",
+    "stage": "test",
+    "car": "fiesta",
+    "season": "summer",
+    "tod": 15.8,
+    "spawn": 770,
+    "note": "A wide corner with tape, marker posts and fans"
+  },
+  {
     "id": "vodno-start-line",
     "file": "src/games/rally/maps/vodno/screenshots/start-line.jpg",
     "stage": "vodno",
-    "car": "skoda_rally",
+    "car": "norma_m20_fc",
     "season": "summer",
     "tod": 10,
     "spawn": "start",
@@ -227,7 +253,7 @@
     "id": "vodno-hairpins",
     "file": "src/games/rally/maps/vodno/screenshots/hairpins.jpg",
     "stage": "vodno",
-    "car": "skoda_rally",
+    "car": "yugo_rally",
     "season": "summer",
     "tod": 10,
     "spawn": 1325,
@@ -275,7 +301,8 @@
     "id": "thumbnail",
     "file": "src/games/rally/thumbnail.jpg",
     "stage": "jackie",
-    "car": "skoda_rally",
+    "car": "zastava_rally",
+    "livery": 6,
     "season": "summer",
     "tod": 8,
     "spawn": 3500,
@@ -382,6 +409,13 @@
     }
   },
   {
+    "id": "car-rimac_nevera",
+    "kind": "car",
+    "car": "rimac_nevera",
+    "file": "src/games/rally/cars/rimac-nevera/screenshots",
+    "views": ["front-34", "rear-34", "cockpit"]
+  },
+  {
     "id": "car-porsche_911_930",
     "kind": "car",
     "car": "porsche_911_930",
@@ -429,5 +463,44 @@
     "car": "yugo_rally",
     "file": "src/games/rally/cars/yugo-rally/screenshots",
     "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-renault_clio",
+    "kind": "car",
+    "car": "renault_clio",
+    "file": "src/games/rally/cars/renault-clio/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-citroen_saxo",
+    "kind": "car",
+    "car": "citroen_saxo",
+    "file": "src/games/rally/cars/citroen-saxo/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-citroen_saxo-blue",
+    "kind": "car",
+    "car": "citroen_saxo",
+    "livery": 1,
+    "suffix": "-blue",
+    "file": "src/games/rally/cars/citroen-saxo/screenshots",
+    "views": ["front-34", "rear-34"]
+  },
+  {
+    "id": "car-abarth_500",
+    "kind": "car",
+    "car": "abarth_500",
+    "file": "src/games/rally/cars/abarth-500/screenshots",
+    "views": ["front-34", "rear-34", "side"]
+  },
+  {
+    "id": "car-abarth_500-blue",
+    "kind": "car",
+    "car": "abarth_500",
+    "livery": 1,
+    "suffix": "-blue",
+    "file": "src/games/rally/cars/abarth-500/screenshots",
+    "views": ["front-34"]
   }
 ]

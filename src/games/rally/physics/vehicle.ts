@@ -595,6 +595,7 @@ export class Vehicle {
     // Pulling the handbrake declutches the rear axle (rally hydraulic handbrake).
     const handbrakeOn = handbrake > 0.1;
     const rwd = d.drivetrain.frontSplit === 0;
+    if (d.engine.electric) this.drivetrain.recovery = this.recoveryAssist(dt);
     this.drivetrain.update(
       dt,
       throttle,
@@ -716,6 +717,26 @@ export class Vehicle {
   }
 
   /**
+   * Share of an electric car's energy recovery the tyres can take: it backs off as a driven wheel nears its peak slip
+   * ratio or leaves the ground. Part of the motor control, so always on: ABS only eases the foot brake, and recovery
+   * alone locks the rear wheels on gravel.
+   */
+  private recoveryAssist(dt: number): number {
+    let grip = 1;
+    for (const w of this.wheels) {
+      if (!w.driven) continue;
+      if (!w.contact) grip = 0;
+      else if (Math.abs(this.speed) > ABS_MIN_SPEED) {
+        const drag = -w.slipRatio * Math.sign(this.speed);
+        grip = Math.min(grip, 2 - (2 * drag) / w.surface.peakSlip);
+      }
+    }
+    grip = Math.max(0, grip);
+    const now = this.drivetrain.recovery;
+    return grip < now ? grip : Math.min(grip, now + 6 * dt);
+  }
+
+  /**
    * ABS on one wheel (foot brake only, so the handbrake still locks the rear): while the wheel is past its peak slip
    * ratio under braking the pressure drops fast, then builds back up - the tyre stays near peak grip and keeps steering.
    */
@@ -782,8 +803,12 @@ export class Vehicle {
     const d = this.def.drivetrain;
     const T = this.drivetrain.wheelTorque;
     const [fl, fr, rl, rr] = this.wheels;
-    let tf = T * d.frontSplit;
-    let tr = T * (1 - d.frontSplit);
+    const recovering = T * this.drivetrain.ratio() < 0;
+    const front =
+      (recovering ? this.def.engine.electric?.regenFront : undefined) ??
+      d.frontSplit;
+    let tf = T * front;
+    let tr = T * (1 - front);
     // Hydraulic handbrake disconnects the rear axle (like a real rally car).
     if (handbrakeOn) {
       tf = d.frontSplit > 0 ? T : 0;

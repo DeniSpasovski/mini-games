@@ -27,6 +27,7 @@ export type LotTextureId =
   | 'lot_barrier'
   | 'lot_sign_mileks'
   | 'lot_sign_station'
+  | 'lot_sign_village'
   | 'lot_ashlar'
   | 'lot_rubble'
   | 'lot_roof_tiles'
@@ -759,6 +760,31 @@ export const LOT_DEFS: Record<LotTextureId, LotTexDef> = {
       ctx.fillText('ИЛИНДЕН', w / 2, h * 0.38);
       ctx.font = '600 50px "Arial Narrow", Arial, Helvetica, sans-serif';
       ctx.fillText('ILINDEN', w / 2, h * 0.78);
+    },
+  },
+  lot_sign_village: {
+    // Two 6 : 1 boards of a village (Ginovci), the market's over the post office's: the plain words, no real names.
+    name: 'Lot: village market and post office boards',
+    size: [768, 256],
+    color: true,
+    draw(ctx, w, h) {
+      const boards = [
+        ['#2b2d31', '#8d9094', '#f3f3ef', 'МАРКЕТ'],
+        ['#e8b923', '#1d2f5c', '#1d2f5c', 'ПОШТА'],
+      ];
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 84px "Arial Narrow", Arial, Helvetica, sans-serif';
+      ctx.lineWidth = 5;
+      boards.forEach(([ground, rim, ink, word], i) => {
+        const y = (i * h) / 2;
+        ctx.fillStyle = ground;
+        ctx.fillRect(0, y, w, h / 2);
+        ctx.strokeStyle = rim;
+        ctx.strokeRect(5, y + 5, w - 10, h / 2 - 10);
+        ctx.fillStyle = ink;
+        ctx.fillText(word, w / 2, y + h * 0.27);
+      });
     },
   },
   lot_ashlar: {

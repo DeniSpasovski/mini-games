@@ -40,15 +40,18 @@ import { GROUND_AO_STRENGTH } from '../ground-ao';
 import { LAMP_PLANT, LAMP_THROUGH, skyGridCompiled } from '../world-shading';
 import {
   canopyDark,
+  canopyDarkByVertex,
   cloudShadow,
   farSun,
   floorCover,
+  floorCoverByVertex,
   pixelOf,
   canopyAt,
   nearWeight,
   roofAt,
   shIrradiance,
   skyGridAt,
+  skyGridHere,
   terrainLight,
   trunkAt,
   worldMaps,
@@ -131,6 +134,63 @@ export function worldLight(wp: V3, far: V3): WorldLight {
   };
 }
 
+/** The light a plant on open ground gets from the world, worked out once for all of it (engine/gpu/blades.ts). */
+export interface StandLight {
+  /** The sun past clouds, hills, roofs and trunks, and by the far shadow map. */
+  sun: F;
+  far: F;
+  /** How dark the baked tree shadows are where no shadow map reaches. */
+  dark: F;
+  /** The sky's glow on the ground there, and what hills, crowns, roofs and trunks leave of all the sky's light. */
+  sky: V3;
+  open: F;
+}
+/** The light of the plants a material draws, by its node material and by the one that was made from (the lights ask by that). */
+export const standLights = new WeakMap<object, StandLight>();
+/**
+ * On ground with the normal `n` at `wp`; no lookup needs a pixel's own steps, so a compute pass may ask. A new term of the
+ * world's light on the ground goes here too, or the tall grass on it stands out.
+ */
+export function standLight(wp: V3, n: V3): StandLight {
+  const xz = wp.xz as unknown as V2;
+  const hills = terrainLight(wp).toVar();
+  const trunk = trunkAt(xz).toVar();
+  const roof = (sun: number) =>
+    ws.dryN.greaterThan(0).select(float(1).sub(roofAt(wp, float(sun))), 1);
+  const far = farSun(wp, n).toVar();
+  const grid = skyGridHere(wp);
+  const a = grid.a.toVar() as unknown as V4;
+  const under = ws.canopyAO.mul(
+    smoothstep(0.05, 0.7, floorCoverByVertex(xz) as unknown as F),
+  );
+  return {
+    sun: cloudShadow(wp)
+      .mul(hills.x)
+      .mul(roof(1))
+      .mul(float(1).sub(trunk.mul(0.6))) as F,
+    far: far.x as unknown as F,
+    dark: canopyDarkByVertex(wp).mul(float(1).sub(far.y)) as unknown as F,
+    sky: skyGlow(n, { a, b: grid.b }),
+    open: mix(hills.y, 1, a.w)
+      .mul(float(1).sub(under.mul(float(1).sub(a.w.mul(GRID_FLOOR)))))
+      .mul(groundShade(wp, xz, true))
+      .mul(roof(0))
+      .mul(float(1).sub(trunk)) as unknown as F,
+  };
+}
+/** The sky's probe (engine/sky-probe.ts) on a surface with the normal `n`, with the sky grid's changes to it. */
+function skyGlow(n: V3, g: { a: V4; b: V3 } | null): V3 {
+  const e = shIrradiance(n, ws.probe as never);
+  const sky = g
+    ? max(
+        e.add(g.a.rgb.mul(0.886227)).add(dot(g.b, n.yzx).mul(1.023328)),
+        e.mul(0.04),
+      )
+    : e;
+  // (what a fog layer's air scatters back down)
+  return sky.mul(ws.probeGain) as unknown as V3;
+}
+
 /** What a tree material hands the sun (its own crown's shade; trees/gpu/materials.ts). */
 export interface SunHooks {
   /** The share of the sun that gets through its own crown, and whether this is a leaf (0..1). */
@@ -206,7 +266,8 @@ export class RallySunLightNode extends DirectionalLightNode {
       mulAssign(v: unknown): void;
     };
     const { world } = hooks;
-    if (world) color.mulAssign(world.sun);
+    const stand = standLights.get(b.material);
+    if (world || stand) color.mulAssign((world ?? stand)!.sun);
     else {
       color.mulAssign(cloudShadow(wp));
       If(ws.dryN.greaterThan(0), () => {
@@ -236,7 +297,7 @@ export class RallySunLightNode extends DirectionalLightNode {
       const c = coord.xyz as unknown as V3;
       const near = nearWeight(c, wp, float(0)).toVar('wsNearW');
       const far = vec2(1, 0).toVar('wsFarV');
-      if (world) far.x.assign(world.far);
+      if (world || stand) far.x.assign((world ?? stand)!.far);
       else
         If(nearWeight(c, wp, float(1)).lessThan(1), () => {
           far.assign(
@@ -252,7 +313,9 @@ export class RallySunLightNode extends DirectionalLightNode {
         float(1).sub(
           float(1)
             .sub(covered)
-            .mul(canopyDark(wp, pixelOf(wp.xz as unknown as V2))),
+            .mul(
+              stand?.dark ?? canopyDark(wp, pixelOf(wp.xz as unknown as V2)),
+            ),
         ),
       );
     b.lightsNode.setupDirectLight(b, this as unknown as LightingNode, {
@@ -315,16 +378,16 @@ export class SkyProbeNode extends LightingNode {
     return this.light.uuid;
   }
   setup(builder: NodeBuilder): undefined {
-    const n = normalWorld as unknown as V3;
-    let e = shIrradiance(n, ws.probe as never);
-    if (skyGridCompiled()) {
-      const g = skyGrid();
-      e = max(
-        e.add(g.a.rgb.mul(0.886227)).add(dot(g.b, n.yzx).mul(1.023328)),
-        e.mul(0.04),
-      ) as unknown as V3;
-    }
-    add(ctxOf(builder).irradiance, e.mul(ws.probeGain));
+    const stand = standLights.get((builder as Building).material);
+    add(
+      ctxOf(builder).irradiance,
+      stand
+        ? stand.sky
+        : skyGlow(
+            normalWorld as unknown as V3,
+            skyGridCompiled() ? skyGrid() : null,
+          ),
+    );
     return undefined;
   }
 }
@@ -454,6 +517,12 @@ function groundShade(wp: V3, xz: V2, ground: boolean): F {
 function indirectTerms(b: NodeBuilder, node: NodeMaterial): void {
   const defs = definesOf(node);
   const light = ctxOf(b).reflectedLight;
+  const stand = standLights.get(node);
+  // (not where `?groundao=-1` shows the ground's shade alone)
+  if (stand && GROUND_AO_STRENGTH >= 0) {
+    scale(light.indirectDiffuse, stand.open);
+    return;
+  }
   const wp = positionWorld as unknown as V3;
   const share = gridShare(b);
   const ground = 'RALLY_GROUND' in defs;

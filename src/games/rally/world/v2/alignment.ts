@@ -577,18 +577,28 @@ export class SegTable {
     for (let k = 0; k < n; k++) {
       const o = k * 6;
       this.way[k] = t[o];
-      this.seg[k] = t[o + 1];
-      const ax = t[o + 2];
-      const az = t[o + 3];
-      const ex = t[o + 4] - ax;
-      const ez = t[o + 5] - az;
-      this.ax[k] = ax;
-      this.az[k] = az;
-      this.ex[k] = ex;
-      this.ez[k] = ez;
-      this.l2[k] = ex * ex + ez * ez || 1e-9;
+      this.put(k, t[o + 1], t[o + 2], t[o + 3], t[o + 4], t[o + 5]);
     }
     this.tmp = [];
+  }
+
+  /** Lays segment `k` (once sealed) from (ax, az) to (x1, z1), sample `i` of its way. */
+  put(
+    k: number,
+    i: number,
+    ax: number,
+    az: number,
+    x1: number,
+    z1: number,
+  ): void {
+    const ex = x1 - ax;
+    const ez = z1 - az;
+    this.seg[k] = i;
+    this.ax[k] = ax;
+    this.az[k] = az;
+    this.ex[k] = ex;
+    this.ez[k] = ez;
+    this.l2[k] = ex * ex + ez * ez || 1e-9;
   }
 }
 
@@ -611,7 +621,7 @@ export class SegRuns {
 
   constructor(
     private grid: Grid<number>,
-    t: SegTable,
+    private readonly t: SegTable,
   ) {
     // (each way in the cell keeps those no further from the middle than its nearest, plus the cell twice over)
     this.short = new NearLists(SHORT_CELL, (all, x, z, half) => {
@@ -634,7 +644,6 @@ export class SegRuns {
     const way: number[] = [];
     const from: number[] = [];
     const to: number[] = [];
-    const box: number[] = [];
     const ids: number[] = [];
     grid.each((key, items) => {
       const first = way.length;
@@ -645,25 +654,63 @@ export class SegRuns {
           way.push(t.way[id]);
           from.push(ids.length);
           to.push(ids.length);
-          box.push(Infinity, Infinity, -Infinity, -Infinity);
         }
         ids.push(id);
         to[at]++;
-        const o = at * 4;
-        const bx = t.ax[id] + t.ex[id];
-        const bz = t.az[id] + t.ez[id];
-        box[o] = Math.min(box[o], t.ax[id], bx);
-        box[o + 1] = Math.min(box[o + 1], t.az[id], bz);
-        box[o + 2] = Math.max(box[o + 2], t.ax[id], bx);
-        box[o + 3] = Math.max(box[o + 3], t.az[id], bz);
       }
       this.cells.set(key, [first, way.length]);
     });
     this.way = Int32Array.from(way);
     this.from = Int32Array.from(from);
     this.to = Int32Array.from(to);
-    this.box = Float64Array.from(box);
     this.ids = Int32Array.from(ids);
+    this.box = new Float64Array(way.length * 4);
+    for (let r = 0; r < way.length; r++) this.boxRun(r);
+  }
+
+  /** Run r's box, from its segments as they lie. */
+  private boxRun(r: number): void {
+    const { box, ids, t } = this;
+    const o = r * 4;
+    box[o] = box[o + 1] = Infinity;
+    box[o + 2] = box[o + 3] = -Infinity;
+    for (let k = this.from[r]; k < this.to[r]; k++) {
+      const id = ids[k];
+      const bx = t.ax[id] + t.ex[id];
+      const bz = t.az[id] + t.ez[id];
+      box[o] = Math.min(box[o], t.ax[id], bx);
+      box[o + 1] = Math.min(box[o + 1], t.az[id], bz);
+      box[o + 2] = Math.max(box[o + 2], t.ax[id], bx);
+      box[o + 3] = Math.max(box[o + 3], t.az[id], bz);
+    }
+  }
+
+  /** The runs of each way, and its segments. */
+  private ofWay?: Map<number, { runs: number[]; ids: Set<number> }>;
+  private wayRuns(way: number): { runs: number[]; ids: Set<number> } {
+    if (!this.ofWay) {
+      this.ofWay = new Map();
+      for (let r = 0; r < this.way.length; r++) {
+        let w = this.ofWay.get(this.way[r]);
+        if (!w) this.ofWay.set(this.way[r], (w = { runs: [], ids: new Set() }));
+        w.runs.push(r);
+        for (let k = this.from[r]; k < this.to[r]; k++) w.ids.add(this.ids[k]);
+      }
+    }
+    return this.ofWay.get(way) ?? { runs: [], ids: new Set() };
+  }
+  idsOf(way: number): Iterable<number> {
+    return this.wayRuns(way).ids;
+  }
+
+  /** The segments of `way` lie elsewhere now (still listed in the cells they were). */
+  moved(way: number): void {
+    for (const r of this.wayRuns(way).runs) this.boxRun(r);
+    this.short.clear();
+  }
+  /** No way moves any more. */
+  settled(): void {
+    this.ofWay = undefined;
   }
 
   /**

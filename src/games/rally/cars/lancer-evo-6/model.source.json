@@ -1,12 +1,12 @@
 {
-  "$comment": "Input for scripts/car-model/glb-to-parts-stl.py + stl-to-glb.mjs (see .claude/skills/rally-car-import). Source: sources/cars/lancer-evo-6/02-lancer-evo-6-metres.glb = 'Mitsubishi Lancer Evolution 6' by vecarz (CC BY 4.0) with the FBX 0.01 root scale undone (scripts/car-model/glb-set-root-scale.py <glb> <out> 1 100): +x left, +y up, +z nose, metres. The offset lifts the body so the hubs (model y 0.294) sit at the tyre radius 0.316 and puts the front hub (model z 1.265) on physics front.z. The atlas block is also read by livery.ts at runtime - edit it only here.",
-  "source": "sources/cars/lancer-evo-6/02-lancer-evo-6-metres.glb -> glb-to-parts-stl.py -> sources/cars/lancer-evo-6/lancer-evo-6-parts.stl",
+  "$comment": "Input for scripts/car-model/glb-to-parts-stl.py + stl-to-glb.mjs (see .claude/skills/rally-car-import). Source: sources/cars/lancer-evo-6/04-oriented.glb = 'Mitsubishi Lancer Evolution VI' by KYV_JERZY (CC BY 4.0), turned, levelled and scaled with glb-orient.py, then glb-crease.py and lancer-evo-6/add-parts.py (commands in DETAILS.md): metres, +x left, +y up, +z nose, 2.493 m wheelbase, hubs at y 0.316, front hub at z 1.2, so no offset here. Mapped by material; tyres, rims, discs, calipers, the engine bay, badges, plates and stickers are dropped (the game builds its own wheels). The atlas block is also read by livery.ts at runtime - edit it only here.",
+  "source": "sources/cars/lancer-evo-6/04-oriented.glb -> glb-to-parts-stl.py -> sources/cars/lancer-evo-6/lancer-evo-6-parts.stl",
   "output": "public/models/cars/lancer_evo_6.glb",
   "axes": ["x", "y", "z"],
   "scale": 1.0,
-  "offset": [0, 0.022, -0.065],
+  "offset": [0, 0, 0],
   "groundAtMin": false,
-  "targetTriangles": 75000,
+  "targetTriangles": 83000,
   "creaseDeg": 40,
   "wheels": {
     "$comment": "the wheels are separate nodes (dropped below) - nothing to cut",
@@ -19,9 +19,9 @@
     "width": 4.55,
     "height": 8.8,
     "bounds": {
-      "x": [-1.0, 1.0],
+      "x": [-1.02, 1.02],
       "y": [0, 1.5],
-      "z": [-2.3, 2.2]
+      "z": [-2.32, 2.16]
     },
     "charts": {
       "left": [0, 0],
@@ -33,257 +33,880 @@
     },
     "chartBoxes": [
       {
-        "$comment": "side skirt between the arches: its up-facing bevel and end faces join the side chart (black sill)",
-        "chart": "side",
-        "x": [0.72, 0.95],
-        "y": [0.12, 0.36],
-        "z": [-0.97, 0.85],
-        "maxNy": 1.01,
-        "minNy": -1.01
-      },
-      {
-        "$comment": "front diffuser lip: its top ledge joins the front chart (black lip)",
+        "$comment": "front lip with its slots: painted by LIP_F in livery.ts",
         "chart": "front",
+        "any": true,
         "x": [0, 0.95],
-        "y": [0.12, 0.29],
-        "z": [1.55, 2.2],
-        "minNy": 0.3
+        "y": [0.1, 0.27],
+        "z": [1.6, 2.16]
       },
       {
-        "$comment": "rear bumper lip: the groove ledge on its top joins the rear chart (black lip)",
-        "chart": "rear",
-        "x": [0, 0.95],
-        "y": [0.36, 0.47],
-        "z": [-2.3, -1.55],
-        "minNy": 0.3
+        "$comment": "bonnet stripes: the walls of the scoop and the gutter beside it take the stripe too",
+        "chart": "top",
+        "x": [0.3, 0.56],
+        "y": [0.66, 1.05],
+        "z": [0.75, 1.97]
+      },
+      {
+        "$comment": "side skirt: its sloping top and end faces take the colour of the sill (black on red and yellow)",
+        "chart": "side",
+        "x": [0.8, 0.95],
+        "y": [0.17, 0.33],
+        "z": [-0.97, 0.83],
+        "minNy": -1.01,
+        "maxNy": 1.01
       }
-    ]
+    ],
+    "undersides": "skin"
+  },
+  "crease": {
+    "$comment": "scripts/car-model/glb-crease.py: the sharp swage line across the doors, only a soft bend in the source",
+    "materials": ["car_paint", "rezina_and_plastik", "Material"],
+    "minX": 0.76,
+    "line": [
+      [-0.97, 0.641],
+      [-0.86, 0.637],
+      [-0.6, 0.63],
+      [-0.3, 0.609],
+      [0.1, 0.596],
+      [0.74, 0.576]
+    ],
+    "depth": 0.0078,
+    "above": 0.17,
+    "ledge": 0.016,
+    "round": 0.0015,
+    "ends": [-0.97, -0.92, 0.66, 0.74]
   },
   "gltf": {
     "drop": [
-      "wheel",
-      "tire",
-      "disk",
-      "mat00",
-      "mat04",
-      "material_7",
-      "evo_6:LOD_A_BONNETCAM_BODY_mm_ext",
-      "evo_6:LOD_A_BONNETCAM_BODY_mm_lights",
-      "evo_6:LOD_A_BONNETCAM_BODY_mm_misc",
-      "evo_6:LOD_A_BONNETCAM_HOOD_mm_badges",
-      "evo_6:LOD_A_BONNETCAM_HOOD_mm_ext",
-      "evo_6:LOD_A_BONNETCAM_HOOD_mm_misc",
-      "evo_6:LOD_A_BRAKE_CALIPER_FRONT_LEFT_mm_misc",
-      "evo_6:LOD_A_BRAKE_CALIPER_FRONT_RIGHT_mm_misc",
-      "evo_6:LOD_A_BRAKE_CALIPER_REAR_LEFT_mm_misc",
-      "evo_6:LOD_A_BRAKE_CALIPER_REAR_RIGHT_mm_misc",
-      "evo_6:LOD_A_BODY_mm_lights_lights_0",
-      "evo_6:LOD_A_HEADLIGHT_LENS_LEFT_mm_lights_lights_0",
-      "evo_6:LOD_A_HEADLIGHT_LENS_RIGHT_mm_lights_lights_0",
-      "evo_6:LOD_A_CHASSIS_mm_lights_lights_0",
-      "evo_6:LOD_A_BOOT_mm_lights_lights_0",
-      "evo_6:LOD_A_TAILLIGHT_LENS_LEFT_mm_lights_lights_0",
-      "evo_6:LOD_A_TAILLIGHT_LENS_RIGHT_mm_lights_lights_0",
-      "evo_6:LOD_A_BRAKES_LEFT_mm_lights_lights_0",
-      "evo_6:LOD_A_BRAKES_RIGHT_mm_lights_lights_0",
-      "evo_6:LOD_A_BRAKES_BOOT_mm_lights_lights_0",
-      "evo_6_int:LOD_A_INT_DOOR_LEFT_LED_EMISSIVE_mm_int",
-      "evo_6_int:LOD_A_INT_LED_EMISSIVE_mm_int",
-      "evo_6_int:LOD_A_INT_NEEDLE_RPM_EMISSIVE_mm_int",
-      "evo_6_int:LOD_A_INT_NEEDLE_SPEED_EMISSIVE_mm_int",
-      "evo_6_int:LOD_A_INT_MIRROR_GLASS_LEFT_mm_int",
-      "evo_6_int:LOD_A_INT_MIRROR_GLASS_RIGHT_mm_int"
+      "kolesa",
+      "Material.022",
+      "Material.016",
+      "chrome.002",
+      "Material.028",
+      "Material.023",
+      "Untitled-2_copy",
+      "absurd",
+      "lancer",
+      "Material.017",
+      "Material.018",
+      "Material.004",
+      "Material.005",
+      "Material.006",
+      "Material.007",
+      "Material.008",
+      "Material.012"
     ],
     "parts": [
       {
-        "node": "evo_6:LOD_A_MIRROR_GLASS_LEFT_mm_misc_misc_0",
-        "material": "mirror"
-      },
-      {
-        "node": "evo_6:LOD_A_MIRROR_GLASS_RIGHT_mm_misc_misc_0",
-        "material": "mirror"
-      },
-      {
-        "node": "evo_6_int:LOD_A_INT_MIRROR_GLASS_mm_int_int1_0",
-        "material": "mirror"
-      },
-      {
-        "node": "evo_6:LOD_A_FRONTBUMPER_mm_ext_ext_0",
-        "islandTris": [70, 90],
+        "$comment": "the model's springs and struts: the game has its own suspension",
+        "mat": "Material",
+        "whole": true,
+        "x": [-0.8, -0.42],
+        "y": [0.2, 0.65],
+        "z": [-1.423, -1.1629999999999998],
         "material": "logo"
       },
       {
-        "mat": "phong1",
-        "z": [0, 3],
-        "material": "trim:2s"
-      },
-      {
-        "mat": "phong1",
+        "mat": "Material",
+        "whole": true,
+        "x": [0.42, 0.8],
+        "y": [0.2, 0.65],
+        "z": [-1.423, -1.1629999999999998],
         "material": "logo"
       },
       {
-        "mat": "windows",
-        "node": "evo_6:LOD_A_HEADLIGHT_LENS_LEFT_mm_windows_windows_0",
-        "material": "lenscover"
+        "mat": "Material",
+        "whole": true,
+        "x": [-0.8, -0.42],
+        "y": [0.2, 0.65],
+        "z": [1.0699999999999998, 1.33],
+        "material": "logo"
       },
       {
-        "mat": "windows",
-        "node": "evo_6:LOD_A_HEADLIGHT_LENS_RIGHT_mm_windows_windows_0",
-        "material": "lenscover"
+        "mat": "Material",
+        "whole": true,
+        "x": [0.42, 0.8],
+        "y": [0.2, 0.65],
+        "z": [1.0699999999999998, 1.33],
+        "material": "logo"
       },
       {
-        "mat": "windows",
-        "node": "evo_6:LOD_A_TAILLIGHT_LENS_LEFT_mm_windows_windows_0",
-        "material": "lenscover"
+        "node": "Object_79",
+        "material": "logo"
       },
       {
-        "mat": "windows",
-        "node": "evo_6:LOD_A_TAILLIGHT_LENS_RIGHT_mm_windows_windows_0",
-        "material": "lenscover"
+        "node": "Object_42",
+        "z": [1, 2],
+        "material": "logo"
       },
       {
-        "mat": "windows",
+        "mat": "Material.009",
+        "y": [0.6, 0.75],
+        "material": "logo"
+      },
+      {
+        "$comment": "the holes in the boot lid behind its two lamps",
+        "mat": "car_paint",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [0.331, 0.7595],
+            [0.4545, 0.7595],
+            [0.5505, 0.9405],
+            [0.4305, 0.9405]
+          ],
+          "depth": [-2.25, -1.95],
+          "mirror": true
+        },
+        "material": "logo"
+      },
+      {
+        "$comment": "the slot in the rear bumper, in four parts",
+        "mat": "car_paint",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [-0.36, 0.464],
+            [-0.186, 0.464],
+            [-0.186, 0.482],
+            [-0.36, 0.482]
+          ],
+          "depth": [-2.32, -2.2]
+        },
+        "material": "logo"
+      },
+      {
+        "mat": "car_paint",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [-0.178, 0.464],
+            [-0.004, 0.464],
+            [-0.004, 0.482],
+            [-0.178, 0.482]
+          ],
+          "depth": [-2.32, -2.2]
+        },
+        "material": "logo"
+      },
+      {
+        "mat": "car_paint",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [0.004, 0.464],
+            [0.178, 0.464],
+            [0.178, 0.482],
+            [0.004, 0.482]
+          ],
+          "depth": [-2.32, -2.2]
+        },
+        "material": "logo"
+      },
+      {
+        "mat": "car_paint",
+        "region": {
+          "view": "rear",
+          "poly": [
+            [0.186, 0.464],
+            [0.36, 0.464],
+            [0.36, 0.482],
+            [0.186, 0.482]
+          ],
+          "depth": [-2.32, -2.2]
+        },
+        "material": "logo"
+      },
+      {
+        "mat": "car_paint",
+        "material": "body"
+      },
+      {
+        "mat": "Glass",
         "material": "glass"
       },
       {
-        "mat": "glass_surr",
+        "mat": "Glass.001",
+        "material": "frit"
+      },
+      {
+        "mat": "Glass.002",
+        "x": [-0.4, 0.4],
+        "material": "brakestripred"
+      },
+      {
+        "$comment": "the lamps' lenses and insides: lancer-evo-6/lamps.py builds them from the source's lenses",
+        "mat": "Glass.002",
+        "material": "logo"
+      },
+      {
+        "mat": "Glass.004",
+        "material": "logo"
+      },
+      {
+        "mat": "Glass.005",
+        "material": "logo"
+      },
+      {
+        "mat": "Glass.006",
+        "material": "logo"
+      },
+      {
+        "mat": "boot_lamp",
+        "material": "logo"
+      },
+      {
+        "mat": "Material.019",
+        "material": "logo"
+      },
+      {
+        "mat": "otrazhatel",
+        "material": "logo"
+      },
+      {
+        "mat": "STOP",
+        "material": "logo"
+      },
+      {
+        "mat": "POVOROT",
+        "material": "logo"
+      },
+      {
+        "mat": "BACK",
+        "material": "logo"
+      },
+      {
+        "mat": "Material.032",
+        "material": "mirror"
+      },
+      {
+        "mat": "Material.033",
+        "material": "mirror"
+      },
+      {
+        "mat": "Material.003",
+        "material": "grille"
+      },
+      {
+        "mat": "Material.015",
+        "material": "logo"
+      },
+      {
+        "mat": "vstavka_obves_black.001",
+        "material": "wipers"
+      },
+      {
+        "mat": "rezina_and_plastik",
+        "z": [0.3, 1.01],
+        "y": [0.4, 1.0],
+        "node": "Object_80",
+        "material": "interior:2s"
+      },
+      {
+        "node": "Object_78",
+        "material": "cowl"
+      },
+      {
+        "mat": "rezina_and_plastik",
         "material": "trim:2s"
       },
       {
-        "mat": "misc",
+        "mat": "Material.009",
+        "material": "satin:2s"
+      },
+      {
+        "mat": "Material.014",
+        "whole": true,
+        "x": [-0.2, 0.5],
+        "y": [0.4, 0.75],
+        "z": [1.3, 1.9],
         "material": "trim:2s"
       },
       {
-        "mat": "standardSurface1",
+        "mat": "Material.014",
+        "material": "satin:2s"
+      },
+      {
+        "mat": "Material.024",
+        "material": "satin:2s",
+        "move": [0, 0.022, 0],
+        "$comment": "exhaust, up 2 cm: it hung below the car's physics hull"
+      },
+      {
+        "mat": "Material.025",
+        "material": "trim:2s",
+        "move": [0, 0.022, 0]
+      },
+      {
+        "$comment": "the tail lamps' own housing: lamps.py builds a new one",
+        "node": "Object_42",
+        "z": [-2.3, -1.9],
+        "material": "logo"
+      },
+      {
+        "node": "Object_42",
         "material": "trim:2s"
       },
       {
-        "mat": "material",
+        "$comment": "corner of the rear door frame that sticks out through the panel above the skirt",
+        "mat": "Material",
+        "region": {
+          "view": "left",
+          "poly": [
+            [-0.95, 0.29],
+            [-0.73, 0.29],
+            [-0.73, 0.3235],
+            [-0.95, 0.3235]
+          ],
+          "depth": [0.845, 0.87],
+          "mirror": true
+        },
+        "material": "logo"
+      },
+      {
+        "mat": "Material",
+        "material": "interior:2s"
+      },
+      {
+        "mat": "Material.010",
+        "material": "interior:2s"
+      },
+      {
+        "mat": "Material.011",
+        "material": "interior:2s"
+      },
+      {
+        "mat": "Material.013",
+        "material": "interior:2s"
+      },
+      {
+        "mat": "chrome.001",
+        "material": "interior:2s"
+      },
+      {
+        "mat": "Material.026",
+        "material": "interior:2s"
+      },
+      {
+        "mat": "Material.029",
+        "material": "interior:2s"
+      },
+      {
+        "mat": "Material.030",
+        "material": "interior:2s"
+      },
+      {
+        "mat": "Material.031",
+        "material": "interior:2s"
+      },
+      {
+        "mat": "Material.027",
+        "material": "interiorgrey"
+      },
+      {
+        "mat": "skirt",
         "material": "body"
-      }
-    ],
-    "default": "interior:2s"
-  },
-  "srcParts": {
-    "textures": [
-      {
-        "material": "lights",
-        "out": "public/models/cars/lancer_evo_6_lamps.png"
       },
       {
-        "material": "mat00",
-        "out": "public/models/cars/lancer_evo_6_seat.png"
-      },
-      {
-        "material": "mat04",
-        "out": "public/models/cars/lancer_evo_6_fabric.png"
-      },
-      {
-        "material": "material_7",
-        "out": "public/models/cars/lancer_evo_6_cab.png"
-      }
-    ],
-    "parts": [
-      {
-        "node": "evo_6:LOD_A_INTERIOR_mm_cab_cab_0",
-        "material": "src:int:lancer_evo_6_cab.png"
-      },
-      {
-        "node": "evo_6_int:LOD_A_INT_INTERIOR_mm_mat04_mat04_0",
-        "material": "src:int:lancer_evo_6_fabric.png"
-      },
-      {
-        "node": "evo_6_int:LOD_A_INT_DOOR_LEFT_mm_mat04_mat04_0",
-        "material": "src:int:lancer_evo_6_fabric.png"
-      },
-      {
-        "node": "evo_6_int:LOD_A_INT_DOOR_RIGHT_mm_mat04_mat04_0",
-        "material": "src:int:lancer_evo_6_fabric.png"
-      },
-      {
-        "node": "evo_6_int:LOD_A_INT_INTERIOR_mm_mat00_mat00_0",
-        "material": "src:int:lancer_evo_6_seat.png"
-      },
-      {
-        "node": "evo_6:LOD_A_BODY_mm_lights_lights_0",
-        "material": "src:lamp:lancer_evo_6_lamps.png"
-      },
-      {
-        "node": "evo_6:LOD_A_CHASSIS_mm_lights_lights_0",
-        "z": [0, 3],
-        "material": "src:lamp:lancer_evo_6_lamps.png"
-      },
-      {
-        "node": "evo_6:LOD_A_HEADLIGHT_LENS_LEFT_mm_lights_lights_0",
-        "material": "src:lamp:lancer_evo_6_lamps.png"
-      },
-      {
-        "node": "evo_6:LOD_A_HEADLIGHT_LENS_RIGHT_mm_lights_lights_0",
-        "material": "src:lamp:lancer_evo_6_lamps.png"
-      },
-      {
-        "node": "evo_6:LOD_A_CHASSIS_mm_lights_lights_0",
-        "z": [-3, 0],
-        "material": "src:tail:lancer_evo_6_lamps.png"
-      },
-      {
-        "node": "evo_6:LOD_A_BOOT_mm_lights_lights_0",
-        "material": "src:tail:lancer_evo_6_lamps.png"
-      },
-      {
-        "node": "evo_6:LOD_A_TAILLIGHT_LENS_LEFT_mm_lights_lights_0",
-        "material": "src:tail:lancer_evo_6_lamps.png"
-      },
-      {
-        "node": "evo_6:LOD_A_TAILLIGHT_LENS_RIGHT_mm_lights_lights_0",
-        "material": "src:tail:lancer_evo_6_lamps.png"
-      }
-    ],
-    "shells": [
-      {
-        "nodes": [
-          "evo_6_int:LOD_A_INT_INTERIOR_mm_mat00_mat00_0",
-          "evo_6_int:LOD_A_INT_INTERIOR_mm_mat04_mat04_0"
-        ],
-        "x": [0.1, 0.62],
-        "y": [0.42, 1.25],
-        "z": [-0.55, 0.12],
-        "mirror": true,
-        "material": "src:shell"
+        "mat": "repeater",
+        "material": "amber"
       }
     ]
   },
+  "bootLamp": [
+    [0.3295, 0.757],
+    [0.459, 0.757],
+    [0.5545, 0.9415],
+    [0.4295, 0.9415]
+  ],
   "parts": {
     "materials": [
       "body",
-      "trim:2s",
+      "logo",
       "glass",
-      "lenscover",
+      "trim:2s",
+      "brakestripred",
       "mirror",
       "interior:2s",
-      "logo",
-      "drop"
+      "satin:2s",
+      "interiorgrey",
+      "grille",
+      "wipers",
+      "frit",
+      "cowl",
+      "meshdark",
+      "amber"
     ],
-    "drop": ["logo", "drop"],
+    "drop": ["logo"],
+    "exact": ["brakestripred", "mirror", "trim:2s", "interior:2s", "amber"],
     "maxTriangles": {
-      "interior:2s": 16000
+      "trim:2s": 6500,
+      "interior:2s": 11000,
+      "interiorgrey": 1000,
+      "glass": 6000,
+      "satin:2s": 2400,
+      "grille": 8000,
+      "wipers": 2500,
+      "frit": 1500,
+      "cowl": 1500
     },
-    "preview": {
-      "body": "#c8ccd0",
-      "trim:2s": "#222",
-      "glass": "#4a6a8a",
-      "lenscover": "#9fc",
-      "redcover": "#e33",
-      "headled": "#ff6",
-      "tailled": "#f33",
-      "lamphousing": "#f80",
-      "mirror": "#0ff",
-      "interior:2s": "#a62",
-      "logo": "#f0f",
-      "chrome": "#bcd",
-      "amber": "#fa0",
-      "lens": "#fff",
-      "drop": "#000"
-    }
+    "normalWeight": 0.3,
+    "mergeInto": {
+      "grille": "trim:2s",
+      "wipers": "trim:2s",
+      "frit": "trim:2s",
+      "cowl": "trim:2s"
+    },
+    "fills": [
+      {
+        "$comment": "wire mesh of the bonnet vents: a sheet on the plane of the model's honeycomb (4.5 mm cells, 39k triangles)",
+        "material": "meshdark",
+        "poly": [
+          [0.067, 0.809, 1.646],
+          [0.068, 0.8145, 1.607],
+          [0.072, 0.818, 1.58],
+          [0.078, 0.8195, 1.57],
+          [0.086, 0.82, 1.568],
+          [0.243, 0.823, 1.544],
+          [0.287, 0.823, 1.546],
+          [0.289, 0.8215, 1.557],
+          [0.285, 0.815, 1.605],
+          [0.234, 0.7995, 1.718],
+          [0.229, 0.799, 1.722],
+          [0.215, 0.798, 1.729],
+          [0.091, 0.795, 1.75],
+          [0.081, 0.795, 1.75],
+          [0.076, 0.7975, 1.732],
+          [0.067, 0.804, 1.68]
+        ]
+      },
+      {
+        "material": "meshdark",
+        "poly": [
+          [-0.067, 0.804, 1.68],
+          [-0.076, 0.7975, 1.732],
+          [-0.081, 0.795, 1.75],
+          [-0.091, 0.795, 1.75],
+          [-0.215, 0.798, 1.729],
+          [-0.229, 0.799, 1.722],
+          [-0.234, 0.7995, 1.718],
+          [-0.285, 0.815, 1.605],
+          [-0.289, 0.8215, 1.557],
+          [-0.287, 0.823, 1.546],
+          [-0.243, 0.823, 1.544],
+          [-0.086, 0.82, 1.568],
+          [-0.078, 0.8195, 1.57],
+          [-0.072, 0.818, 1.58],
+          [-0.068, 0.8145, 1.607],
+          [-0.067, 0.809, 1.646]
+        ]
+      },
+      {
+        "$comment": "undertray of the front bumper, level with the top of its lip",
+        "material": "trim:2s",
+        "poly": [
+          [0.9, 0.236, 1.585],
+          [0.8471, 0.236, 1.67],
+          [0.788, 0.236, 1.77],
+          [0.6895, 0.236, 1.905],
+          [0.591, 0.236, 1.98],
+          [0.4137, 0.236, 2.03],
+          [0.197, 0.236, 2.07],
+          [-0.197, 0.236, 2.07],
+          [-0.4137, 0.236, 2.03],
+          [-0.591, 0.236, 1.98],
+          [-0.6895, 0.236, 1.905],
+          [-0.788, 0.236, 1.77],
+          [-0.8471, 0.236, 1.67],
+          [-0.9, 0.236, 1.585]
+        ]
+      },
+      {
+        "$comment": "boot floor over the exhaust, level with the bumper's lower edge",
+        "material": "trim:2s",
+        "poly": [
+          [0.86, 0.386, -1.665],
+          [0.82, 0.386, -1.8],
+          [0.8, 0.386, -1.9],
+          [0.7, 0.386, -2.096],
+          [0.6, 0.386, -2.13],
+          [0.42, 0.386, -2.165],
+          [0.2, 0.386, -2.178],
+          [-0.2, 0.386, -2.178],
+          [-0.42, 0.386, -2.165],
+          [-0.6, 0.386, -2.13],
+          [-0.7, 0.386, -2.096],
+          [-0.8, 0.386, -1.9],
+          [-0.82, 0.386, -1.8],
+          [-0.86, 0.386, -1.665]
+        ]
+      },
+      {
+        "$comment": "inner walls of the wheel wells: the model's liners are one tunnel right across the car",
+        "material": "trim:2s",
+        "poly": [
+          [0.47, 0.19, 0.85],
+          [0.47, 0.317, 0.854],
+          [0.47, 0.433, 0.865],
+          [0.47, 0.538, 0.914],
+          [0.47, 0.588, 0.955],
+          [0.47, 0.653, 1.048],
+          [0.47, 0.677, 1.123],
+          [0.47, 0.688, 1.216],
+          [0.47, 0.68, 1.301],
+          [0.47, 0.643, 1.402],
+          [0.47, 0.582, 1.489],
+          [0.47, 0.513, 1.534],
+          [0.47, 0.455, 1.567],
+          [0.47, 0.378, 1.578],
+          [0.47, 0.236, 1.588]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [-0.47, 0.19, 0.85],
+          [-0.47, 0.317, 0.854],
+          [-0.47, 0.433, 0.865],
+          [-0.47, 0.538, 0.914],
+          [-0.47, 0.588, 0.955],
+          [-0.47, 0.653, 1.048],
+          [-0.47, 0.677, 1.123],
+          [-0.47, 0.688, 1.216],
+          [-0.47, 0.68, 1.301],
+          [-0.47, 0.643, 1.402],
+          [-0.47, 0.582, 1.489],
+          [-0.47, 0.513, 1.534],
+          [-0.47, 0.455, 1.567],
+          [-0.47, 0.378, 1.578],
+          [-0.47, 0.236, 1.588]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [0.47, 0.205, -0.94],
+          [0.47, 0.316, -0.935],
+          [0.47, 0.4097, -0.9404],
+          [0.47, 0.497, -0.9769],
+          [0.47, 0.572, -1.0349],
+          [0.47, 0.6295, -1.1105],
+          [0.47, 0.6657, -1.1985],
+          [0.47, 0.678, -1.293],
+          [0.47, 0.6657, -1.3875],
+          [0.47, 0.6295, -1.4755],
+          [0.47, 0.572, -1.5511],
+          [0.47, 0.497, -1.6091],
+          [0.47, 0.4097, -1.6456],
+          [0.47, 0.33, -1.672],
+          [0.47, 0.262, -1.672]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [-0.47, 0.205, -0.94],
+          [-0.47, 0.316, -0.935],
+          [-0.47, 0.4097, -0.9404],
+          [-0.47, 0.497, -0.9769],
+          [-0.47, 0.572, -1.0349],
+          [-0.47, 0.6295, -1.1105],
+          [-0.47, 0.6657, -1.1985],
+          [-0.47, 0.678, -1.293],
+          [-0.47, 0.6657, -1.3875],
+          [-0.47, 0.6295, -1.4755],
+          [-0.47, 0.572, -1.5511],
+          [-0.47, 0.497, -1.6091],
+          [-0.47, 0.4097, -1.6456],
+          [-0.47, 0.33, -1.672],
+          [-0.47, 0.262, -1.672]
+        ]
+      },
+      {
+        "$comment": "back of the slots in the front lip",
+        "material": "trim:2s",
+        "poly": [
+          [0.36, 0.18, 2.0],
+          [0.72, 0.18, 1.86],
+          [0.72, 0.238, 1.86],
+          [0.36, 0.238, 2.0]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [-0.36, 0.18, 2.0],
+          [-0.72, 0.18, 1.86],
+          [-0.72, 0.238, 1.86],
+          [-0.36, 0.238, 2.0]
+        ]
+      },
+      {
+        "$comment": "radiator behind the grille and the intercooler",
+        "material": "meshdark",
+        "poly": [
+          [-0.5, 0.2, 1.66],
+          [0.5, 0.2, 1.66],
+          [0.5, 0.752, 1.66],
+          [-0.5, 0.752, 1.66]
+        ]
+      },
+      {
+        "$comment": "mesh at the back of the two ducts beside the intercooler (the round holes of the source)",
+        "material": "meshdark",
+        "poly": [
+          [-0.69, 0.236, 1.785],
+          [-0.5, 0.236, 1.83],
+          [-0.5, 0.54, 1.83],
+          [-0.69, 0.54, 1.785]
+        ]
+      },
+      {
+        "material": "meshdark",
+        "poly": [
+          [0.69, 0.54, 1.785],
+          [0.5, 0.54, 1.83],
+          [0.5, 0.236, 1.83],
+          [0.69, 0.236, 1.785]
+        ]
+      },
+      {
+        "material": "meshdark",
+        "poly": [
+          [-0.77, 0.25, 1.69],
+          [-0.69, 0.25, 1.785],
+          [-0.69, 0.53, 1.785],
+          [-0.77, 0.53, 1.69]
+        ]
+      },
+      {
+        "material": "meshdark",
+        "poly": [
+          [0.77, 0.53, 1.69],
+          [0.69, 0.53, 1.785],
+          [0.69, 0.25, 1.785],
+          [0.77, 0.25, 1.69]
+        ]
+      },
+      {
+        "$comment": "floor between the wheel wells, front and rear",
+        "material": "trim:2s",
+        "poly": [
+          [-0.47, 0.2, 0.85],
+          [0.47, 0.2, 0.85],
+          [0.47, 0.236, 1.588],
+          [-0.47, 0.236, 1.588]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [-0.47, 0.262, -1.672],
+          [0.47, 0.262, -1.672],
+          [0.47, 0.208, -0.94],
+          [-0.47, 0.208, -0.94]
+        ]
+      },
+      {
+        "$comment": "wall behind the head lamps: the gap over the reflectors looked into the engine bay",
+        "material": "trim:2s",
+        "poly": [
+          [0.29, 0.5, 1.8],
+          [0.62, 0.5, 1.7],
+          [0.62, 0.72, 1.7],
+          [0.29, 0.74, 1.8]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [-0.29, 0.5, 1.8],
+          [-0.62, 0.5, 1.7],
+          [-0.62, 0.72, 1.7],
+          [-0.29, 0.74, 1.8]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [0.62, 0.5, 1.7],
+          [0.79, 0.5, 1.57],
+          [0.79, 0.655, 1.57],
+          [0.62, 0.69, 1.7]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [-0.62, 0.5, 1.7],
+          [-0.79, 0.5, 1.57],
+          [-0.79, 0.655, 1.57],
+          [-0.62, 0.69, 1.7]
+        ]
+      },
+      {
+        "$comment": "under the bonnet: its small ducts looked down onto the springs",
+        "material": "trim:2s",
+        "poly": [
+          [-0.64, 0.74, 0.95],
+          [0.64, 0.74, 0.95],
+          [0.64, 0.72, 1.5],
+          [-0.64, 0.72, 1.5]
+        ]
+      },
+      {
+        "$comment": "divider bar in the rear door glass (the real car has it, the model does not)",
+        "material": "trim:2s",
+        "poly": [
+          [0.7626, 0.985, -1.058],
+          [0.7629, 0.985, -1.042],
+          [0.7355, 1.03, -1.0516],
+          [0.7352, 1.03, -1.0676]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [0.7352, 1.03, -1.0676],
+          [0.7355, 1.03, -1.0516],
+          [0.7042, 1.08, -1.0622],
+          [0.7036, 1.08, -1.0782]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [0.7036, 1.08, -1.0782],
+          [0.7042, 1.08, -1.0622],
+          [0.6744, 1.13, -1.0729],
+          [0.6738, 1.13, -1.0889]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [0.6738, 1.13, -1.0889],
+          [0.6744, 1.13, -1.0729],
+          [0.6507, 1.17, -1.0814],
+          [0.6496, 1.17, -1.0974]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [0.6496, 1.17, -1.0974],
+          [0.6507, 1.17, -1.0814],
+          [0.6243, 1.215, -1.0909],
+          [0.6232, 1.215, -1.1069]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [-0.7337, 1.03, -1.0676],
+          [-0.734, 1.03, -1.0516],
+          [-0.762, 0.985, -1.042],
+          [-0.7618, 0.985, -1.058]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [-0.7026, 1.08, -1.0782],
+          [-0.7032, 1.08, -1.0622],
+          [-0.734, 1.03, -1.0516],
+          [-0.7337, 1.03, -1.0676]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [-0.6733, 1.13, -1.0889],
+          [-0.674, 1.13, -1.0729],
+          [-0.7032, 1.08, -1.0622],
+          [-0.7026, 1.08, -1.0782]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [-0.6486, 1.17, -1.0974],
+          [-0.6498, 1.17, -1.0814],
+          [-0.674, 1.13, -1.0729],
+          [-0.6733, 1.13, -1.0889]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [-0.6224, 1.215, -1.1069],
+          [-0.6235, 1.215, -1.0909],
+          [-0.6498, 1.17, -1.0814],
+          [-0.6486, 1.17, -1.0974]
+        ]
+      },
+      {
+        "$comment": "side walls behind the grille: the backs of the head lamp reflectors showed through its mesh",
+        "material": "meshdark",
+        "poly": [
+          [0.3, 0.51, 1.66],
+          [0.3, 0.51, 1.95],
+          [0.3, 0.675, 1.93],
+          [0.3, 0.675, 1.66]
+        ]
+      },
+      {
+        "material": "meshdark",
+        "poly": [
+          [-0.3, 0.675, 1.66],
+          [-0.3, 0.675, 1.93],
+          [-0.3, 0.51, 1.95],
+          [-0.3, 0.51, 1.66]
+        ]
+      },
+      {
+        "$comment": "the dark throat of the small bonnet duct: only a slit in the source",
+        "material": "meshdark",
+        "poly": [
+          [0.548, 0.826, 1.363],
+          [0.548, 0.8092, 1.405],
+          [0.6, 0.8095, 1.406],
+          [0.632, 0.8165, 1.402],
+          [0.641, 0.8275, 1.357],
+          [0.6, 0.829, 1.357]
+        ]
+      },
+      {
+        "$comment": "behind the slot in the rear bumper",
+        "material": "trim:2s",
+        "poly": [
+          [-0.366, 0.462, -2.215],
+          [0.366, 0.462, -2.215],
+          [0.366, 0.484, -2.215],
+          [-0.366, 0.484, -2.215]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [-0.366, 0.462, -2.232],
+          [0, 0.462, -2.247],
+          [0.366, 0.462, -2.232],
+          [0.366, 0.462, -2.215],
+          [-0.366, 0.462, -2.215]
+        ]
+      },
+      {
+        "material": "trim:2s",
+        "poly": [
+          [-0.366, 0.484, -2.232],
+          [0, 0.484, -2.247],
+          [0.366, 0.484, -2.232],
+          [0.366, 0.484, -2.215],
+          [-0.366, 0.484, -2.215]
+        ]
+      }
+    ]
   }
 }

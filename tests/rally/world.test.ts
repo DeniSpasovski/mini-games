@@ -120,6 +120,9 @@ describe.each(ALL_MAPS.map((m) => [m.id, m] as const))('map %s', (_id, map) => {
         world.road.query(col.x, col.z, q);
         if (q.found && col.y > q.height + 2.5) continue;
         if (q.found && col.y + col.h < q.height - 0.5) continue;
+        // Barriers may close the street to traffic behind the start line (petralica: at the main road).
+        const closed = q.found && q.along < world.stage.start - 25;
+        if (closed && col.kind === 'box' && col.h < 1.3) continue;
         if (col.kind === 'box') {
           // Buildings: every point of the footprint outline must be off the road.
           const [hx, hz] = [col.hx ?? 0, col.hz ?? 0];

@@ -85,10 +85,10 @@ export const CARS: readonly CarCard[] = [
 export const CAR_CREDITS: readonly string[] = [
   '"Citroen C4 WRC Red Bull 2007" by Max',
   '"Ford Fiesta WRC" by kevin',
-  '"Mitsubishi Lancer Evolution 6" by vecarz',
+  '"Mitsubishi Lancer Evolution VI" by KYV_JERZY',
   '"Audi RS 6 Avant (C8)" by Mona x Supercars',
   '"Skoda Fabia R5 Rally Car" by SenturyUK',
-  '"1998 Subaru Impreza 22B STi" by 007',
+  '"Subaru Impreza WRX" by chwashere123',
   '"2019 Rowen Subaru WRX STI" by Car design',
   '"Peugeot 206" by Alvier',
   '"Zastava 101 (Stojadin)" by Tomislav Tomljenović',

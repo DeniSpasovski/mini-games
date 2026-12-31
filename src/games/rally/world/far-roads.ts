@@ -22,8 +22,9 @@ export class FarRoads {
   /** The chunk being built, and the page's own job on it (no worker). */
   private building = -1;
   private job?: Generator<void, ChunkMesh[]>;
-  /** Built meshes not in the scene yet. */
+  /** Built meshes not in the scene yet, and the chunk they go in. */
   private built: ChunkMesh[] = [];
+  private chunk = new Group();
   private atX = Infinity;
   private atZ = Infinity;
 
@@ -90,6 +91,11 @@ export class FarRoads {
     this.waiting.delete(this.building);
     this.building = -1;
     this.built = list;
+    this.chunk = new Group();
+    this.chunk.name = 'far-road';
+    // (nothing in it moves: three need not walk its meshes for their places every frame)
+    this.chunk.updateMatrixWorld = () => {};
+    this.group.add(this.chunk);
   }
 
   private show(mesh: ChunkMesh): void {
@@ -97,8 +103,9 @@ export class FarRoads {
     g.name = 'far-road';
     g.add(chunkMesh(mesh));
     // (as the roads built at load, batched: no shader is compiled for it on the way)
-    batchStatic(g, { transparent: true, single: true });
-    this.group.add(g);
-    this.cull.add(g);
+    for (const b of batchStatic(g, { transparent: true, single: true })) {
+      this.chunk.add(b);
+      this.cull.add(b);
+    }
   }
 }

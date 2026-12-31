@@ -356,6 +356,17 @@ export class ReplayUi {
       SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? 2 : i) + dir))];
   }
 
+  /** Escape / controller B: close the open panel first, then leave the clean feed, then the replay. */
+  back(): void {
+    const cancel = this.el.querySelector<HTMLElement>(
+      '.rp-name-pop .replay-name-cancel',
+    );
+    if (cancel) cancel.click();
+    else if (this.exp) this.closeExport();
+    else if (this.session?.clean) this.setClean(false);
+    else this.opts.onExit();
+  }
+
   setClean(on: boolean): void {
     const s = this.session;
     if (!s) return;
@@ -666,9 +677,7 @@ export class ReplayUi {
         else used = false;
         break;
       case 'Escape':
-        if (this.exp) this.closeExport();
-        else if (s.clean) this.setClean(false);
-        else this.opts.onExit();
+        this.back();
         break;
       default: {
         const n = /^Digit([1-7])$/.exec(e.code);

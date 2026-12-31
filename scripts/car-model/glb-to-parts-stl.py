@@ -28,12 +28,17 @@ sits by its reflector, behind the body lip; `relief()`; worked example `cars/mer
 
 `points` moves single corners of the source mesh (a badge shape pressed into a grille: straight again): `"points": [[[x, y, z],
 [x2, y2, z2]], ...]` in model space; every corner within 1 mm of the first point goes to the second.
+`bridge` straightens a strip that carries a shape across the car's middle (a badge pressed into a grille surround): `{"mat", "centre": x,
+"x": half width, "y": [y0, y1], "z": [z0, z1], "bow": b, "skin": y}`, coordinates like `points`. The biggest island of `mat` loses all it has
+in that box, and its outline at the box's sides is drawn across instead, swelling forward by `bow` (optional) in the middle; from `skin` (y) up it
+follows the old surface again and shares its corners with the panel above the box.
 `panels` adds flat downward-facing patches for holes the model leaves open: `"panels": [{"material": "trim", "y": 0.19, "poly": [[x, z], ...], "mirror": true}]`
 (source coordinates, convex polygon, mirrored in x with `mirror`; cars/ford-gt3/ closes the open front underbody).
 
 `lampCups` adds real round lamp cups + bulbs behind a lamp shell whose depth is only texture (see lamp_cups).
 `node` can also be a list of node names. `move: [dx, dy, dz]` (source units) shifts the rule's triangles - e.g. the model's own
-springs / dampers pulled in to the game's wheel track when the physics track is narrower than the model's.
+springs / dampers pulled in to the game's wheel track when the physics track is narrower than the model's. `flip: true` turns the
+rule's triangles round (a lamp reflector modelled inside out, seen only because the source draws both sides).
 
 A rule can also be an exact outline cut - `"region": {"view": "front", "poly": [[x, y], ...], "depth": [zmin, zmax], "mirror": true}` in
 MODEL coordinates (after the config's offset), convex polygon: the primitive's triangles are CLIPPED along the outline and the
@@ -536,6 +541,95 @@ def flat_panel(pn):
     return np.array(out, float)
 
 
+def bridge_strips(prims, cfg):
+    """`gltf.bridge`: see the header. In place, before any rule looks at the triangles."""
+    off = np.array(cfg.get('offset', [0, 0, 0]), float)
+
+    def split(poly, ax, at, keep_above):
+        """Polygon -> (part beyond the plane, the rest) for the plane coordinate ax = at."""
+        sg = 1 if keep_above else -1
+        d = [sg * (v[ax] - at) for v in poly]
+        out, rest = [], []
+        for i, v in enumerate(poly):
+            j = (i + 1) % len(poly)
+            if d[i] >= 0:
+                out.append(v)
+            if d[i] <= 0:
+                rest.append(v)
+            if d[i] * d[j] < 0:
+                c = v + (poly[j] - v) * (d[i] / (d[i] - d[j]))
+                out.append(c)
+                rest.append(c)
+        return out, rest
+
+    for br in cfg.get('gltf', {}).get('bridge', []):
+        cx, X = br['centre'], br['x']
+        box = [(0, cx - X, False), (0, cx + X, True)]
+        box += [(ax, br[k][0], False) for ax, k in ((1, 'y'), (2, 'z'))] + [(ax, br[k][1], True) for ax, k in ((1, 'y'), (2, 'z'))]
+        lo = np.array([cx - X, br['y'][0], br['z'][0]])
+        hi = np.array([cx + X, br['y'][1], br['z'][1]])
+        hits = [i for i, p in enumerate(prims) if p[1] == br['mat']
+                and (((p[3] + off).min(1) < hi) & ((p[3] + off).max(1) > lo)).all(1).any()]
+        if not hits:
+            raise SystemExit(f"gltf.bridge: no {br['mat']} in the box")
+        best = max(hits, key=lambda i: len(prims[i][3]))
+        name, mat, path, T = prims[best]
+        iid, _, _, size = islands(T)
+        V = T + off
+        near = ((V.min(1) < hi) & (V.max(1) > lo)).all(1)
+        main = np.argmax(np.where(np.isin(np.arange(len(size)), iid[near]), size, 0))
+        near &= iid == main
+        keep, segs, far, top = [], [], [], [cx - X, cx + X]
+        for t in V[near]:
+            n = np.cross(t[1] - t[0], t[2] - t[0])
+            poly = list(t)
+            for ax, at, above in box:
+                out, poly = split(poly, ax, at, above)
+                keep += [[out[0], out[i], out[i + 1]] for i in range(1, len(out) - 1)]
+                if len(poly) < 3:
+                    break
+            else:
+                rim = [v for v in poly if abs(v[0] - (cx + X)) < 1e-9]
+                if len(rim) == 2 and np.linalg.norm(rim[0] - rim[1]) > 1e-7:
+                    segs.append((rim[0], rim[1], n))
+                far += [v for v in poly if abs(v[0] - (cx - X)) < 1e-9]
+                top += [v[0] for v in poly if abs(v[1] - br['y'][1]) < 1e-9]
+        far = np.array(far)
+        xs = np.unique(np.round(top, 7))[::-1]
+        old = V[near]
+
+        def surface(x, y):
+            a, b, c = old[:, 0], old[:, 1], old[:, 2]
+            d = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
+            d = np.where(np.abs(d) < 1e-14, np.inf, d)
+            u = ((b[:, 1] - c[:, 1]) * (x - c[:, 0]) + (c[:, 0] - b[:, 0]) * (y - c[:, 1])) / d
+            v = ((c[:, 1] - a[:, 1]) * (x - c[:, 0]) + (a[:, 0] - c[:, 0]) * (y - c[:, 1])) / d
+            k = np.isfinite(d) & (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6)
+            return (u * a[:, 2] + v * b[:, 2] + (1 - u - v) * c[:, 2])[k].max()
+
+        def across(v):
+            w = far[np.argmin(np.linalg.norm(far[:, 1:] - v[1:], axis=1))]
+            row = []
+            for x in xs:
+                k = (x - cx + X) / (2 * X)
+                q = np.array([x, *(w[1:] + (v[1:] - w[1:]) * k)])
+                q[2] += br.get('bow', 0) * (1 - ((x - cx) / X) ** 2)
+                if q[1] > br['skin'] and 1e-6 < k < 1 - 1e-6:
+                    q[2] = surface(x, q[1] - 1e-9)
+                row.append(q)
+            return row
+
+        for a, b, n in segs:
+            row = [across(a), across(b)]
+            for i in range(len(xs) - 1):
+                for tri in ([row[0][i], row[0][i + 1], row[1][i + 1]], [row[0][i], row[1][i + 1], row[1][i]]):
+                    face = np.cross(tri[1] - tri[0], tri[2] - tri[0])
+                    if np.linalg.norm(face) > 1e-12:
+                        keep.append(tri if np.dot(face, n) > 0 else tri[::-1])
+        print(f"bridge: {near.sum()} triangles of {mat} cut, {len(segs)} outline pieces drawn across")
+        prims[best] = (name, mat, path, np.concatenate([V[~near], np.array(keep)]) - off)
+
+
 def move_points(prims, cfg):
     """`gltf.points`: see the header. In place, before any rule looks at the triangles."""
     off = np.array(cfg.get('offset', [0, 0, 0]), float)
@@ -571,6 +665,7 @@ def main():
     g, bins = load_glb(args[1])
     prims = primitives(g, bins)
     move_points(prims, cfg)
+    bridge_strips(prims, cfg)
     uvs = primitive_uvs(g, bins) if any('texture' in r or 'uv' in r for r in cfg.get('gltf', {}).get('parts', [])) else None
     if '--list' in sys.argv or len(args) < 3:
         for name, mat, path, T in prims:
@@ -670,6 +765,8 @@ def main():
                 keep &= arch_mask(T, r['arch'])
             if not keep.any():
                 continue
+            if r.get('flip'):
+                T = np.where(keep[:, None, None], T[:, ::-1], T)
             if keep.all():
                 label = r['material']
                 move = r.get('move')

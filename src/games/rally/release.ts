@@ -19,6 +19,9 @@ export const CARS_LIST: readonly ReleaseEntry[] = [
   { id: 'zastava_101' },
   { id: 'zastava_rally' },
   { id: 'yugo_rally' },
+  { id: 'renault_clio', hideInProd: true },
+  { id: 'citroen_saxo', hideInProd: true },
+  { id: 'abarth_500', hideInProd: true },
   { id: 'bimmer_m3' },
   { id: 'bimmer_gt2' },
   { id: 'fiesta' },
@@ -34,6 +37,7 @@ export const CARS_LIST: readonly ReleaseEntry[] = [
   { id: 'subie_wrx_sti' },
   { id: 'pezetka' },
   { id: 'norma_m20_fc' },
+  { id: 'rimac_nevera', hideInProd: true },
 ];
 
 export const STAGES_LIST: readonly ReleaseEntry[] = [

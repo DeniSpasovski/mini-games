@@ -79,6 +79,10 @@ generated deterministically from it. There is no map editor on purpose — edit 
    along the stage), then `python scripts/realmap/overlay.py scripts/realmap/<id>.json` (photo | game | blend sheets in
    `sources/maps/<id>/satellite-check/`, git-ignored: photos are never committed; which may be traced: AGENTS.md
    "Reference material").
+   Where things stand (no browser, seconds): `node scripts/rally/map.mjs check --stage <id>` after placing anything
+   (read the list, fix what is real), `plan` for a top-down drawing, `pin <picture> <x%> <y%>` for a pin the user put on
+   a picture (never guess which thing was meant). `scripts/rally/tour.mjs` walks a street, `photo.mjs` puts a real
+   photo beside the game. Rally `DETAILS.md` "Map tools".
 5. **No sound while testing**: add `mute=1` to every game URL you open (see AGENTS.md "Conventions", `isMutedByUrl`).
 6. **Stage card** (every stage, stage select; a stage without one is built live in the menu, dev warning): NEVER re-bake on your own - only when the user asks. Then
    `/games/rally/?bakecard=<stage id>&season=all&mute=1` (or `?bakecards=1&season=all`; `season=` one of spring / summer / autumn

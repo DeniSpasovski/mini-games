@@ -106,6 +106,7 @@ The menu slab with one slanted row per setting (`.setup-tune`: white icon, label
 - Stage timer: italic time on a plate, amber underline; split chips under it, green when faster than the reference, red when slower; chips, split popup and sector bar all colour from the sector's own gap to the reference (`StageTimer.sectorDelta`), not the running total.
 - Top left: stage name, sector bar (amber running, green / red when done), distance, on a plate with an amber edge.
 - Bottom right: dash plate with rev bars, gear (amber italic), speed, TC / ABS flags (amber when active).
+  Touch: a small one top right, under reset / pause; nothing covers the car or the road in the middle.
 - Centre messages and the off-stage warning use the display face on a plate or a text shadow.
 
 ## Overlays

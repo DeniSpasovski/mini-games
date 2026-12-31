@@ -1,10 +1,11 @@
 import type { Material } from 'three';
 import { getMaterial } from '../engine/materials';
+import { PEOPLE_CAST } from '../engine/people-cast.data';
 import { bodySkinMaterial } from '../engine/people-skin-material';
 import { suitMaterial } from './builders/crew-suit-paint';
 import { PEOPLE_BUILDERS } from './people-builders';
 import { fromWire } from './people-wire';
-import type { PersonRequest, PersonResult } from './people-worker';
+import type { CastFile, PersonRequest, PersonResult } from './people-worker';
 import { castLookMaterial } from './shirts/spectator-shirts';
 import type { BuiltAsset } from './types';
 import { WorkerPool } from '../../../shared/worker-pool';
@@ -25,10 +26,15 @@ export function materialOf(look: string): Material {
 }
 
 const pool = new WorkerPool<PersonResult>(
-  () =>
-    new Worker(new URL('./people-worker.ts', import.meta.url), {
+  () => {
+    const worker = new Worker(new URL('./people-worker.ts', import.meta.url), {
       type: 'module',
-    }),
+    });
+    // The page has the cast's file (9 MB) already: each worker gets a copy, none downloads it.
+    const cast = PEOPLE_CAST[0].atlas.buffer as ArrayBuffer;
+    worker.postMessage({ cast } satisfies CastFile);
+    return worker;
+  },
   undefined,
   'people',
 );

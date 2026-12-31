@@ -169,7 +169,12 @@ import { TyreMarks } from './tyre-marks';
 import { Hud } from './hud';
 import { InputController, type InputAction } from './input';
 import { PAD_STEER_LABELS } from './pad-steering';
-import { AutoScale, keepAutoScale, lastAutoScale } from './auto-scale';
+import {
+  AutoScale,
+  keepAutoScale,
+  lastAutoScale,
+  msFromGap,
+} from './auto-scale';
 import {
   BLOOM_MIX,
   MOTION_SHUTTER,
@@ -746,10 +751,15 @@ export class RallyGame {
     }
     // Whole-map meshes: nothing past the streamed terrain (no ground under them there).
     this.roadCull = new DistanceCull(road, q.viewDistance);
-    // The roads a race does not come to are built in free drive alone, well before the car gets there.
+    // The roads a race does not come to are built in free drive, well before the car gets there; in a race only where they show (`raceReach`).
     this.farRoads = new FarRoads(
       this.world,
-      this.freeDrive ? FAR_ROADS_FREE : 0,
+      // (on Low a race keeps to those loaded with it)
+      this.freeDrive
+        ? FAR_ROADS_FREE
+        : q.roadsWithin
+          ? 0
+          : (this.world.map.network?.raceReach ?? 0),
       this.roadCull,
       this.terrainJobs,
     );
@@ -895,10 +905,16 @@ export class RallyGame {
     setTrunkShade(this.trunks ? trunkK : 0);
     this.terrainLight = new TerrainLight(
       (x, z) => this.world.analytic.height(x, z),
-      map.bounds,
-      this.env.sunDir,
-      // (a road network map: its cuts' banks are cast by the shadow maps; ridges further off still shade)
-      this.world.gen.net ? TERRAIN_LIGHT_SKIP_NEAR : 0,
+      {
+        bounds: map.bounds,
+        sunDir: {
+          x: this.env.sunDir.x,
+          y: this.env.sunDir.y,
+          z: this.env.sunDir.z,
+        },
+        // (a road network map: its cuts' banks are cast by the shadow maps; ridges further off still shade)
+        skipNear: this.world.gen.net ? TERRAIN_LIGHT_SKIP_NEAR : 0,
+      },
     );
     if (skyGridOn(q, this.renderer))
       this.skyGrid = new SkyGrid(
@@ -1284,7 +1300,10 @@ export class RallyGame {
       this.auto = null;
       this.setRenderScale(RENDER_SCALE[s.renderScale]);
     } else if (!this.auto) {
-      this.auto = new AutoScale(lastAutoScale(this.fullPixels()));
+      this.auto = new AutoScale(
+        lastAutoScale(this.fullPixels()),
+        this.opts.quality.minAutoScale,
+      );
       this.setRenderScale(this.auto.scale);
     }
     // Bloom / AO / motion blur (High only): only a change in the options, so a test link's `?bloom=` / `?ao=` keeps its pick.
@@ -1310,6 +1329,9 @@ export class RallyGame {
   /** Auto render scale: GPU time queries in flight, smoothed GPU ms of a frame. */
   private gpuQueries: WebGLQuery[] = [];
   private gpuMs = 0;
+  /** Where the browser times no graphics: when the last frame was, and the smoothed ms between them. */
+  private lastFrameAt = Number.NaN;
+  private gapMs = Number.NaN;
   private gpuNew = false;
   private gpuTimer:
     { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null | undefined;
@@ -1371,6 +1393,7 @@ export class RallyGame {
   private adaptScale(now: number): void {
     const gl = glOf(this.renderer);
     const ext = this.gpuTimer;
+    if (ext === null) return this.adaptScaleByRate(now);
     if (!this.gpuClock && !(gl && ext)) return;
     while (
       gl &&
@@ -1392,6 +1415,21 @@ export class RallyGame {
     if (scale === this.renderScale) return;
     this.setRenderScale(scale);
     keepAutoScale(scale, this.fullPixels());
+  }
+
+  /** `adaptScale` from how often frames come (Safari): each stage starts sharp again, as this only goes down. */
+  private adaptScaleByRate(now: number): void {
+    const gap = now - this.lastFrameAt;
+    this.lastFrameAt = now;
+    if (!(gap < 500) || !this.auto || this.photo || this.paused) {
+      this.gapMs = Number.NaN;
+      return;
+    }
+    this.gapMs = Number.isNaN(this.gapMs)
+      ? gap
+      : this.gapMs + (gap - this.gapMs) * 0.1;
+    const wanted = 1000 / Math.min(60, this.frameLimit.fps || 60);
+    this.setRenderScale(this.auto.next(now, msFromGap(this.gapMs, wanted)));
   }
 
   /** The canvas's pixels at full render scale. */
@@ -1559,6 +1597,9 @@ export class RallyGame {
 
   setPaused(p: boolean): void {
     if (this.paused === p) return;
+    // No pause menu over a finished run: the finish screen's buttons are the only way on. (Free drive's stage
+    // phase is also 'finished', and it keeps the menu.)
+    if (p && this.stage.phase === 'finished' && !this.freeDrive) return;
     this.paused = p;
     this.input.enabled = !p;
     this.audio.setPaused(p || !this.running);
@@ -1706,7 +1747,12 @@ export class RallyGame {
         saveSettings({ camera: this.rig.mode });
         break;
       case 'restart':
-        if (this.stage.phase === 'finished' && !this.freeDrive)
+        // Input off = the results screen is up: it takes Enter itself (the focused button, else Drive again).
+        if (
+          this.input.enabled &&
+          this.stage.phase === 'finished' &&
+          !this.freeDrive
+        )
           void this.restart();
         break;
       case 'shiftUp':
@@ -3019,6 +3065,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         rpm: v.drivetrain.rpm,
         redline: v.def.engine.redlineRpm,
         gear: v.drivetrain.gear,
+        electric: !!v.def.engine.electric,
         automatic: v.drivetrain.automatic,
         tc: v.tractionControl && !this.car.physics.noTractionControl,
         tcActive: v.tcFactor < 0.95,
@@ -3219,11 +3266,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     this.skyGrid?.update(p);
     const tl = this.terrainLight;
     if (tl && slack !== undefined && tl.strength < 1) {
-      // Only in the time this frame has left over (it is the last background job): it never lengthens a frame; a
-      // device without spare time keeps the plain shadow maps.
+      // Without a worker only in the time this frame has left over (it is the last background job): it never lengthens a
+      // frame; a device without spare time keeps the plain shadow maps.
       const left = slack - (performance.now() - t0);
       if (!tl.done) {
-        if (left > 0.25) tl.step(Math.min(1.5, left));
+        if (!this.terrainJobs?.light(tl) && left > 0.25)
+          tl.step(Math.min(1.5, left));
       } else tl.strength = Math.min(1, tl.strength + TERRAIN_LIGHT_FADE);
       if (tl.done) setTerrainLight(tl.texture, tl.map, tl.strength);
     }

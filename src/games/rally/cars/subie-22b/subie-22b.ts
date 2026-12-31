@@ -65,8 +65,8 @@ const BRAKES: BrakeSet = {
 
 /**
  * Subaru WRX STI 22B (`subie_22b`) - a 1998 blue coupe: 2.2 l turbo flat-four, five-speed box,
- * permanent AWD, 1,270 kg. Body: a CC BY Sketchfab 22B, split by material and converted by stl-to-glb.mjs (settings:
- * model.source.json); the raw download stays out of git.
+ * permanent AWD, 1,270 kg. Body: the CC BY "Subaru Impreza WRX", split by material and converted by stl-to-glb.mjs (settings:
+ * model.source.json), rear bumper, scoop, vents, lamps and cabin our own (scripts/car-model/); the raw download stays out of git.
  */
 export const subie22b: CarDef = {
   id: 'subie_22b',
@@ -77,9 +77,9 @@ export const subie22b: CarDef = {
     'Wide-arched 90s turbo coupe: flat-four boxer rumble, grippy AWD, a little heavy on the nose.',
   sources: [
     {
-      label: '"1998 Subaru Impreza 22B STi" by 007 (Sketchfab)',
-      url: 'https://sketchfab.com/3d-models/1998-subaru-impreza-22b-sti-62ce498bf3204ccbb875c8682ccd87b2',
-      note: 'body, cockpit, lamps + wheel, converted to the in-game model; CC BY 4.0',
+      label: '"Subaru Impreza WRX" by chwashere123 (Sketchfab)',
+      url: 'https://sketchfab.com/3d-models/subaru-impreza-wrx-fcc551ea4dd14489aa509f3acc5eff05',
+      note: 'body + wheel, converted to the in-game model; CC BY 4.0',
     },
     {
       label: 'STI - Impreza 22B',
@@ -95,7 +95,7 @@ export const subie22b: CarDef = {
     penumbra: 0.5,
     spill: 0.2,
   },
-  cameras: { hood: [1.1, 0.8], bumper: [0.55, 2.02] },
+  cameras: { hood: [1.1, 0.8], bumper: [0.55, 2.07] },
   // 2.2 l boxer four with a turbo and a free-flowing exhaust: lumpy, unequal-length headers.
   sound: {
     layout: 'flat4',
@@ -210,17 +210,16 @@ export const subie22b: CarDef = {
       caliper: '#c8102e',
       finish: 'satin',
     },
-    // The model's own gold alloy (subie_22b_wheel.glb), de-cambered and centred on the hub, scaled to each compound's tyre.
+    // The model's own gold alloy (subie_22b_wheel.glb), centred on the hub, scaled to each compound's tyre.
     wheelModel: 'subie_22b_wheel.glb',
-    // The model's cockpit shows through the windows.
+    // Our own two-seat race cabin (scripts/car-model/bimmer-gt2/cabin.mjs): see-through glass shows it, and the crew.
     glass: { color: 0x141c24, opacity: 0.4 },
-    // Seats, steering wheel and roof as modelled (scripts/car-model/cockpit.py): where the crew sits.
     cockpit: {
       rhd: true,
-      seat: { x: 0.36, cushion: 0.39, back: [-0.45, 0.5, -0.57, 1.0] },
-      wheel: { at: [-0.356, 0.81, 0.179], r: 0.174, tilt: 24.1, pull: 0.08 },
+      seat: { x: 0.37, cushion: 0.35, back: [-0.45, 0.5, -0.55, 0.92] },
+      wheel: { at: [-0.37, 0.79, 0.2], r: 0.16, tilt: 14 },
       roof: 1.32,
-      floor: 0.22,
+      floor: 0.245,
     },
     suspensionStyle: 'sti',
     cornerSuspension: {
@@ -234,135 +233,42 @@ export const subie22b: CarDef = {
     // Fallback body if the GLB can't load: profile.ts.
     profile,
     // Door plate by the rule (scripts/car-model/door-plate.py).
-    doorBadge: { z: 0.18, y: 0.6, tilt: 0.4 },
-    // The model's own wipers, measured on it: they sweep (cars/shared/wipers.ts).
+    doorBadge: { z: 0.11, y: 0.61, tilt: 0.9 },
+    // The model has no wipers: ours, built on its windscreen (cars/shared/wipers.ts `build`).
     wipers: {
-      parts: ['trim'],
+      parts: [],
+      build: true,
       arms: [
         {
-          pivot: [-0.68, 0.875, 0.745],
-          axis: [-0.193, 0.808, 0.557],
-          lines: [
-            [
-              [-0.663, 0.734],
-              [-0.464, 0.811],
-            ],
-            [
-              [-0.232, 0.793],
-              [-0.477, 0.809],
-            ],
-            [
-              [-0.142, 0.783],
-              [-0.202, 0.774],
-              [-0.288, 0.749],
-            ],
-            [
-              [-0.099, 0.776],
-              [-0.144, 0.778],
-              [-0.188, 0.765],
-            ],
-            [
-              [0.172, 0.777],
-              [-0.061, 0.772],
-              [-0.296, 0.753],
-            ],
-            [
-              [-0.197, 0.78],
-              [-0.059, 0.79],
-              [0.075, 0.786],
-            ],
-            [
-              [0.068, 0.778],
-              [0.023, 0.785],
-              [-0.023, 0.777],
-            ],
-            [
-              [0.166, 0.776],
-              [0.074, 0.788],
-              [0.017, 0.79],
-            ],
-            [
-              [-0.056, 0.788],
-              [-0.133, 0.79],
-              [-0.236, 0.789],
-            ],
-            [
-              [-0.68, 0.745],
-              [-0.663, 0.734],
-            ],
-          ],
+          pivot: [-0.45, 0.935, 0.7],
+          axis: [0, 0.92, 0.39],
           blade: [
-            [-0.296, 0.753],
-            [0.172, 0.777],
+            [-0.45, 0.66],
+            [0.02, 0.63],
           ],
-          sweep: 65,
+          sweep: 75,
         },
         {
-          pivot: [-0.15, 0.86, 0.865],
-          axis: [-0.055, 0.788, 0.614],
-          lines: [
-            [
-              [0.037, 0.866],
-              [-0.154, 0.861],
-            ],
-            [
-              [0.027, 0.86],
-              [0.334, 0.82],
-            ],
-            [
-              [0.333, 0.829],
-              [0.467, 0.743],
-            ],
-            [
-              [0.238, 0.796],
-              [0.324, 0.783],
-              [0.384, 0.771],
-            ],
-            [
-              [0.423, 0.75],
-              [0.38, 0.767],
-              [0.335, 0.771],
-            ],
-            [
-              [0.329, 0.781],
-              [0.463, 0.747],
-              [0.59, 0.704],
-            ],
-            [
-              [0.678, 0.658],
-              [0.457, 0.733],
-              [0.23, 0.797],
-            ],
-            [
-              [0.579, 0.693],
-              [0.539, 0.715],
-              [0.495, 0.727],
-            ],
-            [
-              [0.671, 0.657],
-              [0.588, 0.699],
-              [0.535, 0.722],
-            ],
-            [
-              [-0.15, 0.865],
-              [-0.154, 0.861],
-            ],
-          ],
+          pivot: [0.1, 0.935, 0.72],
+          axis: [0, 0.92, 0.39],
           blade: [
-            [0.23, 0.797],
-            [0.678, 0.658],
+            [0.1, 0.68],
+            [0.55, 0.6],
           ],
-          sweep: 90,
+          sweep: 85,
         },
       ],
     },
     gltf: {
       file: 'subie_22b.glb',
       credit:
-        '"1998 Subaru Impreza 22B STi" by 007, sketchfab.com/3d-models/1998-subaru-impreza-22b-sti-62ce498bf3204ccbb875c8682ccd87b2, CC BY 4.0 (converted + repainted)',
+        '"Subaru Impreza WRX" by chwashere123, sketchfab.com/3d-models/subaru-impreza-wrx-fcc551ea4dd14489aa509f3acc5eff05, CC BY 4.0 (converted + repainted, our rear bumper, scoop, vents, lamps and cabin)',
       autoFit: false,
       atlas: subie22bLivery,
       metallic: true,
+      // The main unit's bulb (scripts/car-model/subie-22b/lamps.py prints it).
+      headBulbs: [[0.528, 0.587, 1.786]],
+      bulbGlares: true,
     },
   },
 };

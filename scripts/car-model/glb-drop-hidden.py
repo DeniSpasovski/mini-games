@@ -21,7 +21,7 @@ from multiprocessing import Pool
 
 import numpy as np
 
-SEE_THROUGH = {'glass', 'ventglass', 'lens', 'lenscover', 'lensclear', 'lampclear', 'redcover', 'smokedred', 'brakecover', 'brakered', 'clearweave'}
+SEE_THROUGH = {'glass', 'ventglass', 'lens', 'lenscover', 'lensclear', 'lampclear', 'redcover', 'lampfilter', 'lampflutes', 'lampgloss', 'smokedred', 'brakecover', 'brakered', 'clearweave'}
 RAYS = 4000  # per triangle without a way out before it counts as hidden
 RAYS_PER_CM2 = 100
 BATCH = 8  # rays per triangle and round

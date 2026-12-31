@@ -379,7 +379,8 @@ export const STAGE_TIMES_VERSIONS: Record<string, number> = {
   test: 1,
   // 3: the finish moved 38 m earlier, and the bumpy farmland verge and ditch since the stage was last bumped
   ajvatovci: 3,
-  petralica: 1,
+  // 2: the real roadside (village, side roads, fields) changes grip off the road
+  petralica: 2,
   // 3: the stage rebuilt on the v2 road engine took over the id (the old one ended at 2): every earlier time is kept as an old run
   jackie: 3,
   jackie_westbound: 1,
@@ -410,6 +411,10 @@ export const CAR_TIMES_VERSIONS: Record<string, number> = {
   norma_m20_fc: 1,
   zastava_rally: 1,
   yugo_rally: 1,
+  rimac_nevera: 1,
+  renault_clio: 1,
+  citroen_saxo: 1,
+  abarth_500: 1,
 };
 /** Current version of a map / car (unknown ids count as 1). */
 export const timesVersion = (stageId: string): number =>

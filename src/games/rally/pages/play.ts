@@ -337,18 +337,28 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
   };
   (window as unknown as { __rally: RallyGame }).__rally = game;
   // Dev tool: what the camera draws, by group / asset (`__rallyProbe()` in the console, engine/perf-probe.ts).
-  (window as unknown as { __rallyProbe: () => unknown }).__rallyProbe = () => ({
-    ...probeScene(game.scene, game.camera, game.renderer),
-    passes: gpuBackend()
-      ? 'only with ?renderer=webgl'
-      : probePasses(
-          game.renderer,
-          [
-            [game.camera, 'main view'],
-            [game.env.sun.shadow.camera, 'sun shadow'],
-          ],
-          () => void game.benchmark(1),
-        ),
+  // (`all`: every asset, and no extra frame for the passes - scripts/rally/tour.mjs)
+  (
+    window as unknown as { __rallyProbe: (all?: boolean) => unknown }
+  ).__rallyProbe = (all) => ({
+    ...probeScene(
+      game.scene,
+      game.camera,
+      game.renderer,
+      all ? Infinity : undefined,
+    ),
+    passes: all
+      ? undefined
+      : gpuBackend()
+        ? 'only with ?renderer=webgl'
+        : probePasses(
+            game.renderer,
+            [
+              [game.camera, 'main view'],
+              [game.env.sun.shadow.camera, 'sun shadow'],
+            ],
+            () => void game.benchmark(1),
+          ),
   });
 
   const nav = (o: Partial<typeof DEFAULTS>) => {
@@ -582,6 +592,8 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     if (p) showPauseMenu();
     if (p) hideResults();
   };
+  /** The results come up a moment after the finish line. */
+  let resultsTimer: number | undefined;
   game.onFinish = (time, delta, run, board) => {
     if (REPLAYS_ENABLED) clearReplayResult();
     const sectors = buildSectors(board, run);
@@ -605,7 +617,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
         : delta <= 0
           ? `New best! ${formatDelta(delta)}`
           : `${formatDelta(delta)} to your best`;
-    setTimeout(() => {
+    resultsTimer = window.setTimeout(() => {
       results.classList.remove('hidden');
       // The results own the pad now (A = confirm, not handbrake).
       game.input.enabled = false;
@@ -614,7 +626,11 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     }, 1200);
   };
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Enter' && !replayUi.open) hideResults();
+    if (e.code !== 'Enter' || replayUi.open) return;
+    // A focused button on the results takes Enter itself; with none focused, Enter drives again.
+    if (results.classList.contains('hidden')) return;
+    if (results.contains(document.activeElement)) return;
+    results.querySelector<HTMLElement>('[data-a="again"]')!.click();
   });
 
   // --- gamepad: drive whichever overlay is open --------------------------------------------
@@ -632,13 +648,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     if (!box || a === 'start') return;
     if (a === 'confirm') activateFocused(box);
     else if (a === 'back') {
-      if (box === replayUi.box) {
-        replayUi.setClean(false);
-        document
-          .querySelector<HTMLElement>('.replay-ui [data-a="exit"]')
-          ?.click();
-        return;
-      }
+      if (box === replayUi.box) return replayUi.back();
       if (box !== pauseBox) return;
       if (pauseView === 'options') showPauseMenu();
       else game.setPaused(false);
@@ -649,6 +659,8 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
   let restartBox: HTMLDivElement | undefined;
   game.restartLoad = {
     begin: () => {
+      // A restart before the results came up (Enter): they must not show over the new run.
+      clearTimeout(resultsTimer);
       restartBox = overlay(
         `
         <div class="box">
