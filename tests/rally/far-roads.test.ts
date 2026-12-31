@@ -111,7 +111,7 @@ describe('ajvatovci loads the roads of its race first', () => {
     const [cx, cz] = far[0].points;
     for (const { attributes, index } of meshes) {
       const { array, size } = attributes.position;
-      expect(Math.max(...index.slice(0, 3000))).toBeLessThan(
+      expect(Math.max(...index!.slice(0, 3000))).toBeLessThan(
         array.length / size,
       );
       for (let i = 0; i < array.length; i += size * 97) {

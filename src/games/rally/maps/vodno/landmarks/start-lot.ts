@@ -10,6 +10,7 @@ import {
 } from '../../../engine/road-surface';
 import type { PadDef } from '../../shared/types';
 import { KERB_W } from '../../../world/street-detail';
+import { named } from '../../../world/named-materials';
 import type { World } from '../../../world/world';
 import type { Local, V2, V3 } from './common';
 import type { Area, Site } from './sites';
@@ -181,28 +182,41 @@ const uv = (p: V3): V2 => [p[0], p[2]];
 /** Metres per repeat of the asphalt (`road_tarmac_plain_junction`, sampled by world XZ like the plazas'). */
 export const TILE = 7;
 
+const asphaltMaterial = named(
+  'lot asphalt',
+  (texture: RoadSurfaceId, vertexColors: boolean) => {
+    const m = new MeshStandardMaterial({
+      // Under the street ribbons that reach in at its edge, over the terrain (as the plazas).
+      polygonOffset: true,
+      polygonOffsetFactor: -0.5,
+      polygonOffsetUnits: -1,
+      vertexColors,
+    });
+    m.defines = { RALLY_GROUND: 1, RALLY_WET: 0.2, RALLY_PUDDLES: 1 };
+    applyRoadSurface(m, texture);
+    return m;
+  },
+);
+
+/** `tone`: one colour over all of it (on the vertices: the material's own is set again as its tiles arrive). */
 export function asphaltMesh(
   name: string,
   pos: number[],
   uv: number[],
   texture: RoadSurfaceId = 'road_tarmac_plain_junction',
+  tone?: readonly [number, number, number],
 ): Mesh {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
   g.computeVertexNormals();
   g.computeBoundingSphere();
-  const m = new Mesh(
-    g,
-    new MeshStandardMaterial({
-      // Under the street ribbons that reach in at its edge, over the terrain (as the plazas).
-      polygonOffset: true,
-      polygonOffsetFactor: -0.5,
-      polygonOffsetUnits: -1,
-    }),
-  );
-  m.material.defines = { RALLY_GROUND: 1, RALLY_WET: 0.2, RALLY_PUDDLES: 1 };
-  applyRoadSurface(m.material, texture);
+  if (tone) {
+    const colors = new Float32Array(pos.length);
+    for (let i = 0; i < colors.length; i++) colors[i] = tone[i % 3];
+    g.setAttribute('color', new BufferAttribute(colors, 3));
+  }
+  const m = new Mesh(g, asphaltMaterial(texture, !!tone));
   m.name = name;
   m.receiveShadow = true;
   m.matrixAutoUpdate = false;

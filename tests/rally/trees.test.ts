@@ -22,6 +22,7 @@ import {
   spriteAtlas,
   styleKind,
 } from '../../src/games/rally/trees/leaftex';
+import { FIRST_HEIGHTS } from '../../src/games/rally/trees/first-heights';
 import { HeightGrid, Horizon } from '../../src/games/rally/trees/occlusion';
 import {
   placeTree,
@@ -46,6 +47,7 @@ import {
   cacheKey,
   generateVariant,
   VARIANT_SEEDS,
+  variantInfo,
   variantSeed,
 } from '../../src/games/rally/trees/variants';
 
@@ -157,6 +159,14 @@ describe('trees', () => {
   test('every tree type maps to a species', () => {
     for (const s of Object.values(TREE_TYPES))
       expect(getSpecies(s)).toBeTruthy();
+  });
+
+  test('the kept heights are those the first variants grow to', () => {
+    expect(FIRST_HEIGHTS).toEqual(
+      Object.fromEntries(
+        SPECIES.map((d) => [d.name, variantInfo(d.name, 0).height]),
+      ),
+    );
   });
 
   test('placement is a function of the stage id and the placement index', () => {
