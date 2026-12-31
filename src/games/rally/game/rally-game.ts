@@ -168,7 +168,12 @@ import { TyreMarks } from './tyre-marks';
 import { Hud } from './hud';
 import { InputController, type InputAction } from './input';
 import { PAD_STEER_LABELS } from './pad-steering';
-import { AutoScale, keepAutoScale, lastAutoScale } from './auto-scale';
+import {
+  AutoScale,
+  keepAutoScale,
+  lastAutoScale,
+  msFromGap,
+} from './auto-scale';
 import {
   BLOOM_MIX,
   MOTION_SHUTTER,
@@ -1283,7 +1288,10 @@ export class RallyGame {
       this.auto = null;
       this.setRenderScale(RENDER_SCALE[s.renderScale]);
     } else if (!this.auto) {
-      this.auto = new AutoScale(lastAutoScale(this.fullPixels()));
+      this.auto = new AutoScale(
+        lastAutoScale(this.fullPixels()),
+        this.opts.quality.minAutoScale,
+      );
       this.setRenderScale(this.auto.scale);
     }
     // Bloom / AO / motion blur (High only): only a change in the options, so a test link's `?bloom=` / `?ao=` keeps its pick.
@@ -1309,6 +1317,9 @@ export class RallyGame {
   /** Auto render scale: GPU time queries in flight, smoothed GPU ms of a frame. */
   private gpuQueries: WebGLQuery[] = [];
   private gpuMs = 0;
+  /** Where the browser times no graphics: when the last frame was, and the smoothed ms between them. */
+  private lastFrameAt = Number.NaN;
+  private gapMs = Number.NaN;
   private gpuNew = false;
   private gpuTimer:
     { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null | undefined;
@@ -1370,6 +1381,7 @@ export class RallyGame {
   private adaptScale(now: number): void {
     const gl = glOf(this.renderer);
     const ext = this.gpuTimer;
+    if (ext === null) return this.adaptScaleByRate(now);
     if (!this.gpuClock && !(gl && ext)) return;
     while (
       gl &&
@@ -1391,6 +1403,21 @@ export class RallyGame {
     if (scale === this.renderScale) return;
     this.setRenderScale(scale);
     keepAutoScale(scale, this.fullPixels());
+  }
+
+  /** `adaptScale` from how often frames come (Safari): each stage starts sharp again, as this only goes down. */
+  private adaptScaleByRate(now: number): void {
+    const gap = now - this.lastFrameAt;
+    this.lastFrameAt = now;
+    if (!(gap < 500) || !this.auto || this.photo || this.paused) {
+      this.gapMs = Number.NaN;
+      return;
+    }
+    this.gapMs = Number.isNaN(this.gapMs)
+      ? gap
+      : this.gapMs + (gap - this.gapMs) * 0.1;
+    const wanted = 1000 / Math.min(60, this.frameLimit.fps || 60);
+    this.setRenderScale(this.auto.next(now, msFromGap(this.gapMs, wanted)));
   }
 
   /** The canvas's pixels at full render scale. */

@@ -1216,7 +1216,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   40 m, the stage's reset distance, and 15 m of rows.
 - **Frame rate limit** option (`engine/frame-limit.ts`; the menu too): 60 on phones and tablets unless picked, else off.
 - Render scale option (`RENDER_SCALE`). Auto (`game/auto-scale.ts`, down to 50 %) takes the most
-  that holds 60 fps, in one step, and starts from the last one that did. A lower scale draws a smaller part of the post
+  that holds 60 fps, in one step, and starts from the last one that did. Phones start on it, at 1.5 pixels a point or more, never
+  under about 1 (`engine/quality.ts`); a browser that times no graphics (Safari) goes by its frame rate, down only (`msFromGap`). A lower scale draws a smaller part of the post
   target (`setRenderScale`), which `engine/gpu/upscale.ts` brings to the screen with sharp edges. WebGL without an effect
   on resizes the canvas (its post target compiles every shader again), before the frame renders: a resize clears it.
 
