@@ -4,6 +4,7 @@ import path from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { Vector3 } from 'three';
 import { getStage, loadMap } from '../../maps';
+import { geoToWorld } from '../../world/real-data';
 import { stageSeason } from '../../maps/shared/climate';
 import { mapInSeason } from '../../maps/shared/season-map';
 import { seasonParam } from '../../season';
@@ -77,6 +78,7 @@ async function worldOf(id: string, shown?: string): Promise<World> {
 
 const HELP = `node scripts/rally/map.mjs <command>
   check --stage <id> [--from m] [--to m] [--type "open fence end"]     badly placed things
+  photos --stage <id> [--list file]                                  kept photos as game views (photo.mjs)
   plan  --stage <id> [--from m] [--to m] [--margin m] [--issues]       top-down drawing, .verify/plan.png
         [--out file.png] [--photo north-up.jpg --box x0,x1,z0,z1]
   near  --stage <id> --along m [--side left|right] [--radius m]        what stands there and what places it
@@ -117,6 +119,88 @@ function pinCommand(world: World, rays: Ray[]): void {
         console.log(`${n === 0 ? 'under the pin ' : 'close by      '}${line}`);
       }
   });
+}
+
+/** A photo with where it was taken from (scripts/rally/photo.mjs): a map position and heading, or a spot on the road. */
+interface Photo {
+  name: string;
+  file: string;
+  stage: string;
+  lat?: number;
+  lon?: number;
+  /** Degrees clockwise from north. */
+  heading?: number;
+  /** Degrees above level. */
+  pitch?: number;
+  /** Vertical field of view, degrees. */
+  fov?: number;
+  along?: number;
+  side?: string;
+  /** Camera above the ground (m). */
+  height?: number;
+}
+
+/** The kept photos of a stage as game views from the same spot. */
+async function photoViews(
+  world: World,
+  stageId: string,
+  from: number,
+  to: number,
+  asked?: number,
+) {
+  const map = await loadMap(getStage(stageId).map);
+  const list = path.resolve(
+    opt('list') ?? `sources/maps/${map.id}/photos.json`,
+  );
+  const photos = existsSync(list)
+    ? (JSON.parse(readFileSync(list, 'utf8')) as Photo[])
+    : [];
+  const where = alongOf(world, 200);
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const views = [];
+  for (const p of photos) {
+    if (p.stage !== stageId || (opt('name') && p.name !== opt('name')))
+      continue;
+    let x: number;
+    let z: number;
+    let dx: number;
+    let dz: number;
+    if (p.lat !== undefined && p.lon !== undefined) {
+      if (!map.geo) throw new Error(`${map.id} has no real-world position`);
+      ({ x, z } = geoToWorld(map.geo, p.lat, p.lon));
+      const h = ((p.heading ?? 0) * Math.PI) / 180;
+      [dx, dz] = [Math.sin(h), -Math.cos(h)];
+    } else {
+      const s = world.stageRoad.at(p.along ?? 0);
+      const k = p.side === 'left' ? 1 : p.side === 'right' ? -1 : 0;
+      [x, z] = [s.x, s.z];
+      [dx, dz] = k ? [k * s.tz, -k * s.tx] : [s.tx, s.tz];
+    }
+    const along = where(x, z)?.along;
+    if (along !== undefined && (along < from || (asked && along > to)))
+      continue;
+    const height = p.height ?? 2.2;
+    const lx = x + dx * 20;
+    const lz = z + dz * 20;
+    const up =
+      world.heightAt(x, z) +
+      height +
+      20 * Math.tan(((p.pitch ?? 0) * Math.PI) / 180) -
+      world.heightAt(lx, lz);
+    views.push({
+      name: p.name,
+      file: path.resolve(path.dirname(list), p.file),
+      along,
+      cam: {
+        atWorld: [round(x), round(z), height],
+        lookWorld: [round(lx), round(lz)],
+        lookUp: round(up),
+        fov: p.fov ?? 60,
+      },
+    });
+  }
+  views.sort((a, b) => (a.along ?? 0) - (b.along ?? 0));
+  return { map: map.id, list, views };
 }
 
 /** The pictures of a street tour: from eye height on the road, to each side and a little ahead. */
@@ -234,6 +318,10 @@ async function main(): Promise<void> {
     for (const i of issues) byType.set(i.type, (byType.get(i.type) ?? 0) + 1);
     console.log(
       `\n${issues.length} to look at in ${things.length} things, ${from.toFixed(0)}-${to.toFixed(0)} m: ${[...byType].map(([k, n]) => `${k} ${n}`).join(', ')} (${((Date.now() - t0) / 1000).toFixed(1)} s)`,
+    );
+  } else if (command === 'photos') {
+    console.log(
+      JSON.stringify(await photoViews(world, stageId, from, to, num('to'))),
     );
   } else if (command === 'views') {
     console.log(JSON.stringify(tourViews(world, from, to)));
