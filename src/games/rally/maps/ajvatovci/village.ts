@@ -30,13 +30,16 @@ const MOVE: Record<number, Box> = {
   933: [1367, -190.5, 19.5, 12, 1.571, 6.2, 2, 'house'],
 };
 
+/** The roadside stock barn (900027): centre, long side, short side, angle. */
+export const BARN = { x: -515.1, z: -134.8, w: 38.9, d: 9.6, angle: 0.086 };
+
 /**
  * Buildings by the stage road the footprint data lacks: id (from 900 000, clear of the baked ids), centre, long side,
  * short side, angle, wall height, floors, type. Each is drawn as its own model (./farms), not as a box.
  */
 const ADD: [id: number, ...box: Box][] = [
   // ~1 390 m, after the first split: the long stock barn beside the road, its gable towards it.
-  [900027, -515.1, -134.8, 38.9, 9.6, 0.086, 3.85, 1, 'flat'],
+  [900027, BARN.x, BARN.z, BARN.w, BARN.d, BARN.angle, 3.85, 1, 'flat'],
   // ~2 850 m: concrete farm complex, two flat-roofed blocks + a white hall, north of the road.
   [900001, 814, -157, 18, 10, 2.02, 6.5, 2, 'flat'],
   [900002, 827.5, -148, 21, 21, 0.52, 9, 3, 'flat'],
@@ -100,8 +103,7 @@ export function villageBuildings(baked: BuildingDef[]): BuildingDef[] {
   return out;
 }
 
-/** The roadside barn (900027) and the gate across its drive, from its south-west corner along the road. */
-export const BARN = { x: -515.1, z: -134.8, w: 38.9, d: 9.6, angle: 0.086 };
+/** The gate across the roadside barn's drive, from its south-west corner along the road. */
 export const BARN_GATE: [[number, number], [number, number]] = [
   [-534.9, -131.6],
   [-537.7, -126.2],
