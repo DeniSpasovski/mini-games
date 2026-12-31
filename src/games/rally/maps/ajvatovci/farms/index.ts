@@ -165,7 +165,11 @@ export function inside(
 }
 
 /** Open ground the pictures show in front of a house (x, z, radius): no tree of the canopy data hides it. */
-const CLEAR: [number, number, number][] = [[1507, -170, 5]];
+const CLEAR: [number, number, number][] = [
+  [1507, -170, 5],
+  [594, -178, 6.5],
+  [590, -170, 6],
+];
 
 export const villageFarmsLandmark: Landmark = {
   id: 'ajvatovci-village-farms',
@@ -178,7 +182,8 @@ export const villageFarmsLandmark: Landmark = {
     inPool(x, z, m),
 
   // No bench, bin or table of the street dressing against a wall or fence.
-  keepsClear: (x, z) => onFrontage(x, z, 2),
+  // (nor on the wild verge before the tall gable house)
+  keepsClear: (x, z) => onFrontage(x, z, 2) || Math.hypot(x - 724, z + 141) < 7,
 
   replaces: (b) => IDS.has(b.id),
 

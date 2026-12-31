@@ -6,13 +6,14 @@ import {
   SphereGeometry,
   Vector2,
 } from 'three';
+import { HEDGE_LENGTH } from '../../../assets/builders/hedges';
 import type { StaticCollider } from '../../../physics/types';
 import type { TerrainSampler } from '../../../world/heightfield';
 import type { ScatterInstance } from '../../../world/scatter';
 import { Bucket, tileKey, type Frame } from '../start-row/build/kit';
 import type { MatKey } from '../start-row/build/materials';
 import { meshFence } from '../start-row/build/props';
-import { Local } from '../hilltop/build/shapes';
+import { Local, type V3 } from '../hilltop/build/shapes';
 
 /**
  * The walls and fences along the village stretch of the stage road, one style per house as in the street pictures. The
@@ -144,11 +145,11 @@ export const FRONTS: FrontRun[] = [
 
 /** Height and thickness of each style's solid part (m); 0 = nothing the car hits. */
 const BODY: Record<FrontStyle, [height: number, thick: number]> = {
-  precast: [2.2, 0.2],
+  precast: [2.6, 0.24],
   brick: [1.9, 0.3],
   pink: [1.7, 0.25],
   sheet: [2.0, 0.1],
-  retaining: [1.5, 0.35],
+  retaining: [2.1, 0.35],
   white: [2.3, 0.25],
   wire: [0, 0],
   iron: [1.7, 0.1],
@@ -300,6 +301,40 @@ function post(
   );
 }
 
+/** Both faces of a thin upright piece `len` along `dir`, its foot and top (over the ground at `p`) given at each end. */
+function plate(
+  d: Draw,
+  p: Vector2,
+  dir: Vector2,
+  len: number,
+  [a, b]: number[][],
+  t: number,
+  color: string,
+): void {
+  const q = d.local(p);
+  const g = d.lift(q.x, q.y);
+  for (const s of [1, -1]) {
+    const n: V3 = [-dir.y * s, 0, dir.x * s];
+    const at = (u: number, y: number): V3 => [
+      q.x + dir.x * u + (n[0] * t) / 2,
+      g + y,
+      q.y + dir.y * u + (n[2] * t) / 2,
+    ];
+    d.l.fan(
+      'paint',
+      [
+        at(-len / 2, a[0]),
+        at(len / 2, b[0]),
+        at(len / 2, b[1]),
+        at(-len / 2, a[1]),
+      ],
+      color,
+      n,
+      (v) => [v[0], v[1]],
+    );
+  }
+}
+
 /** Black pickets with a bowed top between posts `bay` m apart (wrought iron). */
 function railings(d: Draw, line: Vector2[], y0: number, h: number): void {
   const bay = 2.4;
@@ -338,27 +373,90 @@ const DRAW: Record<
   // (`run` only for the front itself, not for a side fence)
   (d: Draw, line: Vector2[], run?: FrontRun) => void
 > = {
-  // White cast panels moulded as bricks, piers with ball finials, a bowed open top on little balusters.
+  // White cast panels on a concrete base: a wall moulded as bricks, over it a panel open on balusters in its middle, a
+  // rolled coping in waves, piers with balls.
   precast(d, line) {
     const white = '#e9e7e0';
-    wall(d, 'paint', line, [0, 1.45], 0.1, white);
-    // The panels' mortar joints.
-    for (let y = 0.22; y < 1.4; y += 0.22)
-      wall(d, 'paint', line, [y, y + 0.025], 0.115, '#c9c6bd');
-    for (const [p, dir] of along(line, 0.2)) {
-      const u = (p.distanceTo(line[0]) % 2.2) / 2.2;
-      const top = 1.62 + 0.42 * Math.sin(Math.PI * u);
-      post(d, p, dir, [1.45, top], 0.06, 0.07, white);
-      post(d, p, dir, [top, top + 0.11], 0.23, 0.14, white);
+    const joint = '#bfbab0';
+    const base = 0.3;
+    const top = base + 1.62;
+    wall(d, 'concrete', line, [0, base], 0.24, '#b5b0a4');
+    wall(d, 'paint', line, [base, top], 0.1, white);
+    const course = 0.18;
+    for (let i = 1; i < 9; i++)
+      wall(
+        d,
+        'paint',
+        line,
+        [base + i * course, base + i * course + 0.018],
+        0.112,
+        joint,
+      );
+    // The upright joints of the moulded bricks, every other course set over.
+    for (const [i, [p, dir]] of along(line, 0.24).entries())
+      for (let c = i % 2; c < 9; c += 2) {
+        const ys = [base + c * course, base + (c + 1) * course];
+        plate(d, p, dir, 0.016, [ys, ys], 0.112, joint);
+      }
+    // The wave of the coping over a 2.2 m panel, and the round of the opening under it.
+    const wave = (u: number) => top + 0.52 - 0.24 * Math.cos(2 * Math.PI * u);
+    const open = (u: number) => {
+      const k = Math.abs(u - 0.5) / 0.3;
+      return k < 1 ? 0.55 * Math.sqrt(1 - k * k) : 0;
+    };
+    const panels = along(line, 2.2);
+    for (const [p, dir] of panels.slice(0, -1)) {
+      const n = 16;
+      for (let k = 0; k < n; k++) {
+        const [u0, u1] = [k / n, (k + 1) / n];
+        const mid = (u0 + u1) / 2;
+        const q = p.clone().addScaledVector(dir, 2.2 * mid);
+        const w = 2.2 / n;
+        const col = (u: number) => [top + 0.05 + open(u), wave(u)];
+        plate(d, q, dir, w, [col(u0), col(u1)], 0.08, white);
+        plate(
+          d,
+          q,
+          dir,
+          w,
+          [
+            [top - 0.02, top + 0.06],
+            [top - 0.02, top + 0.06],
+          ],
+          0.1,
+          white,
+        );
+        const at = d.local(q);
+        d.l.add(
+          'paint',
+          new CylinderGeometry(0.075, 0.075, 0.2, 6),
+          '#dedbd2',
+          new Matrix4()
+            .makeTranslation(at.x, d.lift(at.x, at.y) + wave(mid) + 0.02, at.y)
+            .multiply(new Matrix4().makeRotationY(-Math.atan2(dir.y, dir.x)))
+            .multiply(new Matrix4().makeRotationX(Math.PI / 2)),
+        );
+        if (open(mid) > 0.12 && k % 2)
+          post(
+            d,
+            q,
+            dir,
+            [top + 0.05, top + 0.07 + open(mid)],
+            0.05,
+            0.05,
+            white,
+          );
+      }
     }
-    for (const [p, dir] of along(line, 2.2)) {
-      post(d, p, dir, [0, 2.02], 0.2, 0.2, white);
-      post(d, p, dir, [2.02, 2.1], 0.27, 0.27, '#d8d5cc');
+    for (const [p, dir] of panels) {
+      const cap = base + 2.4;
+      post(d, p, dir, [0, cap], 0.22, 0.22, white);
+      post(d, p, dir, [cap, cap + 0.07], 0.28, 0.28, '#d8d5cc');
       const q = d.local(p);
-      d.f.add('paint', new SphereGeometry(0.13, 8, 6), white, {
+      d.f.add('paint', new SphereGeometry(0.15, 10, 8), white, {
         matrix: new Matrix4().makeTranslation(
           q.x,
-          d.lift(q.x, q.y) + 2.21,
+          d.lift(q.x, q.y) + cap + 0.2,
           q.y,
         ),
       });
@@ -403,11 +501,11 @@ const DRAW: Record<
   },
   // Concrete wall with the stubs of round posts on it.
   retaining(d, line) {
-    wall(d, 'concrete', line, [0, 1.45], 0.32, '#d6d2c6');
+    wall(d, 'concrete', line, [0, 2.1], 0.32, '#d8d0bd');
     for (const [p] of along(line, 3.4)) {
       const q = d.local(p);
       d.f.add('paint', new CylinderGeometry(0.24, 0.24, 0.75, 12), '#bab6aa', {
-        matrix: new Matrix4().makeTranslation(q.x, d.lift(q.x, q.y) + 1.8, q.y),
+        matrix: new Matrix4().makeTranslation(q.x, d.lift(q.x, q.y) + 2.4, q.y),
       });
     }
   },
@@ -427,7 +525,7 @@ const DRAW: Record<
     for (const y of [0.45, 0.8, 1.15])
       wall(d, 'metal', line, [y, y + 0.012], 0.012, '#6d6f70');
   },
-  // Black wrought iron on a low kerb (the hedge behind it is planted with the trees).
+  // Black wrought iron on a low kerb (its hedge: `frontagePlants`).
   iron(d, line) {
     wall(d, 'concrete', line, [0, 0.25], 0.22, '#cfccc2');
     railings(d, line, 0.2, 1.75);
@@ -565,18 +663,26 @@ const TREES: [number, number, string, number, number][] = [
   [938, -116, 'walnut_tree', 2, 0.75],
   // (beside the tall gable house)
   [709, -137.5, 'walnut_tree', 0, 1],
-  [733, -132, 'walnut_tree', 1, 0.95],
+  [735, -133, 'walnut_tree', 1, 0.95],
+  [713, -133.5, 'walnut_tree', 2, 0.8],
+  [721.4, -138.6, 'pack_bush', 0, 0.9],
+  [720.6, -134.6, 'pack_bush', 2, 1.6],
   // (the green behind the cream house at the road's edge)
   [1147, -171.5, 'walnut_tree', 2, 0.9],
   [1156, -172.5, 'fruit_tree', 0, 1.2],
   [1164, -170, 'walnut_tree', 0, 0.8],
-  // (the young trees between the mesh fence and the tall wall)
-  [1491.5, -184.8, 'young_tree', 0, 1],
-  [1498.5, -186.5, 'young_tree', 0, 1.1],
-  [1506, -188.4, 'young_tree', 0, 0.95],
 ];
 
-/** The green along the fronts: the hedge behind the iron fences (bushes close enough to close up) and `TREES`. */
+/** The slim young conifers in the strip behind the mesh fence (x along it), as the street picture has them. */
+const COLUMNS = [
+  1488.6, 1491.4, 1494.9, 1498.6, 1502.6, 1505.4, 1508.8, 1512, 1515.6, 1518.9,
+  1522.4, 1526, 1529.5,
+];
+
+/**
+ * The green along the fronts: clipped hedges behind the iron fences, the young conifers behind the mesh fence, the bush
+ * before it and `TREES`.
+ */
 export function frontagePlants(ground: TerrainSampler): ScatterInstance[] {
   const at = (
     asset: string,
@@ -585,6 +691,7 @@ export function frontagePlants(ground: TerrainSampler): ScatterInstance[] {
     z: number,
     rotY: number,
     scale: number,
+    o: Partial<ScatterInstance> = {},
   ): ScatterInstance => ({
     asset,
     variant,
@@ -595,13 +702,69 @@ export function frontagePlants(ground: TerrainSampler): ScatterInstance[] {
     scale,
     tiltX: 0,
     tiltZ: 0,
+    ...o,
   });
+  const hedges = FRONTS.filter((r) => r.style === 'iron').flatMap((r) => {
+    const line = pointsOf(r.line);
+    const out: ScatterInstance[] = [];
+    for (let i = 1; i < line.length; i++) {
+      const [a, b] = [line[i - 1], line[i]];
+      const d = b.clone().sub(a);
+      const len = d.length();
+      d.divideScalar(len);
+      // Whole stretches from post to post, 0.6 m behind the bars, up and down with the ground.
+      const n = Math.round(len / HEDGE_LENGTH);
+      const p = (k: number) => {
+        const t = (len * k) / n;
+        const x = a.x + d.x * t - d.y * r.road * 0.6;
+        const z = a.y + d.y * t + d.x * r.road * 0.6;
+        return [x, ground.height(x, z), z];
+      };
+      for (let k = 0; k < n; k++) {
+        const [q, e] = [p(k), p(k + 1)];
+        out.push(
+          at(
+            'clipped_hedge',
+            (i + k) % 3,
+            (q[0] + e[0]) / 2,
+            (q[2] + e[2]) / 2,
+            Math.atan2(-d.y, d.x),
+            1,
+            {
+              y: (q[1] + e[1]) / 2 - 0.03,
+              tiltZ: Math.atan2(e[1] - q[1], len / n),
+              sx: len / n / HEDGE_LENGTH + 0.01,
+              sy: 1.2,
+            },
+          ),
+        );
+      }
+    }
+    return out;
+  });
+  const mesh = FRONTS.find((r) => r.style === 'mesh')!;
+  const strip = pointsOf(mesh.line);
+  const zAt = (x: number) => {
+    const i = Math.max(
+      1,
+      strip.findIndex((p) => p.x >= x),
+    );
+    const [a, b] = [strip[i - 1], strip[i]];
+    return a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
+  };
   return [
-    ...FRONTS.filter((r) => r.style === 'iron').flatMap((r) =>
-      along(fine(r.line), 0.65).map(([p], i) =>
-        at('pack_bush', i % 2 ? 2 : 0, p.x, p.y - 0.65, i * 2.4, 1.2),
+    ...hedges,
+    ...COLUMNS.map((x, i) =>
+      at(
+        'cypress_tree',
+        i % 3,
+        x,
+        zAt(x) - 0.95,
+        i * 2.4,
+        0.29 + 0.02 * (i % 4),
       ),
     ),
+    at('pack_bush', 0, 1505.1, zAt(1505.1) + 0.9, 1, 1.35, { sy: 1.35 }),
     ...TREES.map(([x, z, asset, variant, scale], i) =>
       at(asset, variant, x, z, i * 1.9, scale),
     ),
