@@ -132,6 +132,10 @@ export type LotStyle =
   /** The factory on the corner by the roundabout: a three-storey panel hall, a white block and a wing. */
   | 'factory';
 
+/** How a lot's fence along the street looks (build/fences.ts); unset = plain wire mesh. */
+export type FenceStyle =
+  'pickets' | 'bars' | 'slats' | 'darkSlats' | 'green' | 'panels' | 'black';
+
 export interface Plot {
   name: string;
   corners: Corner[];
@@ -140,6 +144,8 @@ export interface Plot {
   side: 'north' | 'south';
   /** x of the middle of the gate in the street-side fence (unused for a lot off the street). */
   gate: number;
+  /** The fence along the street. */
+  fence?: FenceStyle;
   /** Width of the gate (default 9 m). */
   gateWidth?: number;
   walls: string;
@@ -734,6 +740,7 @@ const PLOT_LAYOUT: Plot[] = [
     // roof, set back from the street behind its car parks, in one big asphalt yard that wraps round
     // behind the next three lots. Its office tower stands on the street front.
     name: 'north 1',
+    fence: 'pickets',
     corners: NORTH_1_CORNERS,
     height: 11,
     side: 'north',
@@ -801,6 +808,7 @@ const PLOT_LAYOUT: Plot[] = [
     // The car service: a single-storey workshop with two open bays under a blue canopy, and its
     // office block behind.
     name: 'north 2',
+    fence: 'panels',
     corners: ROOFS.north2,
     height: 5.5,
     side: 'north',
@@ -862,6 +870,7 @@ const PLOT_LAYOUT: Plot[] = [
     // The glass-fronted showroom: an open paved forecourt, a drive down the west side to its two
     // roller doors.
     name: 'north 4',
+    fence: 'bars',
     corners: ROOFS.north4,
     height: 10,
     side: 'north',
@@ -882,6 +891,7 @@ const PLOT_LAYOUT: Plot[] = [
     // projecting red band, the entrance and a balcony at the east end, an asphalt forecourt with
     // three shrubs, sand behind. Its gate is in the middle of the frontage.
     name: 'north 5',
+    fence: 'bars',
     corners: ROOFS.north5,
     height: 9,
     side: 'north',
@@ -906,6 +916,7 @@ const PLOT_LAYOUT: Plot[] = [
     // corner pilasters and floor band, a red bay over the entrance, a generic red sign on the parapet.
     // Pavers in front, the sliding gate at the west end.
     name: 'north 6',
+    fence: 'bars',
     corners: ROOFS.north6,
     height: 7.4,
     side: 'north',
@@ -929,6 +940,7 @@ const PLOT_LAYOUT: Plot[] = [
     // A three-storey grey office with a red portal round the entrance in front of a pale three-storey
     // hall (user photos, 2026-10-04). Pavers; the open drive runs down the east side.
     name: 'north 7',
+    fence: 'bars',
     corners: ROOFS.north7,
     height: 10.4,
     side: 'north',
@@ -951,6 +963,7 @@ const PLOT_LAYOUT: Plot[] = [
     // A white-panelled two-storey office with a mirrored glass stair tower in the middle and balconies
     // either side (ref-24..27); a hall with a lean-to canopy behind. An empty paved yard.
     name: 'north 8',
+    fence: 'bars',
     corners: ROOFS.north8,
     height: 6.8,
     side: 'north',
@@ -970,6 +983,7 @@ const PLOT_LAYOUT: Plot[] = [
     // with a perforated screen at the west end, a canopy over roller doors on the east (ref-28..29).
     // Solar panels on the hall behind; an empty paved yard with two raised beds.
     name: 'north 9',
+    fence: 'bars',
     corners: ROOFS.north9,
     height: 7.6,
     side: 'north',
@@ -1014,6 +1028,7 @@ const PLOT_LAYOUT: Plot[] = [
     // roof, a balcony block on the street front by the east corner, a single-storey wing behind with a carport
     // at its east end, the yard round the east gable.
     name: 'north 10',
+    fence: 'pickets',
     corners: ROOFS.north10House,
     height: 6.2,
     side: 'north',
@@ -1038,6 +1053,7 @@ const PLOT_LAYOUT: Plot[] = [
     // canopy over the side door; a low lean-to at the west end, a glazed blue office at the
     // east end, and a sign pylon by the street fence.
     name: 'south 1',
+    fence: 'black',
     corners: SOUTH_BUILDINGS['south 1'],
     height: 9.5,
     side: 'south',
@@ -1058,6 +1074,7 @@ const PLOT_LAYOUT: Plot[] = [
     // A white panel-clad hall in two stepped blocks: a taller east block with a big roller
     // door, a lower west block with an open door, both behind a slatted screen fence.
     name: 'south 2',
+    fence: 'slats',
     corners: hallWest(),
     height: 7.8,
     side: 'south',
@@ -1166,6 +1183,7 @@ const PLOT_LAYOUT: Plot[] = [
     // The two-storey grey office block: a round glazed front with the entrance, a hipped roof
     // with grey cladding at the eaves, a cypress hedge round the fence and a wide forecourt.
     name: 'south 6',
+    fence: 'panels',
     corners: SOUTH_BUILDINGS['south 6'],
     height: 8.2,
     side: 'south',
@@ -1185,6 +1203,7 @@ const PLOT_LAYOUT: Plot[] = [
     // The car dealer (ref-39..43, being built): a white container office, two dark carports by the street,
     // flags at the east corner, a green steel roof truss going up over a new slab. Pavers.
     name: 'south 7',
+    fence: 'darkSlats',
     corners: ROOFS.dealerOffice,
     height: 2.8,
     side: 'south',
@@ -1225,6 +1244,7 @@ const PLOT_LAYOUT: Plot[] = [
   {
     // The truck yard (ref-43..45): trailers along the east fence, trucks at the grey hall, cars by the gate.
     name: 'south 8',
+    fence: 'green',
     corners: ROOFS.truckHall,
     height: 6.5,
     side: 'south',

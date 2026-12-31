@@ -8,7 +8,7 @@ import {
   SOUTH_FENCE,
   STREET_X,
 } from './frame';
-import { getLayout, getYards, type Plot } from './layout';
+import { getLayout, getYards, type FenceStyle, type Plot } from './layout';
 import { YARD_TOP } from './yard-surfaces';
 
 /**
@@ -16,6 +16,12 @@ import { YARD_TOP } from './yard-surfaces';
  * (`index.ts`: fence colliders, the kerb you feel in the suspension, pole colliders): driveway gaps,
  * every fence run, the Mileks front wall, the power poles. Site metres.
  */
+
+/**
+ * The paver sidewalk and the kerbs start here (the Mileks lot, site x); west of it the street pictures show a gravel
+ * shoulder and no kerb.
+ */
+export const SIDEWALK_FROM = -13;
 
 /** x ranges (site metres), sorted. */
 export type Gaps = [number, number][];
@@ -41,12 +47,13 @@ export const gates = () => {
   return { north: layout.northGates, south: layout.southGates };
 };
 
-/** The kerb / sidewalk runs: the street outside the gates. */
+/** The street outside the gates: the kerb / sidewalk runs, and the gravel shoulder west of them. */
 export const kerbRuns = () => {
   const g = gates();
   return {
-    north: between(g.north, CURBS_FROM, STREET_X[1]),
-    south: between(g.south, CURBS_FROM, STREET_X[1]),
+    north: between(g.north, SIDEWALK_FROM, STREET_X[1]),
+    south: between(g.south, SIDEWALK_FROM, STREET_X[1]),
+    shoulder: between(g.north, CURBS_FROM, SIDEWALK_FROM),
   };
 };
 
@@ -93,6 +100,8 @@ export interface FenceRun {
   line: Vector2[];
   /** 'street': the wire fence along the sidewalk; 'lot': between lots / round a yard; 'wall': a low garden wall. */
   kind: 'street' | 'lot' | 'wall';
+  /** A street fence's look (unset = wire mesh). */
+  style?: FenceStyle;
   /** Heavier gate posts at the ends (a gate stands there). */
   gatePosts?: boolean;
 }
@@ -124,7 +133,13 @@ export const fenceRuns = (): FenceRun[] => {
       plot.yard.street[1],
     )) {
       const line = roadLine(north ? NORTH_FENCE : SOUTH_FENCE, x0, x1);
-      if (line.length > 1) runs.push({ line, kind: 'street', gatePosts: true });
+      if (line.length > 1)
+        runs.push({
+          line,
+          kind: 'street',
+          gatePosts: true,
+          style: plot.fence,
+        });
     }
   }
 

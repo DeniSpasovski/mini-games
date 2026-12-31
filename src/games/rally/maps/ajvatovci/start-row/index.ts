@@ -28,6 +28,7 @@ import {
   gates,
   kerbRuns,
   poleSpots,
+  SIDEWALK_FROM,
   straighten,
 } from './streetwork';
 
@@ -235,7 +236,9 @@ const areas = () => {
       ...xs.reverse().map((x): Corner => [x, roadZ(x, SIDEWALK_BACK)]),
     ];
   };
-  const pavingOutlines = kerbRuns().north.map(([x0, x1]) => strip(x0, x1));
+  const pavingOutlines = [...kerbRuns().north, ...kerbRuns().shoulder].map(
+    ([x0, x1]) => strip(x0, x1),
+  );
   const toArea = (c: Corner[]): Area => {
     const pts = flat(c);
     let minX = Infinity;
@@ -315,6 +318,8 @@ const kerbGround = (
       const t = (z - l.zf) / (l.zb - l.zf);
       if (t >= 0 && t <= 1) return l.yf + (l.yb - l.yf) * t;
     }
+    // (west of the sidewalk the shoulder is level with the land)
+    if (x < SIDEWALK_FROM) return NaN;
     // The road sample whose x is nearest, then the closest of its neighbours.
     let lo = 0;
     let hi = centre.length - 1;

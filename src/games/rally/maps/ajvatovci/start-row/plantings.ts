@@ -3,7 +3,7 @@ import { getAssetMeta } from '../../../assets/catalog';
 import { isTreeType } from '../../../trees/species';
 import { hash3, Rng } from '../../../../../shared/rng';
 import type { ScatterInstance } from '../../../world/scatter';
-import { ORIGIN, roadZ, SIDEWALK_BACK } from './frame';
+import { NORTH_FENCE, ORIGIN, roadZ, SIDEWALK_BACK } from './frame';
 import { getLayout, MILEKS_CORNERS, ROTUNDA_DEPTH } from './layout';
 import { CYPRESS, px } from './trace';
 import { yardPropInstances } from './yard-props';
@@ -123,6 +123,27 @@ export function startRowInstances(
     if (yard.plot.name !== 'south 4') continue;
     const [a, b] = yard.fence[0];
     fenceRow(a, b, centreOf(yard.polygon), 2.2, 7, 24);
+  }
+
+  // North 1: the hedge behind the white pickets along the western part of its front (bushes close enough together that they
+  // close up from the ground).
+  const north1 = layout.yards.find((y) => y.plot.name === 'north 1');
+  if (north1?.plot.yard.street) {
+    const [from] = north1.plot.yard.street;
+    let i = 0;
+    for (let x = from + 0.8; x < from + 46; x += 0.65, i++) {
+      if (layout.northGates.some(([g0, g1]) => x > g0 - 1.2 && x < g1 + 1.2))
+        continue;
+      plant(
+        'pack_bush',
+        new Vector2(x, roadZ(x, NORTH_FENCE + 1.2)),
+        1.35 + rng.next() * 0.2,
+        8,
+      );
+      const bush = out[out.length - 1];
+      bush.variant = i % 2 ? 2 : 0;
+      bush.y -= 0.1;
+    }
   }
 
   // The Mileks front garden: shrubs along the inside of the low wall and two small trees.

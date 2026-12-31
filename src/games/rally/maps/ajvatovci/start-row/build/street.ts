@@ -9,6 +9,7 @@ import {
 } from '../streetwork';
 import { yardTop } from '../yard-surfaces';
 import { drapedFrame, type Build } from './ctx';
+import { streetFence } from './fences';
 import type { Frame } from './kit';
 import { meshFence, powerPole, powerWires } from './props';
 
@@ -74,6 +75,22 @@ export function buildStreet(b: Build): void {
       { lift: road, caps: 0.15, endX: true },
     );
   }
+  // West of the sidewalk: a gravel shoulder from the asphalt to the fences.
+  for (const [x0, x1] of runs.shoulder) {
+    const line = roadLine(0, x0, x1);
+    if (line.length < 2) continue;
+    frameAt((x0 + x1) / 2).sweep(
+      'stoneSpill',
+      line,
+      [
+        [half, 0.03],
+        [half + 1.2, 0.03],
+        [SIDEWALK_BACK + 0.15, 0.03],
+      ],
+      '#f2ecdf',
+      { lift: ground, drape: true },
+    );
+  }
   // The driveway aprons: ramps from the road up to each gate's yard.
   const across = apronLine(ground, yardTop(ground));
   for (const [x0, x1] of g.north) apron(b, across, x0, x1, 'north');
@@ -102,9 +119,10 @@ export function buildStreet(b: Build): void {
     const f = drapedFrame(b, run.line[0].x, run.line[0].y);
     if (run.kind === 'wall') {
       // The Mileks garden: a low wall with the wire fence on top.
+      // (swept westbound: a face looks left of its sweep, here at the road)
       f.sweep(
         'concrete',
-        run.line,
+        [...run.line].reverse(),
         [
           [0, 0.02],
           [0, 0.5],
@@ -121,6 +139,10 @@ export function buildStreet(b: Build): void {
         square: true,
         lift: ground,
       });
+      continue;
+    }
+    if (run.style) {
+      streetFence(f, run.line, run.style, ground);
       continue;
     }
     meshFence(f, run.line, {
