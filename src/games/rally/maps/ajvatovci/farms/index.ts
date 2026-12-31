@@ -8,6 +8,7 @@ import { Local } from '../hilltop/build/shapes';
 import { Bucket, tileKey } from '../start-row/build/kit';
 import { meshFence } from '../start-row/build/props';
 import { buildFarm } from './build';
+import { openBarnSolids } from './open-barn';
 import { FARMS, roofOf, roofRise } from './models';
 import { barnTrees, buildBarnYard } from './roadside-yard';
 import { BARN_GATE, BARN_PAD, inPool } from '../village';
@@ -173,20 +174,32 @@ export const villageFarmsLandmark: Landmark = {
   replaces: (b) => IDS.has(b.id),
 
   colliders: (ground) =>
-    FARMS.map(({ b, m }): StaticCollider => {
-      const hx = b.w / 2;
-      const hz = b.d / 2;
-      return {
-        kind: 'box',
-        x: b.x,
-        z: b.z,
-        y: fitOf(b, ground).base - 0.5,
-        h: b.h + roofRise(b, m) + 0.5,
-        hx,
-        hz,
-        rot: -b.angle,
-        r: Math.hypot(hx, hz),
-      };
+    FARMS.flatMap(({ b, m }) => {
+      const y = fitOf(b, ground).base - 0.5;
+      const h = b.h + roofRise(b, m) + 0.5;
+      const c = Math.cos(b.angle);
+      const s = Math.sin(b.angle);
+      const solids =
+        m.kind === 'openbarn'
+          ? openBarnSolids(b)
+          : [[-b.w / 2, b.w / 2, -b.d / 2, b.d / 2]];
+      return solids.map(([x0, x1, z0, z1]): StaticCollider => {
+        const x = (x0 + x1) / 2;
+        const z = (z0 + z1) / 2;
+        const hx = (x1 - x0) / 2;
+        const hz = (z1 - z0) / 2;
+        return {
+          kind: 'box',
+          x: b.x + x * c - z * s,
+          z: b.z + x * s + z * c,
+          y,
+          h,
+          hx,
+          hz,
+          rot: -b.angle,
+          r: Math.hypot(hx, hz),
+        };
+      });
     }),
 
   instances: barnTrees,

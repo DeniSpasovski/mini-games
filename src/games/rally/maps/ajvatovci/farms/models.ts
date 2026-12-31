@@ -52,8 +52,6 @@ export const FARM_MODELS: Record<number, FarmModel> = {
     kind: 'openbarn',
     walls: '#cbc9c3',
     roof: '#f6f8f9',
-    // (the floor meets the road's land at its gable and is cut a little into the slope behind)
-    levelAt: [-529, -134],
   },
   // ~2 850 m: the concrete farm complex (two flat-roofed blocks and a white hall).
   900001: {

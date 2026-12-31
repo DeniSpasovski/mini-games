@@ -27,6 +27,26 @@ export const BARN_BAYS = {
   block: 31,
 };
 
+/** What a car hits (local x0, x1, z0, z1): the walls, the posts and the closed block; the bays are open. */
+export function openBarnSolids(
+  b: BuildingDef,
+): [x0: number, x1: number, z0: number, z1: number][] {
+  const W = b.w / 2;
+  const D = b.d / 2;
+  return [
+    [-W, W, -D, -D + WALL],
+    [-W, -W + WALL, -D, D],
+    [-W, -W + BARN_BAYS.solid, D - WALL, D],
+    [-W + BARN_BAYS.block, W, -D, D],
+    ...BARN_BAYS.posts.map((s): [number, number, number, number] => [
+      -W + s - 0.07,
+      -W + s + 0.07,
+      D - 0.15,
+      D - 0.01,
+    ]),
+  ];
+}
+
 export function buildOpenBarn(
   l: Local,
   b: BuildingDef,

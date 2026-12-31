@@ -34,7 +34,7 @@ const MOVE: Record<number, Box> = {
 export const BARN = { x: -515.1, z: -134.8, w: 38.9, d: 9.6, angle: 0.086 };
 
 /**
- * Buildings by the stage road the footprint data lacks: id (from 900 000, clear of the baked ids), centre, long side,
+ * Buildings by the stage road the footprint data lacks or has wrong: id (from 900 000, clear of the baked ids), centre, long side,
  * short side, angle, wall height, floors, type. Each is drawn as its own model (./farms), not as a box.
  */
 const ADD: [id: number, ...box: Box][] = [
