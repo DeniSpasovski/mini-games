@@ -496,12 +496,14 @@ class MainMenu {
    * right change the choice.
    */
   private setupRow = 0;
-  /** A landscape phone (PHONE_SCREEN): stages and cars show one at a time, with a grid of all of them (`phoneScreen`). */
+  /** A landscape phone (PHONE_SCREEN): compact menus, Stage times one at a time too. */
   private readonly phone = window.matchMedia(PHONE_SCREEN);
-  /** Phone: the grid of all stages / cars is open over the view. */
+  /** Wider than tall: stages and cars show one at a time, with a grid of all of them (`pickerScreen`). */
+  private readonly landscape = window.matchMedia('(orientation: landscape)');
+  /** The grid of all stages / cars is open over the view. */
   private grid = false;
   private onResize = () => this.frameSubject();
-  private onPhoneChange = () => this.show(this.screen);
+  private onLayoutChange = () => this.show(this.screen);
   private music: MenuMusic;
   private onKey = (e: KeyboardEvent) => this.key(e);
   private pad = new GamepadMenuNav(
@@ -558,8 +560,9 @@ class MainMenu {
     this.showSetupCar();
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('resize', this.onResize);
-    this.phone.addEventListener('change', this.onPhoneChange);
-    swipe(bg, (d) => this.phonePicker() && !this.grid && this.flip(d));
+    this.phone.addEventListener('change', this.onLayoutChange);
+    this.landscape.addEventListener('change', this.onLayoutChange);
+    swipe(bg, (d) => this.oneAtATime() && !this.grid && this.flip(d));
     this.root.addEventListener('pointerdown', () => (this.inExtra = false));
     // Console handle: __rallyMenu.showroom
     (window as unknown as { __rallyMenu: MainMenu }).__rallyMenu = this;
@@ -693,11 +696,12 @@ class MainMenu {
         : 0;
     this.held = !entering && this.inExtra ? this.holdExtra() : null;
     if (entering) this.inExtra = this.grid = false;
-    this.root.classList.toggle('phone', this.phone.matches);
-    this.root.classList.toggle('grid-open', this.phone.matches && this.grid);
     this.cardSize.disconnect();
     this.showroom.freeArea = null;
     this.screen = screen;
+    this.root.classList.toggle('phone', this.phone.matches);
+    this.root.classList.toggle('one', this.oneAtATime());
+    this.root.classList.toggle('grid-open', this.oneAtATime() && this.grid);
     this.panel.dataset.screen = screen;
     this.root.dataset.screen = screen;
     this.panel.replaceChildren();
@@ -735,7 +739,7 @@ class MainMenu {
     // The setup screen drives the showroom itself (parts bench, see setupSelect).
     if (screen === 'map') this.showMap(this.map);
     else if (screen !== 'setup' && screen !== 'times') this.showroom.showCar();
-    if (this.phonePicker()) this.phoneScreen();
+    if (this.oneAtATime()) this.pickerScreen();
     // While the player is on the start menu, get the stage screen's map view ready.
     if (screen === 'welcome') this.showroom.warmMap(this.map.id);
     // First visit with no quality chosen: measure the picking screens, the stage then starts on the result.
@@ -1179,13 +1183,13 @@ class MainMenu {
   private mapSelect(): void {
     this.panel.append(header('Select stage', '', 1));
     const list = this.stageList(this.mapIndex, true, (i) => {
-      if (this.mapIndex === i && !this.phone.matches) return this.show('car');
+      if (this.mapIndex === i && !this.oneAtATime()) return this.show('car');
       this.mapIndex = i;
       this.grid = false;
       this.show('map');
     });
     this.panel.append(list);
-    // Wide screens: the description sits in a card right of the list; phones open it under the selected stage.
+    // The description's card: along the foot, or beside the list in a tall window (`sideCard`).
     const details = this.stageDetails();
     if (!this.sideCard(details, list))
       list.children[this.mapIndex]?.after(details);
@@ -1326,7 +1330,7 @@ class MainMenu {
     return this.slotHour(m, timeOfDay(this.time));
   }
 
-  /** Left / right on Select stage: the previous / next time of day (wraps). */
+  /** Left / right on Select stage's list (tall windows): the previous / next time of day (wraps). */
   private stepTime(d: number): void {
     const hour = this.hourFor(this.map);
     if (hour === undefined) return;
@@ -1339,12 +1343,12 @@ class MainMenu {
   /**
    * Description card of Select stage / Select car (`.menu-side-card`): it docks beside the list (left aligned, minimizable, the map / car stays full size behind it) with its top
    * level with `align` (the header height depends on the font) on screens >= `SIDE_CARD_MIN_WIDTH` px wide, above the
-   * buttons on narrow ones. Phones: along the foot of the screen, always open (CSS). Always returns true.
+   * buttons on narrow ones. One at a time: along the foot of the screen, always open (CSS). Always returns true.
    */
   private sideCard(card: HTMLElement, align: HTMLElement): boolean {
     card.classList.add('menu-side-card');
     this.root.append(card);
-    if (this.phone.matches) return true;
+    if (this.oneAtATime()) return true;
     card.prepend(this.minimizer(card, 'Details'));
     // Narrow windows: the card covers the map / car above the buttons (CSS), no alignment needed.
     if (window.innerWidth < SIDE_CARD_MIN_WIDTH) return true;
@@ -1436,7 +1440,7 @@ class MainMenu {
       .querySelector('[data-a="setup"]')!
       .addEventListener('click', () => this.show('setup'));
 
-    // Wide screens: the description sits in a card right of the car list; phones keep it under the list.
+    // The description's card: along the foot, or beside the list in a tall window (`sideCard`).
     const beside = this.sideCard(specs, filter);
     this.panel.append(
       list,
@@ -1448,22 +1452,20 @@ class MainMenu {
     );
   }
 
-  /** The screens that show one stage / car at a time on a phone. */
-  private phonePicker(): boolean {
+  /** The screen shows one stage / car at a time: the pickers wherever the window is wider than tall, Stage times on phones. */
+  private oneAtATime(): boolean {
+    if (this.screen === 'times') return this.phone.matches;
     return (
-      this.phone.matches &&
-      (this.screen === 'map' ||
-        this.screen === 'car' ||
-        this.screen === 'times')
+      (this.screen === 'map' || this.screen === 'car') && this.landscape.matches
     );
   }
 
   /**
-   * Phones: the list becomes a grid that the "All stages / All cars" button opens over the view (a tap on a tile picks it
+   * One at a time: the list becomes a grid that the "All stages / All cars" button opens over the view (a tap on a tile picks it
    * and closes the grid); with it closed, arrows and a swipe on the 3D view step through them one at a time, and the
-   * description card runs along the foot under its name. Layout: `.menu-root.phone` in menu.css.
+   * description card runs along the foot under its name. Layout: `.one` in menu.css.
    */
-  private phoneScreen(): void {
+  private pickerScreen(): void {
     const car = this.screen === 'car';
     const toggle = document.createElement('button');
     toggle.className = 'menu-btn menu-grid-toggle';
@@ -1490,7 +1492,7 @@ class MainMenu {
     this.frameSubject();
   }
 
-  /** Name line of the phone's description card: what the list row says on a wide screen. */
+  /** Name line of the description card along the foot: what the list row says. */
   private cardHead(): HTMLElement {
     const head = div('menu-card-head');
     const times = loadTimes(this.map.id, CAR_IDS);
@@ -1527,9 +1529,9 @@ class MainMenu {
 
   private readonly cardSize = new ResizeObserver(() => this.frameSubject());
 
-  /** Phones: the car / map is framed between the top bar and the description card, the arrows level with it. */
+  /** One at a time: the car / map is framed between the top bar and the description card, the arrows level with it. */
   private frameSubject(): void {
-    if (!this.phonePicker()) return;
+    if (!this.oneAtATime()) return;
     const card = this.root.querySelector<HTMLElement>('.menu-side-card');
     const bar = this.root.querySelector<HTMLElement>('.menu-slab')!;
     const h = this.root.clientHeight || 1;
@@ -1977,7 +1979,7 @@ class MainMenu {
     const box = this.inExtra ? this.extra() : null;
     if (box?.contains(document.activeElement)) return this.extraNav(box, a);
     const s = this.screen;
-    if (this.phonePicker() && this.phoneNav(a)) return;
+    if (this.oneAtATime() && this.pickerNav(a)) return;
     if (a === 'back') {
       if (s === 'options' || s === 'about' || s === 'map' || s === 'times')
         this.show('welcome');
@@ -2040,10 +2042,10 @@ class MainMenu {
   }
 
   /**
-   * Keys / controller on a phone's one-at-a-time screens: left / right step, down goes into the description card (as Y),
+   * Keys / controller on the one-at-a-time screens: left / right step, down goes into the description card (as Y),
    * up to the top bar. In the open grid the d-pad walks the tiles and the bar. False = the usual handling.
    */
-  private phoneNav(a: NavAction): boolean {
+  private pickerNav(a: NavAction): boolean {
     if (a === 'confirm' || a === 'start') return false;
     if (this.grid) {
       this.tick.play();
@@ -2100,7 +2102,8 @@ class MainMenu {
   dispose(): void {
     window.removeEventListener('keydown', this.onKey);
     window.removeEventListener('resize', this.onResize);
-    this.phone.removeEventListener('change', this.onPhoneChange);
+    this.phone.removeEventListener('change', this.onLayoutChange);
+    this.landscape.removeEventListener('change', this.onLayoutChange);
     this.cardSize.disconnect();
     this.pad.dispose();
     this.music.dispose();
@@ -2504,7 +2507,7 @@ const MAX_ROWS = 10;
 const SIDE_CARD_MIN_WIDTH = 800;
 /** Below this height (landscape phones) the stage plate is hidden on the stage / car screens (menu.css, same value). */
 const SHORT_SCREEN_HEIGHT = 560;
-/** A phone held sideways: its menus get the one-at-a-time layout. */
+/** A phone held sideways: compact menus. */
 const PHONE_SCREEN = `(max-height: ${SHORT_SCREEN_HEIGHT - 1}px) and (orientation: landscape)`;
 /** A drag this long (CSS px) on the 3D view steps to the next stage / car. */
 const SWIPE_PX = 40;

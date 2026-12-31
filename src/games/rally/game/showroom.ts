@@ -200,8 +200,8 @@ export class Showroom {
    */
   private fixedShift: number | null = CAR_SHIFT;
   /**
-   * Phones: the parts of the screen height covered above and below (menu bar, description card), as fractions; the
-   * subject is centred in what is left, with no sideways shift. null = the wide layout.
+   * One at a time (menu.ts): the parts of the screen height covered above and below (menu bar, description card), as fractions; the
+   * subject is centred in what is left, with no sideways shift. null = beside the panel.
    */
   freeArea: { top: number; bottom: number } | null = null;
   private env: Environment;
@@ -828,7 +828,7 @@ export class Showroom {
     // Off-centre projection: keep the subject right of the menu panel (also updates the projection).
     const shift = w > h ? this.shift() : 0;
     // Stage view: the subject a little above the middle (MAP_LIFT); car screens: vertically centred.
-    // Phones: centred between the bar and the card instead (`freeArea`).
+    // One at a time: centred between the bar and the card instead (`freeArea`).
     const free = this.freeArea;
     const lift = free
       ? (h * (free.bottom - free.top)) / 2
