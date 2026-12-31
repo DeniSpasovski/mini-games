@@ -1,4 +1,5 @@
 import {
+  Box2,
   BoxGeometry,
   CylinderGeometry,
   Matrix4,
@@ -83,7 +84,7 @@ export const FRONTS: FrontRun[] = [
   {
     style: 'white',
     road: -1,
-    back: [25, 0],
+    back: [25, 25],
     line: [913, -137.2, 928, -137.8, 943, -138, 958, -138.8],
     gate: [918, 924],
   },
@@ -519,21 +520,39 @@ export function frontageColliders(ground: TerrainSampler): StaticCollider[] {
   return out;
 }
 
+/** Every straight piece of `allRuns`, and the box round them all: scatter asks `onFrontage` for each candidate point. */
+let pieces: { list: [number, number, number, number][]; box: Box2 } | undefined;
+
+function frontagePieces(): NonNullable<typeof pieces> {
+  if (pieces) return pieces;
+  const list: [number, number, number, number][] = [];
+  const box = new Box2();
+  for (const run of allRuns()) {
+    const k = pointsOf(run.line);
+    k.forEach((p) => box.expandByPoint(p));
+    for (let i = 1; i < k.length; i++)
+      list.push([
+        k[i - 1].x,
+        k[i - 1].y,
+        k[i].x - k[i - 1].x,
+        k[i].y - k[i - 1].y,
+      ]);
+  }
+  return (pieces = { list, box });
+}
+
 /** Within `m` m of a wall or fence (nothing grows through one). */
 export function onFrontage(x: number, z: number, m: number): boolean {
-  const p = new Vector2(x, z);
-  return allRuns().some((run) => {
-    const k = pointsOf(run.line);
-    return k.some((b, i) => {
-      if (!i) return false;
-      const a = k[i - 1];
-      const e = b.clone().sub(a);
-      const t = Math.min(
-        1,
-        Math.max(0, p.clone().sub(a).dot(e) / e.lengthSq()),
-      );
-      return p.distanceTo(e.multiplyScalar(t).add(a)) < 0.3 + m;
-    });
+  const { list, box } = frontagePieces();
+  const reach = 0.3 + m;
+  if (x < box.min.x - reach || x > box.max.x + reach) return false;
+  if (z < box.min.y - reach || z > box.max.y + reach) return false;
+  return list.some(([ax, az, ex, ez]) => {
+    const t = Math.min(
+      1,
+      Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)),
+    );
+    return Math.hypot(x - ax - ex * t, z - az - ez * t) < reach;
   });
 }
 
