@@ -214,7 +214,8 @@ function* build(world: World): Generator<void, Group | undefined> {
   }
   yield* strew(110, 1, () => 0.013 + 0.034 * rng.next() ** 2.2);
   yield* strew(180, 1.45, () => rng.range(0.028, 0.055));
-  // Fist-sized and a little over off the road, on it nothing a wheel would feel.
+  // Fist-sized and a little over off the road, lower on it.
+  // (`stones` below: what a wheel feels of them)
   yield* strew(60, 1.5, (edge) =>
     edge > -0.25 ? 0.055 + 0.045 * rng.next() ** 1.6 : rng.range(0.05, 0.072),
   );
@@ -231,6 +232,12 @@ export const brookCrossingLandmark: Landmark = {
   occupies: (x, z, m) =>
     Math.hypot(x - MID[0], z - MID[1]) < 12 + m &&
     offLine(LINE, x, z) < 0.7 + m,
+  // (a tyre bridges the gaps between them: it rides up a third of what they stand out)
+  stones: (x, z) => {
+    if (Math.abs(x - MID[0]) > 8 || Math.abs(z - MID[1]) > 8) return 0;
+    const near = 1 - smoothstep(0.7, 1.3, offLine(LINE, x, z));
+    return near && 0.024 * near * (0.55 + 0.45 * fine.noise2(x * 3.2, z * 3.2));
+  },
   replaces: () => false,
   colliders: () => [],
   instances: () => [],

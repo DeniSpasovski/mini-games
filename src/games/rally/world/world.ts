@@ -267,6 +267,8 @@ export class World implements GroundProvider {
   readonly catenary: CatenaryMast[] = [];
   /** Piers under the decks of other roads (drawn by bridge-mesh.ts, solid). */
   readonly piers: DeckPier[];
+  /** Landmarks that lay loose stones (`Landmark.stones`). */
+  private stony: Landmark[] = [];
   /** Raised ground of the landmarks (kerbs, sidewalks): the physical height there. */
   private groundFns: ((x: number, z: number) => number)[] = [];
   /** Paved ground of the landmarks (a gravel courtyard, a court): the surface there. */
@@ -1010,6 +1012,7 @@ export class World implements GroundProvider {
         this.scatter.addFixed(inst);
       const lift = landmark.groundOverride?.(this.analytic);
       if (lift) this.groundFns.push(lift);
+      if (landmark.stones) this.stony.push(landmark);
       if (landmark.surfaceAt)
         this.surfaceFns.push(landmark.surfaceAt.bind(landmark));
     }
@@ -2001,6 +2004,23 @@ export class World implements GroundProvider {
     z: number,
     out: GroundSample,
     fromY = Infinity,
+  ): GroundSample {
+    this.bareGround(x, z, out, fromY);
+    // The loose stones of a landmark on it (`Landmark.stones`).
+    for (const l of this.stony) {
+      const h = l.stones!(x, z);
+      if (h <= 0) continue;
+      out.height += h;
+      out.surface = SURFACES.gravel_loose;
+    }
+    return out;
+  }
+
+  private bareGround(
+    x: number,
+    z: number,
+    out: GroundSample,
+    fromY: number,
   ): GroundSample {
     const hf = this.heightfield;
     hf.splatAt(x, z, this.splatTmp);
