@@ -243,7 +243,8 @@ if (cfg.parts?.freeBorders) {
 // parts.blocks: { size, error } (metres) - thins the mesh in cubes of `size` first, to within `error` of the source. Over
 // a whole car the simplifier's own rounding is about a millimetre: it leaves flat faces full of tiny triangles and takes
 // them from the rounded edges instead. Each round moves the cubes, so the edges between them are thinned too.
-// `fine`: [{ x, y, z, error }] boxes (|x|) held closer to the source: a pressed shape whose highlights show every facet.
+// `fine`: [{ x, y, z, error }] boxes (|x|) held closer to the source: a pressed shape whose highlights show every facet
+// (`asIs`: left alone).
 if (cfg.parts?.blocks) {
   const { size, error, fine = [] } = cfg.parts.blocks;
   const before = kept.length / 3;
@@ -271,11 +272,16 @@ if (cfg.parts?.blocks) {
       if (!cube) {
         cubes.set(key, (cube = []));
         cube.error = fine[box]?.error ?? error;
+        cube.asIs = fine[box]?.asIs;
       }
       cube.push(kept[t], kept[t + 1], kept[t + 2]);
     }
     kept.length = 0;
     for (const cube of cubes.values()) {
+      if (cube.asIs) {
+        for (const i of cube) kept.push(i);
+        continue;
+      }
       const [small] = MeshoptSimplifier.simplify(
         Uint32Array.from(cube),
         positions,
