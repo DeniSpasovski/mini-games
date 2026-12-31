@@ -14,32 +14,9 @@ stage 2.
 | ![Valley road, Petralica](screenshots/valley-road.jpg) |
 | ![Petralica at night](screenshots/night.jpg)           |
 
-Most of the route is real OpenStreetMap road. Two parts that OSM does not have (about 1 km above Petralica and the
-last 1.1 km) were traced from a route screenshot and are up to 80 m off the real road in places.
-
-- **Paved roads**, the E-871 among them, are on the road network (`network.json`, built from
-  `scripts/realmap/petralica-network.json`): junctions, road surfaces, fences along the plots in Ginovci. The stage
-  drives on the ground and surfaces of the road as released (`tests/rally/road-kept.test.ts`). Roads far from the
-  stage are built after it has loaded (`load-first.ts`).
-- **Dirt tracks** stay ground paint, and so do the roads OSM maps as streets (no surface tag) that are field and hill
-  tracks on the ground (`tracks.ts`, checked on aerial photos).
-- **Houses** (`village.json`, `village.ts`) are placed one by one where the real ones stand, read by eye from aerial
-  photos: position, size, heading, floors and roof colour. Sizes are approximate. Their plots are gardens: green
-  ground, fruit trees, maize in summer.
-- **Ginovci's start** (`ginovci/`) is laid out by hand from what is there: the old main road with its lay-by and bus
-  stop, the market right of the start (beer crates, terrace), its yard 75 cm under the main road behind a stone wall (an
-  old tractor, a kiosk), the open canal in the corner before it, the post office left of the start behind a lot of old,
-  broken asphalt, a small park with a fountain, power poles and wires, walls, railings and gates along the street,
-  poplars, plastic tunnels, and strips of plough, grain and maize behind the houses. The signs are generic words. The
-  main road stays open during the stage: the barriers close the street.
-- **From there to the motorway bridge** (`valley/`) the roadside is laid out the same way: fences, hedges, garden trees,
-  vegetable plots and a corner shop up to the edge of the village, the railway works' red-earth cutting across the road at 765 m, a works yard behind white
-  sheet metal at 900 m, the newer smooth asphalt with crushed-stone shoulders from there on, and the bridge's kerb
-  strips, railings and mesh screens.
-- **Trees** (`canopy.json`) stand where a 1 m canopy height map has them, at its heights; Sentinel-2 summer and winter
-  scenes tell pine from broadleaf.
-- **Earthworks, farmed strips and yards** are repainted on the land cover from Sentinel-2
-  (`python3 scripts/realmap/s2_cover.py scripts/realmap/petralica.json`, after a bake).
+Most of the route is real OpenStreetMap road; about 1 km above Petralica and the last 1.1 km were traced from a route
+screenshot and are up to 80 m off in places. The start in Ginovci and the roadside to the motorway bridge are laid out by
+hand (`ginovci/`, `valley/`), and the houses and trees stand where the real ones do.
 
 ```bash
 npm run dev     # /games/rally/?stage=petralica&spawn=7500
