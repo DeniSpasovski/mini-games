@@ -23,8 +23,7 @@ our first car (a Printables STL: "no modifying, sharing, hosting") and the Bimme
    try to bypass it) - ask the user to paste the licence text. Also check every extra file you will use (wheels, tyres, interior,
    textures): each can have its own licence.
    **A free licence on the page only counts if the uploader made the model.** Many car uploads are game rips or copies of paid-store
-   models. Search the car's name on the same site and compare triangle and vertex counts with earlier uploads (Sketchfab: `api.sketchfab.com/v3/search`,
-   `faceCount` / `vertexCount`), read the description and the uploader's profile, and look at node, material and texture names (game LOD or
+   models. Search the car's name on the same site and compare triangle and vertex counts with earlier uploads, read the description and the uploader's profile, and look at node, material and texture names (game LOD or
    suspension node names, a store's name on the plates). A match or a doubt goes to the user before any conversion.
 2. **Quote it.** Put the licence name, the verbatim restriction sentence, the author, title and URL in the car
    `DETAILS.md` links table (create the folder + file now; **never write "TODO" for a licence and carry on**).
@@ -332,17 +331,13 @@ registered car; see `src/games/rally/PHYSICS.md`.
 axle travel equal to the medium preset's (`car-setup.test.ts`), the slow-launch list there for a small front-wheel-drive car, low mud flaps
 in `isRubber` (`hull-fit.test.ts`), the hood camera clear of the paint (`car-cameras.test.ts`).
 
-**Electric car**: `engine.electric` (`regen`, `regenPower`), one gear ratio, idle, launch and engine brake 0, a torque curve that falls to 0 at
-the redline, `sound: electricSound(...)` (PHYSICS.md "Electric drive", `cars/rimac-nevera/`). Its axles may have different tyre sizes. Run the integration playtest of a gravel stage
-after changing `regen`: braking through the motors on lift-off can lock the rear wheels.
-
 ## Per-compound wheels and a GLB's own wheel (Bimmer GT2)
 
 - A GLB's modelled wheel becomes a game wheel with `scripts/car-model/glb-wheel-extract.py` (rim + tyre STLs of one wheel group, axle = STL z,
   outer face at z max) then `wheel-stl-to-glb.mjs --keep --barrel <bore radius it prints>`. A wrong outer-face sign shows as spokes
   sunk behind the barrel. A rim that ends at its bead seat (no lip above the tyre bore: max rim radius ~0.62 in the GLB) shows a
   groove between rim and tyre (the game tyre flares out from its bead): add `--flange 0.68` (a lathed lip).
-- No usable rim in the source, or one of unclear origin: `rally-rim.py <out.glb>` builds a ten-spoke rally rim from numbers.
+- No usable rim in the source: `rally-rim.py <out.glb>` builds a ten-spoke rally rim from numbers.
 - A busy source rim: `glb-rim-extract.py --min-island 400` drops small islands (wheel nuts / bolts); `wheel-stl-to-glb.mjs --two-tone <r>:<face hex>:<lip hex>`
   paints the rim in two colours as vertex colours (centre / spokes below unit radius r, lip above; the game then ignores `model.rim.color`,
   worked example `cars/porsche-911-930/`: ash-black centre, silver lip, with `--flange 0.68`; the setup screen's tyre
