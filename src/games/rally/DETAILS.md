@@ -115,6 +115,10 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands on the stages' gravel in a 3D showroom (`game/showroom.ts`, `groundFirst`): car
   screens add studio strip lights to the env map (`Environment` `studio`) and a shallow depth of field
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
+- **Phones** (landscape, under 560 px high: `PHONE_SCREEN`, `.menu-root.phone`): Select stage, Select car and Stage times show
+  one at a time with ‹ › and a swipe; **All stages** / **All cars** opens the list as a grid, a tap picks and closes it
+  (`MainMenu.phoneScreen`). Left / right step, down goes into the card, up to the top bar. The car / map is framed between the
+  bar and the card (`Showroom.freeArea`); Options has two columns, About folds its sections.
 - **Options** (main and pause menu, `buildOptions`): **Game** tab = gearbox, traction assist and ABS (each hidden for cars
   with `physics.noTractionControl` / `noAbs`), car number (doors, some bonnets), start camera, steering, volume, menu music;
   **Graphics** tab = quality, object distance, render scale, frame limit, display, post effects, stage cache. Saved in
@@ -135,10 +139,10 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   docked beside the list (`.menu-side-card`, `MainMenu.sideCard`, shared with Select stage and Stage times); the showroom car keeps its
   place and size (`CAR_SHIFT`, `CAR_DIST_SCALE`) and may run behind it. The card's **Details** tab (`MainMenu.minimizer`) minimizes it
   to its description; narrower screens lay it over the map above the buttons. The last picked stage and car are remembered
-  (`rally.settings`, saved on Start; a hidden or unknown car falls back to the default), the livery dropdown (‹ › or left / right) per car at once (`liveries`; on top of the card on low screens).
+  (`rally.settings`, saved on Start; a hidden or unknown car falls back to the default), the livery dropdown (‹ › or left / right) per car at once (`liveries`).
 - **Select stage**: the stage's description (`StageDef.description`: what the drive is like for the player, no data sources or build
   details), the recommended set-up and the **Season** / **Time of day** dropdowns (with the **Month** it is driven in) sit in the same
-  card (phones: under the selected stage); left / right (or the pad) step the time; the list cards keep the route, tags and best time.
+  card; left / right (or the pad) step the time (phones: above); the list cards keep the route, tags and best time.
 - **Time of day** (`game/time-of-day.ts`, the one config): early morning 07:00, mid day 12:00, afternoon 15:30, evening 17:30, night
   01:00, each a `?tod=<hours>` hour, so any stage of a map with `environment.timeOfDay` takes any of them. A stage keeps its own default
   hour on its nearest slot (Jackie opens on "Early morning · 08:00"); `StageDef.slotHours` moves a slot (Vodno's early morning is

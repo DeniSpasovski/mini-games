@@ -75,8 +75,7 @@ ratings from the `--ui-rate-*` set (its orange is not the accent). "Recommended"
 - **Step pips**: three slanted bars (Stage, Car, Go) under the screen title.
 - **Spec card** (`.menu-side-card`, `.menu-times-card`): the glass detail card of Select stage, Select car and Stage times,
   docked at the slab's edge with the amber left bar. The three screens share one placement, so a new menu screen with a
-  detail card reuses the class. The map or car behind it never resizes or moves for it. Phones lay the card over the view
-  above the buttons.
+  detail card reuses the class. The map or car behind it never resizes or moves for it (phones: see Layout rules).
 - **Details tab** (`.menu-card-min`): top right of the spec card on wide screens; it shrinks the card to its description
   (what this stage or car is, never hidden) and hides the rest (stats, dropdowns, buttons). Stage times has no tab: the table is the
   point of that screen. The choice is kept while moving between the menu screens. Phones keep the card open.
@@ -134,6 +133,9 @@ The menu slab with one slanted row per setting (`.setup-tune`: white icon, label
 
 - Small screens: the action buttons and the version label stay visible; at under 560 px height the logo shrinks, the stage
   plate and hints hide and the setup part window shrinks. The mobile game is landscape only (check 915x412).
+- Phones (`.menu-root.phone`): nothing to scroll through. Stage, car and Stage times show one at a time between a top bar
+  (Back, title, filter, **All stages** / **All cars**, the primary button), side arrows and a card along the foot that opens
+  with the name; the grid covers the view and closes on a pick. A new pick list follows the same pattern.
 - The same UI in two places shares code (options, leaderboard, buttons).
 - Motion: one 200 ms ease (`--ui-move`) for hover and focus; nothing animates under `prefers-reduced-motion`.
 
