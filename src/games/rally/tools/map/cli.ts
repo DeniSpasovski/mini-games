@@ -1,0 +1,239 @@
+import './canvas-stub';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
+import { Vector3 } from 'three';
+import { getStage, loadMap } from '../../maps';
+import { stageSeason } from '../../maps/shared/climate';
+import { mapInSeason } from '../../maps/shared/season-map';
+import { seasonParam } from '../../season';
+import { World } from '../../world/world';
+import { describeIssue, placementIssues } from './checks';
+import { pick, pinRay, type Pins, type Ray } from './pin';
+import { planSvg } from './plan';
+import { drawLandmarks, sourceOf, trace } from './origins';
+import {
+  alongOf,
+  around,
+  describeThing,
+  stageAreas,
+  thingsIn,
+  unbuilt,
+} from './things';
+
+// (materials without textures: nothing is drawn here)
+console.warn = () => {};
+
+const argv = process.argv.slice(2);
+const command = argv[0];
+const opt = (name: string): string | undefined => {
+  const i = argv.indexOf(`--${name}`);
+  return i < 0 ? undefined : argv[i + 1];
+};
+const num = (name: string): number | undefined => {
+  const v = opt(name);
+  return v === undefined ? undefined : Number(v);
+};
+
+/** A PNG data URL of 8-bit RGB. */
+function png(w: number, h: number, rgb: Uint8Array): string {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w, 0);
+  head.writeUInt32BE(h, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  const rows = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++)
+    rows.set(rgb.subarray(y * w * 3, (y + 1) * w * 3), y * (w * 3 + 1) + 1);
+  const file = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', head),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+  return `data:image/png;base64,${file.toString('base64')}`;
+}
+
+async function worldOf(id: string, shown?: string): Promise<World> {
+  const stage = getStage(id);
+  if (stage.id !== id) throw new Error(`Unknown stage "${id}"`);
+  const map = await loadMap(stage.map);
+  const def = map.stages.find((s) => s.id === id)!;
+  const season = seasonParam(
+    opt('season') ?? shown ?? null,
+    stageSeason({ season: def.season, environment: map.environment }),
+  );
+  trace();
+  return new World(mapInSeason(map, season), id);
+}
+
+const HELP = `node scripts/rally/map.mjs <command>
+  check --stage <id> [--from m] [--to m] [--type "open fence end"]     badly placed things
+  plan  --stage <id> [--from m] [--to m] [--margin m] [--issues]       top-down drawing, .verify/plan.png
+        [--out file.png] [--photo north-up.jpg --box x0,x1,z0,z1]
+  near  --stage <id> --along m [--side left|right] [--radius m]        what stands there and what places it
+  pin   <picture> <x%> <y%>                                           what is under a pin (reads <picture>.pins.json)
+  pin   --stage <id> --ray ox,oy,oz,dx,dy,dz                          what a map viewer note points at
+  --season spring|summer|autumn                                       default: the stage's own`;
+
+/** "vodno 1234 m, 6 m left". */
+function placeOf(world: World, p: Vector3): string {
+  const w = alongOf(world)(p.x, p.z);
+  return w
+    ? `${w.along.toFixed(0)} m, ${Math.abs(w.off).toFixed(1)} m ${w.off >= 0 ? 'left' : 'right'}`
+    : `x ${p.x.toFixed(1)}, z ${p.z.toFixed(1)}`;
+}
+
+function pinCommand(world: World, rays: Ray[]): void {
+  drawLandmarks(world);
+  // (a pin is put by eye: the ray through it, then eight round it, about 1% of the picture out)
+  const seen = new Set<string>();
+  rays.forEach((ray, n) => {
+    const reach = ray.o.clone().addScaledVector(ray.d, 40);
+    const things = thingsIn(
+      world,
+      [around(ray.o.x, ray.o.z, 60), around(reach.x, reach.z, 60)],
+      sourceOf,
+    );
+    const hit = pick(world, things, ray);
+    const lines: string[] = [];
+    const t = hit.thing;
+    const d = hit.drawn;
+    if (t && (!d || t.dist <= d.dist + 0.5))
+      lines.push(describeThing(t.thing!));
+    if (d && (!t || d.dist < t.dist + 0.5))
+      lines.push(`${placeOf(world, d.point)}: hand-built surface (${d.src})`);
+    if (!lines.length)
+      lines.push(
+        `${placeOf(world, hit.ground)}: the ground (x ${hit.ground.x.toFixed(1)}, z ${hit.ground.z.toFixed(1)})`,
+      );
+    for (const line of lines)
+      if (!seen.has(line)) {
+        seen.add(line);
+        console.log(`${n === 0 ? 'under the pin ' : 'close by      '}${line}`);
+      }
+  });
+}
+
+async function main(): Promise<void> {
+  if (!command || command === '--help') return console.log(HELP);
+  let pins: Pins | undefined;
+  const rays: Ray[] = [];
+  if (command === 'pin' && !opt('ray')) {
+    const [picture, x, y] = argv.slice(1);
+    const file = picture?.endsWith('.json') ? picture : `${picture}.pins.json`;
+    if (!picture || !existsSync(file))
+      throw new Error(`pin: no cameras kept for this picture (${file})`);
+    pins = JSON.parse(readFileSync(file, 'utf8')) as Pins;
+    const at = [Number.parseFloat(x) / 100, Number.parseFloat(y) / 100];
+    for (const [dx, dy] of [
+      [0, 0],
+      ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => [
+        Math.cos((k * Math.PI) / 4) * 0.008,
+        Math.sin((k * Math.PI) / 4) * 0.008,
+      ]),
+    ]) {
+      const r = pinRay(pins, at[0] + dx, at[1] + dy);
+      if (!r) continue;
+      if (!rays.length)
+        console.log(`view: ${r.tile.label ?? 'the picture'} (${pins.stage})`);
+      rays.push(r.ray);
+    }
+    if (!rays.length) throw new Error('pin: no view at that spot');
+  }
+  const stageId = opt('stage') ?? pins?.stage;
+  if (!stageId) throw new Error('--stage <stage id> is needed');
+  const t0 = Date.now();
+  const world = await worldOf(stageId, pins?.season);
+  const from = num('from') ?? 0;
+  const to = num('to') ?? world.stageRoad.length;
+  if (command === 'pin') {
+    const given = opt('ray')?.split(',').map(Number);
+    if (given)
+      rays.push({
+        o: new Vector3(given[0], given[1], given[2]),
+        d: new Vector3(given[3], given[4], given[5]).normalize(),
+      });
+    pinCommand(world, rays);
+  } else if (command === 'check' || command === 'plan') {
+    const margin = num('margin') ?? (command === 'plan' ? 35 : 45);
+    const things = thingsIn(
+      world,
+      stageAreas(world, from, to, margin),
+      sourceOf,
+    );
+    const only = opt('type');
+    const issues = placementIssues(world, things).filter(
+      (i) => i.along! >= from && i.along! <= to && (!only || i.type === only),
+    );
+    if (command === 'plan') {
+      const out = path.resolve(opt('out') ?? '.verify/plan.png');
+      const photo = opt('photo');
+      const box = opt('box')?.split(',').map(Number);
+      const shown = argv.includes('--issues') ? issues : [];
+      const plan = planSvg(world, things, shown, {
+        from,
+        to: Math.min(to, world.stageRoad.length),
+        margin,
+        png,
+        photo:
+          photo && box
+            ? {
+                url: `data:image/${photo.endsWith('.png') ? 'png' : 'jpeg'};base64,${readFileSync(photo).toString('base64')}`,
+                box: box as [number, number, number, number],
+              }
+            : undefined,
+      });
+      mkdirSync(path.dirname(out), { recursive: true });
+      writeFileSync(out.replace(/\.\w+$/, '.svg'), plan.svg);
+      shown.forEach((i, n) => console.log(`${n + 1}. ${describeIssue(i)}`));
+      return;
+    }
+    for (const i of issues) console.log(describeIssue(i));
+    const byType = new Map<string, number>();
+    for (const i of issues) byType.set(i.type, (byType.get(i.type) ?? 0) + 1);
+    console.log(
+      `\n${issues.length} to look at in ${things.length} things, ${from.toFixed(0)}-${to.toFixed(0)} m: ${[...byType].map(([k, n]) => `${k} ${n}`).join(', ')} (${((Date.now() - t0) / 1000).toFixed(1)} s)`,
+    );
+  } else if (command === 'near') {
+    const along = num('along');
+    if (along === undefined) throw new Error('near: --along <m> is needed');
+    const radius = num('radius') ?? 12;
+    const side = opt('side');
+    const things = thingsIn(
+      world,
+      stageAreas(world, along - radius, along + radius),
+      sourceOf,
+    )
+      .filter(
+        (t) =>
+          t.along !== undefined &&
+          Math.abs(t.along - along) <= radius &&
+          (!side || (side === 'left') === t.off! >= 0),
+      )
+      .sort((a, b) => Math.abs(a.off!) - Math.abs(b.off!));
+    const max = num('max') ?? 60;
+    for (const t of things.slice(0, max)) console.log(describeThing(t));
+    if (things.length > max)
+      console.log(`... ${things.length - max} more (--max)`);
+  } else throw new Error(`Unknown command "${command}"\n${HELP}`);
+}
+
+main()
+  .then(() => {
+    for (const [id, why] of unbuilt)
+      console.error(
+        `(no geometry for ${id}, its footprint is a guess: ${why})`,
+      );
+  })
+  .catch((err: unknown) => {
+    console.error(err instanceof Error ? (err.stack ?? err.message) : err);
+    process.exit(1);
+  });

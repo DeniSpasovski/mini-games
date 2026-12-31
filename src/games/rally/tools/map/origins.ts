@@ -1,0 +1,132 @@
+import { Bucket, Frame } from '../../maps/ajvatovci/start-row/build/kit';
+
+/**
+ * Map tool only (node, source maps on): which line of source made each thing. While `trace()` runs, every instance or
+ * collider pushed on a list and every triangle of the hand-built landmarks' kit keeps the stack that made it. Nothing in
+ * the game is changed for it: the array and the kit are wrapped for the run.
+ */
+
+const made = new WeakMap<object, string>();
+
+/** Files that only pass things on: never the line to look at. */
+const HELPERS =
+  /tools\/map\/|start-row\/build\/kit\.ts|hilltop\/build\/shapes\.ts/;
+
+/** "maps/petralica/properties/index.ts:88 < world/world.ts:612": the two lines nearest the make, helpers left out. */
+function lineOf(stack: string): string {
+  const lines: string[] = [];
+  for (const m of stack.matchAll(/src\/games\/rally\/([\w./-]+\.ts):(\d+)/g)) {
+    if (HELPERS.test(m[1])) continue;
+    const line = `${m[1]}:${m[2]}`;
+    if (lines[lines.length - 1] !== line) lines.push(line);
+    if (lines.length === 2) break;
+  }
+  return lines.join(' < ');
+}
+
+const here = (): string => new Error().stack ?? '';
+
+export const sourceOf = (o: object): string | undefined => {
+  const s = made.get(o);
+  return s === undefined ? undefined : lineOf(s) || undefined;
+};
+
+/** A traced kit triangle: nine coordinates, and who drew it. */
+export interface KitTriangle {
+  p: number[];
+  src: () => string;
+}
+export const kitTriangles: KitTriangle[] = [];
+
+let tracing = false;
+
+/** Records the sources from here on (once, before the World is built). */
+export function trace(): void {
+  if (tracing) return;
+  tracing = true;
+  Error.stackTraceLimit = 40;
+  const push = Array.prototype.push;
+  let inside = false;
+  Array.prototype.push = function (this: unknown[], ...items: unknown[]) {
+    if (!inside) {
+      inside = true;
+      for (const o of items)
+        if (
+          o !== null &&
+          typeof o === 'object' &&
+          ('asset' in o || 'kind' in o) &&
+          'x' in o &&
+          !made.has(o)
+        )
+          made.set(o, here());
+      inside = false;
+    }
+    return push.apply(this, items);
+  };
+
+  // The kit: the stack of the outermost drawing call, for every vertex written inside it.
+  type Soup = { pos: number[] };
+  const soups = new Map<Soup, [from: number, stack: string][]>();
+  let current = '';
+  let depth = 0;
+  const frame = Frame.prototype as unknown as Record<
+    string,
+    (...a: unknown[]) => unknown
+  >;
+  for (const name of ['tri', 'quad', 'box', 'add', 'polygon', 'sweep']) {
+    const draw = frame[name];
+    frame[name] = function (this: unknown, ...args: unknown[]) {
+      if (depth++ === 0) current = here();
+      try {
+        return draw.apply(this, args);
+      } finally {
+        depth--;
+      }
+    };
+  }
+  const write = frame.write;
+  frame.write = function (this: unknown, ...args: unknown[]) {
+    const soup = args[0] as Soup;
+    let marks = soups.get(soup);
+    if (!marks) soups.set(soup, (marks = []));
+    if (marks[marks.length - 1]?.[1] !== current)
+      push.call(marks, [soup.pos.length, current]);
+    return write.apply(this, args);
+  };
+  // `build` empties the bucket: read its triangles out first.
+  const bucket = Bucket.prototype as unknown as {
+    build: (...a: unknown[]) => unknown;
+    tiles: Map<string, Map<string, Soup>>;
+  };
+  const build = bucket.build;
+  bucket.build = function (this: typeof bucket, ...args: unknown[]) {
+    for (const tile of this.tiles.values())
+      for (const soup of tile.values()) {
+        const marks = soups.get(soup) ?? [];
+        for (let m = 0; m < marks.length; m++) {
+          const [from, stack] = marks[m];
+          const to = marks[m + 1]?.[0] ?? soup.pos.length;
+          const src = () => lineOf(stack);
+          for (let v = from; v + 9 <= to; v += 9)
+            push.call(kitTriangles, { p: soup.pos.slice(v, v + 9), src });
+        }
+        soups.delete(soup);
+      }
+    return build.apply(this, args);
+  };
+}
+
+/** Draws every landmark of the world, so their kit triangles are known (geometry only, nothing is rendered). */
+export function drawLandmarks(world: {
+  landmarks: { build(w: never): Generator<void, unknown> }[];
+}): string[] {
+  const failed: string[] = [];
+  for (const l of world.landmarks)
+    try {
+      const job = l.build(world as never);
+      while (!job.next().done);
+    } catch (err) {
+      failed.push(`${(l as unknown as { id: string }).id}: ${String(err)}`);
+    }
+  return failed;
+}
