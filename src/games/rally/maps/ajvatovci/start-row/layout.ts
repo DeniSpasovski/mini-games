@@ -132,9 +132,18 @@ export type LotStyle =
   /** The factory on the corner by the roundabout: a three-storey panel hall, a white block and a wing. */
   | 'factory';
 
-/** How a lot's fence along the street looks (build/fences.ts); unset = plain wire mesh. */
+/** How a lot's fence along the street looks (build/fences.ts); unset = plain wire mesh, 'none' = open to the street. */
 export type FenceStyle =
-  'pickets' | 'bars' | 'slats' | 'darkSlats' | 'green' | 'panels' | 'black';
+  | 'pickets'
+  | 'bars'
+  | 'pillars'
+  | 'slats'
+  | 'darkSlats'
+  | 'green'
+  | 'panels'
+  | 'black'
+  | 'lattice'
+  | 'none';
 
 export interface Plot {
   name: string;
@@ -146,6 +155,8 @@ export interface Plot {
   gate: number;
   /** The fence along the street. */
   fence?: FenceStyle;
+  /** A closed gate across the gap in that fence (unset = open). */
+  leaf?: FenceStyle;
   /** Width of the gate (default 9 m). */
   gateWidth?: number;
   walls: string;
@@ -529,7 +540,7 @@ const PLOT_LAYOUT: Plot[] = [
     side: 'north',
     gate: sx16(662),
     gateWidth: 7,
-    walls: '#c9cdd0',
+    walls: '#868c91',
     roof: '#b9bcbc',
     style: 'factory',
     annex: {
@@ -636,6 +647,7 @@ const PLOT_LAYOUT: Plot[] = [
   {
     // A gravel car park between the factory's diagonal fence and the car service, open to the street.
     name: 'west 2',
+    fence: 'none',
     // Its "building" is the pair of rubbish containers at the back.
     corners: quad16([820, 736], [832, 736], [832, 742], [820, 742]),
     height: 1.4,
@@ -681,6 +693,7 @@ const PLOT_LAYOUT: Plot[] = [
     // cars inside, a small office with a green roof, a gravel yard packed with older saloons, vans and a box
     // truck, open to the street; the old houses and trees behind are its back yard.
     name: 'west 1',
+    fence: 'none',
     corners: quad16(...WEST.service.shed),
     height: 4.4,
     side: 'north',
@@ -741,6 +754,7 @@ const PLOT_LAYOUT: Plot[] = [
     // behind the next three lots. Its office tower stands on the street front.
     name: 'north 1',
     fence: 'pickets',
+    leaf: 'lattice',
     corners: NORTH_1_CORNERS,
     height: 11,
     side: 'north',
@@ -876,7 +890,7 @@ const PLOT_LAYOUT: Plot[] = [
     side: 'north',
     gate: sx(891),
     gateWidth: 4.5,
-    walls: '#e6e8e7',
+    walls: '#cfd3d2',
     roof: '#b9bdbf',
     style: 'showroom',
     paving: 'pavers',
@@ -910,6 +924,7 @@ const PLOT_LAYOUT: Plot[] = [
     // Seven cars and vans on the forecourt, four west of the gate facing east, three east of it facing west.
     rows: [],
     fixed: NORTH_5_VEHICLES,
+    paving: 'gravel',
   },
   {
     // A long grey hall behind a two-storey office (ref-20..22): grey render, a red parapet band, red
@@ -940,7 +955,7 @@ const PLOT_LAYOUT: Plot[] = [
     // A three-storey grey office with a red portal round the entrance in front of a pale three-storey
     // hall (user photos, 2026-10-04). Pavers; the open drive runs down the east side.
     name: 'north 7',
-    fence: 'bars',
+    fence: 'pillars',
     corners: ROOFS.north7,
     height: 10.4,
     side: 'north',
@@ -963,7 +978,7 @@ const PLOT_LAYOUT: Plot[] = [
     // A white-panelled two-storey office with a mirrored glass stair tower in the middle and balconies
     // either side (ref-24..27); a hall with a lean-to canopy behind. An empty paved yard.
     name: 'north 8',
-    fence: 'bars',
+    fence: 'pillars',
     corners: ROOFS.north8,
     height: 6.8,
     side: 'north',
@@ -983,7 +998,7 @@ const PLOT_LAYOUT: Plot[] = [
     // with a perforated screen at the west end, a canopy over roller doors on the east (ref-28..29).
     // Solar panels on the hall behind; an empty paved yard with two raised beds.
     name: 'north 9',
-    fence: 'bars',
+    fence: 'pillars',
     corners: ROOFS.north9,
     height: 7.6,
     side: 'north',
@@ -1288,6 +1303,18 @@ const PLOT_LAYOUT: Plot[] = [
         fill: 1,
         gap: 1,
         count: 3,
+      },
+      // A row of cars along the street fence.
+      {
+        line: [
+          [152, lineAt(SOUTH_FENCE - 0.6)(152)],
+          [192, lineAt(SOUTH_FENCE - 0.6)(192)],
+        ],
+        kind: 'car',
+        layout: 'dock',
+        fill: 0.75,
+        gap: 0.8,
+        vans: 0,
       },
     ],
     maxTrucks: 11,

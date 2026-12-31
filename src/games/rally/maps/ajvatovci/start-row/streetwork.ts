@@ -122,6 +122,7 @@ export const fenceRuns = (): FenceRun[] => {
   // with the gate gap; the Mileks lot has the garden wall instead.
   for (const { plot } of yards) {
     if (plot.style === 'mileks' || plot.open || !plot.yard.street) continue;
+    if (plot.fence === 'none') continue;
     const north = plot.side === 'north';
     const gate = [
       plot.gate - (plot.gateWidth ?? 9) / 2,
@@ -141,6 +142,12 @@ export const fenceRuns = (): FenceRun[] => {
           style: plot.fence,
         });
     }
+    if (plot.leaf)
+      runs.push({
+        line: roadLine(north ? NORTH_FENCE : SOUTH_FENCE, gate[0], gate[1]),
+        kind: 'street',
+        style: plot.leaf,
+      });
   }
 
   // Lot fences: every yard's perimeter minus what a neighbour already fences.
