@@ -7,10 +7,12 @@ export interface RoadLine {
   kind: 'fence' | 'wall';
   /**
    * fence: `log` = the brown timber fence with a diagonal brace in every bay, `metal` = a steel post-and-rail railing,
-   * `chain` = chain-link wire on green posts, `net` = a building site's green shade net on tall posts with barbed-wire
-   * arms (else timber rails).
+   * `chain` = chain-link wire on green posts, `rusty` = old chain-link on rusty posts, their tops bent towards the road
+   * with two strands of barbed wire, `gate` = a closed driveway gate of black iron bars (else timber rails).
+   * wall: `picket` / `rails` = a wall of tan split-face blocks with square pillars, black iron bars or dark timber rails
+   * between them (else dry stone).
    */
-  type?: 'log' | 'metal' | 'chain' | 'net';
+  type?: 'log' | 'metal' | 'chain' | 'rusty' | 'gate' | 'picket' | 'rails';
   side: 'left' | 'right';
   from: number;
   to: number;
@@ -18,32 +20,48 @@ export interface RoadLine {
 }
 
 export const ROAD_LINES: RoadLine[] = [
-  // the start street (Salvador Aljende): low walls with steel railings on the left in front of the gardens, behind the
-  // sidewalk first, then on the verge; a chain-link fence along the left of the bend before the crossroad
-  { kind: 'wall', side: 'left', from: 8, to: 120, offset: 1.9 },
-  { kind: 'fence', type: 'metal', side: 'left', from: 8, to: 120, offset: 1.9 },
-  { kind: 'wall', side: 'left', from: 180, to: 205, offset: 1.2 },
+  // the start street (Todor Aleksandrov), left side, from the street pictures: the block wall with iron bars in front of
+  // the blocks of flats (their driveway gate in it), open verge by the parking yard, old chain-link in front of the
+  // yellow block, then the block wall with timber rails up to the panel fence (start-wall.ts)
+  { kind: 'wall', type: 'picket', side: 'left', from: 8, to: 93, offset: 1.9 },
+  { kind: 'fence', type: 'gate', side: 'left', from: 93, to: 99, offset: 1.9 },
+  {
+    kind: 'wall',
+    type: 'picket',
+    side: 'left',
+    from: 99,
+    to: 108,
+    offset: 1.9,
+  },
   {
     kind: 'fence',
-    type: 'metal',
+    type: 'rusty',
     side: 'left',
-    from: 180,
-    to: 205,
-    offset: 1.2,
+    from: 126,
+    to: 163,
+    offset: 3.2,
   },
-  // (the drive videos: chain-link on green posts in the scrub past the blocks, then the building site's green net, then
-  // a wire fence behind the grass strip to the crossroad)
+  {
+    kind: 'wall',
+    type: 'rails',
+    side: 'left',
+    from: 163,
+    to: 195,
+    offset: 3.2,
+  },
+  // past the blocks: chain-link on green posts in the scrub, the building site's old rusty fence, then a wire fence
+  // behind the grass strip to the crossroad
   {
     kind: 'fence',
     type: 'chain',
     side: 'left',
-    from: 205,
+    from: 225,
     to: 298,
-    offset: 2.0,
+    offset: 3.2,
   },
   {
     kind: 'fence',
-    type: 'net',
+    type: 'rusty',
     side: 'left',
     from: 298,
     to: 336,
