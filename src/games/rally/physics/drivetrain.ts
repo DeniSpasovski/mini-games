@@ -1,6 +1,8 @@
-import type { CarPhysicsDef, EngineDef } from './types';
+import type { CarPhysicsDef, ElectricDef, EngineDef } from './types';
 
 const RPM_TO_RADS = (2 * Math.PI) / 60;
+/** Electric recovery fades out below this motor speed, so it never pushes a stopped car (rpm). */
+const REGEN_FADE_RPM = 300;
 /** How fast a switched-off engine stops turning (rpm per second). */
 const SPIN_DOWN = 2500;
 
@@ -8,6 +10,9 @@ const SPIN_DOWN = 2500;
  * Engine + gearbox + clutch, "lumped" style: when in gear the engine is rigidly
  * coupled to the driven wheels (its inertia is reflected onto them), except at
  * very low speed where an automatic clutch slips so the car can launch.
+ *
+ * An electric car (`engine.electric`) has no clutch or idle: its one gear always follows the wheels, and lifting off
+ * recovers energy instead of engine braking.
  *
  * Gear indices: -1 = reverse, 0 = neutral, 1..n = forward gears.
  */
@@ -23,6 +28,8 @@ export class Drivetrain {
   clutchSlipping = false;
   /** Throttle actually seen by the engine (after rev limiter). */
   effectiveThrottle = 0;
+  /** Electric only: share of the energy recovery the tyres can take (set by the vehicle, 1 = all). */
+  recovery = 1;
 
   private off = false;
   private sinceShift = 0;
@@ -173,10 +180,21 @@ export class Drivetrain {
     }
     let engineTorque = sampleTorque(eng, this.rpm) * t;
     // Engine braking only when the clutch is engaged.
-    if (!this.clutchSlipping)
+    if (eng.electric)
+      engineTorque -=
+        regenTorque(eng.electric, wheelRpm) * (1 - t) * this.recovery;
+    else if (!this.clutchSlipping)
       engineTorque -= eng.engineBrake * (1 - t) * (this.rpm / eng.redlineRpm);
     this.wheelTorque = engineTorque * ratio * gb.efficiency;
   }
+}
+
+/** Motor torque (Nm) recovery holds back with at a signed motor speed: always against the rotation. */
+export function regenTorque(e: ElectricDef, rpm: number): number {
+  const w = Math.abs(rpm) * RPM_TO_RADS;
+  const cap = w > 0 ? (e.regenPower * 1000) / w : Infinity;
+  const fade = Math.max(-1, Math.min(1, rpm / REGEN_FADE_RPM));
+  return Math.min(e.regen, cap) * fade;
 }
 
 export function sampleTorque(eng: EngineDef, rpm: number): number {

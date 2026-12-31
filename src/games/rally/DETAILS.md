@@ -983,6 +983,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
 | `merc_190`        | Mercedes 190E      | RWD   | 2.5-16 Evolution from a CC BY model (own cockpit, lamps, rim), no badges, dark grey   |
 | `peugeot_206`     | Peugeot 206        | FWD   | tuned widebody 206 from a CC BY model (own cockpit, lamps, rim), flat paint           |
 | `audi_rs6`        | Audi RS6           | AWD   | C8 RS6 Avant from a CC BY model (own cockpit, lamps, rim), flat grey paint            |
+| `rimac_nevera`    | Rimac Nevera       | AWD   | electric hypercar, 1,914 hp, from a CC BY model (own cockpit, lamps, rim), test car   |
 | `porsche_911_930` | Porsche 911 (930)  | RWD   | 1975 911 Turbo from a CC BY model (own lamps, rim), cabin from a second one, cut gaps |
 | `subie_wrx_sti`   | Subaru WRX STI     | AWD   | 2019 STI saloon from a CC BY model (own cockpit, lamps, rim), flat blue paint         |
 | `pezetka`         | Fiat 126p          | RWD   | 1970s rear-engined city car from a CC BY model (own cockpit, lamps, rim), blue-grey   |
@@ -994,6 +995,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
 - **Liveries:** `model.paints` lists liveries (`design`) and plain colours (that model's factory colours; the maker's classic ones on
   a race car, whose `gltf.liveryParts` follow them). A livery is one number everywhere (settings, `?livery=`, replays): the index in
   that list (add at the end only) or `0x1000000 + rgb`, the player's **Custom colour**. Shared by sister cars (`cars/shared/designs/`): `flag`, `blocks` (needs a `girth.json`), `tricolour`, `swoosh`, `twin`. `team` = the car's shapes in a parked team's colours.
+  A plain colour can also set `finish` (`cars/shared/paint-finish.ts`; `pearl` turns to `flip` where the body curves away), `rim`, `caliper` and `lower` (two-tone, a car whose painter draws the line: Rimac).
 - Every car has a body without its GLB: hand-built `model.custom` (Zastava) or `model.profile` (`cars/<car>/profile.ts`,
   baked by `scripts/car-model/side-profile.mjs`): the boxy side outline extruded to the body width with its glass and lamps
   tagged (`cars/shared/profile-body.ts`), shown only if the GLB fails to load. It wears the car's livery, box-projected
@@ -1047,6 +1049,7 @@ All synthesised (Web Audio, no samples), tuned per car by `CarDef.sound` (`CarSo
 - **Engine** (`EngineDsp`, an AudioWorklet): one exhaust pulse per firing, with jitter, at the crank angles of the firing
   order (`firing()`), through header and turbine per bank, merge (`pipes.layout`), tail pipe and silencer. Rasp = steep pulse fronts, not noise; the deep note needs unequal bank runs on a V8 (`tipLag`), long pulses on a four. Off the throttle the pulses turn two-way (`overrun()`). Second output: intake and
   valve train. `engineDspConfig()` maps the car to it.
+- **Electric drive** (`sound.motor`, `motor-sound.ts`): a few tones at fixed cycles per motor turn (magnets, gear stages) instead of the engine, shaped by the body's resonances (`BODY`). Loudness = how hard the motors work (`motorLoad()`), faint while recovering. Wind and tyre roll are turned down for it (`EV_WIND`, `EV_ROLL`): no engine covers them.
 - **Levels**: `engineNorm()` measures each car once: a common level at full load, idle under it.
 - **Worklet module**: a Blob URL of `EngineDsp.toString()`, so no imports, helpers or class fields. Without AudioWorklet a PeriodicWave plays (`engineWave`). A replay export waits for `CarAudio.ready`.
 - **Positional sources**: exhaust tips, engine bay and each side's tyres, placed by `frame.view` (pan, distance, Doppler). `LISTENER` shades the mix per camera mode.
