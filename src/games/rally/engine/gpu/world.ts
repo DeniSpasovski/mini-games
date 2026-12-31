@@ -298,8 +298,8 @@ const deckGap = (n: F, far: F) =>
     .sub(smoothstep(ws.sunGaps.y.sub(0.06), ws.sunGaps.y.add(0.04), n))
     .mul(smoothstep(ws.sunGaps.z, ws.sunGaps.z.add(GAP_FADE), far));
 
-/** Sun visibility under the clouds, 1 = clear; over 1 where a gap in a deck lets the full sun through. */
-export const cloudShadow = Fn(([wp]: [V3]) => {
+/** Sun visibility under the clouds, 1 = clear; over 1 where a gap in a deck lets the full sun through (`far`: `deckGap`). */
+const clouds = (wp: V3, far: F) => {
   const p = wp.xz
     .add(ws.sunDir.xz.div(max(ws.sunDir.y, 0.2)).mul(ws.cloud.w))
     .sub(ws.wind.xy.mul(ws.time));
@@ -311,9 +311,18 @@ export const cloudShadow = Fn(([wp]: [V3]) => {
   const sun = float(1).sub(
     ws.cloud.x.mul(smoothstep(t.sub(0.05), t.add(0.07), n)),
   );
-  const gap = deckGap(n, length(wp.xz.sub(cameraPosition.xz)));
+  const gap = deckGap(n, far);
   return mix(sun, ws.sunGaps.x, gap.mul(step(1e-4, ws.sunGaps.x)));
-});
+};
+export const cloudShadow = Fn(([wp]: [V3]) =>
+  clouds(wp, length(wp.xz.sub(cameraPosition.xz)) as unknown as F),
+);
+/** The same near the camera, for a compute pass (it has no camera). */
+export const cloudShadowNear = Fn(([wp]: [V3]) =>
+  clouds(wp, float(0) as unknown as F),
+);
+/** The most `cloudShadow` can be. */
+export const sunMost = (): F => max(ws.sunGaps.x, 1) as unknown as F;
 
 /** The sky dome's side of the gaps (`SKY_GAP` in engine/world-shading.ts). `pixel` = the angle of a pixel (the sky is far). */
 export const skyGap = (dir: V3, pixel: F): F => {

@@ -42,6 +42,7 @@ import {
   canopyDark,
   canopyDarkByVertex,
   cloudShadow,
+  cloudShadowNear,
   farSun,
   floorCover,
   floorCoverByVertex,
@@ -164,7 +165,7 @@ export function standLight(wp: V3, n: V3): StandLight {
     smoothstep(0.05, 0.7, floorCoverByVertex(xz) as unknown as F),
   );
   return {
-    sun: cloudShadow(wp)
+    sun: cloudShadowNear(wp)
       .mul(hills.x)
       .mul(roof(1))
       .mul(float(1).sub(trunk.mul(0.6))) as F,
