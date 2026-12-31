@@ -19,6 +19,8 @@ parkway from East New York to the Queens Blvd tunnel at Kew Gardens. A second st
 How it is built (details: rally `DETAILS.md` "Road engine v2"): `network.json` is the road graph imported from
 OpenStreetMap, `network-patches.json` holds hand edits by stable OSM id, the `nyc` template pack gives every road class its
 cross-section, and the engine solves heights, junctions, structures and walls at load.
+The houses, terrace walls, stairs and fences along the service road at the start are hand-modelled after the street
+(`landmarks/start-houses/`), in place of the engine's cut wall there.
 
 ```bash
 npm run dev     # /games/rally/?map=jackie&spawn=1000&mute=1

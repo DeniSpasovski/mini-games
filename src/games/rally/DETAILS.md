@@ -647,7 +647,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   `world/scatter.ts`), so no limb hangs over the road.
 - **Landmarks:** hand-modelled lots on graded pads that replace the placeholders, hooks `surfaceAt` / `keepsClear` / `groundOverride` (`world/landmarks.ts`,
   `pads.ts`; Ajvatovci `start-row`, `hilltop`, `station`; Vodno's car parks, gate, start-street flats and wall, and the brick hotel behind the side street at
-  the first crossroad: `maps/vodno/landmarks/`, `start-blocks.ts`, `start-wall.ts`, `hotel.ts`). A `PathDef.bare` street gets no kerbs / sidewalks / lamps
+  the first crossroad: `maps/vodno/landmarks/`, `start-blocks.ts`, `start-wall.ts`, `hotel.ts`; Jackie's service-road houses at the start, `maps/jackie/landmarks/start-houses/`). A `PathDef.bare` street gets no kerbs / sidewalks / lamps
   inside `cityStreets` reach.
 - **City maps** (Jackie v1, retired; the code is kept for the next city map): one-way carriageways, bridges and decks, portals, junction plazas, parkway lanes, continuous
   barriers, retaining walls, gores, overhead signs, kerbs / crosswalks / lamps, parked vehicles (`world/bridge-mesh.ts`,
@@ -867,7 +867,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   `solidLaneRadius` (`solidLaneRuns`; a lone short bend keeps its dashes, `SOLID_MIN`; the other carriageway follows the stage road's curves), wall / fence style per stage stretch
   (`network.wallStyles`: concrete / stone wall, railing / chain-link / none on its rim, outer barrier jersey / guard rail /
   none; where the wall is the edge, `cutBarrier` none, a concrete apron runs from the pavement to its face, `wallAprons`),
-  graded grass banks in place of cut walls by edge stretch (`network.banks`), ground fences that run on behind an exit
+  graded grass banks in place of cut walls by edge stretch (`network.banks`), no cut wall drawn where a landmark builds the front itself (`network.ownWalls`; collision and terrain stay, the landmark's `meshSink` hides the step), ground fences that run on behind an exit
   ramp's foot (`roadFences` `ramps`), a street deck's facing by OSM way id (`network.deckStyles`: `steel` = painted plate girders, `paintedSteel`,
   girders under a higher slab, masonry abutments; with `paint` / `parapet: 'concrete'` / `piers: 'bents'` a modern viaduct:
   its own paint, concrete parapets, cross frames, round columns under cap beams), stone arches under street decks

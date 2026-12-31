@@ -72,10 +72,10 @@ const kept = () => {
   return JSON.parse(out.split('\n').find((l) => l.startsWith('{"map"')));
 };
 
-/** Where a maps street view address looks from: `@lat,lon,3a,75y,250h,90t`. */
+/** Where a maps street view address looks from: `@lat,lon,3a,75y,250h,90t` (the `a` number is the altitude: any). */
 function fromLink(link) {
-  const at = link.match(/@(-?[\d.]+),(-?[\d.]+),3a((?:,-?[\d.]+[a-z])*)/);
-  if (!at) fail('not a street view address (@lat,lon,3a,..y,..h,..t)');
+  const at = link.match(/@(-?[\d.]+),(-?[\d.]+),[\d.]+a((?:,-?[\d.]+[a-z])*)/);
+  if (!at) fail('not a street view address (@lat,lon,..a,..y,..h,..t)');
   const part = (letter) => {
     const m = at[3].match(new RegExp(`,(-?[\\d.]+)${letter}(?![a-z])`));
     return m ? Number(m[1]) : undefined;
