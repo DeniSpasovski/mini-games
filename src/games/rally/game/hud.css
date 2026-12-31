@@ -798,17 +798,66 @@ body {
   font-size: 22px;
 }
 
-/* Touch layout: the dash moves to the bottom centre (between the thumbs),
-   keyboard hints are hidden. */
+/* Touch layout: keyboard hints are hidden, and the dash is a small plate top right under the reset / pause buttons: the
+   bottom belongs to the thumbs, the middle to the car and the road. */
 html.touch .hud-hints {
   display: none;
 }
 html.touch .hud-dash {
-  right: auto;
-  left: 50%;
-  transform: translateX(-50%) scale(0.8);
-  transform-origin: bottom center;
-  bottom: max(8px, env(safe-area-inset-bottom));
+  top: calc(max(12px, env(safe-area-inset-top)) + 54px);
+  right: max(14px, env(safe-area-inset-right));
+  bottom: auto;
+  gap: 10px;
+  padding: 6px 14px 7px 13px;
+}
+html.touch .hud-dash-main {
+  width: 132px;
+}
+html.touch .hud-rpm {
+  height: 7px;
+  gap: 1px;
+}
+html.touch .hud-row {
+  margin-top: 3px;
+}
+html.touch .hud-gear {
+  min-width: 26px;
+  font-size: 38px;
+}
+html.touch .hud-speed {
+  font-size: 34px;
+}
+html.touch .hud-speed small {
+  margin-left: 4px;
+  font-size: 12px;
+}
+html.touch .hud-flags {
+  gap: 3px;
+  margin-top: 2px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+html.touch .hud-flags span {
+  padding: 0 4px;
+}
+/* The split chips stay under the clock: a row of them would reach the dash. */
+html.touch .hud-splits span {
+  padding: 2px 7px;
+  font-size: 13px;
+}
+html.touch .hud-splits span b {
+  margin-left: 4px;
+}
+@media (max-width: 900px) {
+  html.touch .hud-splits {
+    max-width: 216px;
+    margin-inline: auto;
+  }
+}
+@media (max-height: 559px) {
+  html.touch .hud-tyres .t {
+    display: none;
+  }
 }
 html.touch,
 html.touch body {
