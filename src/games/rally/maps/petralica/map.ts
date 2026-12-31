@@ -42,7 +42,7 @@ import { forestFloor } from '../shared/forest-floor';
 /**
  * "Petralica" - real-world mountain stage in Rankovce municipality, north-east North Macedonia: Ginovci village
  * -> across the E-871 -> straight valley road up to Petralica -> narrow switchback track
- * through oak woods and pasture up to the finish. ~9.6 km, 478 m -> 1040 m above sea level.
+ * through oak woods and pasture. ~9.6 km of road, 478 m -> 1040 m above sea level; the stage ends at 8.4 km.
  *
  * Terrain, land cover, roads, houses and the route are baked from open data by
  * `python scripts/realmap/bake.py scripts/realmap/petralica.json` into ./data.json
@@ -198,7 +198,12 @@ export const petralicaMap: MapDef = {
   buildings,
   // Fenced hazelnut farm + yard, tall trees along the road through the hedge (properties/); the village street, shop and
   // old main road at the start (ginovci/); the roadside from there to past the motorway bridge (valley/).
-  landmarks: ['petralica-properties', 'petralica-ginovci', 'petralica-valley'],
+  landmarks: [
+    'petralica-properties',
+    'petralica-ginovci',
+    'petralica-valley',
+    'petralica-brook-crossing',
+  ],
   // Far land around the map (terrain + land cover) as a backdrop: scripts/realmap/horizon.py.
   horizon: horizon as HorizonDef,
   terrain: {
@@ -213,6 +218,8 @@ export const petralicaMap: MapDef = {
     edgeRise: 0,
     pads: [...ginovciPads(), ...valleyPads()],
     flatAreas: [],
+    // The brook beside the hill track runs over washed stones.
+    streamBeds: ['brook'],
     lawns: villageLawns.map((l) => ({ ...l, holes: STRIPS })),
     tilled: beds.soil,
   },

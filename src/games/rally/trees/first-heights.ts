@@ -1,0 +1,36 @@
+/**
+ * Height (m) of each species' first variant, which its trees are sized by before any of them is grown
+ * (world/scatter.ts `typeHeight`): growing one takes some 30 ms. `tests/rally/trees.test.ts` holds them to the generator.
+ */
+export const FIRST_HEIGHTS: Record<string, number> = {
+  Pine: 13.954204938411713,
+  'Plantation pine': 12.370404796600342,
+  'Black pine': 10.542848939895629,
+  'Tall black pine': 20.822615129947664,
+  Juniper: 2.9954509073495865,
+  Oak: 11.67396040916443,
+  Beech: 12.747490618228912,
+  Hornbeam: 9.868751378059388,
+  Walnut: 11.68021565914154,
+  'Fruit tree': 6.018383758068085,
+  Plane: 16.150556931495668,
+  Birch: 12.36821031332016,
+  Sapling: 7.098297533988953,
+  Poplar: 17.96058389663696,
+  Willow: 8.648038339614867,
+  Bush: 2.7835332024097443,
+  Scrub: 1.7129955887794495,
+  Hazel: 3.9088689148426052,
+  Thicket: 3.678701412677765,
+  Broom: 1.8895707082748414,
+  Cypress: 11.781430116891862,
+  'Hedge cypress': 8.262670264244079,
+  Locust: 11.732842500209808,
+  Bramble: 1.708639086484909,
+  'Bare oak': 8.749584197998047,
+  'Bare locust': 10.301373481750488,
+  'Dead pine': 7.857396602630615,
+  Hemlock: 15.70374932050705,
+  'White pine': 23.38908758163452,
+  Spruce: 24.006075938940047,
+};

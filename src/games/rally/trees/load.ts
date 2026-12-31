@@ -438,7 +438,7 @@ export class TreeLibrary {
     };
     let done = 0;
     // Cache reads (with their impostors' mip chains) / generation run in the workers, in parallel; baking (GPU)
-    // one after another once all are in.
+    // once all are in, each drawn while the one before is read back.
     const results = await Promise.all(
       jobs.map(async ({ def, i }) => {
         const key = cacheKey(def, variantSeed(def, i));
@@ -467,9 +467,25 @@ export class TreeLibrary {
       Math.floor(Math.min(layers, maxLayers(renderer)) / IMPOSTOR_LAYERS),
     );
     const all: LoadedVariant[] = [];
-    for (const { def, i, key, g, picture } of results) {
+    // (the next one's picture is drawn while this one's is read back)
+    const built: ReturnType<TreeLibrary['build']>[] = [];
+    const build = (k: number) => {
+      const r = results[k];
+      if (r)
+        built[k] ??= lib.build(
+          r.def,
+          r.g.info,
+          r.g.meshes,
+          r.picture,
+          renderer,
+        );
+      return built[k];
+    };
+    for (const [k, { def, i, key, g, picture }] of results.entries()) {
       const b0 = performance.now();
-      const v = lib.build(def, g.info, g.meshes, picture, renderer);
+      const now = build(k);
+      if (!picture) void build(k + 1);
+      const v = await now;
       const { pixels } = v.picture;
       const own = shared[all.length] === all.length;
       if (!picture) st.bakeMs += performance.now() - b0;
@@ -512,8 +528,9 @@ export class TreeLibrary {
       v.slot = all[shared[k]].slot;
       v.id = id++;
     });
-    endBake();
     TreeLibrary.loading--;
+    // (another load may be reading a picture back)
+    if (!TreeLibrary.loading) endBake();
     await Promise.all(baked);
     if (!TreeLibrary.loading) endTreeWorkers();
     if (allPixels.length) {
@@ -554,13 +571,13 @@ export class TreeLibrary {
     return lib;
   }
 
-  private build(
+  private async build(
     def: SpeciesDef,
     info: TreeVariantInfo,
     meshes: VariantMeshes,
     cached: Picture | undefined,
     renderer: WebGLRenderer,
-  ): { loaded: LoadedVariant; picture: Picture } {
+  ): Promise<{ loaded: LoadedVariant; picture: Picture }> {
     registerVariant(info);
     const levels = meshes.levels.map(geometry);
     const sprites = spriteGeometry(meshes.sprites);
@@ -571,7 +588,7 @@ export class TreeLibrary {
     const picture =
       cached ??
       pictureOf(
-        bakeImpostor(
+        await bakeImpostor(
           renderer,
           [
             {

@@ -2,6 +2,7 @@ import { WorkerPool } from '../../../shared/worker-pool';
 import type { Season } from '../season';
 import type { PackedObjects } from './gen-cache';
 import type { HeightArrays } from './heightfield';
+import type { Landmarks } from './landmark-parts';
 import type { PlantBox } from './plant-samples';
 import type { SkyTileJob } from './sky-bake';
 import type {
@@ -39,6 +40,8 @@ export type TerrainJob = { id: number; scope: TerrainScope } & (
   | { kind: 'placed'; cells: (readonly [cx: number, cz: number])[] }
   /** The roads the stage loads with (v2/mesh.ts `netGeometry`). */
   | { kind: 'network' }
+  /** The landmarks a worker can build (world/landmark-parts.ts). */
+  | { kind: 'landmarks' }
   | {
       kind: 'tile';
       x: number;
@@ -74,6 +77,7 @@ export interface TerrainAnswer {
   /** A road chunk's meshes. */
   roads?: ChunkMesh[];
   network?: NetGeometry<PackedGeometry>;
+  landmarks?: Landmarks;
   /** Each asked chunk's objects (null: they cannot be packed). */
   placed?: (PackedObjects | null)[];
 }
@@ -193,6 +197,16 @@ export class TerrainJobs {
     return new Promise((go) => {
       const sent = this.send({ kind: 'network' }, (r) =>
         go(r?.network ?? null),
+      );
+      if (!sent) go(null);
+    });
+  }
+
+  /** What stands by the road and a worker can build, likewise; null = the page builds it. */
+  landmarks(): Promise<Landmarks | null> {
+    return new Promise((go) => {
+      const sent = this.send({ kind: 'landmarks' }, (r) =>
+        go(r?.landmarks ?? null),
       );
       if (!sent) go(null);
     });

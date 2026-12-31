@@ -13,10 +13,12 @@ import {
 } from 'three';
 import { gpuMaterial } from '../engine/gpu/switch';
 import { getTexture } from '../engine/textures';
-import { addWorldUniforms } from '../engine/world-shading';
+import { Noise2D } from '../../../shared/noise';
+import { addWorldUniforms, worldUniforms } from '../engine/world-shading';
 import { mapSeason } from '../maps/shared/climate';
 import type { Season } from '../season';
 import type { PathNetwork } from './real-data';
+import { BROOK } from './terrain-gen';
 import type { World } from './world';
 
 /**
@@ -46,6 +48,15 @@ const LAKE_DEPTH = 3;
 /** Water deeper than this (m) shows its full deep colour; shallower it clears to the bed. */
 const CLEAR = 0.9;
 
+/**
+ * A brook's trickle: row spacing (m) by the stage road and further off, its drawn half width x the measured one from narrow
+ * to wide, and the depth its colour is drawn for (more than it has: at 3 cm the water would not show); vertices across (a
+ * sharp edge).
+ */
+const TRICKLE = { step: 0.2, far: 2, width: [0.65, 1.2], tint: 0.42 };
+const TRICKLE_ACROSS = [-1, -0.88, -0.6, 0, 0.6, 0.88, 1];
+const bends = new Noise2D(0x62);
+
 const materials = new Map<string, MeshStandardMaterial>();
 /**
  * Colour (linear) of murky channel water by season: brown silt in spring, algae- and duckweed-green in the warm
@@ -64,19 +75,22 @@ export const culvertFlow = { value: 0 };
 /**
  * Shared water material; reflects the sky (scene environment). Per vertex `depth` (m, water level minus the bed) runs
  * it from clear over the shallows (a soft edge where it meets the bank) to a deep green-brown; `flow` = the ripples run
- * along the UV's v (channels, downstream) instead of drifting (lakes).
+ * along the UV's v (channels, downstream) instead of drifting (lakes); `onRoad` = over the stage road's polygon offset.
  */
 export function getWaterMaterial(
   flow = false,
   culvert = false,
   murky = false,
+  onRoad = false,
 ): MeshStandardMaterial {
   const key = culvert
     ? 'culvert'
     : flow
       ? murky
         ? 'flow-murky'
-        : 'flow'
+        : onRoad
+          ? 'flow-road'
+          : 'flow'
       : 'still';
   let material = materials.get(key);
   if (!material) {
@@ -90,6 +104,9 @@ export function getWaterMaterial(
       normalMap,
       envMapIntensity: culvert ? 0.12 : murky ? 0.12 : flow ? 0.2 : 0.4,
       transparent: true,
+      polygonOffset: onRoad,
+      polygonOffsetFactor: onRoad ? -4 : 0,
+      polygonOffsetUnits: onRoad ? -8 : 0,
     });
     const ns = culvert ? 0.45 : murky ? 0.1 : 0.18;
     material.normalScale.set(ns, ns);
@@ -342,6 +359,52 @@ export function* waterMeshJob(
         tile.idx.push(q, q + R, q + 1, q + 1, q + R, q + R + 1);
       }
   };
+  const brooks: Tile = { pos: [], uv: [], depth: [], idx: [] };
+  /** A brook: narrow, winding a little in its bed, lying on the ground it runs over (the stage road too). */
+  const trickle = (ci: number) => {
+    const L = net!.lengths[ci];
+    const by = gen.channelCrossings(ci);
+    const rows: number[] = [];
+    for (let a = 0; a < L;) {
+      rows.push(a);
+      a += by.some((c) => a > c.from - 25 && a < c.to + 25)
+        ? TRICKLE.step
+        : TRICKLE.far;
+    }
+    rows.push(L);
+    const down =
+      gen.channelWaterLevel(ci, L) <= gen.channelWaterLevel(ci, 0) ? 1 : -1;
+    const v0 = brooks.pos.length / 3;
+    const R = TRICKLE_ACROSS.length;
+    rows.forEach((a, i) => {
+      net!.pointAt(ci, Math.max(0, a - 1), pt);
+      net!.pointAt(ci, Math.min(L, a + 1), pt2);
+      const l = Math.hypot(pt2.x - pt.x, pt2.z - pt.z) || 1;
+      const [tx, tz] = [(pt2.x - pt.x) / l, (pt2.z - pt.z) / l];
+      net!.pointAt(ci, a, pt);
+      const y = gen.channelWaterLevel(ci, a);
+      const wide = 0.5 + 0.7 * bends.noise2(a * 0.45, ci);
+      const half =
+        BROOK.half *
+        (TRICKLE.width[0] +
+          (TRICKLE.width[1] - TRICKLE.width[0]) *
+            Math.min(1, Math.max(0, wide)));
+      const mid = 0.12 * bends.noise2(a * 0.35, ci + 40);
+      TRICKLE_ACROSS.forEach((e, j) => {
+        const o = mid + e * half;
+        const [x, z] = [pt.x + tz * o, pt.z - tx * o];
+        // (over the road, which slopes along the water's edge: never under it)
+        const lie = Math.max(y, world.analytic.height(x, z) + BROOK.depth);
+        brooks.pos.push(x, y + Math.min(0.06, lie - y), z);
+        brooks.uv.push(o / RIPPLE, (a * down) / RIPPLE);
+        brooks.depth.push(TRICKLE.tint * Math.max(0, 1 - e ** 8));
+        if (i && j) {
+          const k = v0 + i * R + j;
+          brooks.idx.push(k - R - 1, k - 1, k - R, k - R, k - 1, k);
+        }
+      });
+    });
+  };
   net?.paths.forEach((_, ci) => {
     const L = net.lengths[ci];
     const n = Math.max(2, Math.ceil(L / STEP) + 1);
@@ -349,6 +412,7 @@ export function* waterMeshJob(
     const hw = gen.channelWaterHalfWidth(ci) * OVERLAP;
     // (a dry ditch: no water)
     if (hw <= 0) return;
+    if (net.paths[ci].kind === 'brook') return trickle(ci);
     // Ripples run downstream: v grows the way the water level falls.
     const down =
       gen.channelWaterLevel(ci, L) <= gen.channelWaterLevel(ci, 0) ? 1 : -1;
@@ -417,11 +481,14 @@ export function* waterMeshJob(
   yield;
   const group = new Group();
   group.name = 'water';
+  if (brooks.idx.length) tiles.set('brook,1', brooks);
   for (const [key, t] of tiles) {
+    const brook = t === brooks;
     const mat = getWaterMaterial(
       key.endsWith(',1'),
       false,
-      key.endsWith(',1') && murky,
+      key.endsWith(',1') && murky && !brook,
+      brook,
     );
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(t.pos), 3));
@@ -438,7 +505,13 @@ export function* waterMeshJob(
     const mesh = new Mesh(g, mat);
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
-    mesh.onBeforeRender = (_r, scene) => animateWater(scene, mat);
+    mesh.onBeforeRender = (_r, scene) => {
+      // (a brook runs a little deeper in the rain: `BROOK.rain`, as the car feels it)
+      if (brook)
+        mesh.matrixWorld.elements[13] =
+          BROOK.rain * worldUniforms.wsWet.value.x;
+      animateWater(scene, mat);
+    };
     group.add(mesh);
     yield;
   }

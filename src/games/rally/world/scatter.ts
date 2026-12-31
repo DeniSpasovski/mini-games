@@ -25,6 +25,7 @@ import {
   shaderGrass,
 } from './shader-grass';
 import { mix32 } from '../trees/math';
+import { FIRST_HEIGHTS } from '../trees/first-heights';
 import { variantFoliage, variantInfo } from '../trees/variants';
 import {
   packObjects,
@@ -206,7 +207,8 @@ function typeHeight(asset: string): number {
   let h = typeHeights.get(asset);
   if (h === undefined) {
     const def = speciesOfType(asset);
-    h = (variantInfo(def.name, 0).height * (def.scale[0] + def.scale[1])) / 2;
+    const first = FIRST_HEIGHTS[def.name] ?? variantInfo(def.name, 0).height;
+    h = (first * (def.scale[0] + def.scale[1])) / 2;
     typeHeights.set(asset, h);
   }
   return h;
