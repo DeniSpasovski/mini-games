@@ -10,7 +10,7 @@ import { meshFence } from '../start-row/build/props';
 import { buildFarm } from './build';
 import { FARMS, roofOf, roofRise } from './models';
 import { barnTrees, buildBarnYard } from './roadside-yard';
-import { BARN_PAD, inPool } from '../village';
+import { BARN_GATE, BARN_PAD, inPool } from '../village';
 
 /**
  * The village farms and houses the footprint data missed (../village.ts `ADD`): each its own model (models.ts,
@@ -55,6 +55,8 @@ function rimOf(b: BuildingDef): [number, number][] {
  */
 const LEVEL: { at: [number, number]; road: boolean }[] = FARMS.map(
   ({ b, m }) => {
+    // (the roadside barn: level with the road where its drive leaves it, not with the hillside under its middle)
+    if (m.kind === 'openbarn') return { at: BARN_GATE[1], road: true };
     const yard = m.yard ? FARMS.filter((f) => f.m.yard === m.yard) : [{ b, m }];
     const st = yard.find((f) => f.m.street);
     if (st) return { at: [st.b.x, st.b.z], road: true };

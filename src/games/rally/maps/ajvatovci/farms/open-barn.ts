@@ -14,7 +14,10 @@ import { roofOf, type FarmModel } from './models';
 const PLINTH = '#a39e95';
 const TEAL = '#7fc4bd';
 const STEEL = '#41464b';
-const INSIDE = '#aaa79f';
+/** Inside the open shed: painted darker than the outside, so the bays read as open from the road. */
+const INSIDE = '#4a4844';
+const INSIDE_SIDE = '#5c5953';
+const DIRT = '#524a3f';
 const WALL = 0.22;
 
 /** Along the south wall from the west end (m): where the solid bit ends, the posts, where the east block starts. */
@@ -54,13 +57,29 @@ export function buildOpenBarn(
   walls([-W, 0.03, D - WALL], [at(BARN_BAYS.solid), h, D]);
   walls([xBlock, 0.03, D - WALL], [W, h + 0.3, D]);
   walls([xBlock, 0.03, -D], [xBlock + WALL, h + 0.3, D]);
-  // A lower band of the back wall inside, stained by the stock.
-  l.box(
-    'render',
+  // The shed's inside: the back wall, the two ends, the back of the solid bit and the earth floor, all dim.
+  const liner = (a: V3, c: V3, color: string) => l.box('paint', a, c, color);
+  liner(
     [-W + WALL, 0.03, -D + WALL],
-    [xBlock, 1.3, -D + WALL + 0.02],
+    [xBlock, h - 0.05, -D + WALL + 0.02],
     INSIDE,
   );
+  liner(
+    [-W + WALL, 0.03, -D + WALL],
+    [-W + WALL + 0.02, h - 0.05, D - WALL],
+    INSIDE_SIDE,
+  );
+  liner(
+    [xBlock - 0.02, 0.03, -D + WALL],
+    [xBlock, h - 0.05, D - 0.01],
+    INSIDE_SIDE,
+  );
+  liner(
+    [-W + WALL, 0.03, D - WALL - 0.02],
+    [at(BARN_BAYS.solid), h - 0.2, D - WALL],
+    INSIDE_SIDE,
+  );
+  liner([-W + WALL, 0.03, -D + WALL], [xBlock, 0.05, D - 0.02], DIRT);
 
   // The block's door and window on the yard side, a small window at the back.
   const front = { axis: 'z' as const, sign: 1 };

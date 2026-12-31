@@ -108,10 +108,10 @@ export const BARN_GATE: [[number, number], [number, number]] = [
   [-534.9, -131.6],
   [-537.7, -126.2],
 ];
-/** The barn's level plot: its footprint and the ground the gate swings over. */
+/** The barn's level plot: its footprint, the yard in front of the open bays and the ground the gate swings over. */
 export const BARN_PAD = [
-  -536.5, -143, -494, -139.5, -493.5, -126.8, -533, -129.8, -537, -123.8, -540,
-  -125.5,
+  -536.5, -143, -494, -139.5, -490, -112, -524, -109, -533, -122, -537, -123.8,
+  -540, -125.5,
 ];
 /** Its gravel yard and drive (flat [x0, z0, ...]). */
 export const BARN_YARD = [
