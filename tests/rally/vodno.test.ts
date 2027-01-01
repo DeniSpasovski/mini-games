@@ -1018,7 +1018,7 @@ describe('vodno car park surroundings', () => {
       ].map((r) => r.map(S)),
     );
     // The galvanised rails: between the road and the Vidikovec lot from its grass island's start (two-tier) and the
-    // runs the references show (the one after the first crossroad is rusty, as the street pictures show it).
+    // runs the references show (the two by the first crossroad are part rusty, as the street pictures show them).
     expect(
       rails.filter((b) => !b.rusty).map((b) => [b.side, b.from, b.tiers ?? 1]),
     ).toEqual([

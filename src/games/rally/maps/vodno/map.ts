@@ -1852,16 +1852,10 @@ export const vodnoBase: MapDef = {
       rusty: false,
       tiers: 2,
     } satisfies BarrierRule,
-    {
-      kind: 'guardrail',
-      side: 'left',
-      offset: RAIL_OFFSET,
-      from: 500,
-      // (to the bend at the gate: a verge and a wall of bushes from there, WALLS)
-      to: 615,
-      skipJunctions: 4,
-      rusty: true,
-    } satisfies BarrierRule,
+    // Either side of the first crossroad's mouth: a short one up to it, a long one past it to the bend at the gate (a
+    // verge and a wall of bushes from there, WALLS). Both grey with some rust (the street pictures).
+    rail('left', 397, 440, { rusty: 'light' }),
+    rail('left', 500, 615, { rusty: 'light' }),
     ...VIDEO_RAILS,
     ...KERBS,
     ...GUTTERS,

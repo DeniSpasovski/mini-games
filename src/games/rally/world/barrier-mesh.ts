@@ -770,6 +770,15 @@ export function* barrierMeshJob(
   // (linear vertex colours: old zinc gone a dull tan-brown with rust, not orange - the drive videos; the posts darker)
   const rustSteel: [number, number, number] = [0.3, 0.17, 0.09];
   const rustPost: [number, number, number] = [0.19, 0.11, 0.06];
+  // (between the two: dulled zinc gone brown)
+  const wornSteel: [number, number, number] = [0.38, 0.28, 0.2];
+  const wornPost: [number, number, number] = [0.25, 0.18, 0.12];
+  const railTone = (rusty: BarrierRule['rusty']) =>
+    rusty === 'light'
+      ? { beam: wornSteel, post: wornPost }
+      : rusty
+        ? { beam: rustSteel, post: rustPost }
+        : { beam: steel, post: postCol };
   const tiles = new Map<string, { acc: Acc; mat: MeshStandardMaterial }>();
   const tileAcc = (
     kind: string,
@@ -869,8 +878,7 @@ export function* barrierMeshJob(
               -(b[1] - a[1]) / len,
               (b[0] - a[0]) / len,
             ];
-            const col = run.rule.rusty ? rustSteel : steel;
-            strip(acc, along, a, b, n, col, uvOf);
+            strip(acc, along, a, b, n, railTone(run.rule.rusty).beam, uvOf);
           }
         };
         beam(rows, 0);
@@ -889,15 +897,7 @@ export function* barrierMeshJob(
           d += POST_GAP
         ) {
           const r = rowsOf(ctx, world.analytic, run, d, d + 0.01)[0];
-          post(
-            acc,
-            r,
-            0.14,
-            0.09,
-            0.78,
-            0.08,
-            run.rule.rusty ? rustPost : postCol,
-          );
+          post(acc, r, 0.14, 0.09, 0.78, 0.08, railTone(run.rule.rusty).post);
         }
       }
     }
