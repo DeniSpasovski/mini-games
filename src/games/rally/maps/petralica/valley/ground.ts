@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { Noise2D, smoothstep } from '../../../../../shared/noise';
+import type { World } from '../../../world/world';
 import type { Frame } from '../../ajvatovci/start-row/build/kit';
 import { tileOf } from '../../ajvatovci/start-row/build/materials';
 import { nearPolygon, offLine, type P } from '../ginovci/layout';
@@ -35,8 +36,40 @@ const fine = new Noise2D(0x72);
 /** What shows at a point: linear colour over the scan, and how much of it. */
 type Paint = (x: number, z: number, u: number, v: number) => [Color, number];
 
+/**
+ * The land with what is drawn of it: the terrain's 1 m grid runs straight over the hollows between its points (a ditch beside
+ * the road), and would stand through a thin layer laid on the land itself.
+ */
+export function overDrawn(world: World): Lift {
+  const points = new Map<string, number>();
+  const at = (i: number, k: number): number => {
+    const key = `${i},${k}`;
+    let h = points.get(key);
+    if (h === undefined) points.set(key, (h = world.gen.meshHeight(i, k)));
+    return h;
+  };
+  return (x, z) => {
+    const [i, k] = [Math.floor(x), Math.floor(z)];
+    const [u, v] = [x - i, z - k];
+    const [a, b, c, d] = [
+      at(i, k),
+      at(i + 1, k),
+      at(i, k + 1),
+      at(i + 1, k + 1),
+    ];
+    // (either way the square may be cut in two)
+    const one =
+      u > v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v;
+    const two =
+      u + v < 1
+        ? a + (b - a) * u + (c - a) * v
+        : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+    return Math.max(world.analytic.height(x, z), one, two);
+  };
+}
+
 /** A grid `u0..u1` by `vs` of points, draped on the land. */
-function layer(
+export function layer(
   f: Frame,
   at: (u: number, v: number) => P,
   [u0, u1, step]: [number, number, number],
@@ -95,18 +128,18 @@ function layer(
   f.add('gritTint', g);
 }
 
-const range = (a: number, b: number, step: number): number[] => {
+export const range = (a: number, b: number, step: number): number[] => {
   const n = Math.round((b - a) / step);
   return Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
 };
-const tone = (c: Color, x: number, z: number, k: number): Color =>
+export const tone = (c: Color, x: number, z: number, k: number): Color =>
   c
     .clone()
     .multiplyScalar(
       1 + k * big.noise2(x * 0.23, z * 0.23) + k * 0.6 * fine.noise2(x, z),
     );
 
-const STONE = new Color().setRGB(1.5, 1.36, 1.14);
+const STONE = new Color().setRGB(1.3, 1.18, 0.98);
 const PALE = new Color().setRGB(1.42, 1.26, 1.0);
 const EARTHY = new Color().setRGB(1.08, 0.92, 0.72);
 const SOIL = new Color().setRGB(0.4, 0.29, 0.21);
@@ -149,7 +182,7 @@ export function* looseGround(
         frame(...beside(s + 20, 0)),
         (u, v) => beside(u, side * v),
         [s, end, 1],
-        [HALF - 0.4, HALF - 0.1, HALF + 0.3, 3.6, 4.2, 4.7, 5.2, 5.8],
+        [HALF - 0.4, HALF - 0.15, HALF + 0.1, 3.2, 3.6, 4.2, 4.7, 5.2, 5.8],
         lift,
         (x, z, u, v) => {
           const deck = u > BRIDGE.from - 1 && u < BRIDGE.to + 1;
@@ -158,13 +191,20 @@ export function* looseGround(
             (1 - smoothstep(NEW_ROAD.to - 12, NEW_ROAD.to, u));
           const edge = 4.7 + 0.55 * big.noise2(x * 0.3, z * 0.3);
           return [
-            tone(STONE, x, z, 0.12),
-            // (kicked a little over the asphalt's edge)
+            // (earth trodden into it in patches)
+            tone(STONE, x, z, 0.1).lerp(
+              EARTHY,
+              0.55 * smoothstep(0, 0.7, big.noise2(x * 0.11, z * 0.11)),
+            ),
+            // (kicked a little over the asphalt's edge, whole from there on: the brown verge under it would show)
             deck
               ? 0
               : ends *
-                0.96 *
-                smoothstep(HALF - 0.35, HALF, v + 0.3 * fine.noise2(x, z)) *
+                smoothstep(
+                  HALF - 0.35,
+                  HALF + 0.05,
+                  v + 0.3 * Math.max(0, fine.noise2(x, z)),
+                ) *
                 (1 - smoothstep(edge - 0.5, edge + 0.4, v)),
           ];
         },

@@ -1,5 +1,6 @@
 import { Color, type Group } from 'three';
 import type { TerrainSampler } from '../../../world/heightfield';
+import { LOT_SET } from '../lot-set';
 import type { World } from '../../../world/world';
 import { mapSeason } from '../../shared/climate';
 import type { BuildingDef } from '../../shared/types';
@@ -16,7 +17,7 @@ import { BARN, CORNER_SHOP } from '../ginovci/outbuilding-plans';
 import { buildOutbuildings } from '../ginovci/outbuildings';
 import { softEdge, type Lift } from '../ginovci/runs';
 import { bridge, deckOf } from './bridge';
-import { looseGround } from './ground';
+import { looseGround, overDrawn } from './ground';
 import {
   beside,
   DRIVE_HOUSES,
@@ -108,7 +109,7 @@ export function* buildValley(world: World): Generator<void, Group> {
 
   bridge(frame(...beside(1119, 0)), deckOf(world));
   yield;
-  yield* looseGround(frame, lift);
+  yield* looseGround(frame, overDrawn(world));
 
   tiledGate(at(GATE.s, FENCE_T), GATE.w);
   {
@@ -197,7 +198,7 @@ export function* buildValley(world: World): Generator<void, Group> {
   STACKS.forEach(([s, t, turn], i) => slabs(at(s, t, -turn), i));
   yield;
 
-  const group = bucket.build('petralica valley', { own: true });
+  const group = bucket.build('petralica valley', LOT_SET);
   group.add(
     lotAsphalt(
       'petralica apron',

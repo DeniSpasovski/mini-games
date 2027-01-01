@@ -1,4 +1,4 @@
-import { BufferAttribute, Color, type BufferGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Rng } from '../../../shared/rng';
 
@@ -50,6 +50,68 @@ export function shade(
     c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
   }
   return geo;
+}
+
+type Numbers = Float32Array | Uint32Array | Uint16Array | Uint8Array;
+
+/**
+ * A copy of a non-indexed geometry that keeps each corner several triangles have in common once, with an index: the same
+ * triangles in the same order. Only corners equal in every value of every attribute are shared, so nothing moves.
+ */
+export function shareCorners(g: BufferGeometry): BufferGeometry {
+  const from = Object.entries(g.attributes).map(([name, a]) => {
+    const array = a.array as Numbers;
+    // (+ 0: a minus zero is a zero)
+    const bits =
+      array instanceof Float32Array
+        ? new Uint32Array(array.map((v) => v + 0).buffer)
+        : array;
+    return { name, array, bits, size: a.itemSize, normalized: a.normalized };
+  });
+  const count = g.getAttribute('position').count;
+  const index = new Uint32Array(count);
+  /** Which corner each kept one was. */
+  const kept = new Uint32Array(count);
+  let n = 0;
+  // A hash table with open addressing: a slot holds the number of a kept corner + 1.
+  let slots = 16;
+  while (slots < count * 2) slots *= 2;
+  const table = new Uint32Array(slots);
+  const same = (a: number, b: number): boolean => {
+    for (const { bits, size } of from)
+      for (let k = 0; k < size; k++)
+        if (bits[a * size + k] !== bits[b * size + k]) return false;
+    return true;
+  };
+  for (let i = 0; i < count; i++) {
+    let h = 0;
+    for (const { bits, size } of from)
+      for (let k = i * size; k < (i + 1) * size; k++) {
+        h = Math.imul(h ^ bits[k], 0x9e3779b1);
+        h ^= h >>> 15;
+      }
+    let at = h & (slots - 1);
+    while (table[at] && !same(kept[table[at] - 1], i))
+      at = (at + 1) & (slots - 1);
+    if (!table[at]) {
+      kept[n] = i;
+      table[at] = ++n;
+    }
+    index[i] = table[at] - 1;
+  }
+  const out = new BufferGeometry();
+  for (const { name, array, size, normalized } of from) {
+    const to = new (array.constructor as Float32ArrayConstructor)(n * size);
+    for (let i = 0; i < n; i++)
+      for (let k = 0; k < size; k++)
+        to[i * size + k] = array[kept[i] * size + k];
+    out.setAttribute(name, new BufferAttribute(to, size, normalized));
+  }
+  out.setIndex(
+    new BufferAttribute(n > 65535 ? index : new Uint16Array(index), 1),
+  );
+  out.boundingSphere = g.boundingSphere?.clone() ?? null;
+  return out;
 }
 
 export function merge(parts: BufferGeometry[]): BufferGeometry {

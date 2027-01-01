@@ -213,7 +213,7 @@ When a stretch of a real map needs more than placeholder boxes (the Ilinden stre
 make a landmark folder `maps/<id>/<name>/` (worked example `maps/ajvatovci/start-row/`, read its DETAILS.md first) with a pure
 layout (`layout.ts`, node-testable), a `Landmark` (`index.ts`: `replaces` = placeholder buildings to hide, `occupies` =
 keep scatter out, `colliders`, `instances` = rally assets as fixed scatter, `build` = geometry job), register it in
-`world/landmarks.ts` and list its id in `MapDef.landmarks`. Geometry: `build/kit.ts` (soups per tile + material with the paint
+`world/landmarks.ts` and list its id in `MapDef.landmarks`. Geometry: `build/kit.ts` (soups per tile + material, equal corners stored once, with the paint
 in vertex colours, metre UVs, `Frame` = site -> world + shear onto a lot's plane), `build/wall.ts` (walls with real
 window / door openings), materials in `build/materials.ts`, textures `engine/lot-textures.ts`. Level the ground with
 `terrain.pads` (polygon + frontage knots `x, z, ...` on the stage road; the pad is level across the street and follows

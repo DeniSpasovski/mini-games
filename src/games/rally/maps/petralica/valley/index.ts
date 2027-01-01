@@ -89,6 +89,18 @@ function underLoose(x: number, z: number): boolean {
   );
 }
 
+/** On the gravel beside the re-laid asphalt, where it lies whole. */
+function onGravel(x: number, z: number): boolean {
+  const o = stageOf(x, z);
+  return (
+    !!o &&
+    Math.abs(o.t) < 4.2 &&
+    o.s > NEW_ROAD.from + 8 &&
+    o.s < NEW_ROAD.to - 12 &&
+    (o.s < BRIDGE.from - 2 || o.s > BRIDGE.to + 2)
+  );
+}
+
 /** Along the street and off its middle line (m). */
 const sideOf = (x: number, z: number): [number, number] => {
   const o = stageOf(x, z);
@@ -160,7 +172,8 @@ export const valleyLandmark: Landmark = {
 
   surfaceAt: (x, z) => (nearPolygon(NEW_APRON, x, z, 0) ? 'tarmac' : undefined),
 
-  pavedBesideRoad: (x, z) => nearPolygon(NEW_APRON, x, z, 0),
+  // (and the gravel along the new asphalt, level with it: the road's side stood out of it as a brown line)
+  pavedBesideRoad: (x, z) => nearPolygon(NEW_APRON, x, z, 0) || onGravel(x, z),
 
   // (the roads' own worn verge would stand through the apron)
   meshSink: () => (x, z) =>
