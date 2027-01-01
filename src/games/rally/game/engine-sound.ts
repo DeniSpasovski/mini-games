@@ -58,8 +58,9 @@ const FIRING: Record<EngineLayout, Firing> = {
       [0.92, 5],
     ],
   },
-  // Firing order 1-3-2-4, 1/3 on one side; unequal-length headers smear the pulses = the boxer rumble
-  // (set on a recorded WRX: the third order of the cycle as strong as the firing).
+  // Firing order 1-3-2-4, 1/3 on one side: the other side's pipe crosses under the engine, so its two pulses come later =
+  // the boxer's beat. Kept mild: a recorded rally Impreza sounds like a clean four, a road WRX beats more, and more than
+  // this is heard as a V8.
   flat4: {
     angles: even(4),
     banks: [0, 0, 1, 1],
@@ -67,7 +68,7 @@ const FIRING: Record<EngineLayout, Firing> = {
       [1, 0],
       [0.85, 6],
     ],
-    headers: [30, 0, 10, 50],
+    headers: [0, 0, 18, 18],
   },
   // Flat-six (Porsche 911), firing order 1-6-2-4-3-5 with 1-3 on one bank: the banks alternate every 120°. Both banks
   // meet at one turbo / silencer, the far bank later and weaker, which leaves a little of the half-order rasp.

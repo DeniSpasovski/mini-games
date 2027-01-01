@@ -111,6 +111,8 @@ export interface CarSoundDef {
   roughness?: number;
   /** Misfires (0 = none .. 1 = constant): the engine skips firings and spits through the carburettor, most at idle and on a low-rpm tip-in. */
   sputter?: number;
+  /** Air-cooled engine: how much of its bare valve gear and cooling fan is heard, 0 (default) .. 1. */
+  clatter?: number;
   /** Electric car: this is all it plays, the combustion fields stay unused (`electricSound()` fills them in). */
   motor?: MotorSoundDef;
 }

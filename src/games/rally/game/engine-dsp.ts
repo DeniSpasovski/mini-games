@@ -60,6 +60,8 @@ export interface EngineDspConfig {
   rasp: number;
   intake: number;
   airbox: number;
+  /** Bare valve gear and cooling fan of an air-cooled engine, 0 = none (`CarSoundDef.clatter`). */
+  clatter: number;
   /** Jet noise gain at full load and `jetRpm` (set by engineDspConfig() from a short render, see jetGain()); it grows
    * with the rpm (gas speed). */
   jet: number;
@@ -217,7 +219,7 @@ export class EngineDsp {
     // Filter states: per bank (stride 12) header loss, turbine, tail loss, muffler 1, muffler 2, radiation prev, dc x, dc y,
     // flow envelope, jet noise band (two low-poles over a high one);
     // [24, 25] the engine bay's dc block, [26] the induction hiss high-pass, [27] the bay's direct path low-pass,
-    // [28] the hiss low-pass.
+    // [28] the hiss low-pass, [29-31] the bare valve gear and fan (high- and low-pass).
     this.st = new Float64Array(32);
     this.aBay = onePole(1400);
     this.aFlow = onePole(700);
@@ -415,6 +417,7 @@ export class EngineDsp {
       let e0 = 0;
       let e1 = 0;
       let bay = 0;
+      let tick = 0;
       for (let p = 0; p < this.np;) {
         const t = this.pT[p];
         this.pT[p] = t + 1;
@@ -447,7 +450,9 @@ export class EngineDsp {
               0.45 * (this.rand() * 2 - 1) * Math.exp(-x / 1.5));
           end = x > 12;
         } else {
-          bay += this.pAmp[p] * (this.rand() * 2 - 1) * Math.exp(-x);
+          const v = this.pAmp[p] * (this.rand() * 2 - 1) * Math.exp(-x);
+          bay += v;
+          tick += v;
           end = x > 8;
         }
         if (end) {
@@ -544,7 +549,18 @@ export class EngineDsp {
       const by = bx - st[24] + 0.995 * st[25];
       st[24] = bx;
       st[25] = by;
-      outBay[i] = 0.8 * by + st[28];
+      // Air-cooled: no water jacket or closed bay around the valve gear, and a fan blowing over the fins (flow ~ rpm squared).
+      let bare = 0;
+      if (cfg.clatter > 0) {
+        const fan =
+          (this.rand() * 2 - 1) * 0.07 * (this.rpm / 5000) * (this.rpm / 5000);
+        const air = fan + 9 * tick;
+        st[29] += (air - st[29]) * this.aJetLo;
+        st[30] += (air - st[29] - st[30]) * this.aLoss;
+        st[31] += (st[30] - st[31]) * this.aLoss;
+        bare = cfg.clatter * (0.4 + 0.6 * this.load) * 1.3 * st[31];
+      }
+      outBay[i] = 0.8 * by + st[28] + bare;
       this.w = (w + 1) & mask;
     }
   }
@@ -640,17 +656,23 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
   // note does. A cross-plane's banks are uneven already: a little less.
   const extra =
     p.layout === 'single' ? 0.06 : s.layout === 'v8flat' ? 0.25 : 0.2;
-  // Pulse length on load and pipe echoes per cylinder count, set on recordings of real cars (each note of the cycle against
-  // the firing one). Two and four cylinders have one deep note, the firing: short pulses and strong echoes lift the octave
-  // over it. An open V8's firings overlap: long pulses or echoes bury its firing note under the deep ones.
+  // Pulse length on load and pipe echoes per layout, set on recordings of real cars (each note of the cycle against the
+  // firing one). A four has one deep note, the firing: short pulses and strong echoes lift the octave over it. A boxer's
+  // long echo lifts the once-a-cycle beat instead, a V8's chug. A small twin is thin and raspy. An open V8's firings
+  // overlap: long pulses or echoes bury its firing note under the deep ones.
   const few = n <= 4;
-  const [stretch, echo]: [number, [number, number]] = few
-    ? [1.7, [0.2, 0.8]]
-    : s.layout === 'v8' && p.layout === 'dual'
-      ? [0.35, [0.2, 0.4]]
-      : s.layout === 'v8flat'
-        ? [0.5, [0.3, 0.5]]
-        : [1, [1, 1]];
+  const [stretch, echo]: [number, [number, number]] =
+    n === 2
+      ? [0.4, [0.1, 1.2]]
+      : s.layout === 'flat4'
+        ? [1.7, [0.2, 0.4]]
+        : n === 4
+          ? [1.7, [0.2, 0.8]]
+          : s.layout === 'v8' && p.layout === 'dual'
+            ? [0.35, [0.2, 0.4]]
+            : s.layout === 'v8flat'
+              ? [0.5, [0.3, 0.5]]
+              : [1, [1, 1]];
   // Narrow intake runners and an open airbox ring higher than a road car's big silenced box; a turbo car breathes
   // through the compressor, which muffles the pulses.
   const airbox =
@@ -681,6 +703,7 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
     rasp: s.exhaust * (few ? 0.6 : 1),
     intake: s.intake * (s.turbo ? 0.45 : 1),
     airbox,
+    clatter: s.clatter ?? 0,
     jet: 0,
     jetRpm: car.physics.engine.redlineRpm * 0.75,
   };
