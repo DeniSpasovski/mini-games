@@ -963,15 +963,13 @@ html.touch .menu-btn.big kbd {
 [data-input='pad'] :is(.menu-root, .overlay) .menu-btn:focus,
 [data-input='pad'] :is(.menu-root, .overlay) .menu-card:focus,
 [data-input='pad'] :is(.menu-root, .overlay) .menu-seg button:focus,
-[data-input='pad'] :is(.menu-root, .overlay) .menu-tabs button:focus,
-[data-input='pad'] .menu-root .setup-arrow:focus {
+[data-input='pad'] :is(.menu-root, .overlay) .menu-tabs button:focus {
   outline: none;
 }
 [data-input='pad'] :is(.menu-root, .overlay) .menu-btn:focus::before,
 [data-input='pad'] :is(.menu-root, .overlay) .menu-card:focus::before,
 [data-input='pad'] :is(.menu-root, .overlay) .menu-seg button:focus::before,
-[data-input='pad'] :is(.menu-root, .overlay) .menu-tabs button:focus::before,
-[data-input='pad'] .menu-root .setup-arrow:focus::before {
+[data-input='pad'] :is(.menu-root, .overlay) .menu-tabs button:focus::before {
   border-left-color: var(--ui-accent);
   box-shadow: 0 0 0 2px var(--ui-text);
 }
@@ -1645,146 +1643,109 @@ html.touch .menu-btn.big kbd {
   }
 }
 
-/* --- Setup screen ("tuner slab", menu.ts setupSelect): one slanted row per setting on the slab, the active row's detail
-   under it, the part window top right (a transparent window onto the showroom canvas, Showroom.showSetup). --- */
-.setup-tunes {
+/* --- Setup screen (menu.ts setupSelect, setup-screen.ts): tabs and options on the slab, the card about the pick top
+   right, the stage strip bottom right. The showroom behind it is the car in its service park. --- */
+.setup-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.setup-tab.menu-card {
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 10px 12px 11px 16px;
+}
+.setup-tab .ic {
+  display: flex;
+}
+.setup-tab .ic svg {
+  width: 26px;
+  height: 26px;
+}
+.setup-tab .k {
+  font: 600 13px/1 var(--ui-font-display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ui-text-2);
+}
+.setup-tab.selected .k {
+  color: var(--ui-accent);
+}
+.setup-tab .v {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: italic 800 20px/1 var(--ui-font-display);
+  text-transform: uppercase;
+}
+.setup-options {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.setup-tune {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
+.setup-opt.menu-card {
+  align-items: center;
+  gap: 14px;
+  min-height: 62px;
+  padding: 10px 14px 11px 20px;
 }
-.setup-tune-main {
+.setup-opt .tx {
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 16px 11px 20px;
-}
-/* Row icon: white line icon (menu-icons.ts SETUP_ICONS), larger than the dropdown ones. */
-.setup-tune-main .ic {
-  flex: none;
-  display: flex;
-  color: var(--ui-text);
-}
-.setup-tune-main .ic svg {
-  width: 30px;
-  height: 30px;
-}
-.setup-tune-main .tx {
-  min-width: 0;
-  display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
-.setup-tune-main .k {
-  font: 600 13px/1 var(--ui-font-display);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ui-text-2);
-}
-.setup-tune.active .setup-tune-main .k {
-  color: var(--ui-accent);
-}
-.setup-tune-main .v {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  overflow: hidden;
-  white-space: nowrap;
-  font: italic 800 26px/1 var(--ui-font-display);
+.setup-opt .tx b {
+  font: italic 800 24px/1 var(--ui-font-display);
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
-.setup-tune-main .menu-tyre-dot {
-  width: 20px;
-  height: 20px;
-  box-shadow: inset 0 0 0 3px rgb(0 0 0 / 0.35);
-}
-.setup-tune-main .menu-tyre-dot.spring {
-  width: 8px;
-  height: 20px;
-}
-.setup-arrow {
-  position: relative;
-  isolation: isolate;
-  flex: none;
-  width: 46px;
-  font: 800 28px/1 var(--ui-font-display);
-  color: var(--ui-text-2);
-  background: none;
-  border: 0;
-  cursor: pointer;
-  outline: none;
-}
-.setup-arrow::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--ui-raised);
-  border-left: 4px solid transparent;
-  transform: skewX(var(--ui-slant));
-  transition:
-    background var(--ui-move),
-    border-color var(--ui-move);
-}
-.setup-tune.active .setup-arrow {
-  color: var(--ui-text);
-}
-.setup-arrow:hover::before,
-.setup-arrow:focus-visible::before {
-  background: var(--ui-raised-hover);
-  border-left-color: var(--ui-accent);
-}
-.setup-arrow:focus-visible::before {
-  box-shadow: 0 0 0 2px var(--ui-text);
-}
-.setup-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0 0 4px 18px;
-  padding: 4px 0 4px 16px;
-  border-left: 2px solid var(--ui-line);
-}
-.setup-detail p {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.4;
-  color: var(--ui-text-2);
-}
-.setup-detail dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 16px;
-  margin: 0;
-  align-items: center;
-}
-.setup-detail dt {
-  font: 600 13px/1.2 var(--ui-font-display);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ui-text-off);
-}
-.setup-detail dd {
-  margin: 0;
+.setup-opt .tx small {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
+  color: var(--ui-text-2);
   font-variant-numeric: tabular-nums;
 }
-.setup-detail .menu-range {
-  margin-left: 0;
-  width: 100%;
+.setup-opt .menu-tyre-dot {
+  width: 26px;
+  height: 26px;
+  box-shadow: inset 0 0 0 3px rgb(0 0 0 / 0.35);
 }
-/* Pips: four grip bars lit in the rating colour, five neutral ones for an amount (rebound, pull); `.at` = which option is picked. */
+.setup-opt .menu-tyre-dot.spring {
+  width: 10px;
+  height: 30px;
+}
+.setup-opt .menu-reco {
+  align-self: flex-start;
+}
+/* A tile across the whole slab has room for the chip at its end. */
+.setup-options:not(.tyres) .menu-reco {
+  position: absolute;
+  top: 50%;
+  right: 18px;
+  transform: translateY(-50%);
+}
+/* Up to six compounds: two to a row, so all of them are in view. */
+.setup-options.tyres {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.setup-options.tyres .setup-opt {
+  gap: 10px;
+  padding: 10px 10px 11px 18px;
+}
+.setup-options.tyres .tx b {
+  font-size: 20px;
+}
+/* Pips: four grip bars lit in the rating colour, five neutral ones for an amount (rebound, pull). */
 .setup-pips {
   display: inline-flex;
   gap: 4px;
@@ -1810,76 +1771,210 @@ html.touch .menu-btn.big kbd {
 .setup-pips.n i.on {
   background: var(--ui-text);
 }
-.setup-pips.at i {
-  width: 24px;
-  height: 4px;
-}
-.setup-pips.at i.on {
-  background: var(--ui-accent);
-}
-.setup-part {
+.setup-info {
   position: absolute;
   z-index: 41;
-  top: 40px;
+  top: 32px;
   right: 28px;
-  width: min(340px, calc(100% - 540px));
+  width: min(330px, calc(100% - 560px));
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  pointer-events: none;
-}
-.setup-part .setup-view {
-  height: clamp(150px, 30vh, 260px);
-  /* glass at half strength: the car behind dims, the part in the window reads */
-  background: rgb(var(--ui-glass-rgb) / 0.5);
-}
-.setup-part .gear-view {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 18px 20px 12px;
-  background: rgb(var(--ui-glass-rgb) / 0.85);
-}
-.setup-part-caption {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 18px 12px;
+  gap: 10px;
+  padding: 14px 18px 16px;
   background: var(--ui-glass);
   box-shadow: inset 4px 0 0 var(--ui-accent);
+  color: var(--ui-text);
+  pointer-events: none;
 }
-.setup-part-caption b {
-  font: italic 800 24px/1 var(--ui-font-display);
+.setup-info h3 {
+  margin: 0;
+  font: italic 800 26px/1 var(--ui-font-display);
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
-.setup-part-caption small {
+.setup-info p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ui-text-2);
+}
+.setup-info dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 0;
+  align-items: center;
+}
+.setup-info dt,
+.setup-stage dt {
+  font: 600 13px/1.2 var(--ui-font-display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ui-text-off);
+}
+.setup-info dd,
+.setup-stage dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.setup-info .menu-range {
+  margin-left: 0;
+  width: 100%;
+}
+.setup-info .gear-view {
+  height: 104px;
+}
+.setup-stage {
+  position: absolute;
+  z-index: 41;
+  right: 28px;
+  bottom: 44px;
+  width: min(360px, calc(100% - 540px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 0 12px;
+  background: var(--ui-glass);
+  color: var(--ui-text);
+  pointer-events: none;
+}
+.setup-stage header {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+.setup-stage header .n {
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+  font: italic 800 28px/1 var(--ui-font-display);
+}
+.setup-stage header div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 12px 8px 0;
+}
+.setup-stage header div b {
+  font: italic 800 21px/1 var(--ui-font-display);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.setup-stage header small {
   font: 600 13px/1.2 var(--ui-font-display);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ui-text-2);
 }
-/* Short landscape phones: the part window shrinks, the stage plate goes, the detail tightens (its text stays). */
+.setup-stage svg {
+  height: 56px;
+  margin: 0 14px;
+}
+.setup-stage svg polygon {
+  fill: rgb(var(--ui-accent-rgb) / 0.18);
+}
+.setup-stage svg polyline,
+.setup-stage svg line {
+  fill: none;
+  stroke: var(--ui-accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.setup-stage svg line {
+  stroke: var(--ui-text-off);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.setup-stage dl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0 14px;
+}
+.setup-stage dd {
+  margin-right: 8px;
+}
+/* Short landscape phones: tighter tabs and tiles (all the text stays), tyres two to a row, the card smaller and no
+   stage strip. */
 @media (max-height: 559px) {
-  .setup-part {
-    top: 16px;
+  .setup-tabs {
+    margin-bottom: 8px;
   }
-  .setup-part .setup-view {
-    height: 32vh;
+  .setup-tab.menu-card {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px 8px;
+    padding: 6px 10px 7px 14px;
   }
-  .menu-root[data-screen='setup'] .menu-plate {
+  .setup-tab .ic {
     display: none;
   }
-  .setup-tune-main {
-    padding: 7px 14px 8px 18px;
+  .setup-tab .k,
+  .setup-tab .v {
+    flex-basis: 100%;
   }
-  .setup-tune-main .v {
-    font-size: 22px;
+  .setup-tab .v {
+    font-size: 17px;
   }
-  .setup-detail {
+  .setup-options {
     gap: 6px;
   }
-  .setup-detail dl {
-    gap: 3px 12px;
+  .setup-opt.menu-card {
+    min-height: 46px;
+    gap: 10px;
+    padding: 5px 10px 6px 16px;
+  }
+  .setup-opt .tx {
+    gap: 4px;
+  }
+  .setup-opt .tx b {
+    font-size: 19px;
+  }
+  .setup-options.tyres .setup-opt {
+    padding: 5px 8px 6px 14px;
+  }
+  .setup-options.tyres .tx b {
+    font-size: 17px;
+  }
+  .setup-options.tyres .menu-tyre-dot {
+    width: 18px;
+    height: 18px;
+  }
+  .setup-info {
+    top: 12px;
+    right: 12px;
+    width: min(280px, calc(100% - 560px));
+    gap: 6px;
+    padding: 9px 12px 10px 14px;
+  }
+  .setup-info h3 {
+    font-size: 20px;
+  }
+  .setup-info p {
+    font-size: 12px;
+  }
+  .setup-info dl {
+    gap: 2px 10px;
+  }
+  .setup-info dd {
+    font-size: 13px;
+  }
+  .setup-info .gear-view {
+    height: 72px;
+  }
+  .setup-stage {
+    display: none;
   }
 }
 

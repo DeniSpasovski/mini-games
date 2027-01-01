@@ -142,7 +142,7 @@ const limb = (p: number, ab = 0.1, bend = 0.1, ab2?: number): Limb => ({
  * toes, the right thigh level and its foot flat in front (the angles put all three on the ground).
  */
 const KNEEL_LEGS = {
-  legL: limb(0, 0.1, 2),
+  legL: limb(0, 0.1, 1.82),
   legR: limb(1.66, 0.15, 1.56),
 };
 
@@ -284,28 +284,39 @@ const POSES = {
     armR: limb(0.35, 0.1, 1.1, -0.1),
     head: 0.1,
   },
-  crouch: {
-    lean: 0.5,
-    head: -0.25,
-    legL: limb(1.35, 0.15, 1.5),
-    legR: limb(1.25, 0.2, 1.4),
-    armL: limb(1.1, 0.1, 0.45, 0.05),
-    armR: limb(1.2, 0.15, 0.35, 0.05),
-  },
+  // Over an open end of a car: hands down on the work, one reaching further in.
   bend: {
-    lean: 1.15,
-    head: -0.6,
-    legL: limb(0.2, 0.1, 0.25),
-    legR: limb(0.3, 0.1, 0.35),
-    armL: limb(1.5, 0.12, 0.15),
-    armR: limb(1.35, 0.15, 0.3),
+    lean: 0.85,
+    head: -0.3,
+    legL: limb(0.1, 0.1, 0.2),
+    legR: limb(0.38, 0.12, 0.45),
+    armL: limb(0.85, 0.16, 0.45, -0.08),
+    armR: limb(0.5, 0.2, 0.9, -0.12),
   },
   kneel: {
     lean: 0.35,
     head: -0.3,
     ...KNEEL_LEGS,
-    armL: limb(0.8, 0.1, 0.9, -0.1),
-    armR: limb(1.05, 0.12, 0.6, -0.1),
+    armL: limb(0.35, 0.14, 0.95, -0.08),
+    armR: limb(0.6, 0.16, 0.8, -0.1),
+  },
+  // The same, leaning in lower: one hand on the tyre, one underneath.
+  kneelLow: {
+    lean: 0.4,
+    head: -0.2,
+    ...KNEEL_LEGS,
+    armL: limb(0.1, 0.18, 0.85, -0.05),
+    armR: limb(0.5, 0.18, 0.75, -0.08),
+  },
+  // On their back under a car, one knee up a little, elbows down and hands up at the work (hips at the origin, head
+  // towards -Z). Low: a car on stands leaves about 0.45 m.
+  under: {
+    lie: true,
+    head: 0.2,
+    legL: limb(0.05, 0.14, 0.05),
+    legR: limb(0.4, 0.22, 0.9),
+    armL: limb(0.1, 0.28, 1.5, 0.05),
+    armR: limb(0.3, 0.28, 1.2, 0.05),
   },
   carry: {
     lean: -0.08,
@@ -1250,7 +1261,7 @@ function cameraPlace(
 
 /** The wheel's, the shoulder camera's and the tripod head's middles. */
 const wheelAt = (S: Vector3, R: Matrix4): Vector3 =>
-  S.clone().add(v(0, -0.33, 0.33).applyMatrix4(R));
+  S.clone().add(v(0, -0.46, 0.3).applyMatrix4(R));
 const videoAt = (S: Vector3, R: Matrix4): Vector3 =>
   S.clone().add(v(-0.17, 0.06, 0.1).applyMatrix4(R));
 const tripodTop = (S: Vector3, R: Matrix4): Vector3 =>
@@ -1305,10 +1316,7 @@ function grips(
   }
   if (prop === 'tyre') {
     const at = wheelAt(S, R);
-    return [
-      from(at, R, 0.325, -0.03, -0.02),
-      from(at, R, -0.325, -0.03, -0.02),
-    ];
+    return [from(at, R, 0.325, 0.02, -0.02), from(at, R, -0.325, 0.02, -0.02)];
   }
   return undefined;
 }
@@ -1673,13 +1681,12 @@ function propParts(
 
 /** Far stand-in at 220-520 m (LOD 3): tapered 4-sided silhouette (<40 tris) respecting seated/squat height and outfit colours. */
 function farSilhouette(o: Outfit, pose: PoseName = 'stand'): BufferGeometry {
-  const low =
-    pose === 'sitGround' ||
-    pose === 'sitKnees' ||
-    pose === 'squat' ||
-    pose === 'crouch';
+  const low = pose === 'sitGround' || pose === 'sitKnees' || pose === 'squat';
   const kneel =
-    pose === 'kneel' || pose === 'shootKneel' || pose === 'shootLow';
+    pose === 'kneel' ||
+    pose === 'kneelLow' ||
+    pose === 'shootKneel' ||
+    pose === 'shootLow';
   const legTop = low ? 0.36 : kneel ? 0.56 : 0.86;
   const torsoTop = legTop + 0.58;
   const legColor = o.skirt ?? (o.shorts ? o.skin : o.legs);
@@ -2008,8 +2015,13 @@ export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
 /** Pose sets: the variant is `team + TEAMS.length * poseIndex`. */
 // --- staff and visitors ------------------------------------------------------------------------
 
-const MECHANIC_POSES: PoseName[] = ['crouch', 'bend', 'kneel'];
+const MECHANIC_POSES: PoseName[] = ['kneelLow', 'bend', 'kneel', 'under'];
 const CREW_POSES: PoseName[] = ['carry', 'laptop', 'crossed'];
+const mechanicPose = (variant: number): PoseName =>
+  MECHANIC_POSES[Math.floor(variant / TEAMS.length) % MECHANIC_POSES.length];
+/** This mechanic is on their back, so lower than anyone standing or kneeling. */
+export const mechanicLies = (variant: number) =>
+  mechanicPose(variant) === 'under';
 const SUITS = ['team_a', 'team_b', 'team_c'].map(castIndex);
 /** Without caps or gloves: drivers, and the crew in long sleeves. */
 const BARE_SUITS = ['team_b', 'team_c'].map(castIndex);
@@ -2048,12 +2060,15 @@ function teamFigure(
   return castFigure(pose, cast, o, lod, false, paint);
 }
 
-/** Mechanic in team overalls: crouching at a wheel, bent over the nose, kneeling. */
+/**
+ * Mechanic in team overalls: down on one knee at a wheel (leaning in low or upright), bent over an open nose, or on
+ * their back under the car.
+ */
 export const mechanic: AssetBuilder = ({ seed, variant, lod }) => {
   const team = variant % TEAMS.length;
-  const p = Math.floor(variant / TEAMS.length) % 3;
+  const p = Math.floor(variant / TEAMS.length) % MECHANIC_POSES.length;
   const cast = SUITS[(team + p) % SUITS.length];
-  return teamFigure(MECHANIC_POSES[p], team, cast, lod, new Rng(seed), {
+  return teamFigure(mechanicPose(variant), team, cast, lod, new Rng(seed), {
     overall: true,
   });
 };

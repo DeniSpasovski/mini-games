@@ -848,8 +848,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Mechanic',
     category: 'props',
     description:
-      'Service-park mechanic in team overalls. Variant % 12 = team (builders/teams.ts), variant / 12 = pose (crouch at a wheel, bent over the nose, kneel).',
-    variants: 36,
+      'Service-park mechanic in team overalls. Variant % 12 = team (builders/teams.ts), variant / 12 = pose (on one knee leaning in low, bent over the nose, on one knee, on their back under a car).',
+    variants: 48,
     lods: PEOPLE_LODS,
     fade: true,
   },
