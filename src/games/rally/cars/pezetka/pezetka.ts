@@ -117,11 +117,11 @@ export const pezetka: CarDef = {
     gearWhine: 0.15,
     gearbox: 'manual',
     cam: 0.05,
-    roughness: 0.12,
+    roughness: 0.2,
     sputter: 0.6,
     pipes: {
       header: 0.3,
-      tail: 0.5,
+      tail: 1.2,
       layout: 'single',
       muffler: 0.55,
       exit: 'rear',

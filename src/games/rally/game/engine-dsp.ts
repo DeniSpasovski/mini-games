@@ -609,7 +609,9 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
   // No two cylinders blow alike, least of all through an open race exhaust: the notes between the firing orders (the
   // growl). Identical ones give a clean, high, synthetic note.
   // Fewer cylinders, less of it: a four with one weak pair sounds like a misfire.
-  const uneven = (0.12 + 0.24 * s.exhaust) * Math.min(1, n / 8);
+  // A turbo evens a four out further: the recorded rally cars and WRX have next to nothing once or twice a cycle.
+  const even = n === 4 && s.turbo ? 0.3 : 1;
+  const uneven = (0.12 + 0.24 * s.exhaust) * Math.min(1, n / 8) * even;
   // Levels spread evenly over -1..1, then shuffled: every car gets the same amount of growl / burble.
   const spread = (): number[] => {
     const a = f.angles.map((_, i) => (2 * i) / Math.max(1, n - 1) - 1);
@@ -623,26 +625,38 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
   };
   const cylLoad = spread();
   const cylOverrun = spread();
+  const p = s.pipes;
+  // The V8 with a crossover (RS6) has its turbos on short manifolds of equal length.
+  const unequal = p.layout === 'xpipe' ? 0 : 1;
   for (let i = 0; i < n; i++) {
     cylGain.push(1 + cylLoad[i] * (rough * 2 + uneven));
     cylShift.push((rng.next() - 0.5) * (rough * 20 + 10 * uneven));
     // Header primaries differ by up to ~0.3 m.
-    headerDelay.push(f.headers[i] / 24000 + 0.0012 * uneven * rng.next());
+    headerDelay.push(
+      (unequal * f.headers[i]) / 24000 + 0.0012 * uneven * rng.next(),
+    );
   }
-  const p = s.pipes;
-  // A flat-plane V8's banks are two even fours: only a long difference keeps their deep note. A cross-plane's banks are
-  // uneven already: a little less keeps the burble and leaves its firing note in. A crossover evens the banks out: much
-  // less, or the burble takes over at high revs.
+  // A flat-plane V8's banks are two even fours: with equal runs their deep note cancels, with very unequal ones the firing
+  // note does. A cross-plane's banks are uneven already: a little less.
   const extra =
     p.layout === 'single'
       ? 0.06
       : p.layout === 'xpipe'
         ? 0.2
         : s.layout === 'v8flat'
-          ? 0.6
-          : 0.45;
-  // An in-line four has one deep note, its firing: short pulses and strong pipe echoes lift the octave over it.
-  const four = s.layout === 'i4';
+          ? 0.25
+          : 0.2;
+  // Pulse length on load and pipe echoes per cylinder count, set on recordings of real cars (each note of the cycle against
+  // the firing one). Two and four cylinders have one deep note, the firing: short pulses and strong echoes lift the octave
+  // over it. An open V8's firings overlap: long pulses or echoes bury its firing note under the deep ones.
+  const few = n <= 4;
+  const [stretch, echo]: [number, [number, number]] = few
+    ? [1.7, [0.2, 0.8]]
+    : s.layout === 'v8' && p.layout === 'dual'
+      ? [0.35, [0.2, 0.4]]
+      : s.layout === 'v8flat'
+        ? [0.5, [0.3, 0.5]]
+        : [1, [1, 1]];
   // Narrow intake runners and an open airbox ring higher than a road car's big silenced box; a turbo car breathes
   // through the compressor, which muffles the pulses.
   const airbox =
@@ -658,8 +672,8 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
     cylShift,
     cylOverrun,
     pulseDeg: 32 + 78 * (s.displacement / n),
-    stretch: four ? 1.7 : 1,
-    echo: four ? [0.2, 0.8] : [1, 1],
+    stretch,
+    echo,
     attack: Math.sqrt(s.displacement / n / 0.5),
     jitter: Math.min(1, 0.35 + rough * 4),
     seed: (Math.round(s.displacement * 977) + n * 131 + 7) ^ (id >>> 3),
@@ -670,7 +684,7 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
     muffler: p.muffler,
     turbine: s.turbo ? 1 : 0,
     // A four's longer pulses carry a longer burst of noise: less of it, or it hisses.
-    rasp: s.exhaust * (four ? 0.6 : 1),
+    rasp: s.exhaust * (few ? 0.6 : 1),
     intake: s.intake * (s.turbo ? 0.45 : 1),
     airbox,
     jet: 0,

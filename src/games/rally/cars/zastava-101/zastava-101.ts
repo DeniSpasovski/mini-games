@@ -100,7 +100,7 @@ export const zastava101: CarDef = {
     roughness: 0.15,
     pipes: {
       header: 0.4,
-      tail: 3.0,
+      tail: 3.4,
       layout: 'single',
       muffler: 0.45,
       exit: 'rear',

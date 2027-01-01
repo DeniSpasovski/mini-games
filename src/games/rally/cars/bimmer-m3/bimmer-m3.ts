@@ -132,7 +132,7 @@ export const bimmerM3: CarDef = {
     roughness: 0.03,
     pipes: {
       header: 0.75,
-      tail: 1.6,
+      tail: 1.9,
       layout: 'dual',
       muffler: 0.15,
       exit: 'side',

@@ -1066,7 +1066,7 @@ The car is synthesised (Web Audio), tuned per car by `CarDef.sound` (`CarSoundDe
 
 - **Engine** (`EngineDsp`, an AudioWorklet): one exhaust pulse per firing, with jitter, at the crank angles of the firing
   order (`firing()`), through header and turbine per bank, merge (`pipes.layout`), tail pipe and silencer. Rasp = steep pulse fronts,
-  not noise; the deep note = unequal bank runs on a V8 (`tipLag`), long pulses on a four. Second output: intake and valve train.
+  not noise; the deep note = unequal bank runs on a V8 (`tipLag`), long pulses on a four. Second output: intake and valve train. Tune it against a recording note by note (dB against the firing note, not in fixed Hz bands).
 - **Electric drive** (`sound.motor`, `motor-sound.ts`): a few tones at fixed cycles per motor turn (magnets, gear stages) instead of the engine, shaped by the body's resonances (`BODY`). Loudness = how hard the motors work (`motorLoad()`), faint while recovering. Wind and tyre roll are turned down for it (`EV_WIND`, `EV_ROLL`): no engine covers them.
 - **Levels**: `engineNorm()` measures each car once: a common level at full load, idle under it.
 - **Worklet module**: a Blob URL of `EngineDsp.toString()`, so no imports, helpers or class fields. Without AudioWorklet a PeriodicWave plays (`engineWave`).
