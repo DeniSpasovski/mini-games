@@ -56,7 +56,7 @@ export const rockOutcrop: AssetBuilder = ({ variant, lod }) => {
   const s = SHAPES[variant % SHAPES.length];
   const m = OUTCROP_MODELS[s.model];
   const k = s.w / m.size[0];
-  const g = face(s.model, lod).toNonIndexed();
+  const g = face(s.model, lod).clone();
   g.scale(k, k * s.h, k);
   const tone = new Color(s.tone);
   const n = g.getAttribute('position').count;
