@@ -1,9 +1,10 @@
 import { Vector2 } from 'three';
+import { HEDGE_LENGTH } from '../../../assets/builders/hedges';
 import { getAssetMeta } from '../../../assets/catalog';
 import { isTreeType } from '../../../trees/species';
 import { hash3, Rng } from '../../../../../shared/rng';
 import type { ScatterInstance } from '../../../world/scatter';
-import { ORIGIN, roadZ, SIDEWALK_BACK } from './frame';
+import { NORTH_FENCE, ORIGIN, roadZ, SIDEWALK_BACK } from './frame';
 import { getLayout, MILEKS_CORNERS, ROTUNDA_DEPTH } from './layout';
 import { CYPRESS, px } from './trace';
 import { yardPropInstances } from './yard-props';
@@ -123,6 +124,55 @@ export function startRowInstances(
     if (yard.plot.name !== 'south 4') continue;
     const [a, b] = yard.fence[0];
     fenceRow(a, b, centreOf(yard.polygon), 2.2, 7, 24);
+  }
+
+  // North 1: the hedge behind the white pickets along the western part of its front, in whole stretches end to end.
+  const north1 = layout.yards.find((y) => y.plot.name === 'north 1');
+  if (north1?.plot.yard.street) {
+    const [from] = north1.plot.yard.street;
+    const n = Math.round(46 / HEDGE_LENGTH);
+    const at = (k: number) => {
+      const x = from + 0.5 + k * HEDGE_LENGTH;
+      const p = new Vector2(x, roadZ(x, NORTH_FENCE + 0.75));
+      return { p, y: ground(p.x + ORIGIN.x, p.y + ORIGIN.z) };
+    };
+    for (let k = 0; k < n; k++) {
+      const [a, b] = [at(k), at(k + 1)];
+      const d = b.p.clone().sub(a.p);
+      const mid = a.p.clone().add(b.p).multiplyScalar(0.5);
+      out.push({
+        asset: 'clipped_hedge',
+        variant: k % 3,
+        x: mid.x + ORIGIN.x,
+        y: (a.y + b.y) / 2 - 0.03,
+        z: mid.y + ORIGIN.z,
+        rotY: Math.atan2(-d.y, d.x),
+        scale: 1,
+        tiltX: 0,
+        tiltZ: Math.atan2(b.y - a.y, d.length()),
+        sx: d.length() / HEDGE_LENGTH + 0.01,
+        // (its top shows between the pickets just under their tips)
+        sy: 1.75,
+      });
+    }
+  }
+
+  // The open gravel yard west of the car service: weeds along the street where no wheel runs.
+  const west2 = layout.yards.find((y) => y.plot.name === 'west 2');
+  if (west2?.plot.yard.street) {
+    const [from, to] = west2.plot.yard.street;
+    for (let x = from + 0.4; x < to - 0.4; x += 0.14 + rng.next() * 0.16) {
+      const depth = NORTH_FENCE - 0.1 + rng.next() ** 1.6 * 3.6;
+      if (layout.northGates.some(([g0, g1]) => x > g0 - 0.4 && x < g1 + 0.4))
+        continue;
+      const weed = rng.next() < 0.45;
+      plant(
+        weed ? 'tall_weeds' : 'dry_grass',
+        new Vector2(x, roadZ(x, depth)),
+        (weed ? 0.7 : 0.9) + rng.next() * 0.5,
+        9,
+      );
+    }
   }
 
   // The Mileks front garden: shrubs along the inside of the low wall and two small trees.
