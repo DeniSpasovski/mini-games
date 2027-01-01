@@ -2,6 +2,7 @@ import type { Local, V3 } from '../hilltop/build/shapes';
 import type { MatKey } from '../start-row/build/materials';
 import type { BuildingDef } from '../../shared/types';
 import { roofOf, type FarmModel } from './models';
+import { buildOpenBarn } from './open-barn';
 
 /**
  * Geometry of the village farm buildings (see models.ts), in each building's own frame: x along its long side, z
@@ -914,6 +915,7 @@ export function buildFarm(
   m: FarmModel,
   site: Site,
 ): void {
+  if (m.kind === 'openbarn') return buildOpenBarn(l, b, m, site);
   ({ hall, barn, house, block, shed })[m.kind](l, b, m, site);
 }
 

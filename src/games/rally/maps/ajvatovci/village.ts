@@ -6,8 +6,12 @@ import type { BuildingDef, PadDef, PropPlacement } from '../shared/types';
  * empty yard for houses.
  */
 
-/** Baked footprints that are no building: pools (766 + 773, 925), a bare yard (931), a tree clump (972). */
-const DROP = new Set([766, 773, 925, 931, 972]);
+/**
+ * Baked footprints that are no building: pools (766 + 773, 925), a bare yard (931), a tree clump (972), and the two
+ * houses the data made of the long roadside barn (688, 689: the barn is added below) and a roofless shed in the
+ * scrub south of it (686).
+ */
+const DROP = new Set([766, 773, 925, 931, 972, 686, 688, 689]);
 
 type Box = [
   x: number,
@@ -26,11 +30,16 @@ const MOVE: Record<number, Box> = {
   933: [1367, -190.5, 19.5, 12, 1.571, 6.2, 2, 'house'],
 };
 
+/** The roadside stock barn (900027): centre, long side, short side, angle. */
+export const BARN = { x: -515.1, z: -134.8, w: 38.9, d: 9.6, angle: 0.086 };
+
 /**
- * Buildings by the stage road the footprint data lacks: id (from 900 000, clear of the baked ids), centre, long side,
+ * Buildings by the stage road the footprint data lacks or has wrong: id (from 900 000, clear of the baked ids), centre, long side,
  * short side, angle, wall height, floors, type. Each is drawn as its own model (./farms), not as a box.
  */
 const ADD: [id: number, ...box: Box][] = [
+  // ~1 390 m, after the first split: the long stock barn beside the road, its gable towards it.
+  [900027, BARN.x, BARN.z, BARN.w, BARN.d, BARN.angle, 3.85, 1, 'flat'],
   // ~2 850 m: concrete farm complex, two flat-roofed blocks + a white hall, north of the road.
   [900001, 814, -157, 18, 10, 2.02, 6.5, 2, 'flat'],
   [900002, 827.5, -148, 21, 21, 0.52, 9, 3, 'flat'],
@@ -93,6 +102,23 @@ export function villageBuildings(baked: BuildingDef[]): BuildingDef[] {
   for (const [id, ...b] of ADD) out.push(box(b, id, nearest(b[0], b[1])));
   return out;
 }
+
+/** The gate across the roadside barn's drive, from its south-west corner along the road. */
+export const BARN_GATE: [[number, number], [number, number]] = [
+  [-534.9, -131.6],
+  [-537.7, -126.2],
+];
+/** The barn's level plot: its footprint, the yard in front of the open bays and the ground the gate swings over. */
+export const BARN_PAD = [
+  -536.5, -143, -494, -139.5, -490, -112, -524, -109, -533, -122, -537, -123.8,
+  -540, -125.5,
+];
+/** Its gravel yard and drive (flat [x0, z0, ...]). */
+export const BARN_YARD = [
+  -542.5, -136, -535, -131.5, -496, -130, -495, -141, -489, -139, -488, -120,
+  -494, -107, -517, -101, -533, -96, -537, -84, -560, -72, -569, -72, -561, -92,
+  -555, -107, -549.5, -121, -548, -126,
+];
 
 /** The young orchard south-east of the road at ~3 620 m (placed by eye): its parcel and the direction of its rows. */
 export const ORCHARD_POLY = [1632, -228, 1683, -236, 1700, -150, 1686, -145];
