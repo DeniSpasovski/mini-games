@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, rs, test } from '@rstest/core';
-import { Texture } from 'three';
+import { type BufferGeometry, Texture } from 'three';
 import { ASSET_CATALOG } from '../../src/games/rally/assets/catalog';
 import { loadSimready } from '../../src/games/rally/assets/builders/simready';
 import {
@@ -58,17 +58,30 @@ describe('variant sets', () => {
     const set = getVariantSet(id, lod);
     if (!set) return;
     const meta = ASSET_CATALOG.find((a) => a.id === id)!;
-    for (let v = 0; v < meta.variants; v++) {
-      const expected = getAsset(id, v, lod).parts.reduce((n, p) => {
-        const g = p.geometry;
-        return n + (g.index ? g.index.count : g.getAttribute('position').count);
-      }, 0);
-      let got = 0;
-      for (const p of set.parts) {
-        const ids = p.geometry.getAttribute('variantId');
-        for (let i = 0; i < ids.count; i++) if (ids.getX(i) === v) got++;
+    // (how many corners its triangles have, and the sum of where they are)
+    const corners = (g: BufferGeometry, v?: number) => {
+      const at = g.getAttribute('position');
+      const ids = v === undefined ? null : g.getAttribute('variantId');
+      const out = [0, 0, 0, 0];
+      for (let k = 0; k < (g.index?.count ?? at.count); k++) {
+        const i = g.index ? g.index.getX(k) : k;
+        if (ids && ids.getX(i) !== v) continue;
+        out[0]++;
+        out[1] += at.getX(i);
+        out[2] += at.getY(i);
+        out[3] += at.getZ(i);
       }
-      expect(got).toBe(expected);
+      return out;
+    };
+    const total = (list: number[][]) =>
+      list.reduce((sum, c) => sum.map((x, k) => x + c[k]), [0, 0, 0, 0]);
+    for (let v = 0; v < meta.variants; v++) {
+      const expected = total(
+        getAsset(id, v, lod).parts.map((p) => corners(p.geometry)),
+      );
+      const got = total(set.parts.map((p) => corners(p.geometry, v)));
+      expect(got[0]).toBe(expected[0]);
+      for (let k = 1; k < 4; k++) expect(got[k]).toBeCloseTo(expected[k], 2);
     }
   });
 });
