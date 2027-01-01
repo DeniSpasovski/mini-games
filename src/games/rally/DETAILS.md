@@ -481,7 +481,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
     the car, nearest first (`world/build-queue.ts`), and draws the next cheaper LOD until one is there. Built levels are capped (`LAZY_BUDGET`, 48 MB): idle
     ones the car left ~600 m behind are dropped, least recently used first (`InstanceStreamer.evict`), and rebuilt if needed.
 - **Guard rails** (`barriers`): continuous swept rails / Jersey walls by distance; `hairpinRails` (`maps/shared/real-map.ts`)
-  puts them on the outside of every tight bend of a mountain road (Galichica). `rusty: true` = weathered brown steel (Vodno).
+  puts them on the outside of every tight bend of a mountain road (Galichica). `rusty: true` = weathered brown steel, `'light'` = grey gone part brown (Vodno).
   `MapDef.dropRails` derives more (`world/drop-rails.ts`): wherever the carved ground falls more than `minDrop` m within `within`
   (3) m of the verge; the map's own `barriers` (hand, hairpin, OSM-mapped `barrier=guard_rail`) win on their side and stretch,
   and a derived run ending within `gap` of one carries it on (its steel and offset, no gap).

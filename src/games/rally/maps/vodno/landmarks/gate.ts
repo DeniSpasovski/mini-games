@@ -22,7 +22,7 @@ export const SIGN: Site = { ...near(21.2, 3.4), yaw: 0.42 };
 /** The hikers' cars on the lot (variants of `street_car`; local to the gate, `turn` from the road's direction). */
 export const GATE_CARS = [
   { variant: 13, x: -9.8, z: 9.9, turn: 1.5 },
-  { variant: 11, x: 11, z: 8.6, turn: 0.15 },
+  { variant: 11, x: 9, z: 8.2, turn: 0.15 },
 ];
 
 export const GATE_AREAS: Area[] = [

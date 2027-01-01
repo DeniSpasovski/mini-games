@@ -1816,8 +1816,8 @@ export const vodnoBase: MapDef = {
   streetDressing: { spectators: { perJunction: 4, reach: 500 } },
   railways: data.railways as RailwayDef[],
   // Rusted steel guard rails on the outside of the hairpins (the drop on the switchbacks) and along the drop of the
-  // approach to the Vidikovec car park (the rail ends where the lot's retaining wall begins); another on the left
-  // after the first crossroad, where the verge falls away.
+  // approach to the Vidikovec car park (the rail ends where the lot's retaining wall begins); part-rusty ones on the
+  // left either side of the first crossroad, where the verge falls away.
   barriers: [
     ...[
       ...hairpinRails(data.route, {
