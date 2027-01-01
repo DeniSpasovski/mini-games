@@ -8,7 +8,9 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  type Object3D,
   Quaternion,
+  type SkinnedMesh,
   Vector3,
 } from 'three';
 import { jackStand, loadSimready } from '../assets/builders/simready';
@@ -16,6 +18,7 @@ import { getAssetMeta } from '../assets/catalog';
 import { getAsset, hasAsset, requestAsset } from '../assets/library';
 import { canRequestPerson } from '../assets/people-pool';
 import { createServiceMat } from './service-mat';
+import { SideProfile } from './setup-clearance';
 import {
   parkLayout,
   type CarSize,
@@ -30,6 +33,12 @@ const ONE = new Vector3(1, 1, 1);
 /** Further from the car than this (m), the park is background. */
 const FAR = 7.5;
 const isFar = (it: ParkItem): boolean => Math.hypot(it.x, it.z) > FAR;
+const placed = (it: ParkItem): Matrix4 =>
+  new Matrix4().compose(
+    new Vector3(it.x, 0, it.z),
+    new Quaternion().setFromAxisAngle(Y, it.rotY),
+    ONE,
+  );
 
 export class SetupPark {
   readonly group = new Group();
@@ -47,6 +56,9 @@ export class SetupPark {
   private groups = new Map<string, { group: Group; like: ParkItem }>();
   private shot: SetupShot = 'park';
   private disposed = false;
+  /** The mechanics kneeling at the car, and the car they make way for (`clearCar`). */
+  private kneelers: { items: ParkItem[]; meshes: InstancedMesh[] }[] = [];
+  private profile?: SideProfile;
 
   /** Where the stands go: under the sills, inboard of each wheel and towards the middle of the car. */
   readonly standSpots: [number, number][];
@@ -105,30 +117,86 @@ export class SetupPark {
           done();
       });
       if (this.disposed) return;
+      const meshes: InstancedMesh[] = [];
       for (const part of getAsset(asset, variant, lod).parts) {
         const mesh = new InstancedMesh(
           part.geometry,
           part.material,
           list.length,
         );
-        const m = new Matrix4();
-        const q = new Quaternion();
-        list.forEach((it, i) =>
-          mesh.setMatrixAt(
-            i,
-            m.compose(
-              new Vector3(it.x, 0, it.z),
-              q.setFromAxisAngle(Y, it.rotY),
-              ONE,
-            ),
-          ),
-        );
+        list.forEach((it, i) => mesh.setMatrixAt(i, placed(it)));
         mesh.computeBoundingSphere();
         mesh.castShadow = !far;
         mesh.receiveShadow = true;
         this.instanced.push(mesh);
+        meshes.push(mesh);
         into.add(mesh);
       }
+      if (asset === 'mechanic' && !list[0].gearOnly) {
+        const kneeler = { items: list, meshes };
+        this.kneelers.push(kneeler);
+        this.standBack(kneeler);
+      }
+    }
+  }
+
+  /**
+   * Stand the kneeling mechanics clear of the car in the showroom. `lifted`: how high the car stands now; `lift`: how
+   * high its stands may take it.
+   */
+  clearCar(car: Object3D, lifted: number, lift: number): void {
+    const profile = new SideProfile(lift);
+    const p = [new Vector3(), new Vector3(), new Vector3()];
+    const m = new Matrix4();
+    car.updateMatrixWorld(true);
+    car.traverseVisible((o) => {
+      const mesh = o as InstancedMesh;
+      // (the crew in the seats are skinned, and well inside)
+      if (!mesh.isMesh || (o as SkinnedMesh).isSkinnedMesh) return;
+      const pos = mesh.geometry.getAttribute('position');
+      const index = mesh.geometry.index;
+      const n = index ? index.count : pos.count;
+      for (let k = 0; k < (mesh.isInstancedMesh ? mesh.count : 1); k++) {
+        if (mesh.isInstancedMesh) {
+          mesh.getMatrixAt(k, m);
+          m.premultiply(mesh.matrixWorld);
+        } else m.copy(mesh.matrixWorld);
+        for (let i = 0; i < n; i += 3) {
+          p.forEach((v, j) => {
+            v.fromBufferAttribute(pos, index ? index.getX(i + j) : i + j);
+            v.applyMatrix4(m).y -= lifted;
+          });
+          profile.add(p[0], p[1], p[2]);
+        }
+      }
+    });
+    this.profile = profile;
+    for (const k of this.kneelers) this.standBack(k);
+  }
+
+  private standBack({ items, meshes }: SetupPark['kneelers'][number]): void {
+    const profile = this.profile;
+    if (!profile) return;
+    items.forEach((it, i) => {
+      const m = placed(it);
+      const side = Math.sign(it.x);
+      const p = new Vector3();
+      const off = profile.standOff(
+        (function* () {
+          for (const mesh of meshes) {
+            const pos = mesh.geometry.getAttribute('position');
+            for (let v = 0; v < pos.count; v++)
+              yield p.fromBufferAttribute(pos, v).applyMatrix4(m);
+          }
+        })(),
+        side,
+      );
+      m.elements[12] += side * off;
+      for (const mesh of meshes) mesh.setMatrixAt(i, m);
+    });
+    for (const mesh of meshes) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
     }
   }
 

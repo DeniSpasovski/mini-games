@@ -302,11 +302,21 @@ const POSES = {
   },
   // The same, leaning in lower: one hand on the tyre, one underneath.
   kneelLow: {
-    lean: 0.5,
+    lean: 0.4,
     head: -0.2,
     ...KNEEL_LEGS,
-    armL: limb(0.2, 0.18, 0.75, -0.05),
-    armR: limb(0.95, 0.16, 0.35, -0.08),
+    armL: limb(0.1, 0.18, 0.85, -0.05),
+    armR: limb(0.5, 0.18, 0.75, -0.08),
+  },
+  // On their back under a car, one knee up a little, elbows down and hands up at the work (hips at the origin, head
+  // towards -Z). Low: a car on stands leaves about 0.45 m.
+  under: {
+    lie: true,
+    head: 0.2,
+    legL: limb(0.05, 0.14, 0.05),
+    legR: limb(0.4, 0.22, 0.9),
+    armL: limb(0.1, 0.28, 1.5, 0.05),
+    armR: limb(0.3, 0.28, 1.2, 0.05),
   },
   carry: {
     lean: -0.08,
@@ -2005,7 +2015,7 @@ export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
 /** Pose sets: the variant is `team + TEAMS.length * poseIndex`. */
 // --- staff and visitors ------------------------------------------------------------------------
 
-const MECHANIC_POSES: PoseName[] = ['kneelLow', 'bend', 'kneel'];
+const MECHANIC_POSES: PoseName[] = ['kneelLow', 'bend', 'kneel', 'under'];
 const CREW_POSES: PoseName[] = ['carry', 'laptop', 'crossed'];
 const SUITS = ['team_a', 'team_b', 'team_c'].map(castIndex);
 /** Without caps or gloves: drivers, and the crew in long sleeves. */
@@ -2045,7 +2055,10 @@ function teamFigure(
   return castFigure(pose, cast, o, lod, false, paint);
 }
 
-/** Mechanic in team overalls: down on one knee at a wheel (leaning in low or upright), or bent over the nose. */
+/**
+ * Mechanic in team overalls: down on one knee at a wheel (leaning in low or upright), bent over an open nose, or on
+ * their back under the car.
+ */
 export const mechanic: AssetBuilder = ({ seed, variant, lod }) => {
   const team = variant % TEAMS.length;
   const p = Math.floor(variant / TEAMS.length) % MECHANIC_POSES.length;

@@ -98,6 +98,8 @@ const CAR_ENV = { ...testMap.environment, fogDensity: 0.02, sunElevation: 24 };
 const SETUP_ENV = { ...CAR_ENV, fogDensity: 0.006, sunElevation: 26 };
 /** How high the car is jacked for a tyre change (m), and a wheel change: seconds, how far the wheels come off (m). */
 const STAND_LIFT = 0.16;
+/** Higher for the gearbox: a mechanic lies under the car. */
+const GEAR_LIFT = 0.3;
 const SWAP_TIME = 0.7;
 const SWAP_OUT = 0.34;
 
@@ -121,6 +123,9 @@ interface SetupState {
   free: boolean;
   spin: number;
 }
+/** How high the setup screen's stands hold the car (m). */
+const standLift = (shot: SetupShot, stands: boolean): number =>
+  !stands ? 0 : shot === 'gear' ? GEAR_LIFT : STAND_LIFT;
 /** Map view: camera height angle over the stage (rad), ~36 deg. */
 const ORBIT_ELEVATION = Math.atan2(0.7, 0.95);
 /**
@@ -509,7 +514,7 @@ export class Showroom {
         shot,
         pose: setupShot(shot, car),
         stands,
-        lift: stands ? STAND_LIFT : 0,
+        lift: standLift(shot, stands),
         swap: -1,
         time: 0,
         free: false,
@@ -781,7 +786,7 @@ export class Showroom {
 
     const model = this.model;
     if (!model) return;
-    const lift = s.stands ? STAND_LIFT : 0;
+    const lift = standLift(s.shot, s.stands);
     s.lift =
       Math.abs(lift - s.lift) < 1e-3
         ? lift
@@ -794,8 +799,10 @@ export class Showroom {
       if (s.swap >= SWAP_TIME) s.swap = -1;
     }
     model.setStands(s.lift, out);
-    if (!s.sills && !this.loadCue.classList.contains('on'))
+    if (!s.sills && !this.loadCue.classList.contains('on')) {
       s.sills = this.measureSills(model, s);
+      s.park.clearCar(model.root, s.lift, GEAR_LIFT);
+    }
     // (from the root, so a stand follows the spring set's ride height and the tyre's size)
     s.park.setStands(
       s.park.standSpots.map((_, i) => {

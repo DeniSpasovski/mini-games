@@ -1,4 +1,6 @@
 import { describe, expect, test } from '@rstest/core';
+import { Vector3 } from 'three';
+import { SideProfile } from '../../src/games/rally/game/setup-clearance';
 import { getAssetMeta } from '../../src/games/rally/assets/catalog';
 import { CARS, getCar } from '../../src/games/rally/cars';
 import {
@@ -32,6 +34,8 @@ describe('setup screen service park', () => {
     for (const it of items) {
       expect(getAssetMeta(it.asset), it.asset).toBeDefined();
       const inside =
+        // (the mechanic doing the gearbox lies under it)
+        !it.gearOnly &&
         Math.abs(it.x) < car.halfWidth + 0.15 &&
         Math.abs(it.z) < car.halfLength + 0.15;
       expect(inside, `${it.asset} at ${it.x}, ${it.z}`).toBe(false);
@@ -90,7 +94,7 @@ describe('setup screen service park', () => {
     }
   });
 
-  test('leans a mechanic in only for the gearing, at the gearbox end', () => {
+  test('puts a mechanic under the gearbox end, only for the gearing', () => {
     for (const [id, end] of [
       ['skoda_rally', 1],
       ['porsche_911_930', -1],
@@ -109,6 +113,24 @@ describe('setup screen service park', () => {
   test('dresses the crew in the team nearest the car paint', () => {
     expect(teamForPaint('#c4262e')).toBe(1);
     expect(teamForPaint('#1f4fb5')).toBe(0);
+  });
+});
+
+describe('crew clearance', () => {
+  test('stands a figure back by how far it reaches into the car', () => {
+    const car = new SideProfile(0.2);
+    // A flat side of the car at x = 1, from 0.4 to 0.6 m up.
+    const v = (y: number, z: number) => new Vector3(1, y, z);
+    car.add(v(0.4, -1), v(0.6, -1), v(0.4, 1));
+    car.add(v(0.6, -1), v(0.6, 1), v(0.4, 1));
+    const reach = (x: number, y: number) =>
+      car.standOff([new Vector3(x, y, 0)], 1);
+    expect(reach(0.7, 0.5)).toBeCloseTo(0.3);
+    // (up on the stands too; nothing under the car or on its other side)
+    expect(reach(0.7, 0.72)).toBeCloseTo(0.3);
+    expect(reach(0.7, 0.2)).toBe(0);
+    expect(car.standOff([new Vector3(-0.7, 0.5, 0)], -1)).toBe(0);
+    expect(reach(1.2, 0.5)).toBe(0);
   });
 });
 

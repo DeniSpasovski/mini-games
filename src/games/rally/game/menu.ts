@@ -1667,11 +1667,11 @@ class MainMenu {
       ),
     );
     this.root.append(setupInfo(tabs[open]), this.setupStage(map));
-    // The camera stays wide until something is opened or changed; a tyre change needs the car in the air.
+    // The camera stays wide until something is opened or changed; tyres and gearbox need the car in the air.
     this.showroom.showSetup(
       car.id,
       this.setupTouched ? tabs[open].shot : 'park',
-      tabs[open].shot === 'tyres',
+      tabs[open].shot === 'tyres' || tabs[open].shot === 'gear',
     );
   }
 

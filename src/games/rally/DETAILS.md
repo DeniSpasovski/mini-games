@@ -1098,9 +1098,9 @@ open it.
   stage or car); the URL and the leaderboard carry them.
 - The car stands in a service park (`setup-park.ts`, placed by `setup-park-layout.ts`: stage assets, team colour nearest the
   car's paint) on a worn mat (`service-mat.ts`, one flat textured quad). Low graphics: mat and axle stands only.
-- The camera starts wide, then moves to what the open tab changes (`setupShot`). On the Tyres tab the car is up on stands
-  (`CarModel.setStands`) and a new compound slides off and on. For the side and gearing shots the crew on the camera's side
-  steps out (`ParkItem.near`); for gearing a mechanic leans in at the gearbox end (the tail on rear / mid-engined cars).
+- The camera starts wide, then moves to what the open tab changes (`setupShot`). Tyres and gearing put the car on stands
+  (`CarModel.setStands`), higher for gearing: a mechanic lies under the gearbox end. Side and gearing shots clear the near
+  crew (`ParkItem.near`); kneeling mechanics stand back by each car's own shape (`setup-clearance.ts`).
 - A mouse drag or the right stick turns the menu's car (`Showroom.turn`; touch is left to the screens) and ends its own
   turning. Here the camera drops back to the whole park, which stays behind the car (`turnsWithView`), until a pick.
 - In game: no set-up HUD; a "hold on!" line at GO for a poor tyre pick; the dash shows the four tyre temperatures
