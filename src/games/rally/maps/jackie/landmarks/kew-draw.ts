@@ -253,3 +253,73 @@ export function casement(
     m,
   );
 }
+
+/**
+ * A hipped roof over the rectangle |x| <= rx, |z| <= rz of the frame `m` (x the long side): eaves at `yE`, the ridge
+ * along x at `ridge`, and the soffit under the eaves.
+ */
+export function hipRoof(
+  o: Out,
+  m: Matrix4,
+  rx: number,
+  rz: number,
+  yE: number,
+  ridge: number,
+  tiles: string,
+  soffit: string,
+  key: MatKey = 'tiles',
+): void {
+  const ridgeHalf = Math.max(0, rx - rz);
+  const tl = (p: V3[], want: V3, col: string) =>
+    o.poly(key, p, col, want, m, roofUv(p, want));
+  tl(
+    [
+      [-rx, yE, rz],
+      [rx, yE, rz],
+      [ridgeHalf, ridge, 0],
+      [-ridgeHalf, ridge, 0],
+    ],
+    [0, 1, 1],
+    tiles,
+  );
+  tl(
+    [
+      [-rx, yE, -rz],
+      [rx, yE, -rz],
+      [ridgeHalf, ridge, 0],
+      [-ridgeHalf, ridge, 0],
+    ],
+    [0, 1, -1],
+    shade(tiles, 0.92),
+  );
+  tl(
+    [
+      [rx, yE, -rz],
+      [rx, yE, rz],
+      [ridgeHalf, ridge, 0],
+    ],
+    [1, 1, 0],
+    shade(tiles, 0.96),
+  );
+  tl(
+    [
+      [-rx, yE, -rz],
+      [-rx, yE, rz],
+      [-ridgeHalf, ridge, 0],
+    ],
+    [-1, 1, 0],
+    shade(tiles, 0.96),
+  );
+  o.poly(
+    'paint',
+    [
+      [-rx, yE, -rz],
+      [rx, yE, -rz],
+      [rx, yE, rz],
+      [-rx, yE, rz],
+    ],
+    soffit,
+    [0, -1, 0],
+    m,
+  );
+}

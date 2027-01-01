@@ -170,7 +170,7 @@ const TOWER: BlockStyle = {
 };
 
 // Kew Gardens' Tudor houses on Union Tpke and Markwood Pl (1920-25): brick ground floor, stucco and dark timber
-// upstairs, steep red clay tile roofs with a cross gable to the street (aerial photo, frames t1-12 .. t1-20).
+// upstairs, steep clay tile roofs with a timbered gable to the street (aerial photo, frames t1-12 .. t1-20).
 const TUDOR: HouseStyle = {
   type: 'house',
   brick: '#8f6a5c',
@@ -178,8 +178,8 @@ const TUDOR: HouseStyle = {
   stucco: '#e6dfcf',
   timber: '#4a3a30',
   eaves: 5.6,
-  tiles: '#7a4a3d',
-  frame: '#f1eee6',
+  tiles: '#93543f',
+  frame: '#8a6a52',
   front: 135,
 };
 
@@ -533,43 +533,43 @@ export const KEW_STYLES: Record<number, KewStyle> = {
   4079660: { ...PREWAR, tint: '#97786b' },
   4434542: { ...WALKUP, tint: '#a08a7a' },
   // More Tudor houses seen from the road: 116-45 Union Tpke, 52 Markwood Pl, 2 Upshaw Rd, 78-18 Burns St's garage
-  4079071: { ...TUDOR, tiles: '#7f5041' },
+  4079071: { ...TUDOR, tiles: '#9a5d46' },
   4079192: { ...TUDOR, brick: '#866254' },
   4079181: { ...TUDOR, front: 225 },
   4521557: { ...TUDOR, eaves: 3.2, upper: 'brick' },
   // 412 - 416 Burns St (1935): brick two-family houses
-  4079639: { ...TUDOR, upper: 'brick', front: 225, tiles: '#7f5041' },
+  4079639: { ...TUDOR, upper: 'brick', front: 225, tiles: '#9a5d46' },
   4079640: { ...TUDOR, upper: 'brick', front: 225 },
   4079641: { ...TUDOR, upper: 'brick', front: 225, brick: '#866254' },
   // 418 - 422 Burns St (1935): brick two-family houses like 424, tile roofs
   4079636: { ...TUDOR, upper: 'brick', front: 225 },
-  4079637: { ...TUDOR, upper: 'brick', front: 225, tiles: '#734436' },
+  4079637: { ...TUDOR, upper: 'brick', front: 225, tiles: '#84483a' },
   4079638: { ...TUDOR, upper: 'brick', front: 225, brick: '#866254' },
   // 116-23 .. 116-45 Union Tpke (1920-25): the row of Tudor houses at the west end of the stretch
   4079072: TUDOR,
   4079073: { ...TUDOR, brick: '#866254' },
-  4079074: { ...TUDOR, tiles: '#734436' },
+  4079074: { ...TUDOR, tiles: '#84483a' },
   4079075: { ...TUDOR, upper: 'brick' },
-  4079076: { ...TUDOR, tiles: '#7f5041' },
-  4079077: { ...TUDOR, brick: '#866254', tiles: '#734436' },
+  4079076: { ...TUDOR, tiles: '#9a5d46' },
+  4079077: { ...TUDOR, brick: '#866254', tiles: '#84483a' },
   4079078: TUDOR,
   4079079: { ...TUDOR, eaves: 3.2, upper: 'brick', lift: -1.5 },
   // 424 Burns St (1935): a brick two-family house, tile roof
   4079635: { ...TUDOR, upper: 'brick', front: 225 },
   // Tudor houses on the north side of Union Tpke and Markwood Pl
   4079189: TUDOR,
-  4079186: { ...TUDOR, tiles: '#734436' },
+  4079186: { ...TUDOR, tiles: '#84483a' },
   4079183: { ...TUDOR, brick: '#866254' },
-  4079182: { ...TUDOR, tiles: '#734436', front: 225 },
+  4079182: { ...TUDOR, tiles: '#84483a', front: 225 },
   4079190: { ...TUDOR, upper: 'brick' },
   4079070: { ...TUDOR, brick: '#866254' },
-  4079188: { ...TUDOR, tiles: '#7f5041' },
+  4079188: { ...TUDOR, tiles: '#9a5d46' },
   4521553: { ...TUDOR, eaves: 3.2 },
-  4079187: { ...TUDOR, upper: 'brick', tiles: '#734436' },
+  4079187: { ...TUDOR, upper: 'brick', tiles: '#84483a' },
   4079184: TUDOR,
   4079185: { ...TUDOR, brick: '#866254' },
   4079191: { ...TUDOR, front: 225 },
-  4079069: { ...TUDOR, tiles: '#7f5041' },
+  4079069: { ...TUDOR, tiles: '#9a5d46' },
   // Mid stretch, beside Cypress Hills Cemetery (stage ~3 000 m): the cemetery's 1931 three-storey mausoleum, pale cast
   // stone walls with tall narrow stained-glass windows between piers, a dark flat roof behind a stone parapet.
   4091324: {
