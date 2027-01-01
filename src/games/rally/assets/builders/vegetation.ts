@@ -464,14 +464,14 @@ export const dryCornRowCard = crop('dry_corn_row', 1);
 
 // --- vineyards (engine/vines.ts: posts, wires, bark trunks and leaf canopy cards, per season) ---
 
-/** A 6 m stretch of a vineyard row: full wood + canopy up close, trunks + two canopy cards, then the cards only. */
+/** A 6 m stretch of a vineyard row: full up close, then plainer trunks, then those + two canopy cards, then the cards only. */
 function vineRow(season: Season): AssetBuilder {
   return ({ seed, lod }) => ({
     parts: [
-      ...(lod < 2
+      ...(lod < 3
         ? [
             {
-              geometry: vineWood(seed, lod === 0, true),
+              geometry: vineWood(seed, lod < 2, true),
               material: getMaterial('props'),
             },
             {
@@ -481,7 +481,7 @@ function vineRow(season: Season): AssetBuilder {
           ]
         : []),
       {
-        geometry: vineCanopy(seed, season, lod > 0),
+        geometry: vineCanopy(seed, season, lod > 1),
         material: vineMaterial(season),
       },
     ],
