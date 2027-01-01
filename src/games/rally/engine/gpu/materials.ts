@@ -107,6 +107,7 @@ export const RECIPES: Record<string, Recipe> = {
   'night glow': applied(props.nightGlow),
   'weathered concrete': applied(props.weatheredConcrete),
   formwork: applied(props.formwork),
+  'stained stone': applied(props.stainedStone),
   steel: applied(props.steel),
   verge: applied(props.verge),
   paving: applied(props.paving),

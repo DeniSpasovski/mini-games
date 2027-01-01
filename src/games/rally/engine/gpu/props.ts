@@ -420,6 +420,47 @@ export function formwork(
   });
 }
 
+/** A stone wall by a busy road: soot and rain streaks, lime blooms, dark expansion joints (`mixedStone`, world/v2/mesh-base.ts). */
+export function stainedStone(node: NodeMaterial, d: { joint: number }): void {
+  after(node, 'setupDiffuseColor', () => {
+    // (the walls' uvs: 2 m units, along and up)
+    const q = uv().mul(2).toVar() as unknown as V2;
+    const run = smoothstep(0.42, 0.8, spots(q.mul(vec2(1.9, 0.16)))).mul(
+      clouds(q.mul(vec2(0.5, 0.25)) as V2)
+        .mul(0.6)
+        .add(0.4),
+    );
+    const soot = smoothstep(
+      0.35,
+      0.7,
+      clouds(q.mul(vec2(0.22, 0.3)).add(3) as V2),
+    );
+    const lime = smoothstep(
+      0.58,
+      0.8,
+      clouds(q.mul(vec2(0.55, 0.4)).add(20) as V2),
+    ).mul(smoothstep(0.35, 0.7, spots(q.mul(vec2(5, 1.3)))));
+    const px = fwidth(q.x).toVar();
+    const off = abs(fract(q.x.div(d.joint)).sub(0.5))
+      .mul(d.joint)
+      .toVar();
+    const joint = inv(smoothstep(0.012, px.add(0.03), off)).mul(
+      inv(smoothstep(0.05, 0.15, px)),
+    );
+    const seep = inv(smoothstep(0, 0.45, off)).mul(
+      spots(q.mul(vec2(3, 0.5)).add(9)),
+    );
+    const dirt = clamp(
+      run.mul(0.85).add(soot.mul(0.55)).add(seep.mul(0.6)),
+      0,
+      1,
+    );
+    colour.rgb.mulAssign(mix(vec3(1), vec3(0.36, 0.355, 0.35), dirt));
+    colour.rgb.assign(mix(colour.rgb, vec3(0.3, 0.28, 0.25), lime.mul(0.3)));
+    colour.rgb.mulAssign(inv(joint.mul(0.75)));
+  });
+}
+
 /** Old painted steel in the weather, or the sooty rusty steel of a tunnel (`weatheredSteel`, world/v2/mesh-base.ts). */
 export function steel(node: NodeMaterial, d: { rusty: boolean }): void {
   after(node, 'setupDiffuseColor', () => {

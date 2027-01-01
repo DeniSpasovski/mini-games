@@ -443,19 +443,31 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
           if (c - ps.piers.width / 2 > pc.s0 && c + ps.piers.width / 2 < pc.s1)
             bayPiers.push([c - ps.piers.width / 2, c + ps.piers.width / 2]);
         }
-      panel(
-        o,
-        wallKey,
-        pc.pts,
-        (ps.far ? [] : wins).map((w) => [
-          [w.s0, w.y0],
-          [w.s1, w.y0],
-          [w.s1, w.y1],
-          [w.s0, w.y1],
-        ]),
-        ps.tint,
-        m,
-      );
+      // (`upper`: the wall in two, each with its own windows)
+      const cut = ps.upper && ps.upper.from < pc.top ? ps.upper.from : Infinity;
+      const tintAt = (y: number): string =>
+        y >= cut ? ps.upper!.tint : ps.tint;
+      for (const [lo, hi] of cut < Infinity
+        ? [
+            [-Infinity, cut],
+            [cut, Infinity],
+          ]
+        : [[-Infinity, Infinity]])
+        panel(
+          o,
+          wallKey,
+          pc.pts.map(([sv, hv]): P2 => [sv, Math.min(Math.max(hv, lo), hi)]),
+          (ps.far ? [] : wins)
+            .filter((w) => w.y0 >= lo && w.y0 < hi)
+            .map((w) => [
+              [w.s0, w.y0],
+              [w.s1, w.y0],
+              [w.s1, w.y1],
+              [w.s0, w.y1],
+            ]),
+          tintAt(lo),
+          m,
+        );
       if (ps.stripe)
         for (const y of plines.slice(1)) {
           const y0 = y + ps.win.sill + ps.win.h + 0.1;
@@ -501,7 +513,7 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
           m,
         );
       for (const [wi, w] of wins.entries())
-        window_(o, ps, w, m, h(pi * 997 + qi, wi));
+        window_(o, { ...ps, tint: tintAt(w.y0) }, w, m, h(pi * 997 + qi, wi));
       if (ps.plinth && pc.grounded) {
         const yb = ps.ground - 0.25;
         const low = wins.filter((w) => w.y1 < yb);
@@ -958,7 +970,7 @@ function glassBand(
     sv,
     Math.min(Math.max(hv, bot === pc.bot ? -Infinity : bot), top),
   ]);
-  // The pale band's panes are opaque-looking light glass: a flat colour, not the dark pane texture.
+  // The lighter panes are opaque-looking glass: a flat colour, not the dark pane texture.
   o.poly(
     light ? 'paint' : 'glass',
     pts.map(([sv, hv]): V3 => [sv, hv, 0]),
@@ -967,6 +979,23 @@ function glassBand(
     m,
     pts.map(([sv, hv]): P2 => [sv / st.win.bay, hv / st.floor]),
   );
+  // Rows of lighter glass (`rows`: every other one; the pale band: all), a few panes at a time a shade apart.
+  const pane = light?.tint ?? st.rows;
+  const run = 3 * st.win.bay;
+  for (let k = light ? 0 : 1; pane; k += light ? 1 : 2) {
+    const y = st.ground + (k * st.floor) / 2;
+    if (y >= top - 0.3) break;
+    const lo = Math.max(y, bot);
+    const hi = Math.min(y + st.floor / 2, top);
+    if (hi - lo < 0.2) continue;
+    for (let i = Math.floor(pc.s0 / run); i * run < pc.s1; i++) {
+      const a = Math.max(pc.s0, i * run);
+      const b = Math.min(pc.s1, (i + 1) * run);
+      const v = hash3(i, k, Math.round(pc.s0 * 10), 80) / 4294967296;
+      if (b - a > 0.05)
+        o.face('paint', a, lo, b, hi, 0.03, shade(pane, 0.88 + 0.24 * v), m);
+    }
+  }
   const y0 = Math.max(bot, 0);
   for (
     let sv = Math.ceil(pc.s0 / st.win.bay) * st.win.bay;

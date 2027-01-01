@@ -36,6 +36,8 @@ export interface BlockStyle {
       out: number;
     }[];
   };
+  /** Glass curtain walls: every other row of panes (half a storey each) in this lighter glass. */
+  rows?: string;
   /** Glass curtain walls: the mullion grid colour (default `frame`). */
   mullion?: string;
   /** Ground floor height (m) and the typical floor above it. */
@@ -72,6 +74,8 @@ export interface BlockStyle {
   };
   /** Stone base over the ground floor (walls standing on the ground). */
   plinth?: string;
+  /** The top of the walls, from `from` m up, in another brick. */
+  upper?: { from: number; tint: string };
   /** Flat roof colour (tar / white coating). */
   roof: string;
   /** Pitched (hipped) roofs instead of flat ones: the eaves `rise` m under the survey height, slate / shingle colour. */
@@ -366,17 +370,18 @@ export const KEW_STYLES: Record<number, KewStyle> = {
     stripe: { h: 0.14, color: '#cfc4ae' },
     balconies: { ...TOWER.balconies!, rail: '#4a4441' },
   },
-  // 80-02 Kew Gardens Rd (80-02 Queens Blvd): dark blue glass office tower of 1989, a band of pale blue glass
-  // stepping down its east corner (frames t0-36 .. t0-47)
+  // 80-02 Kew Gardens Rd (80-02 Queens Blvd): glass office tower of 1989: rows of near-black panels and lighter grey
+  // glass in turn, a band of that lighter glass stepping down its east corner (frames t0-36 .. t0-47)
   4312089: {
     type: 'block',
     wall: 'glass',
-    tint: '#585f70',
+    tint: '#b09a98',
+    rows: '#656a68',
     light: {
       bearings: [20, 75, 200, 260],
-      tint: '#c3c9c4',
+      tint: '#656a68',
       maxWidth: 4,
-      stripe: '#8d9899',
+      stripe: '#2c3135',
       steps: [
         // the entrance corner (photo)
         [2708.5, -1746.6, 37],
@@ -426,8 +431,8 @@ export const KEW_STYLES: Record<number, KewStyle> = {
   // 80-15 Grenfell St (1930): dark red-brown brick (seen far off in the photo; openings guessed)
   4079666: { ...PREWAR, tint: '#7f6158', fire: [{ face: 320, at: [0.35] }] },
   // 119-40 Union Tpke (1926): six storeys of dark red-brown brick at the parkway, a broad cream course under the top
-  // floor, a fine one over the ground floor, the parapet painted red, three fire escapes on the parkway side and one on
-  // the Queens Blvd side (openly licensed photo from the overpass)
+  // floor, which is of lighter grey brick, a fine one over the ground floor, the parapet painted red, three fire
+  // escapes on the parkway side and one on the Queens Blvd side (openly licensed photo from the overpass)
   4080004: {
     ...PREWAR,
     tint: '#6c554d',
@@ -435,7 +440,8 @@ export const KEW_STYLES: Record<number, KewStyle> = {
     frame: '#8b8780',
     sill: '#5d4a43',
     lintel: undefined,
-    bands: { at: [3.4, 15.5, 15.7, 15.9], color: '#c9c1b0' },
+    upper: { from: 15.9, tint: '#807c79' },
+    bands: { at: [3.4, 15.5, 15.7, 15.9, 19.3], color: '#c9c1b0' },
     cornice: '#7d4134',
     coping: '#7d4134',
     fire: [
