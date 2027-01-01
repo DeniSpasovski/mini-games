@@ -1,4 +1,5 @@
 import { forestEdge } from '../shared/forest-edge';
+import { START_OWN_WALLS, startDrivePad } from './landmarks/start-houses/line';
 import { withProfile } from '../../world/v2/profiles';
 import { forestFloor } from '../shared/forest-floor';
 import { chevronProps } from './chevrons';
@@ -206,7 +207,7 @@ const KEW_BLUE: [number, number, number] = [0.36, 0.58, 0.72];
 export const jackieMap: MapDef = {
   ...info,
   // one-off buildings at the Kew Gardens end (maps/jackie/landmarks/kew-blocks.ts)
-  landmarks: ['jackie-kew-buildings'],
+  landmarks: ['jackie-kew-buildings', 'jackie-start-houses'],
   network: withProfile('city', {
     data: network as unknown as NetworkData,
     patches: patches as NetworkPatch[],
@@ -433,6 +434,8 @@ export const jackieMap: MapDef = {
       // metres on the deck behind the bridge's Jersey (opposite lane video 6:29-6:32)
       { way: '1186631751', to: 0, deck: 'jersey' },
     ],
+    // the service road at the start: each house's own wall, garage and stair instead (landmarks/start-houses)
+    ownWalls: START_OWN_WALLS,
     // exit 3 runs down past a grass bank behind its rail, no wall (video 1:28-1:29; the land rises 2-3 m over 10-16 m)
     banks: [
       { edge: '5700378.0', from: 30, to: 110 },
@@ -863,7 +866,7 @@ export const jackieMap: MapDef = {
     edgeRise: 0,
     rockSlope: [0.85, 1.25],
     flatAreas: [],
-    pads: BANK_HOUSES.map(bankPad),
+    pads: [...BANK_HOUSES.map(bankPad), startDrivePad(7.9)],
     lotYards: true,
   },
   landcover: {

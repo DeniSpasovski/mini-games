@@ -744,6 +744,11 @@ export interface NetworkDef {
    */
   banks?: { edge: string; from: number; to: number }[];
   /**
+   * Stretches of a way's cut wall (edge id, m along it; side 0 left, 1 right) that a landmark of the map draws itself (house
+   * fronts, garages, stairs): no wall mesh or fence on them; the land and the wall's collision stay as they are.
+   */
+  ownWalls?: { edge: string; side: 0 | 1; from?: number; to?: number }[];
+  /**
    * Stretches of the stage road (m along, its left / right side) on a retaining wall up to the asphalt's edge, no
    * parapet: its rail stays as it is. For a street cut in right below it, where the bank would stand as a cliff.
    */

@@ -647,7 +647,8 @@ function styledRuns(
   const keyOf = (i: number) =>
     JSON.stringify(wallLook(net, w, i)) +
     +hallLane(w, side, i) +
-    +w.wallWing[side][i];
+    +w.wallWing[side][i] +
+    +net.ownWall(w, side, w.al.s[i]);
   for (const [i0, i1] of runsOf(w.wall[side], kind)) {
     let a = i0;
     let key = keyOf(i0);
@@ -927,6 +928,8 @@ export function walls(
         const im = (i0 + i1 + 1) >> 1;
         // (a lane wall in the hall is not built: the carriageway's barrier runs on there, `hallColumns`)
         if (hallLane(w, side, im)) continue;
+        // (the map's landmark draws this face itself)
+        if (kind === WALL_CUT && net.ownWall(w, side, w.al.s[im])) continue;
         const style = wallLook(net, w, im);
         // (a village wall, `Daylight.coping`: its body behind the thin top lies under the grass falling to the land)
         const thin =
