@@ -1,6 +1,7 @@
 /**
  * A real photo beside the game, seen from the same spot. A photo is kept once with where it was taken from; `show` takes
- * the game's view from there and puts the two side by side.
+ * the game's view from there and puts the two side by side. A position within 9 m of the stage road is moved into the
+ * road's lane (street pictures' recorded positions are often metres off); `add --no-snap` keeps it as given.
  *
  *   node scripts/rally/photo.mjs add <photo.jpg> --stage petralica --link "<maps street view address>"
  *   node scripts/rally/photo.mjs add <photo.jpg> --stage petralica --at 41.99,21.51 --heading 250 [--pitch 0] [--fov 60]
@@ -112,6 +113,7 @@ if (command === 'add') {
       .filter((k) => opt(k) !== undefined)
       .map((k) => [k, number(k)]),
   );
+  if (args.includes('--no-snap')) extra.snap = false;
   writeFileSync(
     list,
     JSON.stringify(

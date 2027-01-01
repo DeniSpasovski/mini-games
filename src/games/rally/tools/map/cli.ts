@@ -8,6 +8,7 @@ import { geoToWorld } from '../../world/real-data';
 import { stageSeason } from '../../maps/shared/climate';
 import { mapInSeason } from '../../maps/shared/season-map';
 import { seasonParam } from '../../season';
+import { newRoadQuery } from '../../world/road';
 import { World } from '../../world/world';
 import { BUILDERS } from '../../assets/library';
 import { BESIDE, describeIssue, placementIssues } from './checks';
@@ -151,6 +152,24 @@ interface Photo {
   side?: string;
   /** Camera above the ground (m). */
   height?: number;
+  /** `false` = leave a street picture where its position says (not moved onto the road). */
+  snap?: boolean;
+}
+
+/** A street camera's place from the road's middle (m), and how far off it a recorded position may be (m). */
+const LANE = 1.4;
+const SNAP = 9;
+
+/**
+ * Street pictures are taken from the road, but the position a maps link gives is often several metres beside it (or
+ * the road on the map is): from a point that close to the stage road, the camera is moved into its lane.
+ */
+function ontoRoad(world: World, x: number, z: number): [number, number] {
+  const q = world.stageRoad.query(x, z, newRoadQuery());
+  if (!q.found || q.distance <= LANE || q.distance > SNAP) return [x, z];
+  const s = world.stageRoad.at(q.along);
+  const k = LANE / q.distance;
+  return [s.x + (x - s.x) * k, s.z + (z - s.z) * k];
 }
 
 /** The kept photos of a stage as game views from the same spot. */
@@ -181,6 +200,7 @@ async function photoViews(
     if (p.lat !== undefined && p.lon !== undefined) {
       if (!map.geo) throw new Error(`${map.id} has no real-world position`);
       ({ x, z } = geoToWorld(map.geo, p.lat, p.lon));
+      if (p.snap !== false) [x, z] = ontoRoad(world, x, z);
       const h = ((p.heading ?? 0) * Math.PI) / 180;
       [dx, dz] = [Math.sin(h), -Math.cos(h)];
     } else {

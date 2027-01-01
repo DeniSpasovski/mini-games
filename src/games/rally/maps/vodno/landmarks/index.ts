@@ -109,6 +109,7 @@ import {
   CORNER_HOUSE,
   CURVED_SIZE,
   GARDEN,
+  GARDEN_CONIFERS,
 } from './start-blocks';
 import {
   buildStartWall,
@@ -168,6 +169,10 @@ import {
   CORNER,
   CORNER_SITE,
   CORNER_TOP,
+  GARAGE,
+  YARD_CARS,
+  BANK_BUSHES,
+  YARD_TREES,
 } from './corner-house';
 import {
   buildFinishHuts,
@@ -839,6 +844,13 @@ export const gateLandmark = landmark({
 /** Two blocks of flats on the street before the start: they stand in for the baked boxes 7 and 6. */
 export const startBlocksLandmark = landmark({
   id: 'vodno-start-blocks',
+  plants: GARDEN_CONIFERS.map(([x, z, scale]) => ({
+    asset: 'cypress_tree',
+    site: { x: 0, z: 0, yaw: 0 },
+    x,
+    z,
+    scale,
+  })),
   areas: [
     { site: BALCONY_BLOCK, rect: blockRect(BALCONY_SIZE, GARDEN.balcony) },
     { site: CURVED_BLOCK, rect: blockRect(CURVED_SIZE, GARDEN.curved) },
@@ -1489,7 +1501,7 @@ export const startTowersLandmark = landmark({
   },
 });
 
-/** The house on the bank at the corner before the blocks (corner-house.ts), in place of baked building 9. */
+/** The yellow block at the corner before the blocks and its parking yard (corner-house.ts), in place of baked building 9. */
 export const cornerHouseLandmark = landmark({
   id: 'vodno-corner-house',
   areas: [
@@ -1497,11 +1509,38 @@ export const cornerHouseLandmark = landmark({
       site: CORNER_SITE,
       rect: [-CORNER.hw - 1, CORNER.hw + 1, -CORNER.hd - 1.2, CORNER.hd + 1],
     },
+    { site: CORNER_SITE, rect: [CORNER.hw, 30, -8.6, 6] },
   ],
   replaces: (b) => b.id === CORNER_HOUSE.id,
-  // (in 3 m pieces, the road-side half apart: the house stands close to the road at its middle)
-  colliders: (g) =>
-    Array.from(
+  plants: [
+    ...YARD_CARS.map(({ variant, x, z, turn }) => ({
+      asset: 'street_car',
+      site: CORNER_SITE,
+      x,
+      z,
+      scale: 1,
+      variant,
+      rotY: -(CORNER_HOUSE.angle + turn),
+      fit: true,
+    })),
+    ...BANK_BUSHES.map(([x, z, scale]) => ({
+      asset: 'bush',
+      site: { x: 0, z: 0, yaw: 0 },
+      x,
+      z,
+      scale,
+    })),
+    ...YARD_TREES.map(([x, z, scale]) => ({
+      asset: 'young_tree',
+      site: CORNER_SITE,
+      x,
+      z,
+      scale,
+    })),
+  ],
+  // (in 3 m pieces, the road-side half apart: the house stands close to the road at its middle), and the yard's garage
+  colliders: (g) => [
+    ...Array.from(
       { length: 8 },
       (_, i) => -CORNER.hw + 1.5 + i * ((2 * CORNER.hw - 3) / 7),
     ).flatMap((x) =>
@@ -1517,6 +1556,8 @@ export const cornerHouseLandmark = landmark({
         ),
       ),
     ),
+    boxCollider(CORNER_SITE, GARAGE, base(g, CORNER_SITE) - 3, 8),
+  ],
   build: (at, ground) =>
     buildCornerHouse(at(CORNER_SITE, 'corner-house'), ground),
 });

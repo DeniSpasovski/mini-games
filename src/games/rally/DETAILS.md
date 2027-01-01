@@ -46,7 +46,7 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
   open fence ends, fences across paving, crops on grass, overlaps: a list to look at, not a test; its x, z go in a
   `--view` camera), `plan` (top-down drawing), `near` (what stands at a distance along the stage and the line that places it), `pin` (what is under a pin).
 - `tour.mjs` (a picture to each side every few metres + draws by kind of thing), `photo.mjs` (a kept street photo
-  beside the game from the same spot; photos stay in git-ignored `sources/`). Every `--manifest` picture run keeps
+  beside the game from the same spot, the camera moved into the road's lane; photos stay in git-ignored `sources/`). Every `--manifest` picture run keeps
   `<picture>.pins.json`: keep it beside a picture that is sent, so a pin on it can be named.
 - Map viewer: a click names the thing, "Notes" collects and copies them (each with its ray for `map.mjs pin --ray`),
   "Badly placed things" runs the checks round the camera.
@@ -115,6 +115,11 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands on the stages' gravel in a 3D showroom (`game/showroom.ts`, `groundFirst`): car
   screens add studio strip lights to the env map (`Environment` `studio`) and a shallow depth of field
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
+- **One at a time** (`MainMenu.oneAtATime`, `.menu-root.one`): Select stage and Select car on any landscape screen, Stage
+  times too on phones (under 560 px high: `PHONE_SCREEN`, `.phone`). ‹ ›, left / right or a swipe step; **All stages** /
+  **All cars** opens the list as a grid, a pick closes it (`pickerScreen`; the cars' silhouettes are baked, `game/car-silhouettes.ts`); down goes into the card, up to the top bar
+  (`pickerNav`). The car / map is framed between the bar and the card (`Showroom.freeArea`). On phones Options has two
+  columns and About folds its sections. Windows taller than wide keep the list with the card beside or over it.
 - **Options** (main and pause menu, `buildOptions`): **Game** tab = gearbox, traction assist and ABS (each hidden for cars
   with `physics.noTractionControl` / `noAbs`), car number (doors, some bonnets), start camera, steering, volume, menu music;
   **Graphics** tab = quality, object distance, render scale, frame limit, display, post effects, stage cache. Saved in
@@ -131,14 +136,14 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
 - **About:** every external source per map (`MapDef.sources` + its stages' `StageDef.sources`) and car (`CarDef.sources`), menu music
   credits, plus `version` from `game.json`.
 - **Select car**: a "Loading model" spinner (`Showroom.loadCue`) while the GLB downloads; an All / AWD / RWD / FWD filter row
-  (`driveGroup` from `drivetrain.frontSplit`, not remembered). On screens >= 800 px the description / stats / livery sit in a card
-  docked beside the list (`.menu-side-card`, `MainMenu.sideCard`, shared with Select stage and Stage times); the showroom car keeps its
-  place and size (`CAR_SHIFT`, `CAR_DIST_SCALE`) and may run behind it. The card's **Details** tab (`MainMenu.minimizer`) minimizes it
+  (`driveGroup` from `drivetrain.frontSplit`, not remembered). The description / stats / livery sit in the card
+  along the foot (`.menu-side-card`, `MainMenu.sideCard`, shared with Select stage and Stage times). In a window taller than wide
+  the card docks beside the list from 800 px; the showroom car keeps its place and size (`CAR_SHIFT`, `CAR_DIST_SCALE`). There the card's **Details** tab (`MainMenu.minimizer`) minimizes it
   to its description; narrower screens lay it over the map above the buttons. The last picked stage and car are remembered
-  (`rally.settings`, saved on Start; a hidden or unknown car falls back to the default), the livery dropdown (‹ › or left / right) per car at once (`liveries`; on top of the card on low screens).
+  (`rally.settings`, saved on Start; a hidden or unknown car falls back to the default), the livery dropdown (‹ › or left / right) per car at once (`liveries`).
 - **Select stage**: the stage's description (`StageDef.description`: what the drive is like for the player, no data sources or build
   details), the recommended set-up and the **Season** / **Time of day** dropdowns (with the **Month** it is driven in) sit in the same
-  card (phones: under the selected stage); left / right (or the pad) step the time; the list cards keep the route, tags and best time.
+  card; in the list layout left / right step the time; the list cards keep the route, tags and best time.
 - **Time of day** (`game/time-of-day.ts`, the one config): early morning 07:00, mid day 12:00, afternoon 15:30, evening 17:30, night
   01:00, each a `?tod=<hours>` hour, so any stage of a map with `environment.timeOfDay` takes any of them. A stage keeps its own default
   hour on its nearest slot (Jackie opens on "Early morning · 08:00"); `StageDef.slotHours` moves a slot (Vodno's early morning is
@@ -1172,7 +1177,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 **Draw calls**
 
 - Never clone geometry or materials per instance: `getAsset(id, variant, lod)` -> `InstancedMesh`. Variant sets draw
-  every variant of an LOD in one mesh (`getVariantSet`, `?variantsets=0`).
+  every variant of an LOD in one mesh (`getVariantSet`, `?variantsets=0`): build a heavy part with an index, every
+  instance runs all corners of all variants.
 - Whole-map static meshes are merged per material into a `BatchedMesh` at load (`world/static-batch.ts`,
   `STATIC_ROAD_GROUPS`; the Ajvatovci fleet's own by `buildFleet`); anything that changes later stays a plain mesh. No `BatchedMesh` for streamed meshes (terrain
   tiles): writes into its shared buffers stall ANGLE / D3D11.
@@ -1351,7 +1357,7 @@ Both scripts share a headless browser that stays open (`scripts/rally/browser.mj
 | ------------------------------ | ---------------- | --------------- | -------- | ------------- | ------------------------------------------------------------------------ |
 | `ajvatovci/start-street.jpg`   | ajvatovci        | yugo_rally      | 200 m    | summer 07:30  | Start street between the warehouses                                      |
 | `ajvatovci/farmland-road.jpg`  | ajvatovci        | citroen_c4      | 1500 m   | summer 07:30  | Farmland road: wheat left, meadow right, power line ahead                |
-| `ajvatovci/hill-road.jpg`      | ajvatovci        | zastava_rally   | 2950 m   | summer 07:30  | Village edge: first houses, crew at the junction                         |
+| `ajvatovci/hill-road.jpg`      | ajvatovci        | zastava_rally   | 2950 m   | summer 07:30  | Village edge: walled yard at the junction                                |
 | `ajvatovci/night.jpg`          | ajvatovci        | bimmer_m3       | 1500 m   | summer 01:00  | The farmland road at night, headlights on                                |
 | `galichica/livada-pass.jpg`    | galichica_west   | audi_rs6        | 14000 m  | autumn 09:00  | Climb to the Livada pass, bare slope                                     |
 | `galichica/prespa-climb.jpg`   | galichica_east   | merc_190        | 24000 m  | spring 09:00  | Climb from Lake Prespa, lake on the right                                |

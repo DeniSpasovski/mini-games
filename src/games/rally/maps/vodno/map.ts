@@ -41,6 +41,7 @@ import { GATE_PAD } from './landmarks/gate';
 import { BUILDING_PAD, HOTEL_PAD } from './landmarks/hotel';
 import { LOWER_NODE } from './landmarks/sites';
 import { BLOCK_PADS } from './landmarks/start-blocks';
+import { YARD_PAD } from './landmarks/corner-house';
 import {
   ASPHALT_FILL,
   EAST_SHOULDER,
@@ -255,7 +256,7 @@ const VIDEO_RAILS: BarrierRule[] = [
  */
 const KERBS: BarrierRule[] = (
   [
-    [120, WIDE_FROM, 'left'],
+    [108, WIDE_FROM, 'left'],
     [8, WIDE_FROM, 'right'],
     [WIDE_TO, 1998, 'left'],
     // (1998-2155: the outside of the big hairpin is paved on past the edge, the owner's drawing: the crescent's
@@ -726,6 +727,7 @@ export const vodnoBase: MapDef = {
     pads: [
       ...LOT_PADS,
       ...BLOCK_PADS,
+      YARD_PAD,
       CROSSROAD_BANK,
       GATE_PAD,
       HOTEL_PAD,
@@ -938,6 +940,8 @@ export const vodnoBase: MapDef = {
       { from: 4100, to: 4150, side: 1, width: 1.5 },
       // ... and under the log fence over the drop
       { from: 4060, to: 4198, side: -1, width: 1 },
+      // the start street's open verge by the parking yard and in front of the fences and walls past it
+      { from: 110, to: 226, side: 1, width: 2.4 },
     ],
     // ... and its spoil tipped over the valley side: a straight bank of rock and earth from the verge's rim.
     fills: { minDrop: 1.5, slope: 0.8 },
@@ -1535,6 +1539,44 @@ export const vodnoBase: MapDef = {
     }),
     // (last: a rule's place in the list seeds it)
     ...FINISH_WOODS,
+    // The start street's gardens behind its walls and fences (the street pictures): young trees and bushes in front of
+    // the blocks of flats, shrubs along the rusty fence (the trees in the blocks' own gardens: their landmarks).
+    ...(
+      [
+        [
+          'young_tree',
+          [
+            [10, 90],
+            [101, 108],
+          ],
+          2.8,
+          7,
+          55,
+          [0.9, 1.4],
+        ],
+        [
+          'bush',
+          [
+            [10, 90],
+            [101, 108],
+          ],
+          2.6,
+          6,
+          260,
+          [1, 1.5],
+        ],
+        ['bush', [[126, 160]], 3.6, 4.4, 320, [0.8, 1.2]],
+      ] as const
+    ).map(([asset, along, min, max, density, scale]): ScatterRule => ({
+      asset,
+      along: along.map(([from, to]): [number, number, 1] => [from, to, 1]),
+      density,
+      minRoadDist: min,
+      maxRoadDist: max,
+      maxSlope: 0.9,
+      scale: [scale[0], scale[1]],
+      sink: 0.1,
+    })),
   ],
   roadside: [
     // The finish junction (both references): mature broadleaf standing in the grass triangle between the regional road's
@@ -1740,6 +1782,16 @@ export const vodnoBase: MapDef = {
       count: 7,
       spread: 18,
     },
+    // Two wooden poles in front of the start street's garden wall.
+    {
+      asset: 'power_pole',
+      every: 58,
+      side: 'left',
+      offset: 1.5,
+      faceRoad: true,
+      from: 44,
+      to: 104,
+    },
   ],
   // Marshals / onlookers behind the closed side-street mouths.
   streetDressing: { spectators: { perJunction: 4, reach: 500 } },
@@ -1854,7 +1906,7 @@ vodnoBase.terrain.pads!.push(...laybyPads(vodnoBase.road));
 // The kerbed sidewalk of the start street: on the left in front of the garden walls (road-lines.ts).
 vodnoBase.cityStreets!.links = [
   ...START_SIDEWALKS,
-  roadSidewalk(vodnoBase.road, 4, 120, 1),
+  roadSidewalk(vodnoBase.road, 4, 108, 1),
 ];
 
 /** The stage width per station (m along the stage line, m): the v1 road's own. */
@@ -2091,7 +2143,7 @@ export const vodnoMap: MapDef = {
   // road, in front of the garden walls)
   cityStreets: {
     ...vodnoBase.cityStreets!,
-    links: [roadSidewalk(stageRoad, 4, 120, 1)],
+    links: [roadSidewalk(stageRoad, 4, 108, 1)],
   }, // (the big hairpin's islands stand between the network's lanes)
   landmarks: vodnoBase.landmarks!.flatMap((id) =>
     id === 'vodno-osm-features' ? ['vodno-hairpin-islands', id] : [id],
