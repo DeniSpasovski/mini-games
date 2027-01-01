@@ -11,9 +11,9 @@
     "net": "1218 meshes 882799 tris d8dae06f94b9c16c",
     "paths": "45 meshes 2326 tris 7b389dddc1116fb7",
     "petralica brook crossing": "2 meshes 176940 tris 179ef70fdee1d025",
-    "petralica hamlets": "23 meshes 76962 tris 7277cce91a0701e9",
+    "petralica hamlets": "23 meshes 78706 tris 4a1afd58ad313629",
     "petralica valley": "45 meshes 114090 tris c3eea7a2477ce6fd",
-    "properties": "2 meshes 7188 tris e2cacd74459f49f7",
+    "properties": "2 meshes 7224 tris 50c494fcda46e84f",
     "stage-signs": "11 meshes 25656 tris 775377ec384d68c6",
     "stage:wear": "5 meshes 2214 tris 2c36ae1bd4f77bd8",
     "surfaceFade": "1 meshes 648 tris df0a5b41d7b472c5",
@@ -22,5 +22,5 @@
   },
   "ground": "d23dfd26a0bb499d",
   "tiles": "0c98c2475084ad87",
-  "scatter": "9f2c2a3b02853848"
+  "scatter": "201194c96bf8389f"
 }
