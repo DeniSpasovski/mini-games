@@ -28,6 +28,7 @@ import {
   gates,
   kerbRuns,
   poleSpots,
+  SIDEWALK_FROM,
   straighten,
 } from './streetwork';
 
@@ -203,7 +204,7 @@ const replacedOutlines = (): Corner[][] => [
 type Area = { pts: Float64Array; bounds: number[] };
 let cache: { polygons: Area[]; paving: Area[] } | undefined;
 /**
- * Lots and buildings as world polygons with bounds, for quick point tests; `paving` = the north kerb and sidewalk runs
+ * Lots and buildings as world polygons with bounds, for quick point tests; `paving` = the north shoulder, kerb and sidewalk runs
  * (build/street.ts), kept apart so they keep scatter out without hiding OSM buildings near the street (`replaces`).
  */
 const areas = () => {
@@ -225,7 +226,7 @@ const areas = () => {
       }),
     ),
   ];
-  // The north kerb + sidewalk outside the gates, sampled every 4 m so the strips follow the bend.
+  // The north shoulder, kerb and sidewalk outside the gates, sampled every 4 m so the strips follow the bend.
   const strip = (x0: number, x1: number): Corner[] => {
     const xs: number[] = [];
     for (let x = x0; x < x1; x += 4) xs.push(x);
@@ -235,7 +236,9 @@ const areas = () => {
       ...xs.reverse().map((x): Corner => [x, roadZ(x, SIDEWALK_BACK)]),
     ];
   };
-  const pavingOutlines = kerbRuns().north.map(([x0, x1]) => strip(x0, x1));
+  const pavingOutlines = [...kerbRuns().north, ...kerbRuns().shoulder].map(
+    ([x0, x1]) => strip(x0, x1),
+  );
   const toArea = (c: Corner[]): Area => {
     const pts = flat(c);
     let minX = Infinity;
@@ -315,6 +318,8 @@ const kerbGround = (
       const t = (z - l.zf) / (l.zb - l.zf);
       if (t >= 0 && t <= 1) return l.yf + (l.yb - l.yf) * t;
     }
+    // (west of the sidewalk the shoulder is level with the land)
+    if (x < SIDEWALK_FROM) return NaN;
     // The road sample whose x is nearest, then the closest of its neighbours.
     let lo = 0;
     let hi = centre.length - 1;

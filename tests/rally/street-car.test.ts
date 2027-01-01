@@ -45,10 +45,10 @@ describe('street cars', () => {
     expect(tris(far)).toBeLessThan(1500);
   });
 
-  test('variants: the models, then the cars a map places (white hatch, dark sedan, white minivan)', () => {
+  test('variants: the models, then the cars a map places (white hatch, dark sedan, white minivan, red hatch)', () => {
     expect(STREET_CAR_COUNT).toBe(10);
     expect(STREET_CAR_FIXED).toBe(10);
-    expect(getAssetMeta('street_car').variants).toBe(STREET_CAR_COUNT + 3);
+    expect(getAssetMeta('street_car').variants).toBe(STREET_CAR_COUNT + 4);
     expect(Math.max(...STREET_CAR_MIX)).toBeLessThan(STREET_CAR_COUNT);
     expect(Math.min(...STREET_CAR_MIX)).toBeGreaterThanOrEqual(0);
   });

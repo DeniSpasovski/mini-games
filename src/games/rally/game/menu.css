@@ -531,6 +531,21 @@ html.touch .menu-btn.big kbd {
   align-items: center;
   scroll-margin-top: 8px;
 }
+/* The car from the side, in the same dark window as a stage's route. */
+.menu-silhouette {
+  flex: none;
+  width: 84px;
+  margin-right: 14px;
+  background: rgb(0 0 0 / 0.35);
+  border-radius: var(--ui-radius);
+}
+.menu-silhouette path {
+  fill: var(--ui-accent);
+  fill-rule: evenodd;
+}
+.menu-car > span:first-of-type {
+  flex: 1;
+}
 .menu-car small {
   display: block;
   font-size: 12px;
@@ -572,23 +587,6 @@ html.touch .menu-btn.big kbd {
   margin-top: 12px;
   font-size: 14px;
   color: var(--ui-text-off);
-}
-/* Low screens (phones held sideways): the card scrolls, so livery and set-up come before the description. */
-@media (min-width: 800px) and (max-height: 559px) {
-  .menu-side-card:has(> .menu-livery) {
-    display: flex;
-    flex-direction: column;
-  }
-  .menu-side-card:has(> .menu-livery) > * {
-    flex-shrink: 0;
-  }
-  .menu-side-card > .menu-card-min {
-    order: -2;
-  }
-  .menu-side-card > .menu-livery {
-    order: -1;
-    margin: 0 0 12px;
-  }
 }
 /* Livery dropdown between its step arrows, a swatch of the body colour in front (the colour picker on "Custom colour"). */
 .menu-paint {
@@ -1010,6 +1008,7 @@ html.touch .menu-btn.big kbd {
 
 /* With a controller: a Y badge where Y leads (menu.ts `extra`). */
 [data-input='pad'] .menu-side-card > .menu-card-min::before,
+[data-input='pad'] .menu-card-head::after,
 [data-input='pad'] .menu-times-card:has(button) h2::after,
 [data-input='pad']
   .menu-panel[data-screen='setup']
@@ -1911,5 +1910,569 @@ html.touch .menu-btn.big kbd {
   }
   .setup-detail dl {
     gap: 3px 12px;
+  }
+}
+
+/* --- One at a time (`.one`, menu.ts `oneAtATime`): Select stage and Select car on any landscape screen, Stage times too on
+   phones (`.phone`). A bar along the top (the panel's header, filter and buttons), arrows at the sides, the description
+   card along the foot, and the list as a grid over the view while `.grid-open`. Sizes here are the phone's; the bigger
+   screen's are at the end of the block. */
+.menu-root.one:is(
+    [data-screen='map'],
+    [data-screen='car'],
+    [data-screen='times']
+  ) {
+  --menu-bar: 56px;
+}
+.one:is([data-screen='map'], [data-screen='car'], [data-screen='times'])
+  .menu-slab {
+  width: 100%;
+  height: var(--menu-bar);
+  clip-path: none;
+}
+.one.grid-open .menu-slab {
+  height: 100%;
+}
+.one:is([data-screen='map'], [data-screen='car'], [data-screen='times'])
+  .menu-panel {
+  right: 0;
+  width: auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  grid-template-rows: var(--menu-bar) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 14px;
+  padding: 0 16px;
+  overflow: hidden;
+  /* swipes on the 3D view reach it */
+  pointer-events: none;
+}
+.one:is([data-screen='map'], [data-screen='car'], [data-screen='times'])
+  .menu-panel
+  :is(button, .menu-cards, .menu-list) {
+  pointer-events: auto;
+}
+.one .menu-panel .menu-header {
+  grid-area: 1 / 2;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.one .menu-steps span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.one:is([data-screen='map'], [data-screen='car'], [data-screen='times'])
+  .menu-header
+  h1 {
+  font-size: 24px;
+}
+.one[data-screen='times'] .menu-header div {
+  display: none;
+}
+.one .menu-panel .menu-filter {
+  grid-area: 1 / 3;
+  justify-self: end;
+  margin: 0;
+  gap: 4px;
+}
+.one .menu-panel .menu-filter button {
+  min-width: 46px;
+}
+.one .menu-grid-toggle {
+  grid-area: 1 / 4;
+  white-space: nowrap;
+}
+.one:is([data-screen='map'], [data-screen='car'], [data-screen='times'])
+  .menu-buttons {
+  display: contents;
+}
+.one:is([data-screen='map'], [data-screen='car'], [data-screen='times'])
+  .menu-buttons
+  .menu-btn {
+  grid-area: 1 / 5;
+}
+.one:is([data-screen='map'], [data-screen='car'])
+  .menu-buttons
+  .menu-btn:not(.primary),
+.one[data-screen='times'] .menu-buttons .menu-btn {
+  grid-area: 1 / 1;
+}
+.one:is([data-screen='map'], [data-screen='car'], [data-screen='times'])
+  .menu-panel
+  .menu-btn {
+  padding: 8px 16px;
+  font-size: 17px;
+}
+/* Back reads as Back, also where it is the screen's only (primary) button. */
+.phone:is([data-screen='times'], [data-screen='options'], [data-screen='about'])
+  .menu-buttons
+  .menu-btn.primary {
+  color: var(--ui-text);
+}
+.phone:is([data-screen='times'], [data-screen='options'], [data-screen='about'])
+  .menu-buttons
+  .menu-btn.primary::before {
+  background: var(--ui-raised-solid);
+  border-left-color: transparent;
+}
+@media (max-width: 759px) {
+  .one[data-screen='car'] .menu-panel .menu-header {
+    display: none;
+  }
+}
+
+/* The grid of all stages / cars. */
+.one:not(.grid-open) .menu-panel :is(.menu-cards, .menu-list) {
+  display: none;
+}
+.phone[data-screen='welcome'] .menu-panel .menu-list {
+  display: flex;
+}
+.one.grid-open .menu-panel :is(.menu-cards, .menu-list.compact) {
+  grid-area: 2 / 1 / 3 / -1;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  align-content: start;
+  gap: 8px 14px;
+  overflow-y: auto;
+  padding: 6px 6px 24px;
+}
+.one.grid-open .menu-panel .menu-list.compact {
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  grid-auto-rows: auto;
+  gap: 6px 14px;
+}
+.one .menu-card {
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+}
+.one .menu-route {
+  flex-basis: 64px;
+  height: 64px;
+}
+.one .menu-card-title {
+  font-size: 18px;
+}
+.one .menu-tags {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 4px;
+}
+.one .menu-tags span {
+  font-size: 12px;
+}
+.one .menu-card .menu-best {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.one .menu-panel .menu-car {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  gap: 1px 8px;
+  min-height: 47px;
+  padding: 3px 6px 3px 12px;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.one .menu-car > span:first-of-type {
+  grid-area: 1 / 2 / span 2;
+}
+.one .menu-silhouette {
+  width: 66px;
+  margin: 0;
+}
+.one .menu-car b {
+  display: block;
+  line-height: 1.05;
+}
+.phone .menu-car small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.one .menu-car small {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.one .menu-car .menu-car-best {
+  font-size: 12px;
+  line-height: 1;
+  text-align: center;
+}
+
+/* The arrows, level with the middle of what the car / map has. */
+.menu-flip {
+  position: absolute;
+  z-index: 41;
+  top: var(--menu-flip-y, 40%);
+  width: 52px;
+  height: 80px;
+  transform: translateY(-50%);
+}
+.one .menu-flip {
+  padding: 0;
+  font-size: 38px;
+  text-align: center;
+}
+.menu-flip::before {
+  background: var(--ui-raised-solid);
+}
+.menu-flip.prev {
+  left: 12px;
+}
+.menu-flip.next {
+  right: 12px;
+}
+.one.grid-open :is(.menu-flip, .menu-side-card, .menu-times-card) {
+  display: none;
+}
+
+/* Description card along the foot: the name and the words on the left, the choices and figures on the right. */
+.one .menu-side-card {
+  top: auto;
+  left: 12px;
+  right: 12px;
+  bottom: 24px;
+  width: auto;
+  max-height: 48%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-auto-rows: min-content;
+  align-content: start;
+  column-gap: 20px;
+  padding: 10px 16px 10px 18px;
+}
+.one .menu-side-card > * {
+  grid-column: 1;
+}
+.one .menu-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin-bottom: 4px;
+}
+.one .menu-card-head b {
+  font: italic 800 24px/1 var(--ui-font-display);
+  text-transform: uppercase;
+}
+.one .menu-card-head small {
+  font: 600 13px/1.2 var(--ui-font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ui-text-2);
+}
+.one .menu-card-head :is(.menu-best, .menu-car-best) {
+  margin: 0;
+  font-size: 13px;
+}
+.one .menu-side-card p {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.one .menu-side-card dl {
+  font-size: 13px;
+  gap: 2px 10px;
+}
+.one[data-screen='car'] .menu-side-card > dl,
+.one .menu-side-card > .menu-livery {
+  grid-column: 2;
+}
+/* Stage: the dropdowns on the right, what they give (month, time, temperature) in a row under the words. */
+.one .menu-side-card > .menu-when {
+  display: contents;
+}
+.one .menu-when-pick {
+  grid-column: 2;
+  grid-row: 1 / span 6;
+  gap: 6px;
+}
+.one .menu-when dl {
+  grid-column: 1;
+  grid-auto-flow: column;
+  grid-template-columns: none;
+  grid-template-rows: auto auto;
+  justify-content: start;
+  column-gap: 18px;
+  margin-top: 6px;
+  padding: 0;
+}
+.one .menu-time > span {
+  display: none;
+}
+.one .menu-time select {
+  width: 11.6em;
+  padding-block: 6px;
+}
+/* Car: the four figures in a row over the livery and Setup car. */
+.one[data-screen='car'] .menu-side-card > dl {
+  grid-row: 1 / span 2;
+  grid-auto-flow: column;
+  grid-template-columns: none;
+  grid-template-rows: auto auto;
+  justify-content: start;
+  align-content: start;
+  align-self: start;
+  column-gap: 18px;
+}
+.one[data-screen='car'] .menu-side-card > dl dd {
+  font: italic 800 19px/1.1 var(--ui-font-display);
+}
+.one .menu-side-card > .menu-livery {
+  grid-row: 3 / span 3;
+  align-self: end;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.one .menu-livery .menu-paint {
+  flex: none;
+  width: 296px;
+  max-width: none;
+}
+.one .menu-livery > .menu-btn {
+  white-space: nowrap;
+}
+.one .menu-setup-line {
+  margin-top: 0;
+  padding-block: 3px;
+  font-size: 12px;
+}
+@media (max-width: 799px) {
+  /* (the dropdown does what its arrows do) */
+  .one .menu-livery .menu-paint {
+    width: 210px;
+  }
+  .one .menu-livery .menu-paint > .menu-btn {
+    display: none;
+  }
+  .one[data-screen='car'] .menu-side-card > dl {
+    column-gap: 12px;
+  }
+  .one .menu-side-card {
+    column-gap: 12px;
+  }
+  .one .menu-when dl {
+    column-gap: 10px;
+  }
+}
+/* Stage times: the table between the arrows. */
+.one .menu-times-card {
+  top: 62px !important;
+  left: 76px;
+  right: 76px;
+  width: auto;
+  max-height: calc(100% - 86px);
+  padding: 12px 18px;
+}
+.one .menu-times-card h2 {
+  font-size: 24px;
+  margin-bottom: 8px;
+}
+.one .menu-times-card .menu-board td {
+  padding-block: 5px;
+}
+/* (the track name stays clear of the card) */
+:is(.phone, .one) .menu-now-playing {
+  top: calc(var(--menu-bar, 0px) + 6px);
+  bottom: auto;
+}
+
+/* The card names the stage already. */
+.one .menu-plate {
+  display: none;
+}
+
+/* Bigger screens: the same layout with room to breathe. */
+.menu-root.one:not(.phone):is([data-screen='map'], [data-screen='car']) {
+  --menu-bar: 84px;
+}
+.one:not(.phone):is([data-screen='map'], [data-screen='car']) .menu-panel {
+  column-gap: 22px;
+  padding: 0 32px;
+}
+.one:not(.phone):is([data-screen='map'], [data-screen='car']) .menu-header h1 {
+  font-size: 36px;
+}
+.one:not(.phone):is([data-screen='map'], [data-screen='car'])
+  .menu-panel
+  .menu-btn:not(.menu-car) {
+  padding: 12px 24px;
+  font-size: 20px;
+}
+.one:not(.phone) .menu-panel .menu-filter button {
+  min-width: 64px;
+}
+.one:not(.phone) .menu-flip {
+  width: 68px;
+  height: 112px;
+  font-size: 52px;
+}
+.one:not(.phone) .menu-flip.prev {
+  left: 28px;
+}
+.one:not(.phone) .menu-flip.next {
+  right: 28px;
+}
+.one:not(.phone) .menu-side-card {
+  left: max(32px, 50% - 660px);
+  right: max(32px, 50% - 660px);
+  bottom: 36px;
+  column-gap: 48px;
+  padding: 18px 26px 18px 28px;
+}
+.one:not(.phone) .menu-card-head {
+  gap: 4px 14px;
+  margin-bottom: 8px;
+}
+.one:not(.phone) .menu-card-head b {
+  font-size: 34px;
+}
+.one:not(.phone) .menu-card-head :is(small, .menu-best, .menu-car-best) {
+  font-size: 15px;
+}
+.one:not(.phone) .menu-side-card :is(p, dl) {
+  font-size: 15px;
+}
+.one:not(.phone) .menu-side-card p {
+  max-width: 92ch;
+  margin-bottom: 10px;
+}
+.one:not(.phone) .menu-when dl {
+  column-gap: 28px;
+  margin-top: 10px;
+}
+.one:not(.phone) .menu-time select {
+  width: 14em;
+}
+.one:not(.phone)[data-screen='car'] .menu-side-card > dl {
+  column-gap: 28px;
+}
+.one:not(.phone)[data-screen='car'] .menu-side-card > dl dd {
+  font-size: 25px;
+}
+.one:not(.phone) .menu-livery .menu-paint {
+  width: 350px;
+}
+.one:not(.phone) .menu-setup-line {
+  padding-block: 6px;
+  font-size: 14px;
+}
+.one:not(.phone).grid-open .menu-panel :is(.menu-cards, .menu-list.compact) {
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 14px 24px;
+  width: 100%;
+  max-width: 1500px;
+  justify-self: center;
+  padding: 20px 6px 40px;
+}
+.one:not(.phone).grid-open .menu-panel .menu-list.compact {
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+}
+.one:not(.phone) .menu-card {
+  gap: 14px;
+  padding: 12px 14px 12px 18px;
+}
+.one:not(.phone) .menu-route {
+  flex-basis: 84px;
+  height: 84px;
+}
+.one:not(.phone) .menu-card-title {
+  font-size: 22px;
+}
+.one:not(.phone) .menu-panel .menu-car {
+  column-gap: 14px;
+  min-height: 76px;
+  padding: 8px 14px 8px 20px;
+  font-size: 20px;
+}
+.one:not(.phone) .menu-silhouette {
+  width: 112px;
+}
+.one:not(.phone) .menu-car .menu-car-best {
+  font-size: 14px;
+}
+.one:not(.phone) .menu-car small {
+  font-size: 14px;
+}
+
+/* Options and About: the whole width, Back at the top left. */
+.phone:is([data-screen='options'], [data-screen='about']) .menu-slab {
+  width: 100%;
+  clip-path: none;
+}
+.phone:is([data-screen='options'], [data-screen='about']) .menu-panel {
+  right: 0;
+  width: auto;
+  padding: 8px 20px 22px;
+  gap: 10px;
+}
+.phone:is([data-screen='options'], [data-screen='about']) .menu-buttons {
+  position: absolute;
+  top: 8px;
+  bottom: auto;
+  left: 20px;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+.phone:is([data-screen='options'], [data-screen='about'])
+  .menu-buttons
+  .menu-btn {
+  padding: 7px 18px;
+  font-size: 17px;
+}
+.phone .menu-panel .menu-opt-head,
+.phone[data-screen='about'] .menu-panel > .menu-header {
+  padding-left: 110px;
+}
+.phone .menu-panel .menu-header h1 {
+  line-height: 1.2;
+}
+.phone .menu-panel .menu-tab-panel:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 8px 28px;
+}
+.phone .menu-panel .menu-opt {
+  font-size: 13px;
+}
+.phone .menu-panel .menu-seg button {
+  padding-block: 6px;
+}
+.menu-about summary {
+  cursor: pointer;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--ui-line);
+  font: 700 14px/1.2 var(--ui-font-display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--ui-accent);
+}
+/* Phones: the folded sections side by side; an open one takes the whole width. */
+.phone .menu-about {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: min-content;
+  column-gap: 28px;
+}
+.phone .menu-about > :not(details),
+.phone .menu-about > details[open] {
+  grid-column: 1 / -1;
+}
+@media (max-height: 399px) {
+  .phone .menu-panel .menu-tab-panel:not([hidden]) {
+    gap: 4px 28px;
+  }
+  .phone .menu-panel .menu-opt {
+    gap: 2px;
+  }
+  .phone .menu-panel .menu-seg button {
+    padding-block: 3px;
   }
 }
