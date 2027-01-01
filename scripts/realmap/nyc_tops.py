@@ -23,6 +23,8 @@ REACH = 0.6
 ROUND = 0.3
 # Lower than this over the ground it is a car, a hedge, a fence (m).
 LOW = 1.8
+# The year of the scan.
+SCANNED = 2014
 
 
 def tops(m):
@@ -30,6 +32,9 @@ def tops(m):
     points = scan_points(m, buildings)
     datum = m.cfg['survey']['datum']
     kd = cKDTree(points[:, :2])
+    lots = json.load(open(os.path.join(m.folder, 'lots.json')))
+    i, y = lots['fields'].index('id'), lots['fields'].index('year')
+    year = {r[i]: r[y] for r in lots['rows']}
     out = {}
     for b in buildings:
         foot = polygon(b['ring']).buffer(ROUND, join_style='mitre')
@@ -57,6 +62,8 @@ def tops(m):
         out[str(b['id'])] = {
             'x': round(float(x0), 2),
             'z': round(float(z0), 2),
+            # (built since: the scan shows what stood there before)
+            **({'newer': year[b['id']]} if (year.get(b['id']) or 0) >= SCANNED else {}),
             'ground': int(round((base - datum) * 100)),
             # Share of its cells the laser saw.
             'seen': round(float(np.mean([v is not None for r, o in zip(rows, on) for v, k in zip(r, o) if k])), 2),

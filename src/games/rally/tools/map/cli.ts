@@ -360,7 +360,7 @@ async function outlineCommand(world: World, from: number, to: number) {
   done.sort((a, b) => a.roof - b.roof);
   for (const o of done)
     console.log(
-      `#${o.id} from ${o.along.toFixed(0)} m, ${o.off.toFixed(0)} m off${town.byHand.has(o.id) ? ', hand-built' : ''}: overlap ${o.overlap.toFixed(0)}%, roof line ${signed(o.high)} m (90% within ${o.rough.toFixed(1)}), width ${signed(o.wide)} m; from above ${o.roof.toFixed(0)}% of the roof fits, middle ${signed(o.above)} m${o.seen < 70 ? `, scan saw only ${o.seen.toFixed(0)}%` : ''}`,
+      `#${o.id} from ${o.along.toFixed(0)} m, ${o.off.toFixed(0)} m off${town.byHand.has(o.id) ? ', hand-built' : ''}: overlap ${o.overlap.toFixed(0)}%, roof line ${signed(o.high)} m (90% within ${o.rough.toFixed(1)}), width ${signed(o.wide)} m; from above ${o.roof.toFixed(0)}% of the roof fits, middle ${signed(o.above)} m${o.seen < 70 ? `, scan saw only ${o.seen.toFixed(0)}%` : ''}${o.newer ? `, built ${o.newer}: newer than the scan` : ''}`,
     );
   const out = opt('out');
   if (!out || !done.length) return;

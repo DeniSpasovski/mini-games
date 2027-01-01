@@ -337,6 +337,8 @@ export interface Top {
   z: number;
   ground: number;
   seen: number;
+  /** The year it was built, if that is after the scan. */
+  newer?: number;
   rows: (number | null)[][];
 }
 
@@ -358,6 +360,7 @@ export interface Outline {
   /** Game less scan (m) by scan cell, from above (NaN = no roof in one of them). */
   diff: number[][];
   seen: number;
+  newer?: number;
   /** The two outlines: 1 = scan only, 2 = game only, 3 = both. */
   mask: { w: number; h: number; px: Uint8Array };
 }
@@ -510,6 +513,7 @@ export function outline(
     rough: mid(lines.map(Math.abs), 0.9),
     wide: ((gameWide - scanWide) * off) / game.focal,
     seen: top.seen * 100,
+    newer: top.newer,
     mask: { w, h, px },
   };
 }

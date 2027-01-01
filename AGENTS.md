@@ -19,7 +19,7 @@
 - `npm run verify:rally -- --spot <id> [--vs <url of main's dev server>]` - evidence for a visual rally change: the spot's picture, console errors and frame cost, before | after (`--list` shows the spots; rally `DETAILS.md` -> Screenshots).
   Any view while working: `-- --view "stage=vodno&spawn=1100"` (a play link works too). The stage stays loaded between calls: use this, not a
   script of your own; `node scripts/rally/browser.mjs close` when done
-- `node scripts/rally/map.mjs check|plan|near|pin --stage <id>` - placed things, from the data alone (seconds): badly placed ones, a
+- `node scripts/rally/map.mjs check|plan|near|pin|rank|outline --stage <id>` - placed things, from the data alone (seconds): badly placed ones, a
   top-down drawing, what stands at a distance, what is under a pin on a picture; `tour.mjs` / `photo.mjs` take street and
   photo-matched pictures (rally `DETAILS.md` "Map tools")
 

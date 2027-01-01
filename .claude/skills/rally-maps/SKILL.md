@@ -83,6 +83,9 @@ generated deterministically from it. There is no map editor on purpose — edit 
    (read the list, fix what is real), `plan` for a top-down drawing, `pin <picture> <x%> <y%>` for a pin the user put on
    a picture (never guess which thing was meant). `scripts/rally/tour.mjs` walks a street, `photo.mjs` puts a real
    photo beside the game. Rally `DETAILS.md` "Map tools".
+   Upgrading buildings: `map.mjs rank` says which ones the driver sees most; measure roof and heights from the scan
+   before opening a street picture (`scripts/realmap/nyc_buildings.py tudor | rooftops`, `tudor-roof.ts` draws ridges
+   that meet), then `map.mjs outline` against the scan. Note in the file which sides were seen and which are guessed.
 5. **No sound while testing**: add `mute=1` to every game URL you open (see AGENTS.md "Conventions", `isMutedByUrl`).
 6. **Stage card** (every stage, stage select; a stage without one is built live in the menu, dev warning): NEVER re-bake on your own - only when the user asks. Then
    `/games/rally/?bakecard=<stage id>&season=all&mute=1` (or `?bakecards=1&season=all`; `season=` one of spring / summer / autumn
