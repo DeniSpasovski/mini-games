@@ -92,6 +92,8 @@ const TILE: MatKey = 'shingles';
 /** How far the roofs stand over the walls, and how thick their edge is. */
 const OVER = 0.35;
 const EDGE = 0.2;
+/** Walls end this far under the roof's top: what is nailed to them stays below it. */
+const UNDER = 0.15;
 /** The timbered face stands this far in front of the brick. */
 const PROUD = 0.05;
 const WOOD = '#543c31';
@@ -244,7 +246,7 @@ function wallsOf(h: House, [u0, v0, u1, v1]: Rect): Wall[] {
       m: turned(h.m, a, x, z),
       s0: -len / 2,
       s1: len / 2,
-      line: line.map(([s, y]): P2 => [s - len / 2, y - 0.03]),
+      line: line.map(([s, y]): P2 => [s - len / 2, y - UNDER]),
     };
   };
   const uc = (u0 + u1) / 2;
