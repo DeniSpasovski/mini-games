@@ -27,7 +27,7 @@ const FIRING: Record<EngineLayout, Firing> = {
   // Parallel twin on a 360° crank (Fiat 126p): both pistons rise together, a firing every crank turn, one pipe.
   i2: { angles: even(2), banks: [0, 0], pipes: [[1, 0]] },
   i4: { angles: even(4), banks: [0, 0, 0, 0], pipes: [[1, 0]] },
-  // Firing order 1-2-4-5-3 into a turbo in the middle: near and far cylinders take turns = the five's warble.
+  // Firing order 1-2-4-5-3 into a turbo in the middle: the far cylinders' pulses arrive later = the five's warble.
   i5: {
     angles: even(5),
     banks: [0, 0, 0, 0, 0],
@@ -129,7 +129,7 @@ export function engineWave(def: CarSoundDef): {
     const at =
       f.angles[e] +
       delay +
-      (f.headers?.[e] ?? 0) +
+      (def.pipes.layout === 'xpipe' ? 0 : (f.headers?.[e] ?? 0)) +
       (rng.next() - 0.5) * rough * 20;
     for (let i = 0; i < SAMPLES; i++) {
       // Distance after the firing, wrapped into the cycle.

@@ -639,13 +639,7 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
   // A flat-plane V8's banks are two even fours: with equal runs their deep note cancels, with very unequal ones the firing
   // note does. A cross-plane's banks are uneven already: a little less.
   const extra =
-    p.layout === 'single'
-      ? 0.06
-      : p.layout === 'xpipe'
-        ? 0.2
-        : s.layout === 'v8flat'
-          ? 0.25
-          : 0.2;
+    p.layout === 'single' ? 0.06 : s.layout === 'v8flat' ? 0.25 : 0.2;
   // Pulse length on load and pipe echoes per cylinder count, set on recordings of real cars (each note of the cycle against
   // the firing one). Two and four cylinders have one deep note, the firing: short pulses and strong echoes lift the octave
   // over it. An open V8's firings overlap: long pulses or echoes bury its firing note under the deep ones.

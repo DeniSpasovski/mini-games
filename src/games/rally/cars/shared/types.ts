@@ -57,7 +57,7 @@ export interface CarHeadlightsDef {
   spill: number;
 }
 
-/** Cylinder layout = firing pattern (game/engine-sound.ts). `v8` is cross-plane (American burble), `v8flat` flat-plane (BMW M / Ferrari howl); `flat4` has unequal headers. */
+/** Cylinder layout = firing pattern (game/engine-sound.ts). `v8` is cross-plane (American burble), `v8flat` flat-plane (BMW M / Ferrari howl). */
 export type EngineLayout =
   'i2' | 'i4' | 'i5' | 'i6' | 'v8' | 'v8flat' | 'flat4' | 'flat6';
 
