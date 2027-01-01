@@ -500,7 +500,7 @@ ${GAP_GLSL}
 vec2 skyDeck( vec3 dir ) {
 	vec2 reach = dir.xz / max( dir.y, 0.02 ) * wsCloud.w;
 	vec2 at = cameraPosition.xz + reach - wsWind.xy * wsTime;
-	vec2 p = at * min( wsCloud.z, 1.0 / 2200.0 );
+	vec2 p = at * ( wsSunGaps.x > 0.0 ? wsCloud.z : 1.0 / 2200.0 );
 	float n = texture2D( wsMacro, p ).r * 0.7 + texture2D( wsMacro, p * 3.7 + 0.37 ).r * 0.3;
 	float near = smoothstep( 0.08, 0.3, dir.y );
 	n += near * ( 0.16 * ( deckNoise( at / 300.0 ) - 0.5 ) + 0.1 * ( deckNoise( at / 140.0 + 3.1 ) - 0.5 ) + 0.06 * ( deckNoise( at / 70.0 + 1.7 ) - 0.5 ) );
@@ -573,8 +573,8 @@ export function setWorldShading(s: WorldShadingSettings): void {
     gaps?.level ?? 0,
     gaps?.far ? 350 : -GAP_FADE,
   );
-  // The gaps of a deck are bigger than a fair day's cloud shadows (far ones less: several fit on a hillside).
-  u.wsCloud.value.z = 1 / (gaps ? (gaps.far ? 2200 : 3500) : 1000);
+  // The gaps of a deck are bigger than a fair day's cloud shadows, and small enough for several in one view.
+  u.wsCloud.value.z = 1 / (gaps ? (gaps.far ? 2200 : 1400) : 1000);
   u.wsWind.value.x = CLOUD_WIND[0] * s.cloudSpeed;
   u.wsWind.value.y = CLOUD_WIND[1] * s.cloudSpeed;
   u.wsWind.value.z = s.wind;

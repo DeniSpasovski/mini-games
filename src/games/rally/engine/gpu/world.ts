@@ -334,8 +334,8 @@ export const skyDeck = (dir: V3, pixel: F, ragged: (p: V2, px: F) => F): V2 => {
   const reach = dir.xz.div(dy).mul(ws.cloud.w).toVar();
   const at = cameraPosition.xz.add(reach).sub(ws.wind.xy.mul(ws.time)).toVar();
   const px = pixel.mul(ws.cloud.w).div(dy.mul(dy)).toVar();
-  // (a deck without gaps: the same banks as one with)
-  const scale = min(ws.cloud.z, 1 / 2200).toVar();
+  // (a deck without gaps: banks of its own size)
+  const scale = mix(1 / 2200, ws.cloud.z, step(1e-4, ws.sunGaps.x)).toVar();
   const p = at.mul(scale).toVar();
   const level = log2(max(px.mul(scale).mul(256), 1)).toVar();
   const n = lod(maps.macro, p, level)

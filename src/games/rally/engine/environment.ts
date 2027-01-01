@@ -268,6 +268,8 @@ const V2 = {
   /** A cloud deck lets this share of the clear day's light through, more as the sun breaks through (`WeatherLook.sun`). */
   deckMin: 0.15,
   deckSun: 0.8,
+  /** A broken deck is this much brighter to look at than the light it gives: the sun in its gaps lights it from the side. */
+  deckGlow: 1.4,
   /** Ground albedo for the atmosphere's second-order scattering. */
   albedo: 0.15,
   /**
@@ -326,7 +328,7 @@ const V2 = {
    * Under a gap in a cloud deck the exposure closes again (`adapt`): the share of the brighter light it makes up for
    * (in stops; 1 = the sunlit ground no brighter than the ground under the clouds).
    */
-  gapAdapt: 1,
+  gapAdapt: 0.65,
   adaptTime: 1.5,
   /** The env map's sunlit ground a car reflects at full lift (`adapt`): shade, roughly the sky's share of its light. */
   shadeGround: 0.3,
@@ -1218,6 +1220,7 @@ export class Environment {
   /** The same for a gap in the clouds: now, and in the middle of one (`applyDaylight`). */
   private gapStop = 1;
   private gapClosed = 1;
+  private deckGlow = 1;
 
   /**
    * Daylight by day, every frame: ease the exposure toward the lift for the crown cover round the camera (0..1,
@@ -1280,6 +1283,7 @@ export class Environment {
       .setRGB(sky[0], sky[1], sky[2])
       .multiplyScalar(1 / Math.PI);
     let horizon = day.horizon;
+    this.deckGlow = 1;
     if (w.deck > 0) {
       const clear = sunL * sinE + luminance(day.sky);
       const through = clear * (V2.deckMin + V2.deckSun * w.sun);
@@ -1287,13 +1291,16 @@ export class Environment {
       // subtracting it left the deck darker than the ground).
       const deckE = through;
       const lz = deckE / (0.833 * Math.PI);
-      u.skyOvercast.value.set(lz, lz, lz * 1.04, 1);
+      const glow = w.gaps && !w.gaps.far ? V2.deckGlow : 1;
+      const seen = lz * glow;
+      this.deckGlow = glow;
+      u.skyOvercast.value.set(seen, seen, seen * 1.04, 1);
       sky[0] = deckE;
       sky[1] = deckE;
       sky[2] = deckE * 1.04;
       (u.skyAmb.value as Color).setRGB(lz, lz, lz * 1.04);
       // The deck's horizon: half its zenith, the same all round.
-      const h = lz * 0.5;
+      const h = seen * 0.5;
       horizon = { a: [h, h, h * 1.04], b: [0, 0, 0], d: [0, 0, 0] };
     }
     this.v2Horizon = horizon;
@@ -1413,6 +1420,11 @@ export class Environment {
       dst[k].value = src[k].value;
     dst.sunPosition.value.copy(src.sunPosition.value);
     dst.skyOvercast.value.copy(src.skyOvercast.value);
+    // (the light it gives, not its look: `V2.deckGlow`)
+    if (this.daylight)
+      (dst.skyOvercast.value as Vector4).multiply(
+        new Vector4().setScalar(1 / this.deckGlow).setW(1),
+      );
     setSkyV2(sky, !!this.daylight);
     dst.skyLut.value = src.skyLut.value;
     (dst.skySunE.value as Color).copy(src.skySunE.value);

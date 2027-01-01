@@ -94,9 +94,10 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
   overcast: {
     clouds: 0.9,
     deck: 1.6,
-    sun: 0.3,
-    gaps: { sun: 0.8, level: 0.42, far: false },
-    camera: 1.25,
+    // (broken cloud: a patch of sun gets some three times the light of the ground under the deck)
+    sun: 0.14,
+    gaps: { sun: 0.95, level: 0.46, far: false },
+    camera: 1.35,
     visibility: 6000,
     wet: 0,
     rain: 0,
