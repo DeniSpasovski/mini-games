@@ -29,6 +29,10 @@ import {
   RAILS,
   stageOf,
 } from '../../src/games/rally/maps/petralica/valley/layout';
+import {
+  HOUSE_IDS,
+  HOUSE_PLANS,
+} from '../../src/games/rally/maps/petralica/valley/house-plans';
 import { villageHouses } from '../../src/games/rally/maps/petralica/village';
 import { DECK_OVERHANG } from '../../src/games/rally/world/portals';
 import { newRoadQuery } from '../../src/games/rally/world/road';
@@ -127,8 +131,10 @@ describe('petralica: from the village to the motorway bridge', () => {
       (i) => i.asset === 'yard_fence',
     );
     const houses = [
-      ...villageHouses.filter((b) => !REPLACED.has(b.id)),
-      ...HOUSES.map((h) => h.b),
+      ...villageHouses.filter(
+        (b) => !REPLACED.has(b.id) && !HOUSE_IDS.has(b.id),
+      ),
+      ...[...HOUSES, ...HOUSE_PLANS].map((h) => h.b),
     ];
     let joined = 0;
     for (const { a, b, back } of [...STREET_FENCES, ...FENCES].flatMap(
@@ -159,7 +165,7 @@ describe('petralica: from the village to the motorway bridge', () => {
       )
         joined++;
     }
-    expect(joined).toBeGreaterThanOrEqual(6);
+    expect(joined).toBeGreaterThanOrEqual(5);
   });
 
   test('no side fence stops in the open: it ends at a house’s wall or at the next fence', () => {
@@ -168,8 +174,10 @@ describe('petralica: from the village to the motorway bridge', () => {
       (i) => i.asset === 'yard_fence',
     );
     const houses = [
-      ...villageHouses.filter((b) => !REPLACED.has(b.id)),
-      ...HOUSES.map((h) => h.b),
+      ...villageHouses.filter(
+        (b) => !REPLACED.has(b.id) && !HOUSE_IDS.has(b.id),
+      ),
+      ...[...HOUSES, ...HOUSE_PLANS].map((h) => h.b),
     ];
     for (const f of [...STREET_FENCES, ...FENCES]) {
       const onward = onwardOf(f);

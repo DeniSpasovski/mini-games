@@ -20,7 +20,8 @@ import {
 import { standing } from '../parked';
 import { villageHouses } from '../village';
 import { buildValley, driveHouseFit } from './build';
-import { HOUSE_IDS } from './house-plans';
+import { FRUIT_ROWS, onPaved, PLANTS } from './gardens';
+import { HOUSE_IDS, HOUSE_PLANS } from './house-plans';
 import { houseColliders, inHouse } from './houses';
 import {
   APRON,
@@ -91,6 +92,18 @@ function underLoose(x: number, z: number): boolean {
   );
 }
 
+/** On the gravel beside the re-laid asphalt, where it lies whole. */
+function onGravel(x: number, z: number): boolean {
+  const o = stageOf(x, z);
+  return (
+    !!o &&
+    Math.abs(o.t) < 4.2 &&
+    o.s > NEW_ROAD.from + 8 &&
+    o.s < NEW_ROAD.to - 12 &&
+    (o.s < BRIDGE.from - 2 || o.s > BRIDGE.to + 2)
+  );
+}
+
 /** Along the street and off its middle line (m). */
 const sideOf = (x: number, z: number): [number, number] => {
   const o = stageOf(x, z);
@@ -153,6 +166,7 @@ export const valleyLandmark: Landmark = {
     built(x, z, m) ||
     DRIVE_HOUSES.some(({ b }) => inside(b, x, z, m + 0.5)) ||
     inHouse(x, z, m + 0.3) ||
+    onPaved(x, z, Math.min(m, 1)) ||
     (m > 0.4 &&
       TREES.some(
         ([tx, tz]) =>
@@ -162,9 +176,12 @@ export const valleyLandmark: Landmark = {
   replaces: (b) =>
     HOUSE_IDS.has(b.id) || DRIVE_HOUSES.some((h) => h.b.id === b.id),
 
+  homeNear: (x, z, r) => HOUSE_PLANS.some(({ b }) => inside(b, x, z, r)),
+
   surfaceAt: (x, z) => (nearPolygon(NEW_APRON, x, z, 0) ? 'tarmac' : undefined),
 
-  pavedBesideRoad: (x, z) => nearPolygon(NEW_APRON, x, z, 0),
+  // (and the gravel along the new asphalt, level with it: the road's side stood out of it as a brown line)
+  pavedBesideRoad: (x, z) => nearPolygon(NEW_APRON, x, z, 0) || onGravel(x, z),
 
   // (the roads' own worn verge would stand through the apron)
   meshSink: () => (x, z) =>
@@ -369,6 +386,22 @@ export const valleyLandmark: Landmark = {
           scale: 0.8 + k / 250,
         });
       }
+    FRUIT_ROWS.forEach(([x, z], i) => {
+      const k = (hash3(i, 1, 1, 2115) % 100) / 100;
+      if (k > 0.06)
+        put('pack_bush', x, z, i * 2.4, {
+          variant: i % 3,
+          scale: 0.62 + 0.25 * k,
+          y: ground.height(x, z) - 0.05,
+        });
+    });
+    PLANTS.forEach(([x, z, asset, scale], i) =>
+      put(asset, x, z, i * 2.4, {
+        variant: i % 3,
+        scale,
+        y: ground.height(x, z) - (asset.endsWith('_tree') ? 0.2 : 0.06),
+      }),
+    );
     TREES.forEach(([x, z, asset, scale], i) =>
       put(asset, x, z, 0, {
         variant: i % 4,

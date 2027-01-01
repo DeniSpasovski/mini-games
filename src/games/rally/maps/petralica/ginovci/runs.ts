@@ -1,3 +1,4 @@
+import { Noise2D } from '../../../../../shared/noise';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -210,6 +211,8 @@ export function railing(
   }
 }
 
+const EDGE = new Noise2D(0x95);
+
 /**
  * Ground laid along a line from its edge at `from` to `to` (m left of it), where it fades into the land over `fade` m:
  * it covers what the drawn ground's 1 m grid cannot follow beside a wall.
@@ -225,6 +228,8 @@ export function softEdge(
     color: ColorRepresentation;
     lift: Lift;
     y?: number;
+    /** Its faded edge wanders this far (m), thin in places, and it fades at both ends of the line too. */
+    ragged?: number;
   },
 ): void {
   const s = Math.sign(o.to - o.from);
@@ -242,11 +247,19 @@ export function softEdge(
   const uv: number[] = [];
   const col: number[] = [];
   const put = (i: number, k: number): void => {
-    const [x, z] = off(st[i], rows[k][0]);
+    let [t, alpha] = rows[k];
+    if (o.ragged && k) {
+      const [mx, mz] = off(st[i], t);
+      const n = EDGE.noise2(mx * 0.45, mz * 0.45);
+      t += (s * o.ragged * n * k) / 3;
+      alpha *= Math.min(1, 1.05 + 0.6 * EDGE.noise2(mz * 0.3, mx * 0.3));
+      if (i === 0 || i === st.length - 1) alpha = 0;
+    }
+    const [x, z] = off(st[i], t);
     pos.push(x, o.lift(x, z) + (o.y ?? 0.02), z);
     nor.push(0, 1, 0);
     uv.push(x / tu, z / tv);
-    col.push(c.r, c.g, c.b, rows[k][1]);
+    col.push(c.r, c.g, c.b, alpha);
   };
   for (let i = 0; i + 1 < st.length; i++)
     for (let k = 0; k + 1 < rows.length; k++)

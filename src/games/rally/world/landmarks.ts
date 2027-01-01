@@ -11,6 +11,7 @@ import { glasbachJunctionLandmark } from '../maps/glasbach/junction';
 import { glasbachVillageLandmark } from '../maps/glasbach/village';
 import { ginovciLandmark } from '../maps/petralica/ginovci';
 import { brookCrossingLandmark } from '../maps/petralica/brook-crossing';
+import { hamletsLandmark } from '../maps/petralica/hamlets';
 import { valleyLandmark } from '../maps/petralica/valley';
 import { propertiesLandmark } from '../maps/petralica/properties';
 import { VODNO_LANDMARKS } from '../maps/vodno/landmarks';
@@ -33,6 +34,8 @@ export interface Landmark {
   occupies(x: number, z: number, margin: number): boolean;
   /** Placeholder buildings (MapDef.buildings) this landmark stands in for: they are not placed. */
   replaces(b: BuildingDef): boolean;
+  /** A house of its own within `r` m: the side streets' plots (`NetworkDef.yards`) are fenced before it as well. */
+  homeNear?(x: number, z: number, r: number): boolean;
   /** Solid parts (building boxes), added to the scatter chunks. */
   colliders(ground: TerrainSampler): StaticCollider[];
   /**
@@ -78,6 +81,7 @@ const REGISTRY: Record<string, Landmark> = {
   [propertiesLandmark.id]: propertiesLandmark,
   [ginovciLandmark.id]: ginovciLandmark,
   [valleyLandmark.id]: valleyLandmark,
+  [hamletsLandmark.id]: hamletsLandmark,
   [brookCrossingLandmark.id]: brookCrossingLandmark,
   [glasbachVillageLandmark.id]: glasbachVillageLandmark,
   [glasbachJunctionLandmark.id]: glasbachJunctionLandmark,

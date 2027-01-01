@@ -42,7 +42,7 @@ function tint(to: string, [r, g, b]: [number, number, number]): Color {
 }
 const TILES: [number, number, number] = [176, 79, 51];
 /** Hollow blocks, duller than the texture's facing brick (its grey joints stay grey). */
-export const BARE = new Color().setRGB(0.66, 0.92, 0.98);
+export const BARE = new Color().setRGB(0.66, 1.2, 1.4);
 export const STACK = new Color().setRGB(0.5, 0.62, 0.66);
 export const clay = (to: string): Color => tint(to, TILES);
 
@@ -214,6 +214,8 @@ export interface Look {
   far: boolean;
   frame: string;
   shutter: string;
+  /** Its shutters are all up. */
+  up?: boolean;
   seed: number;
 }
 
@@ -225,7 +227,7 @@ export function opening(
   u: number,
   [y0, y1]: [number, number],
   w: number,
-  { far, frame, shutter, seed }: Look,
+  { far, frame, shutter, seed, up }: Look,
   o: { box?: boolean; leaves?: number } = {},
 ): void {
   const f = 0.07;
@@ -260,7 +262,7 @@ export function opening(
   // Shutters: many a third down, some shut, some up.
   const k =
     (hash3(Math.round(u * 7), Math.round(y0 * 9), seed, 2203) % 100) / 100;
-  const down = k < 0.4 ? 0 : k < 0.86 ? (k - 0.3) * 0.9 : 1;
+  const down = up || k < 0.4 ? 0 : k < 0.86 ? (k - 0.3) * 0.9 : 1;
   if (down)
     put(
       'roller',
@@ -328,6 +330,7 @@ export function roof(
   b: BuildingDef,
   r: Roof,
   wall: { key: MatKey; color: Color | string },
+  over = OVER,
 ): number {
   const clip = r.clip ?? 1;
   const t = Math.tan(pitchOf(r));
@@ -335,8 +338,8 @@ export function roof(
   // (written with the ridge along x; `cross` lays it along z)
   const P = (x: number, y: number, z: number): V3 =>
     r.cross ? [z, y, x] : [x, y, z];
-  const [W, D] = [w + OVER, d + OVER];
-  const yE = b.h - OVER * t;
+  const [W, D] = [w + over, d + over];
+  const yE = b.h - over * t;
   const yR = b.h + d * t;
   const cut = clip * (yR - yE);
   const yC = yR - cut;
@@ -512,4 +515,31 @@ export function hang(
     }
     l.add('paint', g, k > 0 ? '#9fa3a4' : '#d3d5d4', m);
   }
+}
+
+/**
+ * The items whose box reaches into the 32 m square of a point (margins up to `reach` m), listed when first asked for: the
+ * scatter asks for every plant.
+ */
+export function byPlace<T>(
+  items: T[],
+  boxOf: (item: T) => [x0: number, z0: number, x1: number, z1: number],
+  reach = 4,
+): (x: number, z: number) => T[] {
+  const cells = new Map<string, T[]>();
+  const none: T[] = [];
+  for (const item of items) {
+    const [x0, z0, x1, z1] = boxOf(item).map((v, i) =>
+      Math.floor((v + (i < 2 ? -reach : reach)) / 32),
+    );
+    for (let i = x0; i <= x1; i++)
+      for (let k = z0; k <= z1; k++) {
+        const key = `${i},${k}`;
+        const list = cells.get(key);
+        if (list) list.push(item);
+        else cells.set(key, [item]);
+      }
+  }
+  return (x, z) =>
+    cells.get(`${Math.floor(x / 32)},${Math.floor(z / 32)}`) ?? none;
 }

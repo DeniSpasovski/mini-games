@@ -2,7 +2,7 @@ import { hash3 } from '../../../../../shared/rng';
 import type { BuildingDef } from '../../shared/types';
 import { REPLACED, streetAt } from '../ginovci/layout';
 import type { Roof } from '../house-kit';
-import { VILLAGE_ID, villageHouses, villageRoof } from '../village';
+import { VILLAGE_ID, villageHouses, villageRoof, villageRow } from '../village';
 import { DRIVE_HOUSES } from './layout';
 
 /**
@@ -59,6 +59,8 @@ export interface StreetHouse {
   row: number;
   /** Length and depth when not the row's (m, between the walls). */
   size?: [number, number];
+  /** Moved along its length and across it (m). */
+  shift?: [number, number];
   /** Wall height (m). */
   h?: number;
   walls: string;
@@ -146,8 +148,8 @@ export const STREET_HOUSES: StreetHouse[] = [
     wings: [
       {
         on: 'L',
-        at: 1,
-        w: 5,
+        at: -2.7,
+        w: 4.4,
         out: 4.5,
         h: 2.4,
         roof: 'sheet',
@@ -173,33 +175,29 @@ export const STREET_HOUSES: StreetHouse[] = [
     hung: [['ac', 'R', 0.6, 3.1]],
   },
   {
-    // Two volumes: the lower one to the road in newer clay.
+    // (the row's plan reaches into the big house behind it)
     row: 287,
-    size: [9.4, 11.4],
-    h: 6.2,
+    size: [10, 9.4],
+    shift: [-3, 0],
+    walls: WARM,
+    roof: { clay: ORANGE, worn: 0.6 },
+    F: ['w-W', 'w-w'],
+    R: ['w-D', 'w-B'],
+    L: ['-s', 'w-'],
+    chimneys: [[0.6, true]],
+    balconies: [{ on: 'R', from: -0.4, to: 4.6, out: 1.4, rail: 'iron' }],
+  },
+  {
+    row: 288,
     walls: WHITE,
-    roof: { clay: SALMON, worn: 0.6 },
-    F: ['-', '-'],
-    R: ['W-D', 'w-B'],
-    L: ['s-w', 'w-w'],
-    B: ['w-W', 'B-w'],
-    chimneys: [[0.4, true]],
+    roof: { clay: SALMON, worn: 0.5 },
+    R: ['W-Dw', 'w-B-w'],
+    L: ['w-w', 'w-w'],
+    B: ['w-W-w', 'w-BB-w'],
+    chimneys: [[-3, true]],
     balconies: [
-      { on: 'R', from: -0.2, to: 4.4, out: 1.5, rail: 'iron', posts: true },
-      { on: 'B', from: -5.4, to: 5.4, out: 1.6, rail: 'iron', posts: true },
-    ],
-    wings: [
-      {
-        on: 'F',
-        at: -0.6,
-        w: 8.6,
-        out: 6.6,
-        h: 4.9,
-        roof: 'gable',
-        color: ORANGE,
-        walls: WARM,
-        row: 'w-w/w-w',
-      },
+      { on: 'R', from: -2, to: 3, out: 1.3, rail: 'iron' },
+      { on: 'B', from: -6.5, to: 6.5, out: 1.8, rail: 'iron', posts: true },
     ],
   },
   {
@@ -547,7 +545,7 @@ export const STREET_HOUSES: StreetHouse[] = [
     chimneys: [[-2, true]],
   },
   {
-    // The long one behind the walnuts, its small house at the back corner.
+    // The long one behind the walnuts.
     row: 186,
     walls: PINK,
     roof: { clay: '#b97453', clip: 0, pitch: 0.33, worn: 0.6 },
@@ -562,19 +560,6 @@ export const STREET_HOUSES: StreetHouse[] = [
     balconies: [
       { on: 'F', from: -5, to: 1.4, out: 1.4, rail: 'iron', rugs: ['#7b3a4c'] },
       { on: 'L', from: 1.2, to: 8.4, out: 1.5, rail: 'iron', posts: true },
-    ],
-    wings: [
-      {
-        on: 'B',
-        at: 3.2,
-        w: 6,
-        out: 5,
-        h: 2.7,
-        roof: 'gable',
-        color: SALMON,
-        walls: WARM,
-        row: 'w',
-      },
     ],
     hung: [['ac', 'L', -3.4, 5.1]],
   },
@@ -822,11 +807,15 @@ const PLAIN = villageHouses.flatMap((b) => {
 
 /** Each one's plan, between its walls. */
 export const planOf = (h: StreetHouse): BuildingDef => {
-  const b = villageHouses.find((o) => o.id === VILLAGE_ID + h.row)!;
+  const b = villageRow(h.row);
   const [w, d] = h.size ?? [b.w - 0.5, b.d - 0.5];
-  const floors = h.F?.length ?? b.floors;
+  const floors = (h.F ?? h.R)?.length ?? b.floors;
+  const [u, v] = h.shift ?? [0, 0];
+  const [c, n] = [Math.cos(b.angle), Math.sin(b.angle)];
   return {
     ...b,
+    x: b.x + u * c - v * n,
+    z: b.z + u * n + v * c,
     w,
     d,
     floors,

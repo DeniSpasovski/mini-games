@@ -17,6 +17,7 @@ import type { MatKey } from '../../ajvatovci/start-row/build/materials';
 import { outsideStairs } from '../ginovci/build';
 import {
   BARE,
+  byPlace,
   clay,
   hang,
   logs,
@@ -684,11 +685,14 @@ export const SOLIDS = HOUSE_PLANS.flatMap(({ h, b }) => {
   ];
 });
 
+const near = byPlace(SOLIDS, ({ x, z, hx, hz }) => {
+  const r = Math.hypot(hx, hz);
+  return [x - r, z - r, x + r, z + r];
+});
 /** Is (x, z) within `m` of a house, a wing or a terrace? */
 export const inHouse = (x: number, z: number, m: number): boolean =>
-  SOLIDS.some((o) => {
+  near(x, z).some((o) => {
     const [dx, dz] = [x - o.x, z - o.z];
-    if (Math.abs(dx) > 24 + m || Math.abs(dz) > 24 + m) return false;
     const [c, s] = [Math.cos(o.angle), Math.sin(o.angle)];
     return (
       Math.abs(dx * c + dz * s) < o.hx + m &&

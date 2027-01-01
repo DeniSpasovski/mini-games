@@ -1,6 +1,6 @@
 import type { BarrierRule, PadDef } from '../../shared/types';
 import data from '../data.json';
-import { villageHouses } from '../village';
+import { villageRow } from '../village';
 import {
   BLACK,
   DARK_GREEN,
@@ -192,21 +192,21 @@ export const WALNUTS: [number, number, number][] = [
 /** Houses built close up instead of as boxes. The two on the drive, one floor and white: the front one with bare brick gables, its door to the drive. */
 export const DRIVE_HOUSES = [
   {
-    b: villageHouses[154],
+    b: villageRow(154),
     m: { kind: 'house', walls: '#efece4', roof: '#a6dcf5', gable: true },
   },
   {
-    b: villageHouses[607],
+    b: villageRow(607),
     m: { kind: 'barn', walls: '#f1efe9', roof: '#a6dcf5' },
   },
   // (not on the drive: the open shed behind the gate at 490 m)
   {
-    b: { ...villageHouses[190], h: 3, floors: 1 },
+    b: { ...villageRow(190), h: 3, floors: 1 },
     m: { kind: 'shed', walls: '#9a8d7c', roof: '#a3a7a6' },
   },
   // (nor this one: the bungalow under painted sheet behind the wrought gate at 550 m)
   {
-    b: { ...villageHouses[194], h: 3.3, floors: 1 },
+    b: { ...villageRow(194), h: 3.3, floors: 1 },
     m: {
       kind: 'house',
       walls: '#ddd3c0',
@@ -297,7 +297,7 @@ export const FENCES: FenceRun[] = [
       [0, 10],
       [5.4, 12],
     ],
-    on: [[[4.4, 10]], null],
+    on: [[[4.4, 10]], [[0.6, 11.8]]],
   },
   {
     side: 1,
@@ -573,7 +573,7 @@ export const FENCES: FenceRun[] = [
     kind: 'mesh',
     base: 0.45,
     paint: RED_BROWN,
-    turn: [[-1.3, 6], null],
+    turn: [[-1.5, 6.6], null],
   },
   {
     side: -1,

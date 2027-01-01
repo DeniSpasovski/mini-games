@@ -3,6 +3,7 @@ import { Noise2D, smoothstep } from '../../../../shared/noise';
 import { Rng } from '../../../../shared/rng';
 import type { Landmark } from '../../world/landmarks';
 import { BROOK } from '../../world/terrain-gen';
+import { LOT_SET } from './lot-set';
 import type { World } from '../../world/world';
 import { newPathQuery } from '../../world/real-data';
 import { newRoadQuery } from '../../world/road';
@@ -219,7 +220,7 @@ function* build(world: World): Generator<void, Group | undefined> {
   yield* strew(60, 1.5, (edge) =>
     edge > -0.25 ? 0.055 + 0.045 * rng.next() ** 1.6 : rng.range(0.05, 0.072),
   );
-  const group = bucket.build('petralica brook crossing');
+  const group = bucket.build('petralica brook crossing', LOT_SET);
   // (under the water, which lies on it)
   for (const m of group.children)
     if (m.name.endsWith('creekEarth')) m.renderOrder = -0.15;
