@@ -387,15 +387,6 @@ export const FENCES: Fence[] = [
     look: 'stakes',
     line: [...by([2182, -22]), ...along(2182, 2210, -5.2), ...by([2210, -20])],
   },
-  // The first hamlet's grass lane: from the plank-gated yard's corner round to the house behind it.
-  {
-    look: 'concrete',
-    line: [
-      LOT[LOT.length - 1],
-      ...by([1797, -6.8], [1797, -22]),
-      [-352, 2457.6],
-    ],
-  },
 ];
 
 /** In the yard behind the plank gate: the new gazebo (its corners `r` out, side `door` open) and the well's concrete box. */
