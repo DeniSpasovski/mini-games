@@ -111,7 +111,7 @@ export function dressFactory(ctx: LotCtx): void {
   for (const w of shell.walls) {
     const L = w.length;
     w.plinth('#b5b2aa', 0.9);
-    seams(w, h, '#b9bdc0');
+    seams(w, h, '#777d82');
     const n = w.w.normal;
     // The long front facing the junction (south-west): a wide window band, a dark door, a plain red sign.
     if (n.x < -0.3 && n.y > 0.3) {
