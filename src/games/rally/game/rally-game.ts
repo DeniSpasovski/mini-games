@@ -634,7 +634,7 @@ export class RallyGame {
     setGenCacheEnabled(opts.settings.stageCache);
     // (WebGL's grass cards are part of the scattered chunks; nothing grows on the roads there are)
     this.genCache = new GenCache(
-      `${opts.map.id}|${this.world.stageDef.id}|${this.season}${shaderGrass() ? '' : '|cards'}${this.world.map.network?.within ? '|near' : ''}`,
+      `${opts.map.id}|${this.world.stageDef.id}|${this.season}${shaderGrass() ? '' : '|cards'}${this.world.map.network?.within ? `|near${opts.quality.roadsWithin}` : ''}`,
     );
     this.world.heightfield.cache = this.genCache;
     if (!(this.freeDrive && this.world.scatter.marksDeep))

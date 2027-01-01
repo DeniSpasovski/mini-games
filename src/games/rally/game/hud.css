@@ -434,6 +434,9 @@ body {
   background: var(--ui-accent);
   transition: width 0.2s;
 }
+.overlay .status + .menu {
+  margin-top: 16px;
+}
 .overlay .status {
   margin-top: 10px;
   font: 600 15px/1.2 var(--ui-font-display);
