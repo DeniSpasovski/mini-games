@@ -1340,6 +1340,23 @@ export class RallyGame {
     NonNullable<ReturnType<typeof gpuBackend>>['gpuClock']
   >;
   private gpuWaiting = 0;
+  /** The speed test (game/bench.ts) is told of every frame: when it began, the page's ms; and the graphics ms as they come in. */
+  meter?: {
+    frame(start: number, page: number): void;
+    graphics(ms: number): void;
+  };
+
+  /** The render scale drawn at now. */
+  get drawnScale(): number {
+    return this.renderScale;
+  }
+
+  /** Render scale Auto lets go and `scale` stays (the speed test). */
+  holdScale(scale: number): void {
+    this.autoScale = false;
+    this.auto = null;
+    this.setRenderScale(scale);
+  }
 
   /** Fewer pixels (the post effects and particles follow the 'resized' event). */
   private setRenderScale(scale: number): void {
@@ -1373,7 +1390,8 @@ export class RallyGame {
 
   /** GPU time of the frame's render (`adaptScale`); not while the perf panel or tree timer use the queries. */
   private gpuTimed(): boolean {
-    if (!this.autoScale || this.paused || this.perf || this.photo) return false;
+    if (!this.autoScale && !this.meter) return false;
+    if (this.paused || this.perf || this.photo) return false;
     if (this.trees.debug || this.trees.measure) return false;
     const gpu = gpuBackend();
     if (gpu) {
@@ -1445,6 +1463,7 @@ export class RallyGame {
   private gpuTook(ms: number): void {
     this.gpuMs += (ms - this.gpuMs) * 0.1;
     this.gpuNew = true;
+    this.meter?.graphics(ms);
   }
 
   private updateParticleScale(): void {
@@ -2512,6 +2531,14 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     };
   }
 
+  /** One frame from start to finish with nothing else under way (ms): page and graphics card, not held to the screen's rate. */
+  async frameAlone(): Promise<number> {
+    const t0 = performance.now();
+    this.frame(1 / 60);
+    await this.gpuDone();
+    return performance.now() - t0;
+  }
+
   /** Until the graphics card is through with every frame so far (game/tree-bench.ts `waitForGpu`). */
   private async gpuDone(): Promise<void> {
     waitForGpu(glOf(this.renderer));
@@ -3088,7 +3115,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     );
 
     const tFx = performance.now();
-    if (this.autoScale) this.adaptScale(performance.now());
+    if (this.autoScale || this.meter) this.adaptScale(performance.now());
     this.perf?.gpuBegin();
     const timed = this.gpuTimed();
     const gl = glOf(this.renderer);
@@ -3174,6 +3201,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     }
     this.perf?.gpuEnd();
     const tRender = performance.now();
+    this.meter?.frame(t0, tRender - t0);
     // The frame's own work, its background work left out (that fills the time left over: frameSlack).
     this.frameWork +=
       (tRender -

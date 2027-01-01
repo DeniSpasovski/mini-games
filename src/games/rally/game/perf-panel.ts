@@ -66,7 +66,7 @@ let saved: Saved;
 const tree = (part: TreePart) => (g: RallyGame, on: boolean) =>
   g.trees.setPartVisible(part, on);
 
-const SWITCHES: Switch[] = [
+export const SWITCHES: Switch[] = [
   {
     id: 'terrain',
     label: 'Terrain',

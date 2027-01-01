@@ -34,7 +34,11 @@ import {
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { countGpuMemory } from './gpu-memory.mjs';
 import { GPU_ARGS, readableCanvas } from './webgpu-canvas.mjs';
+
+/** A phone held sideways (`verify.mjs --phone`): its screen in points, and pixels a point. */
+export const PHONE = { width: 915, height: 412, ratio: 2.625 };
 
 const self = fileURLToPath(import.meta.url);
 const root = path.resolve(path.dirname(self), '../..');
@@ -286,14 +290,42 @@ function noLiveReload() {
 }
 
 /**
- * A page with the stage of `url` loaded and its loop stopped, `width` x `height`. `key`: what makes two addresses the same
+ * The page sees a phone: touch, a finger for a pointer, a sharp small screen. After every `setViewportSize`, which ends it.
+ */
+async function bePhone(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const { width, height, ratio } = PHONE;
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: ratio,
+    mobile: true,
+  });
+  await cdp.send('Emulation.setTouchEmulationEnabled', {
+    enabled: true,
+    maxTouchPoints: 5,
+  });
+  await cdp.send('Emulation.setEmulatedMedia', {
+    features: [
+      { name: 'pointer', value: 'coarse' },
+      { name: 'any-pointer', value: 'coarse' },
+    ],
+  });
+}
+
+/**
+ * A page with the stage of `url` loaded and its loop stopped, `width` x `height`, or as a `phone` has it. `key`: what makes two addresses the same
  * page (all but the spot on the road). It is loaded again when what it runs changed since (`outdated`), or with `fresh`.
  */
 export async function stagePage(
   browser,
   url,
-  { key, width, height, fresh = false },
+  { key, width, height, phone = false, fresh = false },
 ) {
+  const resize = (w, h) =>
+    page
+      .setViewportSize({ width: w, height: h })
+      .then(() => phone && bePhone(page));
   const context = browser.contexts()[0];
   const open = [];
   for (const page of context.pages()) {
@@ -322,7 +354,8 @@ export async function stagePage(
     for (const p of context.pages())
       if (p.url() !== 'about:blank') await p.close();
     page = await context.newPage();
-    await page.setViewportSize({ width: 640, height: 360 }); // (the load's own frames: small ones are quick)
+    await resize(640, 360); // (the load's own frames: small ones are quick)
+    await page.addInitScript(countGpuMemory);
     await page.addInitScript(readableCanvas);
     await page.addInitScript(skipWarmUp);
     await page.addInitScript(compileAtOnce);
@@ -346,14 +379,14 @@ export async function stagePage(
       { at: { key, loaded }, errs: errors },
     );
     await remember(page, scripts);
-    await page.setViewportSize({ width, height });
+    await resize(width, height);
     console.log(
       `  loaded in ${Math.round((Date.now() - loaded) / 1000)} s${stale ? ' (the code changed)' : ''}`,
     );
   } else {
     listen();
     errors.push(...same.errors); // (what its load logged)
-    await page.setViewportSize({ width, height });
+    await resize(width, height);
     console.log('  already loaded');
   }
   return { page, errors };

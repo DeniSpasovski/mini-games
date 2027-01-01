@@ -1,0 +1,55 @@
+/* The speed test (`?bench=1`, game/bench.ts): a plate while it drives, then the table. */
+.bench-plate {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px 6px 16px;
+  background: var(--ui-glass);
+  box-shadow: inset 4px 0 0 var(--ui-accent);
+  color: var(--ui-text-2);
+  font: 600 15px/1.2 var(--ui-font-display);
+  white-space: nowrap;
+  z-index: 25;
+}
+.bench-plate b {
+  color: var(--ui-text);
+}
+.overlay.bench .box {
+  display: flex;
+  flex-direction: column;
+  max-height: 94%;
+  max-width: 96vw;
+  box-sizing: border-box;
+}
+.overlay.bench pre {
+  flex: 1;
+  min-height: 0;
+  margin: 0 0 14px;
+  overflow: auto;
+  color: var(--ui-text);
+  font:
+    12px/1.45 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: pre;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: pan-x pan-y;
+}
+.bench-buttons {
+  display: flex;
+  gap: 10px;
+}
+@media (max-height: 560px) {
+  .overlay.bench .box {
+    padding: 10px 14px 10px 18px;
+  }
+  .overlay.bench h2 {
+    display: none;
+  }
+}
