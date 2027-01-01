@@ -31,35 +31,11 @@ const ROOF_COLOR: Record<string, string> = {
 
 type Row = [number, number, number, number, number, number, string, number];
 
-/** The walls of the houses at the street's edge as they are (by row). */
-const WALLS: Record<number, BuildingDef['walls']> = {
-  144: 3,
-  146: 0,
-  129: 0,
-  148: 0,
-  239: 3,
-  240: 3,
-  241: 2,
-  242: 0,
-  243: 0,
-  245: 0,
-  281: 0,
-  285: 0,
-  246: 0,
-  284: 0,
-  287: 0,
-};
-
-/** Bungalows, though their plan is as big as a house's (by row). */
-const LOW = new Set([240, 281]);
-/** Houses of two floors, though their roofs look grey from above (by row). */
-const TILED = new Set([129]);
-
 function placed(row: Row, i: number): BuildingDef {
   const [x, z, rw, rd, angle, storeys, roof, along] = row;
   const w = rw - EAVES;
   const d = rd - EAVES;
-  const floors = w * d < SMALL || LOW.has(i) ? 1 : TILED.has(i) ? 2 : storeys;
+  const floors = w * d < SMALL ? 1 : storeys;
   const b: BuildingDef = {
     id: VILLAGE_ID + i,
     x,
@@ -73,8 +49,7 @@ function placed(row: Row, i: number): BuildingDef {
     source: 'manual',
     along,
   };
-  if (WALLS[i] !== undefined) b.walls = WALLS[i];
-  const color = TILED.has(i) ? undefined : ROOF_COLOR[roof];
+  const color = ROOF_COLOR[roof];
   if (!color) {
     if (z > VALLEY_Z) b.stone = false;
     return b;

@@ -42,7 +42,7 @@ const YARDS: Record<number, [Face, number, number, number][]> = {
     ['L', -6, 6, 1.9],
   ],
   144: [['F', -2.6, 7.5, 5]],
-  146: [['F', -6.2, 4.6, 5.4]],
+  146: [['F', -6.2, 4.6, 4.4]],
   148: [['F', -6.6, 6.6, 3]],
   129: [['F', -7.5, 7.5, 3]],
   284: [
@@ -217,7 +217,6 @@ const CROWNS: [number, number, string, number][] = [
   [594.5, -11, 'walnut_tree', 0.85],
   [602, -17, 'walnut_tree', 0.95],
   [610, -11, 'fruit_tree', 1.25],
-  [621, -16, 'locust_tree', 0.85],
   [638, -12, 'fruit_tree', 1.2],
   [645, -9, 'fruit_tree', 1],
   [738, -14, 'locust_tree', 0.8],
@@ -230,10 +229,10 @@ const CROWNS: [number, number, string, number][] = [
 
 /** Wild growth over the back ends of fences that stop at no wall (x, z). */
 const ENDS: P[] = [
-  [-1264.4, 3619.3],
+  [-1264.9, 3619.8],
   [-1221.9, 3624],
-  [-1193.3, 3464.9],
-  [-1098.4, 3306],
+  [-1193.9, 3465.5],
+  [-1098.9, 3306.7],
   [-1129.8, 3283],
   [-1078.8, 3257.4],
   [-962.3, 3076.2],
@@ -270,12 +269,15 @@ export const PLANTS: Plant[] = (() => {
       out.push([x + dx, z + dz, kind, k]);
   // The young orchard left of the crossroads: rows across the street's direction.
   for (let i = 0, s = 285.5; s < 322; s += 4.4)
-    for (let t = 9.5; t < 22; t += 4.2, i++)
+    for (let t = 9.5; t < 22; t += 4.2, i++) {
+      // (a car stands by the fence)
+      if (Math.hypot(s - 292, t - 9.5) < 4) continue;
       out.push([
         ...beside(s + r(i, 1) - 0.5, t + r(i, 2) - 0.5),
         r(i, 3) < 0.75 ? 'fruit_tree' : 'hazelnut_tree',
         0.72 + 0.3 * r(i, 4),
       ]);
+    }
   // Shrubs and roses at the walls, and along the fences inside.
   HOUSE_PLANS.slice(0, STREET_HOUSES.length).forEach((p, h) => {
     const sides = sidesOf(p.b);

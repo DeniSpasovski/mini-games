@@ -68,7 +68,7 @@ export function sidesOf(b: BuildingDef): Record<Face, Side> {
   return { F, B, R, L: { axis, sign: -R.sign } };
 }
 
-const WIDTH = { w: 1.1, W: 1.9, s: 0.6, t: 0.7 } as const;
+const WIDTH = { w: 1.1, W: 1.9, s: 0.6 } as const;
 
 /** The openings of one side, floor by floor (`StreetHouse`). */
 function openings(
@@ -186,8 +186,7 @@ function openings(
         return;
       }
       const w = fit(WIDTH[k as keyof typeof WIDTH]);
-      const [lo, hi] =
-        k === 's' ? [1.5, 2.1] : k === 't' ? [0.5, 2.15] : [0.85, 2.15];
+      const [lo, hi] = k === 's' ? [1.5, 2.1] : [0.85, 2.15];
       opening(l, b, s, u, [y + lo, y + hi], w, look, {
         box: k !== 's',
         leaves: k === 'W' ? 3 : undefined,
@@ -341,7 +340,7 @@ const BOX = (l: Local, key: MatKey, a: V3, b: V3, color: string) =>
 /** A lower part on a side (`Wing`), in its own frame: x to the right as seen from outside, z out of the wall. */
 function wing(l: Local, o: Wing, foot: number, look: Look): void {
   const [W, D] = [o.w / 2, o.out / 2];
-  const rise = o.roof === 'deck' ? 0 : o.roof === 'sheet' ? 0.16 : 0.34;
+  const rise = o.roof === 'sheet' ? 0.16 : 0.34;
   const back = o.h + o.out * Math.tan(rise);
   const b = { w: o.w, d: o.out, h: o.h } as BuildingDef;
   const front: Side = { axis: 'z', sign: 1 };
@@ -395,16 +394,6 @@ function wing(l: Local, o: Wing, foot: number, look: Look): void {
         key: 'render',
         color: o.walls ?? '#cfcac0',
       },
-    );
-    return;
-  }
-  if (o.roof === 'deck') {
-    BOX(
-      l,
-      'wall',
-      [-W - 0.1, o.h, -D],
-      [W + 0.1, o.h + 0.18, D + 0.1],
-      '#c4c0b6',
     );
     return;
   }
@@ -504,7 +493,7 @@ function house(l: Local, h: StreetHouse, b: BuildingDef, site: Site): void {
   const [W, D] = [b.w / 2, b.d / 2];
   const storey = (b.h - PLINTH_H) / b.floors;
   const look: Look = {
-    far: !h.B && !h.balconies && !h.wings && !h.attic,
+    far: !!h.far,
     frame: h.frame ?? '#e9e8e3',
     shutter: h.frame ?? ['#d9d6cc', '#cdbfa3', '#e2e0da', '#b8a58a'][h.row % 4],
     seed: h.row,

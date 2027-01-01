@@ -30,6 +30,10 @@ import {
   stageOf,
 } from '../../src/games/rally/maps/petralica/valley/layout';
 import {
+  FRUIT_ROWS,
+  PLANTS,
+} from '../../src/games/rally/maps/petralica/valley/gardens';
+import {
   HOUSE_IDS,
   HOUSE_PLANS,
 } from '../../src/games/rally/maps/petralica/valley/house-plans';
@@ -211,6 +215,13 @@ describe('petralica: from the village to the motorway bridge', () => {
             !panels.some((p) => Math.hypot(p.x - x, p.z - z) < 1.9),
         }).toEqual({ side: f.side, from: f.from, open: false });
     }
+  });
+
+  test('what grows in the gardens keeps off the streets', () => {
+    const on = [...PLANTS, ...FRUIT_ROWS].filter(([x, z]) =>
+      world.gen.netField!.occupied(x, z, 0.5, false, true),
+    );
+    expect(on).toEqual([]);
   });
 
   test('the garden beds are planted from end to end, no fence through them', () => {

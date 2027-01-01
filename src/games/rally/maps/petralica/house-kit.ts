@@ -361,7 +361,7 @@ export function roof(
     pts.push(P(rx * s, yR, 0));
     if (rx > 0) pts.push(P(-rx * s, yR, 0));
     if (clip < 1 && clip > 0) pts.push(P(-W * s, yC, zC * s));
-    plane(pts, clip === 0 ? [0, 1, 3] : clip < 1 ? [0, 1, 5] : [0]);
+    plane(pts, clip === 0 ? [0, 1, 4] : clip < 1 ? [0, 1, 5] : [0]);
     if (clip > 0)
       plane([P(W * s, yC, zC), P(W * s, yC, -zC), P(rx * s, yR, 0)], [0]);
     // The gable's wall, up to the roof.

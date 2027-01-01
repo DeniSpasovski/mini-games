@@ -36,12 +36,12 @@ export interface Wing {
   w: number;
   out: number;
   h: number;
-  /** A lean-to of clay or of sheet, a small gable, a flat roof with a railing. */
-  roof: 'lean' | 'sheet' | 'gable' | 'deck';
+  /** A lean-to of clay or of sheet or a small gable. */
+  roof: 'lean' | 'sheet' | 'gable';
   color: string;
   /** Absent = open, on posts. */
   walls?: string;
-  /** Openings of its outer wall (`StreetHouse.F`). */
+  /** Openings of its outer wall (`StreetHouse.F`), floors split by `/`. */
   row?: string;
   /** Firewood stacked under it. */
   wood?: boolean;
@@ -49,7 +49,7 @@ export interface Wing {
 
 /**
  * Openings of a side, floor by floor from the ground, left to right as seen from outside, evenly spaced: `w` window, `W`
- * double window, `s` small high one, `t` tall narrow one, `D` front door, `B` balcony door with its window, `G` garage
+ * double window, `s` small high one, `D` front door, `B` balcony door with its window, `G` garage
  * door, `-` nothing.
  */
 type Rows = string[];
@@ -57,6 +57,8 @@ type Rows = string[];
 export interface StreetHouse {
   /** Its row in village.json. */
   row: number;
+  /** Seen only past other houses: its windows are drawn flat. */
+  far?: boolean;
   /** Length and depth when not the row's (m, between the walls). */
   size?: [number, number];
   /** Moved along its length and across it (m). */
@@ -773,6 +775,7 @@ function plain(row: number, b: BuildingDef, dark: boolean): StreetHouse {
   const up = pick(row, 3, ['w-w-w', 'w-B-w', 'w--w', 'W-B-w']);
   return {
     row,
+    far: true,
     walls: pick(row, 4, [WHITE, WARM, WHITE, GREY, CREAM, PEACH, WARM, OCHRE]),
     bare: hash3(row, 5, 7, 2207) % 8 === 0 ? 'all' : undefined,
     roof: {
