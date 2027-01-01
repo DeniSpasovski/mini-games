@@ -429,6 +429,27 @@ export const MOUTHS = [
   { from: 1827, to: 1838, side: -1, deep: 8.5, soil: 'red' },
 ] as const;
 
+/** Rocky gravel from the road through the plank gate into the farm's yard: along the stage and off its middle. */
+export const GRAVEL = { mouth: 1832.4, gate: 1832, end: 1834.8, deep: 15.2 };
+/** Its middle (m along) and half its width, `v` m off the road's middle. */
+export const gravelAt = (v: number): { u: number; half: number } => ({
+  u:
+    v < 7
+      ? GRAVEL.mouth + ((GRAVEL.gate - GRAVEL.mouth) * (v - 3)) / 4
+      : GRAVEL.gate +
+        ((GRAVEL.end - GRAVEL.gate) * (v - 7)) / (GRAVEL.deep - 7),
+  half: v < 7 ? 3.4 - 0.35 * (v - 3) : 2,
+});
+export const gravelRing = [1, -1].flatMap((s) =>
+  (s > 0 ? [3.4, 5, 7, 11, 14.6] : [14.6, 11, 7, 5, 3.4]).map((v): P => {
+    const { u, half } = gravelAt(v);
+    const p = streetAt(u + s * (half - 0.3), -v);
+    return [p.x, p.z];
+  }),
+);
+/** No grass under it. */
+export const hamletCover = [{ cover: 'bare', poly: gravelRing.flat() }];
+
 /** Mown and grazed, green through the summer (`terrain.lawns`). */
 export const hamletLawns = [
   YARD,
@@ -451,7 +472,11 @@ export const hamletLawns = [
     [-386, 2505],
     [-400, 2490],
   ],
-].map((poly) => ({ pts: poly.flat(), wet: 0.5 }));
+].map((poly) => ({
+  pts: poly.flat(),
+  wet: 0.5,
+  holes: [gravelRing.flat()],
+}));
 
 // ----- Trees -----
 
@@ -575,7 +600,7 @@ export const TREES: Tree[] = [
   [-365.4, 2431, 'walnut_tree', 1.35],
   [-364.3, 2433.8, 'walnut_tree', 1],
   [-373.6, 2441.2, 'oak_tree', 1.45],
-  ...grove(3103, by([1846, -5.5], [1868, -5.5], [1866, -22], [1847, -16]), 3, [
+  ...grove(3103, by([1839, -5.5], [1868, -5.5], [1866, -22], [1842, -16]), 3, [
     ...THICKET,
     ['locust_tree', 0.5],
   ]),

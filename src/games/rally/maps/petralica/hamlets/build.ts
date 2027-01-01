@@ -1,5 +1,6 @@
 import { Color, type Group, Vector2 } from 'three';
 import { Noise2D, smoothstep } from '../../../../../shared/noise';
+import { Rng } from '../../../../../shared/rng';
 import { LOT_SET } from '../lot-set';
 import type { World } from '../../../world/world';
 import { fitOf } from '../../ajvatovci/farms';
@@ -30,6 +31,8 @@ import {
   type Fence,
   FENCES,
   GAZEBO,
+  GRAVEL,
+  gravelAt,
   HOMES,
   LAUREL_T,
   MOUTHS,
@@ -53,6 +56,7 @@ const fine = new Noise2D(0x92);
 const RED = new Color().setRGB(0.98, 0.6, 0.38);
 const DUST = new Color().setRGB(1.12, 0.98, 0.78);
 const DUG = new Color().setRGB(1.12, 0.84, 0.58);
+const CRUSHED = new Color().setRGB(0.9, 0.85, 0.77);
 const RUT = new Color().setRGB(0.9, 0.74, 0.55);
 const MULCH = new Color().setRGB(0.36, 0.27, 0.2);
 
@@ -88,6 +92,54 @@ const LOOKS: Record<Exclude<Fence['look'], 'pales'>, FenceOptions> = {
     even: true,
   },
 };
+
+/** The gravel's top over the land (m). */
+const LIFTED = 0.068;
+/** (over the scan's brown: pale broken limestone) */
+const LOOSE = [
+  [2.1, 2.2, 2.25],
+  [1.6, 1.7, 1.75],
+  [2.5, 2.55, 2.5],
+  [1.3, 1.4, 1.45],
+  [2.1, 1.95, 1.7],
+].map(([r, g, b]) => new Color().setRGB(r, g, b));
+
+/** A broken stone lying on the ground: an uneven outline, a smaller top tipped a little. */
+function looseStone(
+  f: Frame,
+  rng: Rng,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  thick: number,
+): void {
+  const n = r > 0.1 ? rng.int(6, 8) : rng.int(4, 5);
+  const turn = rng.next() * 7;
+  const long = rng.range(0.6, 1);
+  const [tx, tz] = [rng.range(-0.1, 0.1), rng.range(-0.1, 0.1)];
+  const color = LOOSE[rng.int(0, LOOSE.length - 1)];
+  const ring = Array.from({ length: n }, (_, i) => {
+    const a = turn + ((i + rng.range(-0.25, 0.25)) / n) * Math.PI * 2;
+    const q = r * rng.range(0.8, 1.15);
+    return [Math.cos(a) * q, Math.sin(a) * q * long] as const;
+  });
+  type V = [number, number, number];
+  const at = (i: number, k: number, top: boolean): V => {
+    const [dx, dz] = [ring[i % n][0] * k, ring[i % n][1] * k];
+    return [x + dx, y + (top ? thick + dx * tx + dz * tz : -0.008), z + dz];
+  };
+  const uv = (p: V): [number, number] => [p[0] + p[1], p[2] + p[1]];
+  const tri = (a: V, b: V, c: V) =>
+    f.tri('limestone', a, b, c, color, [uv(a), uv(b), uv(c)]);
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [at(i, 0.82, true), at(i + 1, 0.82, true)];
+    const [c, d] = [at(i, 1, false), at(i + 1, 1, false)];
+    if (i > 1) tri(at(0, 0.82, true), a, at(i - 1, 0.82, true));
+    tri(a, b, c);
+    tri(b, d, c);
+  }
+}
 
 /** Split pales side by side, no two of a height, on two rails. */
 function pales(f: Frame, line: P[], lift: Lift): void {
@@ -251,6 +303,63 @@ export function* buildHamlets(world: World): Generator<void, Group> {
       },
     );
   }
+  // Rocky gravel over the one at the plank gate and on into the yard, flat stones along its edge and lumps in it.
+  const [f0, f1] = [GRAVEL.mouth - 5, GRAVEL.end + 4];
+  const drive = (u: number, v: number): P => {
+    const p = streetAt(u, -v);
+    return [p.x, p.z];
+  };
+  layer(
+    frame(...drive(GRAVEL.gate, 8)),
+    drive,
+    [f0, f1, 0.35],
+    range(2.4, GRAVEL.deep + 1, 0.35),
+    (x, z) => drawn(x, z) + 0.015,
+    (x, z, u, v) => {
+      const { u: mid, half } = gravelAt(v);
+      const n = 0.5 * fine.noise2(x * 1.3, z * 1.3) + 0.5 * big.noise2(x, z);
+      // (worn through to the earth in the wheels' way by the road, a little everywhere)
+      const wheel = Math.max(
+        ...[-0.85, 0.85].map((o) => 1 - Math.abs(u - mid - o) / 0.4),
+        0,
+      );
+      const worn = Math.min(
+        1,
+        wheel * (1 - smoothstep(4, 6.5, v)) +
+          0.5 * smoothstep(0.15, 0.6, fine.noise2(x * 0.7 + 9, z * 0.7)),
+      );
+      return [
+        tone(CRUSHED, x, z, 0.3).lerp(DUST, 0.5 * worn),
+        (1 - 0.6 * worn) *
+          smoothstep(2.7, 4.4, v + 0.8 * n) *
+          smoothstep(-0.25, 0.5, half - Math.abs(u - mid) + 0.55 * n) *
+          (1 - smoothstep(GRAVEL.deep - 1.6, GRAVEL.deep, v + n)),
+      ];
+    },
+  );
+  const rng = new Rng(0x5705);
+  const stones = frame(...drive(GRAVEL.gate, 8));
+  const put = (u: number, v: number, r: number, thick: number) => {
+    const [x, z] = drive(u, v);
+    looseStone(stones, rng, x, drawn(x, z) + LIFTED, z, r, thick);
+  };
+  // (big flat slabs laid as a path from the gate's near post towards the road, then the gravel's own lumps)
+  for (let v = 3.9; v < 6.9; v += 0.27)
+    for (let k = 0; k < 3; k++)
+      if (rng.next() < 0.5 + 0.13 * (v - 3.5))
+        put(
+          GRAVEL.gate - 2.35 + k * 0.42 + rng.range(-0.12, 0.12),
+          v + rng.range(-0.1, 0.1),
+          rng.range(0.13, 0.25),
+          rng.range(0.02, 0.05),
+        );
+  for (let i = 0; i < 1700; i++) {
+    const v = rng.range(3.6, GRAVEL.deep - 1.3);
+    const { u, half } = gravelAt(v);
+    const r = 0.016 + 0.055 * rng.next() ** 4;
+    put(u + half * rng.range(-0.85, 0.85), v, r, r * rng.range(0.5, 0.9));
+  }
+  yield;
   // The tracks past them: two worn lines in the grass.
   for (const line of TRACKS) {
     for (let i = 1; i < line.length; i++) {

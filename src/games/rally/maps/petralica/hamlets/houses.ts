@@ -24,6 +24,7 @@ import type { Local, V3 } from '../../ajvatovci/hilltop/build/shapes';
 import type { MatKey } from '../../ajvatovci/start-row/build/materials';
 import type { BuildingDef } from '../../shared/types';
 import { PORCH, type Cottage } from './layout';
+import { CORE, core, courses, stackedWalls } from './stacked-stone';
 
 /**
  * The hamlets' own houses, each in its frame as the village farms' are (ajvatovci/farms/build.ts): x along the long side,
@@ -32,7 +33,6 @@ import { PORCH, type Cottage } from './layout';
 
 /** The stone walls' scan under this tint: warm brown fieldstone. */
 const STONE = '#e6cfae';
-const DARK_STONE = '#a8927a';
 const WOOD = '#6e543c';
 const PALE_WOOD = '#8d7a62';
 const free = (): boolean => true;
@@ -246,7 +246,7 @@ export function cottage(
 
 /**
  * The long house of dark fieldstone in the hazelnut farm's yard. Its north end (-x) is open under the roof: a wall on the
- * east only, a pillar in the corner, the door and a window in the pale wall behind.
+ * east only, a wooden post in the corner, the door and a window in the pale wall behind.
  */
 export function porchHouse(
   l: Local,
@@ -256,12 +256,48 @@ export function porchHouse(
   const [W, D, h] = [b.w / 2, b.d / 2, b.h];
   const [pitch, over] = [0.46, 0.4];
   const inner = -W + PORCH;
-  const stone = (a: V3, c: V3) => l.box('drystone', a, c, DARK_STONE);
-  stone([inner, foot, -D], [W, h, D]);
-  stone([-W, foot, -D], [inner, h, -D + 0.45]);
-  stone([-W, foot, D - 0.42], [-W + 0.42, h - 0.2, D]);
-  l.box('wall', [-W, foot, -D + 0.1], [inner, 0.06, D], '#a8a195');
-  // Beams from the pillar to the walls, boards over the porch.
+  // The old walls, stone on stone: the house and the porch's east wall.
+  const low = Math.min(ground(W - 1.2, D), 0.5) + 0.04;
+  const thick = 0.45;
+  core(l, [inner, foot, -D], [W, h, D]);
+  core(l, [-W, foot, -D], [inner + 0.2, h, -D + thick]);
+  const ys = courses(0x5701, foot, h);
+  stackedWalls(l, 0x5702, ys, [
+    {
+      ...{ axis: 'z', sign: 1, at: D, from: inner, to: W },
+      corners: ['all', 'even'],
+      hole: [
+        [W - 1.6, W - 0.8],
+        [low, low + 0.62],
+      ],
+    },
+    {
+      ...{ axis: 'x', sign: 1, at: W, from: -D, to: D },
+      corners: ['even', 'odd'],
+    },
+    {
+      ...{ axis: 'z', sign: -1, at: -D, from: inner, to: W },
+      corners: ['none', 'odd'],
+    },
+    {
+      ...{ axis: 'z', sign: -1, at: -D, from: -W, to: inner },
+      corners: ['all', 'none'],
+      through: thick,
+    },
+  ]);
+  l.box(
+    'wall',
+    [-W + 0.08, foot, -D + 0.1],
+    [inner, 0.06, D - 0.08],
+    '#a8a195',
+  );
+  // A wooden post in the corner, beams from it to the walls, boards over the porch.
+  l.box(
+    'timberPost',
+    [-W + 0.11, 0.05, D - 0.31],
+    [-W + 0.31, h - 0.2, D - 0.11],
+    WOOD,
+  );
   l.box('timber', [-W, h - 0.2, D - 0.32], [inner, h, D - 0.1], WOOD);
   l.box('timber', [-W + 0.1, h - 0.2, -D], [-W + 0.32, h, D - 0.1], WOOD);
   l.box('timber', [-W, h, -D], [inner, h + 0.04, D], PALE_WOOD);
@@ -273,7 +309,7 @@ export function porchHouse(
     back,
     north,
     'render',
-    [-D + 0.45, D - 0.3],
+    [-D + 0.4, D - 0.38],
     [0.06, h],
     [0, 0.03],
     '#c3c8bd',
@@ -314,7 +350,6 @@ export function porchHouse(
   // To the yard: bare stone, one small window under the eaves, the cellar's hatch where the ground falls away.
   const west: Side = { axis: 'z', sign: 1 };
   windowOn(l, b, west, W - 2.4, h - 0.75, 0.6, 0.55, frame);
-  const low = Math.min(ground(W - 1.2, D), 0.5) + 0.04;
   onWall(
     l,
     b,
@@ -322,7 +357,7 @@ export function porchHouse(
     'paint',
     [W - 1.6, W - 0.8],
     [low, low + 0.5],
-    [0, 0.015],
+    [-CORE, 0.015 - CORE],
     '#14110f',
   );
   onWall(
@@ -332,7 +367,7 @@ export function porchHouse(
     'timberPost',
     [W - 1.85, W - 0.55],
     [low + 0.5, low + 0.62],
-    [-0.05, 0.05],
+    [-0.05, 0.06],
     PALE_WOOD,
   );
   windowOn(l, b, { axis: 'x', sign: 1 }, 0, 1.6, 0.8, 0.9, frame);

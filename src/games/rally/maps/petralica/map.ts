@@ -24,7 +24,7 @@ import { LOAD_FIRST } from './load-first';
 import network from './network.json';
 import { GRAVEL, pavedNetwork, trackPaths } from './tracks';
 import { villageBuildings, villageLawns } from './village';
-import { hamletLawns, hamletPads } from './hamlets/layout';
+import { hamletCover, hamletLawns, hamletPads } from './hamlets/layout';
 import { ginovciPads } from './ginovci/layout';
 import {
   EDGING,
@@ -242,6 +242,7 @@ export const petralicaMap: MapDef = {
       // Strips worked right behind the houses along the start's street and the main road (by eye from aerial photos).
       ...STRIPS.map((poly) => ({ cover: 'crop', angle: 0.25, poly })),
       ...WORKS_COVER,
+      ...hamletCover,
     ],
     canopy: {
       cover: canopy.cover as RasterDef,

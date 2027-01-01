@@ -13,6 +13,7 @@ import {
   DRIVE,
   FENCES,
   GAZEBO,
+  gravelRing,
   HOMES,
   inHamlets,
   LAUREL_T,
@@ -34,6 +35,7 @@ export const hamletsLandmark: Landmark = {
   occupies: (x, z, m) =>
     built(x, z, m) ||
     nearPolygon(DRIVE, x, z, m) ||
+    nearPolygon(gravelRing, x, z, m) ||
     // (the farm's yard is mown: no tall grass or wild bushes in it)
     nearPolygon(LOT, x, z, 0) ||
     (inHamlets(x, z, 4) &&
@@ -58,13 +60,13 @@ export const hamletsLandmark: Landmark = {
       const { base } = fitOf(b, ground);
       const [c, s] = [Math.cos(b.angle), Math.sin(b.angle)];
       const [W, D] = [b.w / 2, b.d / 2];
-      // (the porch is open: the house behind it, its east wall, its pillar)
+      // (the porch is open: the house behind it, its east wall, its post)
       const solids =
         m.kind === 'porchHouse'
           ? [
               [PORCH - W, W, -D, D],
               [-W, PORCH - W, -D, 0.45 - D],
-              [-W, 0.42 - W, D - 0.42, D],
+              [0.11 - W, 0.31 - W, D - 0.31, D - 0.11],
             ]
           : [[-W, W, -D, D]];
       for (const [x0, x1, z0, z1] of solids) {

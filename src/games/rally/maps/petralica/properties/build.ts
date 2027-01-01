@@ -14,15 +14,15 @@ import {
 
 /**
  * Geometry of the hazelnut farm (see index.ts): chain-link mesh on small square concrete posts (the common farm
- * fence of the region), and plank gates - varnished slats on a steel frame between two concrete pillars - all draped
+ * fence of the region), and plank gates - varnished slats on a steel frame between two concrete posts - all draped
  * on the terrain. World coordinates (the kit frame with origin 0, 0).
  */
 
 /** Top of the chain-link mesh (m). */
 export const FENCE_TOP = 1.5;
 const POST = '#cfcac0';
-const PILLAR = '#d6d2c9';
-const PLANK = '#b5652a';
+const PILLAR = '#a9a69b';
+const PLANKS = ['#7d4630', '#6f3d2b', '#875338'];
 const STEEL = '#4a4c4f';
 const COPPER = '#c97d48';
 const COPPER_DARK = '#8a4c2a';
@@ -71,25 +71,49 @@ export function* buildProperties(world: World): Generator<void, Group> {
       .makeTranslation(a[0], y, a[1])
       .multiply(new Matrix4().makeRotationY(Math.atan2(-dz, dx)));
     const o = { matrix: m };
-    // Pillars, standing outside the opening.
-    for (const px of [-0.15, len + 0.15])
+    // Which way is out: the slats hang on the road's side of the frame.
+    const [cx, cz] = [0, 1].map(
+      (k) => g.ring.reduce((t, p) => t + p[k], 0) / g.ring.length,
+    );
+    const out = (cx - a[0]) * -dz + (cz - a[1]) * dx > 0 ? -1 : 1;
+    const box = (
+      key: 'paint' | 'metal',
+      [x0, y0, z0]: [number, number, number],
+      [x1, y1, z1]: [number, number, number],
+      color: string,
+    ) =>
       f.box(
-        'paint',
-        [px - 0.15, -0.3, -0.15],
-        [px + 0.15, 2.05, 0.15],
-        PILLAR,
+        key,
+        [x0, y0, Math.min(out * z0, out * z1)],
+        [x1, y1, Math.max(out * z0, out * z1)],
+        color,
         o,
       );
-    // Two leaves: steel frame, vertical planks with small gaps.
-    const half = len / 2;
-    for (const x0 of [0.05, half + 0.02]) {
-      const x1 = x0 + half - 0.07;
+    // Cast concrete posts, standing outside the opening, a sill between them.
+    for (const px of [-0.12, len + 0.12])
+      box('paint', [px - 0.11, -0.3, -0.11], [px + 0.11, 1.9, 0.11], PILLAR);
+    box('paint', [0, -0.3, -0.08], [len, 0.07, 0.08], PILLAR);
+    // Two equal leaves: steel frame, upright slats with gaps before it, rising a little to where they meet.
+    const split = len / 2;
+    for (const [x0, x1] of [
+      [0.03, split - 0.02],
+      [split + 0.02, len - 0.03],
+    ]) {
       for (const yy of [0.35, 1.35])
-        f.box('metal', [x0, yy, -0.03], [x1, yy + 0.06, 0.03], STEEL, o);
-      f.box('metal', [x0, 0.1, -0.025], [x0 + 0.05, 1.75, 0.025], STEEL, o);
-      f.box('metal', [x1 - 0.05, 0.1, -0.025], [x1, 1.75, 0.025], STEEL, o);
-      for (let x = x0 + 0.07; x + 0.09 < x1 - 0.05; x += 0.115)
-        f.box('paint', [x, 0.12, 0.03], [x + 0.09, 1.72, 0.055], PLANK, o);
+        box('metal', [x0, yy, -0.05], [x1, yy + 0.05, 0], STEEL);
+      for (const x of [x0, x1 - 0.05])
+        box('metal', [x, 0.12, -0.05], [x + 0.05, 1.6, 0], STEEL);
+      const n = Math.round((x1 - x0) / 0.118);
+      for (let k = 0; k < n; k++) {
+        const x = x0 + ((x1 - x0) * k) / n;
+        const top = 1.62 + 0.2 * (1 - Math.abs(x + 0.053 - split) / split);
+        box(
+          'paint',
+          [x + 0.006, 0.12, 0.002],
+          [x + 0.1, top, 0.026],
+          PLANKS[(k * 5) % 3],
+        );
+      }
     }
     yield;
   }

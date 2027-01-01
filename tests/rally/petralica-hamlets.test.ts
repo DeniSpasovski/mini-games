@@ -10,6 +10,7 @@ import {
   FENCES,
   GAZEBO,
   HOMES,
+  PORCH,
   TRACKS,
   TREES,
   VILLA,
@@ -86,6 +87,30 @@ describe('petralica: the hamlets round the first split', () => {
     expect(offLine([...LOT, LOT[0]], GAZEBO.x, GAZEBO.z)).toBeGreaterThan(
       GAZEBO.r + 0.5,
     );
+  });
+
+  test('the long stone house is open under its north end but for the east wall and the post', () => {
+    const { b } = HOMES.find(({ m }) => m.kind === 'porchHouse')!;
+    const [c, n] = [Math.cos(b.angle), Math.sin(b.angle)];
+    const hit = (u: number, v: number): boolean => {
+      const [x, z] = [b.x + u * c - v * n, b.z + u * n + v * c];
+      return hamletsLandmark.colliders(ground).some((o) => {
+        if (o.kind !== 'box') return false;
+        const [cr, sr] = [Math.cos(o.rot!), Math.sin(o.rot!)];
+        const [dx, dz] = [x - o.x, z - o.z];
+        return (
+          Math.abs(dx * cr - dz * sr) < o.hx! &&
+          Math.abs(dx * sr + dz * cr) < o.hz!
+        );
+      });
+    };
+    const [W, D] = [b.w / 2, b.d / 2];
+    expect(hit(-W + PORCH / 2, 0)).toBe(false);
+    expect(hit(-W + PORCH / 2, D - 0.2)).toBe(false);
+    expect(hit(-W + 0.2, 0)).toBe(false);
+    expect(hit(-W + 0.2, D - 0.2)).toBe(true);
+    expect(hit(-W + PORCH / 2, -D + 0.2)).toBe(true);
+    expect(hit(0, 0)).toBe(true);
   });
 
   test('the villa’s floor is level with its drive', () => {
