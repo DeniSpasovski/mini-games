@@ -785,8 +785,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
       'A piece of a rock band breaking out of a steep hillside (~3 m across, its face at +Z, open back buried in the slope): CC0 Poly Haven rock-face scans; placed in rows along the contour by a scatter rule with `outcrop` (world/outcrops.ts). Solid.',
     variants: 4,
     lods: [
-      { maxDistance: 70, castShadow: true },
-      { maxDistance: 220, castShadow: true },
+      { maxDistance: 70, castShadow: true, separateVariants: true },
+      { maxDistance: 220, castShadow: true, separateVariants: true },
       { maxDistance: 900, castShadow: false, oneVariant: true },
     ],
     colliders: [{ kind: 'box', hx: 1.3, hz: 0.6, z: -0.2, h: 1.6, r: 1.45 }],

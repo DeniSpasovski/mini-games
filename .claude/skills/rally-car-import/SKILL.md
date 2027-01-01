@@ -305,6 +305,7 @@ Then the lamps in every state (`scripts/rally/lamp-sheet.mjs --car <id>`), and t
 - **Logos** also sit on the steering wheel, wheel caps, seats, inside lamp glass and in the paint texture.
 - Every borrowed part (a rim, a cockpit) has its author in this car's README and `credit`.
 - Boxy profile baked and wired (step 6c): fallback body and street car checked.
+- Its silhouette for the All cars tiles baked: `node scripts/rally/car-silhouettes.mjs <car id>` (dev server running).
 - `cameras` in the car's `.ts` (hood and bumper eye, model space): check `car-viewer.html?car=<id>&view=hood` and `view=bumper`;
   `tests/rally/car-cameras.test.ts` keeps the body out of both.
 - `npm run check`, `npm run test:changed`; after a GLB rebuild also `tests/rally/car-glb-meshopt.test.ts`.

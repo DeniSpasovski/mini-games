@@ -238,6 +238,11 @@ export class Showroom {
    * centred in the screen area right of the menu panel (`panelRight`, the stage view).
    */
   private fixedShift: number | null = CAR_SHIFT;
+  /**
+   * One at a time (menu.ts): the parts of the screen height covered above and below (menu bar, description card), as fractions; the
+   * subject is centred in what is left, with no sideways shift. null = beside the panel.
+   */
+  freeArea: { top: number; bottom: number } | null = null;
   private env: Environment;
   /** Car screens: shallow depth of field on the turntable car (off on low quality). */
   private dof?: ReturnType<typeof createDepthOfField>;
@@ -830,6 +835,7 @@ export class Showroom {
    * the screen): none.
    */
   private shift(): number {
+    if (this.freeArea) return 0;
     if (this.fixedShift !== null) return this.fixedShift;
     const width = this.renderer.domElement.clientWidth || 1;
     const panel = this.panelRight();
@@ -858,9 +864,11 @@ export class Showroom {
     const shift = aspect > 1 ? this.shift() : 0;
     const tH = t * aspect * (1 - 2 * shift);
     // Lifted centre (MAP_LIFT, see `render`): less room above it, more below.
-    const tUp = t * (1 - 2 * MAP_LIFT);
-    const tDown = t * (1 + 2 * MAP_LIFT);
-    const key = `${fov}|${aspect.toFixed(3)}|${shift.toFixed(3)}|${v.fit.length}`;
+    const free = this.freeArea;
+    const room = free ? 1 - free.top - free.bottom : 1;
+    const tUp = t * (free ? room : 1 - 2 * MAP_LIFT);
+    const tDown = t * (free ? room : 1 + 2 * MAP_LIFT);
+    const key = `${fov}|${aspect.toFixed(3)}|${shift.toFixed(3)}|${room.toFixed(3)}|${v.fit.length}`;
     if (v.fitCache?.key === key) return v.fitCache.d;
     let d: number;
     if (!v.fit.length) {
@@ -1002,13 +1010,17 @@ export class Showroom {
     // Off-centre projection: keep the subject right of the menu panel (also updates the projection).
     const shift = w > h ? this.shift() : 0;
     // Stage view: the subject a little above the middle (MAP_LIFT); setup: below the card top right, well below on a
-    // short screen, where the card reaches half way down; the other car screens: vertically centred.
+    // short screen, where the card reaches half way down; the other car screens: vertically centred. One at a time:
+    // centred between the bar and the card instead (`freeArea`).
+    const free = this.freeArea;
     const short = this.renderer.domElement.clientHeight < 560;
-    const lift = this.mapView
-      ? h * MAP_LIFT
-      : this.setup
-        ? -h * (short ? 0.13 : 0.02)
-        : 0;
+    const lift = free
+      ? (h * (free.bottom - free.top)) / 2
+      : this.mapView
+        ? h * MAP_LIFT
+        : this.setup
+          ? -h * (short ? 0.13 : 0.02)
+          : 0;
     cam.setViewOffset(w, h, -w * shift, lift, w, h);
     // The car reflects this sky / studio alone (a stage driven before on this page left its surroundings on).
     surroundOff();
