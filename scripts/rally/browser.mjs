@@ -448,8 +448,9 @@ export async function stageView(view) {
       for (const [o, k, f] of kept) o[k] = f;
     }
   };
-  // (clouds, wind and water stand at the same moment in every picture, so two of a view can be compared)
-  g.env.heldTime = 60;
+  // (clouds, wind and water stand at the same moment in every picture, so two of a view can be compared; loading
+  // happens ten seconds earlier, so the level fades it starts are over by then - held at one time they never ran)
+  g.env.heldTime = 50;
   // The car settles on its springs and the camera behind it.
   run(20, 0.05);
   // Everything round the camera, whole.
@@ -477,6 +478,7 @@ export async function stageView(view) {
   g.terrainLight.strength = 1;
   // The exposure takes what is there now at once; then the frames that hand all this to the shaders.
   g.env.liftAt = -1;
+  g.env.heldTime = 60;
   run(6, 0.05);
   // What those frames thought they had drawn: the shade under the car and the far shadows.
   if (g.groundAO) g.groundAO.cx = NaN;
