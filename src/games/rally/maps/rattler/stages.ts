@@ -50,8 +50,9 @@ const ambulance = (x: number, z: number, rotY: number): PropPlacement => ({
   wheels: [2, 0.93],
 });
 const EMERGENCY: PropPlacement[] = [
-  ambulance(1890.5, 1666.8, 76), // beside the start line
-  police(1870.4, 1724.1, 71), // the side road behind the start
+  // the side road behind the start (the stage's own verges are all banks there)
+  police(1870.4, 1724.1, 71),
+  ambulance(1866.1, 1736.6, 71),
   police(693.3, -1.9, -111), // 2.3 km
   police(543.5, -102.8, 48), // 2.5 km
   ambulance(537.8, -97, 46),

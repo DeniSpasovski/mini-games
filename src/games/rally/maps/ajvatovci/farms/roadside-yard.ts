@@ -29,6 +29,8 @@ const WIRE = '#6d6f70';
 
 const GATE_H = 2.5;
 
+type Triangle = [Vector2, Vector2, Vector2];
+
 /** A bar in a gate leaf's own plane (u along it, y up), from `a` to `b`. */
 function bar(
   l: Local,
@@ -137,14 +139,39 @@ function* gravel(l: Local, land: TerrainSampler): Generator<void> {
   const c = new Color();
   const stone = new Color('#f2efe6');
   const dust = new Color('#d9c7a4');
-  const tris = ShapeUtils.triangulateShape(poly, []).flatMap(([i, j, k]) =>
-    subdivide([poly[i], poly[j], poly[k]], 1),
-  );
+  /** Coarse triangles, smaller ones only where the ground bulges through (down to 0.5 m). */
+  const fit = (t: Triangle, step: number): Triangle[] => {
+    const [a, b, q] = t.map((p) => drawn(ground, p.x, p.y));
+    const bulges = [
+      [0.5, 0.5, 0],
+      [0, 0.5, 0.5],
+      [0.5, 0, 0.5],
+      [1 / 3, 1 / 3, 1 / 3],
+    ].some(([u, v, w]) => {
+      const x = t[0].x * u + t[1].x * v + t[2].x * w;
+      const z = t[0].y * u + t[1].y * v + t[2].y * w;
+      return drawn(ground, x, z) > a * u + b * v + q * w + 0.03;
+    });
+    if (!bulges || step < 1) return [t];
+    const longest = Math.max(
+      t[0].distanceTo(t[1]),
+      t[1].distanceTo(t[2]),
+      t[2].distanceTo(t[0]),
+    );
+    // (just under the longest edge: one split)
+    return subdivide(t, longest * 0.99).flatMap((s) => fit(s, step / 2));
+  };
+  const tris: Triangle[] = [];
+  for (const [i, j, k] of ShapeUtils.triangulateShape(poly, []))
+    for (const [n, t] of subdivide([poly[i], poly[j], poly[k]], 2).entries()) {
+      if (n % 1000 === 999) yield;
+      tris.push(...fit(t, 2));
+    }
   /** A corner's height and colour. */
   const corner = (p: Vector2): number[] => {
     c.copy(stone).lerp(
       dust,
-      smoothstep(-0.3, 0.3, noise.fbm(p.x / 6, p.y / 6, 3)),
+      0.55 * smoothstep(-0.3, 0.3, noise.fbm(p.x / 6, p.y / 6, 3)),
     );
     const fade = smoothstep(
       0,
@@ -152,8 +179,8 @@ function* gravel(l: Local, land: TerrainSampler): Generator<void> {
       edgeDist(p) + noise.fbm(p.x / 2, p.y / 2, 3),
     );
     const patch = smoothstep(-0.45, 0.25, noise.fbm(p.x / 4 + 7, p.y / 4, 3));
-    const alpha = 0.92 * fade * (0.55 + 0.45 * patch);
-    return [drawn(ground, p.x, p.y) + 0.04, c.r, c.g, c.b, alpha];
+    const alpha = 0.92 * fade * (0.75 + 0.25 * patch);
+    return [drawn(ground, p.x, p.y) + 0.05, c.r, c.g, c.b, alpha];
   };
   const corners = new Map<string, number[]>();
   for (const [i, t] of tris.entries()) {

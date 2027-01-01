@@ -1,5 +1,5 @@
 import { oldTractor } from '../../src/games/rally/assets/builders/old-tractor-model';
-import { describe, expect, rs, test } from '@rstest/core';
+import { beforeAll, describe, expect, rs, test } from '@rstest/core';
 import { Texture } from 'three';
 import { STREET_CAR_COUNT } from '../../src/games/rally/assets/builders/street-car-models';
 import {
@@ -13,12 +13,15 @@ import {
   streetCar,
   taxi,
 } from '../../src/games/rally/assets/builders/vehicles';
+import { loadVehicles } from '../../src/games/rally/assets/builders/vehicle-data';
 import { getAssetMeta } from '../../src/games/rally/assets/catalog';
 
 // Materials draw their textures on a canvas (no DOM here).
 rs.mock('../../src/games/rally/engine/textures', () => ({
   getTexture: () => new Texture(),
 }));
+
+beforeAll(() => loadVehicles('ambulance', 'fire', 'us', 'tractor'));
 
 /**
  * City-map street cars are the pack models with their own triangles (assets/builders/street-car-models.ts): a full model

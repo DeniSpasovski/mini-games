@@ -34,6 +34,8 @@ interface MatDef {
   envMapIntensity?: number;
   /** Does it cast shadows (ground decals and glass do not). */
   shadow?: boolean;
+  /** Thinner than a texel of the far shadow map: a dotted line there, so it casts into the near one only. */
+  thin?: boolean;
   flatShading?: boolean;
   /** < 1: see-through (clear glass). */
   opacity?: number;
@@ -128,6 +130,8 @@ export const MATS = {
   paint: { tile: [1, 1], roughness: 0.75 },
   /** Bare metal (frames, rails, poles, pipes). */
   metal: { tile: [1, 1], roughness: 0.4, metalness: 0.75 },
+  /** Power lines. */
+  wire: { tile: [1, 1], roughness: 0.4, metalness: 0.75, thin: true },
   /** A rusty round bollard (cylinder UVs 0..1: round, up). */
   rustPost: {
     map: 'lot_rust_post',
@@ -541,5 +545,9 @@ export const castsShadow = (key: MatKey): boolean => {
   const def: MatDef = MATS[key];
   return def.shadow ?? true;
 };
+
+/** Casts into the far shadow map too. */
+export const castsFar = (key: MatKey): boolean =>
+  castsShadow(key) && !(MATS[key] as MatDef).thin;
 
 export const tileOf = (key: MatKey): [number, number] => MATS[key].tile;

@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@rstest/core';
+import { beforeAll, describe, expect, test } from '@rstest/core';
 import {
   BoxGeometry,
   BufferAttribute,
@@ -9,10 +9,13 @@ import { fireTruckModel } from '../../src/games/rally/assets/builders/fire-truck
 import { FIRE_TRUCK_DATA } from '../../src/games/rally/assets/builders/fire-trucks.data';
 import { vehicleModel } from '../../src/games/rally/assets/builders/street-car-models';
 import { STREET_CAR_DATA } from '../../src/games/rally/assets/builders/street-cars.data';
+import { loadVehicles } from '../../src/games/rally/assets/builders/vehicle-data';
 import {
   roundWheels,
   type TriangleSoup,
 } from '../../src/games/rally/assets/builders/wheel-rounding';
+
+beforeAll(() => loadVehicles('fire'));
 
 /**
  * Near-LOD wheels of the baked vehicles get more sides (wheel-rounding.ts): only the wheels change, the new points

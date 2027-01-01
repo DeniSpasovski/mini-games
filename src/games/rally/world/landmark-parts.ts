@@ -16,6 +16,8 @@ export interface LandmarkParts {
     geometry: PackedGeometry;
     material: MaterialName;
     casts: boolean;
+    /** Its layers (`farShadowCaster`). */
+    layers: number;
     receives: boolean;
     order: number;
   }[];
@@ -38,6 +40,7 @@ export function* landmarkParts(world: World): Generator<void, Landmarks> {
         geometry: packGeometry(m.geometry),
         material: nameOf(m.material),
         casts: m.castShadow,
+        layers: m.layers.mask,
         receives: m.receiveShadow,
         order: m.renderOrder,
       })),
@@ -61,6 +64,7 @@ export function landmarkGroup(parts: LandmarkParts): Group {
     const mesh = new Mesh(unpackGeometry(p.geometry), material);
     mesh.name = p.name;
     mesh.castShadow = p.casts;
+    mesh.layers.mask = p.layers;
     mesh.receiveShadow = p.receives;
     mesh.renderOrder = p.order;
     mesh.matrixAutoUpdate = false;

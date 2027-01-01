@@ -10,6 +10,7 @@ import { Local } from '../../ajvatovci/hilltop/build/shapes';
 import { Bucket, Frame } from '../../ajvatovci/start-row/build/kit';
 import { lotAsphalt } from '../../vodno/landmarks/gap-asphalt';
 import { container } from '../ginovci/build';
+import { concrete } from '../ginovci/concrete';
 import { meshFences } from '../ginovci/fences';
 import { FENCE_T, streetAt } from '../ginovci/layout';
 import { woodHeap, beanPoles } from '../ginovci/market-yard';
@@ -17,6 +18,8 @@ import { BARN, CORNER_SHOP } from '../ginovci/outbuilding-plans';
 import { buildOutbuildings } from '../ginovci/outbuildings';
 import { softEdge, type Lift } from '../ginovci/runs';
 import { bridge, deckOf } from './bridge';
+import { PAVED } from './gardens';
+import { buildHouses } from './houses';
 import { looseGround, overDrawn } from './ground';
 import {
   beside,
@@ -73,6 +76,7 @@ export function* buildValley(world: World): Generator<void, Group> {
   };
 
   meshFences(FENCES, frame, lift);
+  const drawn = overDrawn(world);
   // The grass of the verge grows in from the fences.
   const grass =
     mapSeason(world.map.environment) === 'autumn'
@@ -87,11 +91,13 @@ export function* buildValley(world: World): Generator<void, Group> {
     if (line.length < 2) continue;
     softEdge(frame(...line[0]), 'lawnSoft', line, {
       from: side * (FENCE_T + 0.4),
-      to: side * 3.5,
-      fade: 0.55,
+      to: side * 3.45,
+      fade: 0.8,
       color: grass,
-      lift,
-      y: 0.03,
+      // (over the land as it is drawn: its 1 m grid came up through the strip in hard-edged patches)
+      lift: drawn,
+      y: 0.02,
+      ragged: 0.75,
     });
   }
   yield;
@@ -109,7 +115,7 @@ export function* buildValley(world: World): Generator<void, Group> {
 
   bridge(frame(...beside(1119, 0)), deckOf(world));
   yield;
-  yield* looseGround(frame, overDrawn(world));
+  yield* looseGround(frame, drawn);
 
   tiledGate(at(GATE.s, FENCE_T), GATE.w);
   {
@@ -151,6 +157,7 @@ export function* buildValley(world: World): Generator<void, Group> {
       },
     );
   }
+  yield* buildHouses(bucket, ground, tile);
   heap(at(HEAP.s, HEAP.t), HEAP.r, HEAP.h, '#a5714f');
   yield;
 
@@ -209,5 +216,9 @@ export function* buildValley(world: World): Generator<void, Group> {
       lift,
     ),
   );
+  for (const [i, outlines] of PAVED.entries()) {
+    group.add(concrete(`petralica yard ${i}`, outlines, world, 0.04, drawn));
+    if (i % 4 === 3) yield;
+  }
   return group;
 }

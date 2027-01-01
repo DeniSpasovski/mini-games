@@ -212,6 +212,47 @@ function lathFence(f: Frame, line: Vector2[], color: string, lift: Lift): void {
   }
 }
 
+/** Posts at the line's points, two rails, upright bars between. */
+function barFence(f: Frame, line: Vector2[], color: string, lift: Lift): void {
+  const post = (x: number, z: number, h: number, r: number) => {
+    const y = lift(x, z);
+    f.box('paint', [x - r, y - 0.2, z - r], [x + r, y + h, z + r], color);
+  };
+  for (const [i, a] of line.entries()) {
+    post(a.x, a.y, 1.5, 0.035);
+    const b = line[i + 1];
+    if (!b) return;
+    const long = a.distanceTo(b);
+    const [ya, yb] = [lift(a.x, a.y), lift(b.x, b.y)];
+    // (up and down with the ground, its bars upright)
+    const turn = new Matrix4()
+      .makeTranslation((a.x + b.x) / 2, (ya + yb) / 2, (a.y + b.y) / 2)
+      .multiply(new Matrix4().makeRotationY(-Math.atan2(b.y - a.y, b.x - a.x)))
+      .multiply(new Matrix4().makeShear((yb - ya) / long, 0, 0, 0, 0, 0));
+    for (const y of [0.18, 1.3])
+      f.box(
+        'paint',
+        [-long / 2, y, -0.015],
+        [long / 2, y + 0.04, 0.015],
+        color,
+        { matrix: turn },
+      );
+    const n = Math.round(long / 0.125);
+    for (let k = 1; k < n; k++) {
+      const u = -long / 2 + (long * k) / n;
+      f.box(
+        'paint',
+        [u - 0.009, 0.12, -0.009],
+        [u + 0.009, 1.42, 0.009],
+        color,
+        {
+          matrix: turn,
+        },
+      );
+    }
+  }
+}
+
 /** A square concrete pillar at a fence's end. */
 function pillar(f: Frame, at: Vector2, lift: Lift): void {
   const g = new BoxGeometry(0.34, 1.6, 0.34);
@@ -258,6 +299,10 @@ export function meshFences(
           pillar(f, line[line.length - 1], lift);
           continue;
         }
+      }
+      if (run.bars) {
+        barFence(f, line, run.paint ?? BLACK, lift);
+        continue;
       }
       if (run.net)
         f.sweep(

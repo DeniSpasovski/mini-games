@@ -13,11 +13,22 @@ const scope = globalThis as unknown as {
   postMessage(msg: unknown, transfer: ArrayBuffer[]): void;
 };
 
+const MODELS = [
+  'people-cast.data',
+  'people-base.data',
+  'crew-suit.data',
+  'crew-helmet.data',
+  'street-cars.data',
+  'service-vehicles.data',
+  'simready-service.data',
+  'tree-packs.data',
+];
+
 // (a message that reaches a module worker before its top-level code has finished finds no handler: the handler is set
 // first and the world code comes in through dynamic imports)
 const modules = import('../../../shared/data-bin').then(({ giveBin }) => {
-  // The world's code brings the spectators' along (9 MB); no person is built here.
-  giveBin('people-cast.data');
+  // The world's code brings the models' files along (16 MB); no person, vehicle or pack tree is built here.
+  for (const name of MODELS) giveBin(name);
   return Promise.all([
     import('../maps/index'),
     import('../maps/shared/season-map'),
