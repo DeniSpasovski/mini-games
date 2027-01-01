@@ -277,14 +277,20 @@ describe('start row in the world', () => {
       const p = line[i].clone().addScaledVector(n, lateral);
       return ground(p.x + ORIGIN.x, p.y + ORIGIN.z);
     };
-    // A stretch of kerb between two gates (image column 200 is in the middle of south 1's frontage).
-    const x = sx(200);
+    // A stretch of kerb between two gates (north 5's frontage, site x 42).
+    const x = 42;
     const road = at(x, 0);
     expect(at(x, 3.7) - road, 'north kerb').toBeGreaterThan(0.14);
     expect(at(x, 4.8) - road, 'north sidewalk').toBeGreaterThan(0.1);
     expect(at(x, 4.8) - road, 'north sidewalk').toBeLessThan(0.22);
     expect(at(x, -3.7) - road, 'south kerb').toBeGreaterThan(0.14);
     expect(Math.abs(at(x, 2) - road), 'the road itself').toBeLessThan(0.1);
+    // West of the Mileks lot the street has a gravel shoulder, no kerb (image column 200 is on south 1's frontage).
+    for (const lateral of [3.7, 4.8, -3.7])
+      expect(
+        Math.abs(at(sx(200), lateral) - at(sx(200), 0)),
+        `shoulder at ${lateral}`,
+      ).toBeLessThan(0.12);
     // In a gate the apron is nearly flush with the road.
     const gate = getLayout().northGates[2];
     const gx = (gate[0] + gate[1]) / 2;

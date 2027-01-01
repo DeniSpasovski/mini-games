@@ -4,6 +4,7 @@ import {
   Euler,
   Matrix4,
   type Group,
+  Vector3,
 } from 'three';
 import { Noise2D, smoothstep } from '../../../../../shared/noise';
 import { hash3 } from '../../../../../shared/rng';
@@ -21,6 +22,7 @@ import {
   placeAt,
   turnedBoxCollider,
   type V2,
+  type V3,
 } from './common';
 import {
   bench,
@@ -56,6 +58,12 @@ const GATE_WHITE = '#ecebe6';
 const ARM_DARK = '#33322f';
 const STEEL = '#6d7378';
 const STONE = '#cfc6b4';
+/** The start street's split-face blocks (a few shades of tan), their mortar, the caps; the iron and the timber on them. */
+const TAN_BLOCKS = ['#ab9273', '#a28969', '#b29979', '#9c8263'];
+const TAN_MORTAR = '#8a7a61';
+const TAN_CAP = '#b7a080';
+const IRON = '#1d1f21';
+const DARK_TIMBER = '#4b2f1d';
 const CONCRETE = '#c9c6bf';
 const LOG_BROWN = '#5e3a20';
 /** A white-painted border stone (linear colours over the limestone scan): old paint, the stone where it has gone, soil and moss. */
@@ -460,7 +468,10 @@ export function osmFeaturesLandmark(map: MapDef, others: Landmark[]): Landmark {
         const loc = pts.map(([x, z]) => [x - l.site.x, z - l.site.z] as V2);
         const yAt = (x: number, z: number) =>
           g(x + l.site.x, z + l.site.z) - l.baseY;
-        if (line.kind === 'wall') {
+        if (line.type === 'picket' || line.type === 'rails')
+          blockWall(l, loc, yAt, line.type);
+        else if (line.type === 'gate') ironGate(l, loc, yAt);
+        else if (line.kind === 'wall') {
           // the wall follows the ground from point to point (its top sloped with the road, no steps)
           for (let i = 0; i + 1 < loc.length; i++) {
             const [a, b] = [loc[i], loc[i + 1]];
@@ -485,14 +496,235 @@ export function osmFeaturesLandmark(map: MapDef, others: Landmark[]): Landmark {
             );
           }
         } else if (line.type === 'metal') fenceRun(l, loc, yAt);
-        else if (line.type === 'chain' || line.type === 'net')
-          meshFence(l, loc, yAt, line.type === 'net');
+        else if (line.type === 'chain' || line.type === 'rusty')
+          meshFence(l, loc, yAt, line.type === 'rusty');
         else logRail(l, loc, yAt, 1.1, line.type === 'log');
       }
       yield;
       return bucket.build('vodno-osm-features');
     },
   };
+}
+
+/** The blocks' length and course height, the wall's height under its iron / timber, that part's height (m). */
+const BLOCK = { l: 0.42, h: 0.2 };
+const BLOCK_WALL_H = 1.1;
+const BLOCK_TOP_H = 0.85;
+/** Pillar to pillar (m). */
+const BLOCK_PANEL = 2.8;
+
+/**
+ * The start street's garden wall along a polyline (local, in the road's direction, the road on its right): tan
+ * split-face blocks in panels that step with the ground, a square pillar at every joint, and black iron bars
+ * (`picket`) or three dark timber rails (`rails`) on top.
+ */
+function blockWall(
+  l: Local,
+  pts: V2[],
+  yAt: (x: number, z: number) => number,
+  top: 'picket' | 'rails',
+): void {
+  const joints = evenPoints(pts, BLOCK_PANEL);
+  const ys = joints.map(([x, z]) => yAt(x, z));
+  const tops = ys.slice(1).map((y, i) => Math.max(y, ys[i]) + BLOCK_WALL_H);
+  // only the faces that show: the wall has thousands of blocks and bars, the rest of a box is hidden in it
+  const quad = (
+    key: 'render' | 'metal',
+    m: Matrix4,
+    corners: V3[],
+    normal: V3,
+    color: string,
+  ): void => {
+    const at = (p: V3): V3 => new Vector3(...p).applyMatrix4(m).toArray();
+    l.fan(
+      key,
+      corners.map(at),
+      color,
+      new Vector3(...normal).transformDirection(m).toArray(),
+      (p) => [p[0] + p[2], p[1]],
+    );
+  };
+  // one block, its faces a little proud or shy of the wall (split stone)
+  const stone = (seed: number, t: number): { d: number; color: string } => {
+    const h = hash3(seed, 5, 1, 29);
+    return { d: t + (h % 7) * 0.002, color: TAN_BLOCKS[h % 4] };
+  };
+  tops.forEach((y1, i) => {
+    const [ax, az] = joints[i];
+    const [bx, bz] = joints[i + 1];
+    const len = Math.hypot(bx - ax, bz - az);
+    const m = placeAt(ax, 0, az, -Math.atan2(bz - az, bx - ax));
+    const y0 = Math.min(ys[i], ys[i + 1]) - 0.3;
+    l.box('render', [0, y0, -0.12], [len, y1 - 0.08, 0.12], TAN_MORTAR, m);
+    l.box('render', [0, y1 - 0.08, -0.19], [len, y1, 0.19], TAN_CAP, m);
+    const ground = Math.min(ys[i], ys[i + 1]);
+    for (let c = 0; y1 - 0.08 - c * BLOCK.h > ground + 0.05; c++) {
+      const hi = y1 - 0.08 - c * BLOCK.h;
+      const lo = hi - BLOCK.h + 0.015;
+      for (let x = c % 2 ? -BLOCK.l / 2 : 0; x < len; x += BLOCK.l) {
+        const x0 = Math.max(0, x);
+        const x1 = Math.min(len, x + BLOCK.l - 0.015);
+        const k = i * 977 + c * 31 + Math.round(x / BLOCK.l);
+        const { d, color } = stone(k, 0.14);
+        for (const z of [-d, d])
+          quad(
+            'render',
+            m,
+            [
+              [x0, lo, z],
+              [x1, lo, z],
+              [x1, hi, z],
+              [x0, hi, z],
+            ],
+            [0, 0, Math.sign(z)],
+            color,
+          );
+      }
+    }
+    if (top === 'rails')
+      for (const h of [0.12, 0.38, 0.64])
+        l.box(
+          'paint',
+          [0.2, y1 + h, -0.025],
+          [len - 0.2, y1 + h + 0.1, 0.025],
+          DARK_TIMBER,
+          m,
+        );
+    else {
+      for (const h of [0.1, 0.68])
+        l.box(
+          'metal',
+          [0.2, y1 + h, -0.015],
+          [len - 0.2, y1 + h + 0.03, 0.015],
+          IRON,
+          m,
+        );
+      const bars = Math.floor((len - 0.45) / 0.13);
+      for (let k = 0; k <= bars; k++) {
+        const x = 0.24 + (k * (len - 0.48)) / Math.max(1, bars);
+        const [w0, w1, up] = [x - 0.01, x + 0.01, y1 + BLOCK_TOP_H];
+        for (const [x0, z0, x1, z1, nx, nz] of [
+          [w0, 0.01, w1, 0.01, 0, 1],
+          [w1, -0.01, w0, -0.01, 0, -1],
+          [w1, 0.01, w1, -0.01, 1, 0],
+          [w0, -0.01, w0, 0.01, -1, 0],
+        ])
+          quad(
+            'metal',
+            m,
+            [
+              [x0, y1, z0],
+              [x1, y1, z1],
+              [x1, up, z1],
+              [x0, up, z0],
+            ],
+            [nx, 0, nz],
+            IRON,
+          );
+      }
+    }
+  });
+  joints.forEach(([x, z], i) => {
+    const [ax, az] = joints[Math.max(0, i - 1)];
+    const [bx, bz] = joints[Math.min(joints.length - 1, i + 1)];
+    const m = placeAt(x, 0, z, -Math.atan2(bz - az, bx - ax));
+    const before = tops[i - 1] ?? tops[i];
+    const after = tops[i] ?? tops[i - 1];
+    const up = Math.max(before, after) + BLOCK_TOP_H + 0.08;
+    const y0 = ys[i] - 0.3;
+    for (let c = 0; up - c * BLOCK.h > ys[i] + 0.05; c++) {
+      const hi = up - c * BLOCK.h;
+      const { d, color } = stone(i * 613 + c, 0.205);
+      l.box(
+        'render',
+        [-0.21, hi - BLOCK.h + 0.012, -d],
+        [0.21, hi, d],
+        color,
+        m,
+      );
+    }
+    l.box('render', [-0.19, y0, -0.19], [0.19, up, 0.19], TAN_MORTAR, m);
+    l.box('render', [-0.26, up, -0.26], [0.26, up + 0.09, 0.26], TAN_CAP, m);
+  });
+}
+
+/** A closed driveway gate between two of the wall's pillars: two leaves of black iron bars in a frame. */
+function ironGate(
+  l: Local,
+  pts: V2[],
+  yAt: (x: number, z: number) => number,
+): void {
+  const [ax, az] = pts[0];
+  const [bx, bz] = pts[pts.length - 1];
+  const len = Math.hypot(bx - ax, bz - az);
+  const m = placeAt(ax, 0, az, -Math.atan2(bz - az, bx - ax));
+  const at = (x: number): number =>
+    yAt(ax + ((bx - ax) * x) / len, az + ((bz - az) * x) / len);
+  for (const [x0, x1] of [
+    [0.3, len / 2 - 0.02],
+    [len / 2 + 0.02, len - 0.3],
+  ]) {
+    const top = Math.max(at(x0), at(x1)) + 1.8;
+    const foot = (x: number): number => at(x) + 0.12;
+    const bars = Math.round((x1 - x0) / 0.14);
+    for (let k = 0; k <= bars; k++) {
+      const x = x0 + ((x1 - x0) * k) / bars;
+      const t = k === 0 || k === bars ? 0.03 : 0.012;
+      l.box(
+        'metal',
+        [x - t, foot(x), -t],
+        [x + t, top + (k % bars === 0 ? 0 : 0.14), t],
+        IRON,
+        m,
+      );
+    }
+    for (const up of [0, -0.3])
+      l.box(
+        'metal',
+        [x0, top + up - 0.05, -0.025],
+        [x1, top + up, 0.025],
+        IRON,
+        m,
+      );
+    strut(
+      l,
+      ...([
+        [x0, foot(x0) + 0.1],
+        [x1, foot(x1) + 0.1],
+      ].map(([x, y]) => {
+        const [wx, wz] = [
+          ax + ((bx - ax) * x) / len,
+          az + ((bz - az) * x) / len,
+        ];
+        return [wx, y, wz];
+      }) as [V3, V3]),
+      0.05,
+      'metal',
+      IRON,
+    );
+  }
+}
+
+/** Points along a polyline cut into equal steps of about `step` m. */
+function evenPoints(pts: V2[], step: number): V2[] {
+  const at = [0];
+  for (let i = 1; i < pts.length; i++)
+    at.push(
+      at[i - 1] +
+        Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]),
+    );
+  const length = at[at.length - 1];
+  const n = Math.max(1, Math.round(length / step));
+  return Array.from({ length: n + 1 }, (_, k): V2 => {
+    const d = (length * k) / n;
+    let i = 1;
+    while (i < at.length - 1 && at[i] < d) i++;
+    const t = (d - at[i - 1]) / Math.max(1e-6, at[i] - at[i - 1]);
+    return [
+      pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t,
+      pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t,
+    ];
+  });
 }
 
 /** A post-and-tube steel fence along a polyline (local): posts every 2.5 m, top and middle tubes. */
@@ -542,21 +774,18 @@ function fenceRun(
 
 /**
  * A wire fence along a polyline (local, in the road's direction, the road on its right): posts every 2.5 m, chain-link
- * between them following the ground, a top wire. `net`: a building site's fence, taller, a green shade net over the
- * mesh, each post's top bent towards the road carrying two strands of barbed wire.
+ * between them following the ground, a top wire. `rusty`: an old building site's fence on rusty posts, each post's top
+ * bent towards the road carrying two strands of barbed wire.
  */
-/** The shade net's green, as sun-faded from panel to panel. */
-const NET_DYES = ['#2c7a6c', '#2a7466', '#31806f', '#2e7a69'];
-
 function meshFence(
   l: Local,
   pts: V2[],
   yAt: (x: number, z: number) => number,
-  net: boolean,
+  rusty: boolean,
 ): void {
-  const H = net ? 2.3 : 1.9;
-  const POST = net ? '#2e5a48' : '#3f6d52';
-  const WIRE = '#8d9397';
+  const H = 1.9;
+  const POST = rusty ? '#7c4a30' : '#3f6d52';
+  const WIRE = rusty ? '#9a6b4f' : '#8d9397';
   for (let i = 0; i + 1 < pts.length; i++) {
     const [ax, az] = pts[i];
     const [bx, bz] = pts[i + 1];
@@ -571,7 +800,7 @@ function meshFence(
       const p: V2 = [ax + (bx - ax) * t, az + (bz - az) * t];
       const y = yAt(...p);
       post(l, p[0], p[1], y - 0.3, y + H, 0.06, 'metal', POST);
-      if (net)
+      if (rusty)
         strut(
           l,
           [p[0], y + H - 0.02, p[1]],
@@ -595,15 +824,6 @@ function meshFence(
         yaw,
       ).multiply(new Matrix4().makeShear((yq - y) / L, 0, 0, 0, 0, 0));
       l.box('fence', [-L / 2, 0.05, -0.01], [L / 2, H - 0.05, 0.01], WIRE, at);
-      if (net)
-        // (each panel's cloth faded a little differently)
-        l.box(
-          'shadeNet',
-          [-L / 2, 0.1, 0.02],
-          [L / 2, H - 0.1, 0.03],
-          NET_DYES[(i * 7 + k * 3) % NET_DYES.length],
-          at,
-        );
       strut(
         l,
         [p[0], y + H - 0.04, p[1]],
@@ -612,7 +832,7 @@ function meshFence(
         'metal',
         WIRE,
       );
-      if (net)
+      if (rusty)
         for (const d of [0.22, 0.4])
           strut(
             l,
@@ -620,7 +840,7 @@ function meshFence(
             [q[0] + rx * d, yq + H + d - 0.02, q[1] + rz * d],
             0.012,
             'metal',
-            '#6f7376',
+            WIRE,
           );
     }
   }

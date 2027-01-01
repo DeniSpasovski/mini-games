@@ -20,7 +20,7 @@ import { toWorld, type Site } from './sites';
 const STEEL = '#8a8f93';
 const BROWN = '#5e3a22';
 const CREAM = '#efdcaa';
-const BEIGE = '#e0c28f';
+const BEIGE = '#d3a77a';
 const WHITE = '#f0e6d0';
 const SHUTTER = '#8f9396';
 const WOOD_SHUTTER = '#6b4326';
@@ -37,12 +37,14 @@ export interface BlockSize {
 }
 
 /** Balcony block (OSM-like box 7: 17.0 x 15.8 m) and curved block (box 6: 16.4 x 15.9 m). */
-export const BALCONY_SIZE: BlockSize = { width: 17, depth: 15.8, height: 14.5 };
+export const BALCONY_SIZE: BlockSize = { width: 17, depth: 13.3, height: 14.5 };
 export const CURVED_SIZE: BlockSize = {
   width: 16.4,
-  depth: 15.8,
-  height: 14.6,
+  depth: 13.3,
+  height: 13.6,
 };
+/** Both facades stand this far behind their footprints' street side (the street pictures: a deep front garden). */
+const SETBACK = 2.5;
 
 /** The front-centre of a baked box (its centre moved half its depth towards the street) as a site. */
 export const frontSite = (
@@ -62,8 +64,14 @@ export const frontSite = (
 /** The two baked boxes the blocks replace (data.json buildings 7 and 6). */
 export const BALCONY_BOX = { id: 7, x: 1527.8, z: -1001.3, angle: 0.259 };
 export const CURVED_BOX = { id: 6, x: 1545.5, z: -989.8, angle: 0.403 };
-export const BALCONY_BLOCK: Site = frontSite(BALCONY_BOX, BALCONY_SIZE.depth);
-export const CURVED_BLOCK: Site = frontSite(CURVED_BOX, CURVED_SIZE.depth);
+export const BALCONY_BLOCK: Site = frontSite(
+  BALCONY_BOX,
+  BALCONY_SIZE.depth - SETBACK,
+);
+export const CURVED_BLOCK: Site = frontSite(
+  CURVED_BOX,
+  CURVED_SIZE.depth - SETBACK,
+);
 
 /** A window or door on wall `w`: dark glass in a frame, `mullion` splits it down the middle (a French door). */
 export function opening(
@@ -189,8 +197,8 @@ function sideWindows(
 export function buildCurvedBlock(l: Local): void {
   const { width: W, depth: D } = CURVED_SIZE;
   const HX = W / 2;
-  const BASE = 3.2;
-  const FL = 3.0;
+  const BASE = 2.9;
+  const FL = 2.8;
   const Y = [BASE, BASE + FL, BASE + 2 * FL];
   const TOP = BASE + 3 * FL;
   const BAY = 3.7;
@@ -204,7 +212,7 @@ export function buildCurvedBlock(l: Local): void {
       'panel',
       [side > 0 ? cx : -HX, BASE, -REC],
       [side > 0 ? HX : -cx, TOP, 0],
-      '#e5c590',
+      '#c99a6c',
     );
   // The recess wall up to the arch.
   const outer = archY(cx, TOP, 2.2);
@@ -223,7 +231,7 @@ export function buildCurvedBlock(l: Local): void {
         .reverse()
         .map((x): V2 => [x, inner(x)]),
     ],
-    '#c9bc9e',
+    '#a9a49b',
     { off: 0.02 },
   );
   // The arch band on the facade plane and the vault above it, closed at the back.
@@ -350,7 +358,7 @@ export function buildBalconyBlock(l: Local): void {
   const Y = [BASE, BASE + FL, BASE + 2 * FL, BASE + 3 * FL];
   const TOP = BASE + 4 * FL;
   l.box('render', [-HX, DEEP, -D], [HX, BASE, 0], '#e6dcc4');
-  l.box('render', [-HX, BASE, -D], [HX, TOP, 0], '#e8d3a2');
+  l.box('render', [-HX, BASE, -D], [HX, TOP, 0], '#d6b791');
   // The peach middle of the facade, the deeper cream stripe to the right.
   l.panel('render', FRONT, rectOutline(-3.4, BASE, 1.7, TOP), '#cf9468', {
     off: 0.03,
@@ -390,18 +398,51 @@ export function buildBalconyBlock(l: Local): void {
   );
 }
 
-/** The baked house on the slope at the corner before the blocks (data.json building 9). */
+/**
+ * The block of flats on the slope at the corner before the two (data.json building 9, the yellow block of
+ * `corner-house.ts`), its street face 2 m further back than the baked box's (the street pictures show a strip in front),
+ * a little shallower so its back stays off the lane behind it.
+ */
 export const CORNER_HOUSE = {
   id: 9,
-  x: 1514.3,
-  z: -1017.6,
+  x: 1515.3,
+  z: -1017.3,
   w: 23.9,
-  d: 10.9,
+  d: 9,
   angle: -1.268,
 };
 
+/** The conifers in the front gardens behind the timber rails: world x, z, scale. */
+export const GARDEN_CONIFERS: [x: number, z: number, scale: number][] = [
+  [1510.0, -1005.5, 0.66],
+  [1512.0, -1005.3, 0.84],
+  [1511.1, -1003.5, 0.67],
+  [1512.5, -1002.9, 0.85],
+  [1512.3, -1001.5, 0.71],
+  [1513.5, -1000.9, 0.81],
+  [1512.0, -1001.1, 0.71],
+  [1513.9, -1001.4, 0.76],
+  [1513.9, -999.7, 0.74],
+  [1515.5, -999.8, 0.87],
+  [1515.2, -997.9, 0.55],
+  [1517.0, -998.0, 0.76],
+  [1516.8, -996.2, 0.6],
+  [1518.3, -996.1, 0.84],
+  [1518.5, -994.6, 0.72],
+  [1520.2, -994.7, 0.88],
+  [1520.1, -993.0, 0.68],
+  [1521.8, -993.0, 0.81],
+  [1521.9, -991.5, 0.75],
+  [1522.8, -992.5, 0.89],
+  [1522.7, -990.5, 0.6],
+  [1524.3, -990.7, 0.76],
+  [1524.6, -989.2, 0.63],
+  [1526.4, -989.6, 0.83],
+  [1526.5, -987.8, 0.72],
+];
+
 /** Depth of the front gardens (m from the facade to the street wall). */
-export const GARDEN = { balcony: 4.6, curved: 4.4 };
+export const GARDEN = { balcony: 7.1, curved: 6.9 };
 
 /**
  * The terrace each block stands on (`MapDef.terrain.pads`): level at the middle of its front garden, a little wider than the
@@ -409,24 +450,34 @@ export const GARDEN = { balcony: 4.6, curved: 4.4 };
  */
 export const BLOCK_PADS: PadDef[] = [
   ...blockPads(),
-  // The corner house stands on a 5 m slope with its road-side corner 5 m from the road (a house stands on its lowest corner):
-  // its terrace is cut 3 m into the land there, down to that corner (applied last: it keeps its level where the blocks' meet it).
-  terracePad('corner_house', CORNER_HOUSE, 2, [1507.3, -1013.5], -3),
+  // The yellow block stands a little under the street, cut into the slope behind the wall and fence in front of it
+  // (applied last: it keeps its level where the blocks' meet it).
+  cornerPad(),
+  // ... but the strip under its chain-link fence stays at the street's height, so no pit opens beside the road.
+  {
+    name: 'corner_verge',
+    polygon: [
+      1501.5, -1017.1, 1502.2, -1013.4, 1503.1, -1009.8, 1504.4, -1006.4, 1506,
+      -1003, 1507.4, -1000.7, 1510.3, -1002.5, 1509.1, -1004.7, 1507.6, -1007.7,
+      1506.5, -1010.9, 1505.6, -1014.1, 1505, -1017.6,
+    ],
+    frontage: [1498.1, -1016.6, 1499.9, -1008.8, 1503, -1001.4, 1504.5, -998.8],
+    lift: 0,
+    bend: true,
+    blend: 1.5,
+    hold: true,
+    firm: true,
+  },
 ];
 
-function terracePad(
-  name: string,
-  b: { x: number; z: number; w: number; d: number; angle: number },
-  margin: number,
-  level: [number, number] = [b.x, b.z],
-  lift = 0.1,
-): PadDef {
-  const c = Math.cos(b.angle);
-  const s = Math.sin(b.angle);
-  const hw = b.w / 2 + margin;
-  const hd = b.d / 2 + margin;
+function cornerPad(): PadDef {
+  const { x, z, w, d, angle } = CORNER_HOUSE;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const hw = w / 2 + 0.5;
+  const hd = d / 2 + 0.5;
   return {
-    name,
+    name: 'corner_house',
     polygon: (
       [
         [-hw, -hd],
@@ -434,9 +485,12 @@ function terracePad(
         [hw, hd],
         [-hw, hd],
       ] as const
-    ).flatMap(([u, v]) => [b.x + u * c - v * s, b.z + u * s + v * c]),
-    blend: 6,
-    level: { at: level, lift },
+    ).flatMap(([u, v]) => [x + u * c - v * s, z + u * s + v * c]),
+    blend: 3,
+    bank: 3,
+    level: { at: [1498.1, -1016.6], lift: -0.3, road: true },
+    hold: true,
+    firm: true,
   };
 }
 
@@ -452,12 +506,13 @@ function blockPads(): PadDef[] {
       [
         [-size.width / 2 - 1.2, -size.depth - 1.5],
         [size.width / 2 + 1.2, -size.depth - 1.5],
-        [size.width / 2 + 1.2, garden + 0.4],
-        [-size.width / 2 - 1.2, garden + 0.4],
+        [size.width / 2 + 1.2, garden - 2],
+        [-size.width / 2 - 1.2, garden - 2],
       ] as const
     ).flatMap(([x, z]) => toWorld(site, x, z)),
-    blend: 5,
-    level: { at: toWorld(site, 0, 2.3), lift: 0.1 },
+    blend: 3,
+    // (the garden lies about level with the street in front of it)
+    level: { at: toWorld(site, 0, garden + 3), lift: 0.3, road: true },
   }));
 }
 

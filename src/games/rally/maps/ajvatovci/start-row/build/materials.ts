@@ -316,8 +316,8 @@ export const MATS = {
   tiles: { map: 'lot_roof_tiles', tile: [2, 2], roughness: 0.8 },
   /** Bitumen shingles (the Vodno hairpin's pavilion): u along the eaves, v up the slope. */
   shingles: { map: 'lot_shingles', tile: [2, 2], roughness: 0.95 },
-  /** Interlocking pantiles (the Glasbach village), tinted per roof; UVs as `tiles`. */
-  pantiles: { map: 'lot_pantiles', tile: [2, 2], roughness: 0.75, own: true },
+  /** Interlocking pantiles (the Glasbach village, the Vodno inn), tinted per roof; UVs as `tiles`. */
+  pantiles: { map: 'lot_pantiles', tile: [2, 2], roughness: 0.75 },
   /** Terracotta brick infill (the Vodno crossroad hotel). */
   brick: { map: 'lot_brick', tile: [2, 2], roughness: 0.9 },
   /** Face brick tinted per building (the Jackie apartment blocks and towers at Kew Gardens). */
