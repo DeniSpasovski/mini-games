@@ -139,6 +139,8 @@ const along = (R: number, k: number, c: number): Lin[] => [
 /** Height where the clipped top of a centre gable starts, and its slope. */
 const CLIP_AT = 9;
 const CLIP_SLOPE = 1.1;
+/** From the peak of a twin gable to its outer wall. */
+const GABLE_SIDE = 2.4;
 
 function ridgesOf(g: Measured, dress: Dress): Ridge[] {
   const out: Ridge[] = [];
@@ -164,7 +166,13 @@ function ridgesOf(g: Measured, dress: Dress): Ridge[] {
       const planes = across(R, k, c);
       if (dress.startsWith('centre'))
         planes.push([0, -CLIP_SLOPE, CLIP_AT + CLIP_SLOPE * (g.d / 2)]);
-      out.push({ planes, within: g.through ? [] : [[0, 1, -fr[2]]] });
+      const within: Lin[] = g.through ? [] : [[0, 1, -fr[2]]];
+      // Twin gables stop short of the corners: the main roof comes down beside them.
+      if (dress === 'twin') {
+        const out = Math.sign(c);
+        within.push([-out, 0, out * c + GABLE_SIDE]);
+      }
+      out.push({ planes, within });
     }
   }
   return out;
@@ -778,6 +786,33 @@ function chimney(h: House, u: number, v: number, top: number): void {
   );
 }
 
+/** The outer walls of twin gables, where they stand out of the main roof. */
+function cheeks(h: House, g: Measured): void {
+  const { o, m, st } = h;
+  const [u, R, k] = g.gables!;
+  const [top, slope, v] = g.front_ridge!;
+  const y = Math.min(R, top) - k * GABLE_SIDE;
+  const back = v + (top - y) / slope;
+  const v1 = g.d / 2;
+  for (const out of [-1, 1]) {
+    const x = out * (u + GABLE_SIDE);
+    const foot = top - slope * (v1 - v);
+    o.poly(
+      'render',
+      [
+        [x, y, back],
+        [x, y, v1 + PROUD],
+        [x, foot, v1 + PROUD],
+      ],
+      st.stucco,
+      [out, 0, 0],
+      m,
+    );
+    const [a, b] = [x - 0.02, x + out * 0.14].sort((p, q) => p - q);
+    o.box('paint', [a, y - 0.16, back], [b, y + 0.03, v1 + OVER], WOOD, m);
+  }
+}
+
 /** A low wing: a small gable to the street where it stands forward, else a roof leaning on the house. */
 function lowWing(h: House, g: Measured, rect: Rect, mean: number): void {
   const white = DRESS[g.bins[0]] === 'white';
@@ -885,10 +920,11 @@ function building(o: Out, g: Measured, st: HouseStyle, land: Land): void {
     roof(h, grow(rect, OVER));
   });
   if (dress === 'garage') return;
+  if (dress === 'twin') cheeks(h, g);
   const top = g.front_ridge?.[0] ?? g.stem![0];
   const v = g.front_ridge ? g.front_ridge[2] - 0.5 : -g.d / 6;
   if (g.front_ridge)
-    chimney(h, g.gables || g.bins.length > 1 ? 0 : 2.5, v, top + 1);
+    chimney(h, g.gables || g.bins.length > 1 ? 0 : 2.5, v, top + 1.3);
   else chimney(h, g.stem![2] + 0.6, v, top + 0.8);
 }
 

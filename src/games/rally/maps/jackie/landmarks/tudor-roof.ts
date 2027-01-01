@@ -131,7 +131,8 @@ export function roofLine(ridges: Ridge[], a: P2, b: P2): P2[] {
       if (Math.abs(k - k2) > 1e-6) add((c2 - c) / (k - k2));
   });
   for (const [k, c] of ridges.flatMap((r) => r.within.map(along)))
-    if (Math.abs(k) > 1e-6) add(-c / k);
+    // (a ridge can end in a step there: a point on each side)
+    if (Math.abs(k) > 1e-6) for (const d of [-2e-3, 2e-3]) add(-c / k + d);
   const pts = cuts
     .sort((x, y) => x - y)
     .filter((s, i, all) => !i || s - all[i - 1] > 1e-3)
