@@ -564,8 +564,12 @@ const DRAW: Record<
   },
 };
 
-export function buildFrontages(bucket: Bucket, ground: TerrainSampler): void {
+export function* buildFrontages(
+  bucket: Bucket,
+  ground: TerrainSampler,
+): Generator<void> {
   for (const run of FRONTS) {
+    yield;
     const [x0, z0] = run.line;
     const l = new Local(bucket, tileKey(x0, z0), { x: x0, z: z0, yaw: 0 }, 0);
     const local = (p: Vector2) => new Vector2(p.x - x0, p.y - z0);

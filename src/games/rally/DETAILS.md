@@ -1172,7 +1172,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 **Draw calls**
 
 - Never clone geometry or materials per instance: `getAsset(id, variant, lod)` -> `InstancedMesh`. Variant sets draw
-  every variant of an LOD in one mesh (`getVariantSet`, `?variantsets=0`).
+  every variant of an LOD in one mesh (`getVariantSet`, `?variantsets=0`): build a heavy part with an index, every
+  instance runs all corners of all variants.
 - Whole-map static meshes are merged per material into a `BatchedMesh` at load (`world/static-batch.ts`,
   `STATIC_ROAD_GROUPS`; the Ajvatovci fleet's own by `buildFleet`); anything that changes later stays a plain mesh. No `BatchedMesh` for streamed meshes (terrain
   tiles): writes into its shared buffers stall ANGLE / D3D11.

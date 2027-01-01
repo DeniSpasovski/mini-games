@@ -53,7 +53,7 @@ function rock(
   const rng = new Rng(seed);
   const model = Math.floor(rng.next() * ROCK_MODELS.length);
   const s = Math.min(size, maxH / ROCK_MODELS[model].height);
-  const g = stone(model, lod).toNonIndexed();
+  const g = stone(model, lod).clone();
   g.scale(s, s, s);
   g.rotateY(rng.next() * Math.PI * 2);
   const tone = new Color(rng.pick(['#ffffff', '#f2efe8', '#e8e6e0']));

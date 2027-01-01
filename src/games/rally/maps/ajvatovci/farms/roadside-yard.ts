@@ -78,7 +78,11 @@ function leaf(l: Local, frame: Matrix4, w: number): void {
 }
 
 /** The drawn terrain's height: its 1 m grid, two triangles a cell (as `Heightfield.height`). */
-function drawn(ground: TerrainSampler, x: number, z: number): number {
+function drawn(
+  ground: Pick<TerrainSampler, 'height'>,
+  x: number,
+  z: number,
+): number {
   const [x0, z0] = [Math.floor(x), Math.floor(z)];
   const [fx, fz] = [x - x0, z - z0];
   const h00 = ground.height(x0, z0);
@@ -91,8 +95,25 @@ function drawn(ground: TerrainSampler, x: number, z: number): number {
   return h00 + (h10 - h00) * fx + (h11 - h10) * fz;
 }
 
-/** The yard's pale crushed stone over the land's gravel, thinning out raggedly at its edges. */
-function gravel(l: Local, ground: TerrainSampler): void {
+/** The same sampler, asked once per point. */
+function remembered(ground: TerrainSampler): Pick<TerrainSampler, 'height'> {
+  const known = new Map<string, number>();
+  return {
+    height: (x, z) => {
+      const key = `${x},${z}`;
+      let h = known.get(key);
+      if (h === undefined) known.set(key, (h = ground.height(x, z)));
+      return h;
+    },
+  };
+}
+
+/**
+ * The yard's pale crushed stone over the land's gravel, thinning out raggedly at its edges. Each corner is worked out
+ * once for all the triangles that share it, in small steps (`yield`).
+ */
+function* gravel(l: Local, land: TerrainSampler): Generator<void> {
+  const ground = remembered(land);
   const noise = new Noise2D(9027);
   const poly: Vector2[] = [];
   for (let i = 0; i < BARN_YARD.length; i += 2)
@@ -119,25 +140,35 @@ function gravel(l: Local, ground: TerrainSampler): void {
   const tris = ShapeUtils.triangulateShape(poly, []).flatMap(([i, j, k]) =>
     subdivide([poly[i], poly[j], poly[k]], 1),
   );
-  for (const t of tris) {
+  /** A corner's height and colour. */
+  const corner = (p: Vector2): number[] => {
+    c.copy(stone).lerp(
+      dust,
+      smoothstep(-0.3, 0.3, noise.fbm(p.x / 6, p.y / 6, 3)),
+    );
+    const fade = smoothstep(
+      0,
+      2.5,
+      edgeDist(p) + noise.fbm(p.x / 2, p.y / 2, 3),
+    );
+    const patch = smoothstep(-0.45, 0.25, noise.fbm(p.x / 4 + 7, p.y / 4, 3));
+    const alpha = 0.92 * fade * (0.55 + 0.45 * patch);
+    return [drawn(ground, p.x, p.y) + 0.04, c.r, c.g, c.b, alpha];
+  };
+  const corners = new Map<string, number[]>();
+  for (const [i, t] of tris.entries()) {
+    if (i % 1000 === 999) yield;
     const turn =
       (t[1].x - t[0].x) * (t[2].y - t[0].y) -
       (t[1].y - t[0].y) * (t[2].x - t[0].x);
     for (const p of turn > 0 ? [t[0], t[2], t[1]] : t) {
-      pos.push(p.x - l.site.x, drawn(ground, p.x, p.y) + 0.04, p.y - l.site.z);
+      const key = `${p.x},${p.y}`;
+      let k = corners.get(key);
+      if (!k) corners.set(key, (k = corner(p)));
+      pos.push(p.x - l.site.x, k[0], p.y - l.site.z);
       nor.push(0, 1, 0);
       uv.push(p.x / tu, p.y / tv);
-      c.copy(stone).lerp(
-        dust,
-        smoothstep(-0.3, 0.3, noise.fbm(p.x / 6, p.y / 6, 3)),
-      );
-      const fade = smoothstep(
-        0,
-        2.5,
-        edgeDist(p) + noise.fbm(p.x / 2, p.y / 2, 3),
-      );
-      const patch = smoothstep(-0.45, 0.25, noise.fbm(p.x / 4 + 7, p.y / 4, 3));
-      col.push(c.r, c.g, c.b, 0.92 * fade * (0.55 + 0.45 * patch));
+      col.push(k[1], k[2], k[3], k[4]);
     }
   }
   const deck = new BufferGeometry();
@@ -148,16 +179,17 @@ function gravel(l: Local, ground: TerrainSampler): void {
   l.frame.add('gritTint', deck);
 }
 
-export function buildBarnYard(
+export function* buildBarnYard(
   bucket: Bucket,
   road: Road,
   ground: TerrainSampler,
-): void {
+): Generator<void> {
   const [x0, z0] = [BARN.x, BARN.z];
   const l = new Local(bucket, tileKey(x0, z0), { x: x0, z: z0, yaw: 0 }, 0);
   const local = (x: number, z: number) => new Vector2(x - x0, z - z0);
   const lift = (x: number, z: number) => ground.height(x + x0, z + z0);
-  gravel(l, ground);
+  yield* gravel(l, ground);
+  yield;
 
   // The gate: two leaves across the drive, from the barn's south-west corner.
   const [[ax, az], [bx, bz]] = BARN_GATE;

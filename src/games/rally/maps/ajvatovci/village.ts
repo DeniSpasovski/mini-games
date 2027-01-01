@@ -7,7 +7,6 @@ import type { BuildingDef, PadDef, PropPlacement } from '../shared/types';
  */
 
 /**
-/**
  * Baked footprints that are no building: pools (766 + 773, 925), a bare yard (931), a tree clump (972), a roofless shed
  * in the scrub south of the roadside barn (686); and houses by the road drawn as their own models instead (`ADD`, on
  * the same spot).
