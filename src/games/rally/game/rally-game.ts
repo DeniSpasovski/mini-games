@@ -169,12 +169,7 @@ import { TyreMarks } from './tyre-marks';
 import { Hud } from './hud';
 import { InputController, type InputAction } from './input';
 import { PAD_STEER_LABELS } from './pad-steering';
-import {
-  AutoScale,
-  keepAutoScale,
-  lastAutoScale,
-  msFromGap,
-} from './auto-scale';
+import { AutoScale, keepAuto, lastAuto, msFromGap, RELIEF } from './auto-scale';
 import {
   BLOOM_MIX,
   MOTION_SHUTTER,
@@ -1284,15 +1279,6 @@ export class RallyGame {
     this.vehicle.abs = s.abs;
     this.rig.mode = s.camera;
     this.input.pad.set(s.padSteering);
-    // Object draw distance (options): the streamer re-buckets on its next update.
-    const lodScale =
-      this.opts.quality.lodScale * OBJECT_DISTANCE[s.objectDistance];
-    if (this.streamer.lodScale !== lodScale)
-      this.streamer.setOptions({ lodScale });
-    const treeLodScale =
-      this.opts.quality.treeLodScale * OBJECT_DISTANCE[s.objectDistance];
-    if (this.trees.lodScale !== treeLodScale)
-      this.trees.setOptions({ lodScale: treeLodScale });
     this.frameLimit.fps = FRAME_LIMIT[s.frameLimit];
     // Render scale: fewer pixels on a sharp screen. Auto keeps its current step (`adaptScale`).
     this.autoScale = s.renderScale === 'auto';
@@ -1300,12 +1286,17 @@ export class RallyGame {
       this.auto = null;
       this.setRenderScale(RENDER_SCALE[s.renderScale]);
     } else if (!this.auto) {
+      const was = lastAuto(this.fullPixels());
+      const { name, minAutoScale } = this.opts.quality;
       this.auto = new AutoScale(
-        lastAutoScale(this.fullPixels()),
-        this.opts.quality.minAutoScale,
+        was.scale,
+        minAutoScale,
+        was.relief,
+        name === 'low' ? RELIEF.length - 1 : 0,
       );
       this.setRenderScale(this.auto.scale);
     }
+    this.applyDistances();
     // Bloom / AO / motion blur (High only): only a change in the options, so a test link's `?bloom=` / `?ao=` keeps its pick.
     if (old.bloom !== s.bloom) this.post?.set({ day: BLOOM_MIX[s.bloom] });
     if (old.ambientOcclusion !== s.ambientOcclusion)
@@ -1317,6 +1308,20 @@ export class RallyGame {
       rally: rallyName(this.world.stageDef.name),
     });
   }
+
+  /** Draw distance of objects and trees: the option, times what Auto took off it (`RELIEF`). Both re-bucket on their next update. */
+  private applyDistances(): void {
+    const { quality: q, settings } = this.opts;
+    this.relief = this.auto?.relief ?? 0;
+    const share =
+      OBJECT_DISTANCE[settings.objectDistance] * RELIEF[this.relief];
+    if (this.streamer.lodScale !== q.lodScale * share)
+      this.streamer.setOptions({ lodScale: q.lodScale * share });
+    if (this.trees.lodScale !== q.treeLodScale * share)
+      this.trees.setOptions({ lodScale: q.treeLodScale * share });
+    if (this.far) this.far.enabled = this.relief < RELIEF.length - 1;
+  }
+  private relief = 0;
 
   private frameLimit = new FrameLimit();
   /** Render scale applied to the pixel ratio (`applySettings`, `adaptScale`). */
@@ -1429,10 +1434,21 @@ export class RallyGame {
     // (a frame's time comes in some frames later: photo mode may have begun since)
     if (!this.gpuNew || !this.auto || this.photo || this.paused) return;
     this.gpuNew = false;
-    const scale = this.auto.next(now, this.gpuMs);
-    if (scale === this.renderScale) return;
+    this.takeAuto(now, this.gpuMs);
+  }
+
+  /** Auto's answer to a frame of `ms`. */
+  private takeAuto(now: number, ms: number, keep = true): void {
+    const auto = this.auto!;
+    const scale = auto.next(now, ms, !keep);
+    const eased = auto.relief !== this.relief;
+    if (eased) this.applyDistances();
+    else if (scale === this.renderScale) return;
+    // (sharper again with room to spare: the next stage starts with a step of relief less)
+    const spare =
+      scale > this.renderScale && auto.roomy && auto.relief > 0 ? 1 : 0;
     this.setRenderScale(scale);
-    keepAutoScale(scale, this.fullPixels());
+    if (keep) keepAuto(scale, auto.relief - spare, this.fullPixels());
   }
 
   /** `adaptScale` from how often frames come (Safari): each stage starts sharp again, as this only goes down. */
@@ -1447,7 +1463,7 @@ export class RallyGame {
       ? gap
       : this.gapMs + (gap - this.gapMs) * 0.1;
     const wanted = 1000 / Math.min(60, this.frameLimit.fps || 60);
-    this.setRenderScale(this.auto.next(now, msFromGap(this.gapMs, wanted)));
+    this.takeAuto(now, msFromGap(this.gapMs, wanted), false);
   }
 
   /** The canvas's pixels at full render scale. */
