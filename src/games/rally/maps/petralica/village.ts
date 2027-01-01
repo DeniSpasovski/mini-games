@@ -106,8 +106,19 @@ export const villageLawns = (data.lawns as number[][]).map((pts) => ({
   wet: 0.55,
 }));
 
+/** Rows of the two hamlets that are built house by house (hamlets/). */
+const REBUILT = new Set([
+  63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 85,
+]);
+
+/** The house of one row. */
+export const villageRow = (i: number): BuildingDef =>
+  placed((data.rows as Row[])[i], i);
+
 /** The houses placed by hand. */
-export const villageHouses = (data.rows as Row[]).map(placed);
+export const villageHouses = (data.rows as Row[])
+  .map(placed)
+  .filter((_, i) => !REBUILT.has(i));
 
 export function villageBuildings(
   baked: BuildingDef[],

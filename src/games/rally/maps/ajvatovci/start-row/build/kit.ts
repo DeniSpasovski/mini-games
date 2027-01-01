@@ -12,6 +12,7 @@ import {
   Vector3,
   type ColorRepresentation,
 } from 'three';
+import { shareCorners } from '../../../../engine/geo';
 import type { TextureId } from '../../../../engine/textures';
 import { ORIGIN } from '../frame';
 import { fitPlane, type Plane } from '../yard-surfaces';
@@ -102,11 +103,22 @@ export class Bucket {
 
   /**
    * `plain`: grouped keys get the untextured group material (no lot texture array to build). `own`: they get a texture
-   * array of just the textures used here, for a map with no other lots (the shared array holds every map's).
+   * array of just the textures used here, for a map with no other lots (the shared array holds every map's); a list of keys
+   * = the one array all the lots of a map share.
    */
-  build(name: string, o: { plain?: boolean; own?: boolean } = {}): Group {
+  build(
+    name: string,
+    o: {
+      plain?: boolean;
+      own?: boolean | readonly MatKey[];
+    } = {},
+  ): Group {
     const own = new Map<MatGroup, TextureId[]>();
-    if (o.own) {
+    if (Array.isArray(o.own)) {
+      const ids = layersOf(o.own as MatKey[]);
+      for (const group of ['solid', 'ground', 'patch'] as const)
+        own.set(group, ids);
+    } else if (o.own) {
       const used = new Set<MatKey>();
       for (const soups of this.tiles.values())
         for (const [key, soup] of soups) if (soup.pos.length) used.add(key);
@@ -124,7 +136,7 @@ export class Bucket {
       mat: Material,
       shadow: boolean,
     ) => {
-      const mesh = new Mesh(g, mat);
+      const mesh = new Mesh(shareCorners(g), mat);
       mesh.name = `${tile} ${label}`;
       mesh.castShadow = shadow;
       mesh.receiveShadow = true;

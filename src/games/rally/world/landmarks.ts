@@ -11,6 +11,7 @@ import { glasbachJunctionLandmark } from '../maps/glasbach/junction';
 import { glasbachVillageLandmark } from '../maps/glasbach/village';
 import { ginovciLandmark } from '../maps/petralica/ginovci';
 import { brookCrossingLandmark } from '../maps/petralica/brook-crossing';
+import { hamletsLandmark } from '../maps/petralica/hamlets';
 import { valleyLandmark } from '../maps/petralica/valley';
 import { propertiesLandmark } from '../maps/petralica/properties';
 import { VODNO_LANDMARKS } from '../maps/vodno/landmarks';
@@ -78,6 +79,7 @@ const REGISTRY: Record<string, Landmark> = {
   [propertiesLandmark.id]: propertiesLandmark,
   [ginovciLandmark.id]: ginovciLandmark,
   [valleyLandmark.id]: valleyLandmark,
+  [hamletsLandmark.id]: hamletsLandmark,
   [brookCrossingLandmark.id]: brookCrossingLandmark,
   [glasbachVillageLandmark.id]: glasbachVillageLandmark,
   [glasbachJunctionLandmark.id]: glasbachJunctionLandmark,
