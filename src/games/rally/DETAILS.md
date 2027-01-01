@@ -143,8 +143,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   (`rally.settings`, saved on Start; a hidden or unknown car falls back to the default), the livery dropdown (‹ › or left / right) per car at once (`liveries`).
 - **Select stage**: the stage's description (`StageDef.description`: what the drive is like for the player, no data sources or build
   details), the recommended set-up and the **Season** / **Time of day** dropdowns (with the **Month** it is driven in) sit in the same
-  card; in the list layout left / right step the time; the list cards keep the route, tags and best time.
-  Leaving a run for the menu keeps its season, time and weather (`mainMenu` in `pages/play.ts` puts them in the menu's address).
+  card; in the list layout left / right step the time; the list cards keep the route, tags and best time. Leaving a run for the menu keeps its season, time and weather (`mainMenu` in `pages/play.ts` puts them in the menu's address).
 - **Time of day** (`game/time-of-day.ts`, the one config): early morning 07:00, mid day 12:00, afternoon 15:30, evening 17:30, night
   01:00, each a `?tod=<hours>` hour, so any stage of a map with `environment.timeOfDay` takes any of them. A stage keeps its own default
   hour on its nearest slot (Jackie opens on "Early morning · 08:00"); `StageDef.slotHours` moves a slot (Vodno's early morning is
@@ -1151,8 +1150,7 @@ pages/        entry points listed in game.json; debug/ = tool page shell
 - **WebGPU** (the default; `?renderer=webgl`: WebGL; `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
   `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): `turf.ts` and
   `blades.ts` near the camera, then the terrain's shader to 1 km (`sward.ts`, `crop.ts`: wheat). `blades.ts`: compute passes list the stems in view, two indirect draws show them; a stem is a hash of its cell, so it never moves. Trees: `trees/gpu/`
-  (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL. Rain: `wet.ts` (plants soak less dark than soil, `plantSoak`; water runs down walls and trunks, `wetRuns`); on High
-  puddles and wet asphalt trace their reflection through the last frame (`wet-mirror.ts`). Lights cost only where they land: `dressModel` skips lamps, a sun of 0 is not `visible` (WebGL keeps it).
+  (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL. Rain: `wet.ts` (plants soak less dark than soil, `plantSoak`; water runs down walls and trunks, `wetRuns`); on High puddles and wet asphalt trace their reflection through the last frame (`wet-mirror.ts`). Lights cost only where they land: `dressModel` skips lamps, a sun of 0 is not `visible` (WebGL keeps it).
 
 ## Performance rules (keep these)
 
