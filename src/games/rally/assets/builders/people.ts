@@ -2017,6 +2017,11 @@ export const spectator: AssetBuilder = ({ seed, variant, lod }) => {
 
 const MECHANIC_POSES: PoseName[] = ['kneelLow', 'bend', 'kneel', 'under'];
 const CREW_POSES: PoseName[] = ['carry', 'laptop', 'crossed'];
+const mechanicPose = (variant: number): PoseName =>
+  MECHANIC_POSES[Math.floor(variant / TEAMS.length) % MECHANIC_POSES.length];
+/** This mechanic is on their back, so lower than anyone standing or kneeling. */
+export const mechanicLies = (variant: number) =>
+  mechanicPose(variant) === 'under';
 const SUITS = ['team_a', 'team_b', 'team_c'].map(castIndex);
 /** Without caps or gloves: drivers, and the crew in long sleeves. */
 const BARE_SUITS = ['team_b', 'team_c'].map(castIndex);
@@ -2063,7 +2068,7 @@ export const mechanic: AssetBuilder = ({ seed, variant, lod }) => {
   const team = variant % TEAMS.length;
   const p = Math.floor(variant / TEAMS.length) % MECHANIC_POSES.length;
   const cast = SUITS[(team + p) % SUITS.length];
-  return teamFigure(MECHANIC_POSES[p], team, cast, lod, new Rng(seed), {
+  return teamFigure(mechanicPose(variant), team, cast, lod, new Rng(seed), {
     overall: true,
   });
 };
