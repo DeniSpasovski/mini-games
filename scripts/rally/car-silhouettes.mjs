@@ -29,6 +29,10 @@ const all = [...list.matchAll(/id: '([^']+)'/g)].map((m) => m[1]);
 const ids = args.length ? args : all;
 /** Cars with no glass in the driver's window. */
 const OPEN_WINDOW = new Set(['audi_quatro_gto']);
+/** Cars whose black panels beside the rear windows read as window too. */
+const BLACK_PANELS = new Set(['skoda_rally']);
+/** Cars with one pane over the door pillar: the black pillar right behind it is drawn. */
+const HIDDEN_PILLAR = new Set(['bimmer_m3']);
 
 const browser = await (
   await chromium()
@@ -42,7 +46,7 @@ const browser = await (
 });
 
 /** In the page: load the car and look at it from its left side (nose to the left). Returns the SVG path (cm, ground = 0). */
-async function trace({ id, openWindow }) {
+async function trace({ id, openWindow, blackPanels, hiddenPillar }) {
   const CELL = 0.006;
   const GAP = 0.03;
   /** Cells: the least roof and pillar round a window. */
@@ -86,6 +90,8 @@ async function trace({ id, openWindow }) {
       idx,
       n: (idx ?? pos).count,
       glass: o.children.some((c) => c.name === 'glass shadow'),
+      black: blackPanels && o.userData.partName === 'trim',
+      pillar: hiddenPillar && o.userData.partName === 'trim',
       inside: /^(interior|cage|rubber|steel|flagred)/.test(o.userData.partName),
     });
   });
@@ -102,7 +108,8 @@ async function trace({ id, openWindow }) {
   const H = Math.ceil((y1 - ground) / CELL) + 12;
   const depth = new Float32Array(W * H).fill(-Infinity);
   const kind = new Uint8Array(W * H);
-  for (const { p, idx, n, glass, inside } of tris)
+  const behind = new Float32Array(W * H).fill(-Infinity);
+  for (const { p, idx, n, glass, inside, black, pillar } of tris)
     for (let t = 0; t < n; t += 3) {
       const q = [0, 1, 2].map((k) => (idx ? idx.getX(t + k) : t + k) * 3);
       const X = q.map((i) => (p[i] - u0) / CELL);
@@ -120,9 +127,10 @@ async function trace({ id, openWindow }) {
           if (a < -1e-6 || b < -1e-6 || c < -1e-6) continue;
           const z = a * Z[0] + b * Z[1] + c * Z[2];
           const k = j * W + i;
+          if (pillar) behind[k] = Math.max(behind[k], z);
           if (z <= depth[k]) continue;
           depth[k] = z;
-          kind[k] = glass ? 2 : inside ? 3 : 1;
+          kind[k] = glass ? 2 : inside ? 3 : black ? 4 : 1;
         }
     }
 
@@ -175,7 +183,9 @@ async function trace({ id, openWindow }) {
     if (k === 2) low = Math.min(low, Math.floor(i / W));
   });
   const clear = kind.map((k, i) => {
+    if (k === 2 && depth[i] - behind[i] < 0.04) return 0;
     if (k === 2 || (!k && solid[i])) return 1;
+    if (k === 4 && i >= low * W && u0 + (i % W) * CELL > 0) return 1;
     return openWindow && i >= low * W && (k === 3 || depth[i] < 0.25) ? 1 : 0;
   });
   // A frame stays round them: the windscreen, seen from its edge, would take a bite out of the outline.
@@ -277,6 +287,8 @@ try {
     done[id] = await page.evaluate(trace, {
       id,
       openWindow: OPEN_WINDOW.has(id),
+      blackPanels: BLACK_PANELS.has(id),
+      hiddenPillar: HIDDEN_PILLAR.has(id),
     });
     console.log(`${id}: ${done[id].length} characters`);
   }
