@@ -598,43 +598,99 @@ function canopyShade(d: Uint8Array, w: number, h: number) {
   }
 }
 
-/** Push colour into transparent texels so filtering never pulls in black at the card edges. */
+/**
+ * Push colour into transparent texels so filtering never pulls in black at the card edges: six times over, every empty
+ * texel takes the mean of its filled 4-neighbours. After the first pass only the texels beside newly filled ones change.
+ */
 function bleed(d: Uint8Array, w: number, h: number) {
-  // Same result as averaging the filled 4-neighbours of every empty texel per pass, without per-texel allocations.
-  const prev = new Uint8Array(d.length);
-  for (let pass = 0; pass < 6; pass++) {
-    prev.set(d);
-    let changed = false;
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4;
-        if (prev[i + 3] > 0 || prev[i] + prev[i + 1] + prev[i + 2] > 0)
-          continue;
-        let r = 0;
-        let g = 0;
-        let b = 0;
-        let n = 0;
-        const take = (j: number) => {
-          if (prev[j + 3] === 0 && prev[j] + prev[j + 1] + prev[j + 2] === 0)
-            return;
-          r += prev[j];
-          g += prev[j + 1];
-          b += prev[j + 2];
-          n++;
-        };
-        if (x + 1 < w) take(i + 4);
-        if (x > 0) take(i - 4);
-        if (y + 1 < h) take(i + w * 4);
-        if (y > 0) take(i - w * 4);
-        if (n) {
-          d[i] = r / n;
-          d[i + 1] = g / n;
-          d[i + 2] = b / n;
-          changed = true;
-        }
+  const n = w * h;
+  // (a rim of empty texels round the card: no neighbour is off the edge)
+  const W = w + 2;
+  const filled = new Uint8Array(W * (h + 2));
+  for (let y = 0, i = 0; y < h; y++)
+    for (let x = 0, q = (y + 1) * W + 1; x < w; x++, q++, i += 4)
+      if (d[i] | d[i + 1] | d[i + 2] | d[i + 3]) filled[q] = 1;
+  /** Texels to look at (x + y * W), what they get, and the pass each was last listed in. */
+  let edge = new Uint32Array(n);
+  let next = new Uint32Array(n);
+  let count = 0;
+  const mean = new Uint8Array(n * 3);
+  const listed = new Uint8Array(filled.length);
+  for (let y = 1; y <= h; y++)
+    for (let q = y * W + 1; q <= y * W + w; q++)
+      if (
+        !filled[q] &&
+        filled[q + 1] | filled[q - 1] | filled[q + W] | filled[q - W]
+      )
+        edge[count++] = q;
+  const texel = (q: number) => ((((q / W) | 0) - 1) * w + (q % W) - 1) * 4;
+  for (let pass = 1; pass <= 6 && count; pass++) {
+    for (let k = 0; k < count; k++) {
+      const q = edge[k];
+      const i = texel(q);
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let c = 0;
+      if (filled[q + 1]) {
+        r += d[i + 4];
+        g += d[i + 5];
+        b += d[i + 6];
+        c++;
       }
-    // Nothing filled: the later passes would not either.
-    if (!changed) break;
+      if (filled[q - 1]) {
+        r += d[i - 4];
+        g += d[i - 3];
+        b += d[i - 2];
+        c++;
+      }
+      if (filled[q + W]) {
+        const j = i + w * 4;
+        r += d[j];
+        g += d[j + 1];
+        b += d[j + 2];
+        c++;
+      }
+      if (filled[q - W]) {
+        const j = i - w * 4;
+        r += d[j];
+        g += d[j + 1];
+        b += d[j + 2];
+        c++;
+      }
+      mean[k * 3] = r / c;
+      mean[k * 3 + 1] = g / c;
+      mean[k * 3 + 2] = b / c;
+    }
+    for (let k = 0; k < count; k++) {
+      const [r, g, b] = [mean[k * 3], mean[k * 3 + 1], mean[k * 3 + 2]];
+      // (a mean of black is still empty)
+      if (!(r | g | b)) {
+        edge[k] = 0;
+        continue;
+      }
+      const i = texel(edge[k]);
+      d[i] = r;
+      d[i + 1] = g;
+      d[i + 2] = b;
+      filled[edge[k]] = 1;
+    }
+    let more = 0;
+    for (let k = 0; k < count; k++) {
+      const q = edge[k];
+      if (!q) continue;
+      for (let side = 0; side < 4; side++) {
+        const p =
+          side === 0 ? q + 1 : side === 1 ? q - 1 : side === 2 ? q + W : q - W;
+        if (filled[p] || listed[p] === pass) continue;
+        const x = p % W;
+        if (x === 0 || x > w || p < W || p >= W * (h + 1)) continue;
+        listed[p] = pass;
+        next[more++] = p;
+      }
+    }
+    [edge, next] = [next, edge];
+    count = more;
   }
 }
 

@@ -26,7 +26,7 @@ export interface NetGeometry<G = BufferGeometry> {
 
 export interface PackedGeometry {
   attributes: Record<string, { array: Float32Array; size: number }>;
-  index: Uint32Array | Uint16Array;
+  index?: Uint32Array | Uint16Array;
   sphere?: [number, number, number, number];
 }
 
@@ -39,7 +39,7 @@ export function packGeometry(g: BufferGeometry): PackedGeometry {
         { array: a.array as Float32Array, size: a.itemSize },
       ]),
     ),
-    index: g.index!.array as Uint32Array,
+    index: g.index?.array as Uint32Array | undefined,
     sphere: s ? [s.center.x, s.center.y, s.center.z, s.radius] : undefined,
   };
 }
@@ -48,7 +48,7 @@ export function unpackGeometry(p: PackedGeometry): BufferGeometry {
   const g = new BufferGeometry();
   for (const [k, { array, size }] of Object.entries(p.attributes))
     g.setAttribute(k, new BufferAttribute(array, size));
-  g.setIndex(new BufferAttribute(p.index, 1));
+  if (p.index) g.setIndex(new BufferAttribute(p.index, 1));
   if (p.sphere) {
     const [x, y, z, r] = p.sphere;
     g.boundingSphere = new Sphere(new Vector3(x, y, z), r);
@@ -59,8 +59,8 @@ export function unpackGeometry(p: PackedGeometry): BufferGeometry {
 /** The arrays' buffers, to hand over without a copy. */
 export const geometryBuffers = (list: PackedGeometry[]): ArrayBuffer[] =>
   list.flatMap((m) =>
-    [m.index, ...Object.values(m.attributes).map((a) => a.array)].map(
-      (a) => a.buffer as ArrayBuffer,
+    [m.index, ...Object.values(m.attributes).map((a) => a.array)].flatMap(
+      (a) => (a ? [a.buffer as ArrayBuffer] : []),
     ),
   );
 

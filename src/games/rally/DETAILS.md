@@ -386,7 +386,7 @@ its `reversed()` view) for timing, spawn, signs, fans, closures and the autopilo
 | ----------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `test`      | Forest Rally    | procedural 1.7 km forest gravel stage, hairpin, crest jump, test pad                                                                                                                  |
 | `ajvatovci` | Ajvatovci Hill  | real world (Ilinden, North Macedonia), 4.5 km old tarmac                                                                                                                              |
-| `petralica` | Petralica       | real world (North Macedonia), 9.6 km mountain stage, 560 m of climb, paved roads on the v2 road engine                                                                                |
+| `petralica` | Petralica       | real world (North Macedonia), 8.4 km mountain stage, 440 m of climb, paved roads on the v2 road engine                                                                                |
 | `jackie`    | The Jackie      | real world (New York), 7.4 km parkway with bridges and a tunnel, on the v2 road engine (`world/v2/`)                                                                                  |
 | `galichica` | Galichica       | real world (North Macedonia), pass road between Lake Ohrid and Lake Prespa, 3 stages (two run against the road); West released, East and Prespa test                                  |
 | `vodno`     | Vodno Hillclimb | real world (Skopje, North Macedonia), 4.0 km hillclimb up Mount Vodno, whole suburb, ai-generated churches and summit landmarks, cross, mast, moving cable car, on the v2 road engine |
@@ -633,7 +633,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   join flush) and none round the mouth corners (their dust strip is the edge). The cut fades to 0 over 6 m onto bridge decks and plazas.
 - **Water:** canals / drains / rivers (`paths` surface `water`) and `lakes`, with real banks and water physics
   (`world/lakes.ts`, `water-mesh.ts`). `Lakes.query` reads only the outline edges near the point (a 16 m grid per outline): exact `sd` within
-  `LAKE_REACH` of the shore, `-LAKE_REACH` further inside (every user stops at `LAKE_SHELF`); test `lakes-index`.
+  `LAKE_REACH` of the shore, `-LAKE_REACH` further inside (every user stops at `LAKE_SHELF`); test `lakes-index`. A `brook` runs over the stage road as a trickle
+  (`TerrainGenerator.channelCrossings`, `BROOK`: its depth, a little more in the rain); Petralica's stones there: `maps/petralica/brook-crossing.ts`.
 - **Railways:** OSM tracks as `rail` paths with a drivable ballast hump, rails and catenary (`world/railways.ts`, `rail-mesh.ts`);
   the bed is the `rail_track` canvas (sleepers, rust) with the gravel ground scan's stones between the sleepers.
 - **Buildings:** placeholder boxes with stable ids (`buildings.csv`, viewer `?building=N`) or mesh buildings from the real
@@ -1176,7 +1177,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 **Draw calls**
 
 - Never clone geometry or materials per instance: `getAsset(id, variant, lod)` -> `InstancedMesh`. Variant sets draw
-  every variant of an LOD in one mesh (`getVariantSet`, `?variantsets=0`).
+  every variant of an LOD in one mesh (`getVariantSet`, `?variantsets=0`): build a heavy part with an index, every
+  instance runs all corners of all variants.
 - Whole-map static meshes are merged per material into a `BatchedMesh` at load (`world/static-batch.ts`,
   `STATIC_ROAD_GROUPS`; the Ajvatovci fleet's own by `buildFleet`); anything that changes later stays a plain mesh. No `BatchedMesh` for streamed meshes (terrain
   tiles): writes into its shared buffers stall ANGLE / D3D11.
@@ -1274,6 +1276,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   `scripts/data/data-bin.mjs`), fetched at the module's top level; a decoder reads a mesh through `dataView`.
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
   textures. `play.ts` starts the tree and terrain workers while the map data loads. `__rally.loadTimings` splits the load by phase.
+- **A landmark with `inWorker` is built in the terrain worker** (`world/landmark-parts.ts`; Petralica's), or on the page without one.
+  A worker has no textures: every material comes from a maker made with `named` (`world/named-materials.ts`), which the page asks again.
 - **The roads the stage loads with are made in the terrain worker** (`TerrainJobs.network`) while the page makes the
   rest of the road mesh; `v2/net-geometry.ts` is what crosses over. No worker, or a silent one: the page runs the same code. Nothing
   under `netGeometry` may touch a canvas or a material. Its searches use `near-lists.ts`.

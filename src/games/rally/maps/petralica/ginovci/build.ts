@@ -1,12 +1,4 @@
-import {
-  BufferAttribute,
-  Color,
-  CylinderGeometry,
-  Matrix4,
-  type MeshStandardMaterial,
-  Vector2,
-  type Group,
-} from 'three';
+import { Color, CylinderGeometry, Matrix4, Vector2, type Group } from 'three';
 import { mapSeason } from '../../shared/climate';
 import type { World } from '../../../world/world';
 import type { TerrainSampler } from '../../../world/heightfield';
@@ -820,7 +812,12 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   // The street's own scanned asphalt, one surface with the roads they open onto,
   // but the market's yard, which has kept its older, darker asphalt.
   for (const [name, lots, texture, tone] of [
-    ['ginovci', [LAYBY, LOT, APRON, YARD_MOUTH], 'road_tarmac_junction', null],
+    [
+      'ginovci',
+      [LAYBY, LOT, APRON, YARD_MOUTH],
+      'road_tarmac_junction',
+      undefined,
+    ],
     [
       'ginovci yard',
       [YARD_DRIVE],
@@ -835,15 +832,8 @@ export function* buildGinovci(world: World): Generator<void, Group> {
       ASPHALT_LIFT,
       texture,
       rolled(lotLand),
+      tone,
     );
-    if (tone) {
-      // (on the vertices: the material's colour is set again as its tiles arrive)
-      const { position } = asphalt.geometry.attributes;
-      const colors = new Float32Array(position.count * 3);
-      for (let i = 0; i < colors.length; i++) colors[i] = tone[i % 3];
-      asphalt.geometry.setAttribute('color', new BufferAttribute(colors, 3));
-      (asphalt.material as MeshStandardMaterial).vertexColors = true;
-    }
     group.add(asphalt);
     const wear = lotWear(`${name} wear`, [...lots], asphalt);
     if (wear) group.add(wear);

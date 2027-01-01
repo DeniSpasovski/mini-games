@@ -12,6 +12,7 @@ import {
   type Wear,
   wearUv,
 } from '../../../world/stage-wear';
+import { named } from '../../../world/named-materials';
 import { netMaterial } from '../../../world/v2/net-material';
 import {
   LOT,
@@ -61,6 +62,8 @@ function clip(poly: V[], axis: 0 | 1): V[] {
   return poly;
 }
 
+const wearMaterial = named('road wear', () => netMaterial('wear'));
+
 /**
  * The roads' scanned patches and cracks (world/stage-wear.ts) on paved lots, turned any way. Cut out of the `asphalt`
  * mesh's own triangles, so it lies on them exactly.
@@ -70,7 +73,7 @@ export function lotWear(
   lots: P[][],
   asphalt: Mesh,
 ): Mesh | undefined {
-  const material = netMaterial('wear');
+  const material = wearMaterial();
   if (!material) return undefined;
   const land = asphalt.geometry.attributes;
   const pos: number[] = [];
