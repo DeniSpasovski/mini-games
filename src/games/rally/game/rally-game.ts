@@ -976,6 +976,8 @@ export class RallyGame {
     this.model = new CarModel(this.car, {
       livery: this.opts.livery,
       tyre: this.opts.tyre,
+      // (half a texel of Low's shadow map)
+      shadowCell: q.name === 'low' ? q.shadowExtent / q.shadowMapSize : 0,
     });
     this.scene.add(this.model.root);
     const w = this.env.weatherLook;

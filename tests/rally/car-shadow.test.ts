@@ -1,13 +1,17 @@
 import { describe, expect, it } from '@rstest/core';
 import {
   BoxGeometry,
+  SphereGeometry,
   DoubleSide,
   Group,
   Mesh,
   MeshStandardMaterial,
   Vector3,
 } from 'three';
-import { castSolid } from '../../src/games/rally/cars/shared/car-shadow';
+import {
+  castSolid,
+  coarse,
+} from '../../src/games/rally/cars/shared/car-shadow';
 import { SHADOW_ONLY_LAYER } from '../../src/games/rally/engine/layers';
 import { worldUniforms } from '../../src/games/rally/engine/world-shading';
 
@@ -42,5 +46,26 @@ describe('a car body casts as one solid', () => {
     const from = new Vector3().setFromMatrixPosition(glass.matrixWorld);
     expect(at.distanceTo(from)).toBeCloseTo(0.6);
     expect(from.sub(at).normalize().dot(sun)).toBeCloseTo(1);
+  });
+});
+
+describe('its shadow on a coarse shadow map', () => {
+  it('keeps the outline at a fraction of the triangles', () => {
+    const fine = new SphereGeometry(1, 128, 64);
+    const less = coarse(fine, 0.1);
+    expect(less.index!.count).toBeLessThan(fine.index!.count / 4);
+    fine.computeBoundingBox();
+    less.computeBoundingBox();
+    for (const side of ['min', 'max'] as const)
+      expect(
+        less.boundingBox![side].distanceTo(fine.boundingBox![side]),
+      ).toBeLessThan(0.05);
+  });
+
+  it('draws a doubled panel once', () => {
+    const one = new BoxGeometry();
+    const two = one.clone();
+    two.setIndex([...one.index!.array, ...one.index!.array]);
+    expect(coarse(two, 0.03).index!.count).toBe(36);
   });
 });

@@ -1052,7 +1052,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
   the uvs of parts whose material has no picture (`NO_UV`, `scripts/car-model/glb-meshopt.mjs`; `car-glb-meshopt.test.ts`).
 - **Draws, not triangles, are a car's cost** (page thread). `join-parts.ts` (WebGPU) joins a body's plain parts, those of
   a steering wheel or wiper and a brake (each corner carries its part's finish, so all cars share the shader), and draws the
-  corner suspension in two (`joinKinds`). `castSolid` casts the body as one mesh. What turns on the body gets
+  corner suspension in two (`joinKinds`). `castSolid` casts the body as one mesh (on Low no finer than half a shadow texel, `coarse`). What turns on the body gets
   `userData.moves`; a material with `userData.noShadow` (tyre lettering) casts nothing.
 - **Crew** (`game/car-crew.ts`, `assets/builders/crew.ts` + `crew-*.ts`): a driver and co-driver in every car whose cockpit shows through its
   glass, built for it in the people worker from `model.cockpit` (seat, wheel, roof and floor as modelled; `rhd` swaps the seats; measured with
@@ -1152,7 +1152,8 @@ pages/        entry points listed in game.json; debug/ = tool page shell
 - **One-off work mid-stage** (liveries, printed shirts, parked cars): `inSlices` (engine/slices.ts), 2 ms a frame, on in-memory canvases (a GPU canvas compiles shaders).
 - **Lost WebGL context or WebGPU device** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps,
   far shadow, ground occlusion) do not survive one, so the stage stops under a "Graphics reset" notice and reloads once
-  the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
+  the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver. A phone's page can also just die:
+  `game/crash-guard.ts` leaves a mark while a stage runs, and a stage that died starts lighter (`lighterQuality`) until a quality is picked or a new build is out.
 - **WebGPU** (the default; `?renderer=webgl`: WebGL; `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
   `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): `turf.ts` and
   `blades.ts` near the camera, then the terrain's shader to 1 km (`sward.ts`, `crop.ts`: wheat). `blades.ts`: compute passes list the stems in view, two indirect draws show them; a stem is a hash of its cell, so it never moves. Trees: `trees/gpu/`
@@ -1247,7 +1248,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - **Frame rate limit** option (`engine/frame-limit.ts`; the menu too): 60 on phones and tablets unless picked, else off.
 - Render scale option (`RENDER_SCALE`). Auto (`game/auto-scale.ts`, down to 50 %) takes the most
   that holds 60 fps, in one step, and starts from the last one that did. Phones start on it, at 1.5 pixels a point or more, never
-  under about 1 (`engine/quality.ts`); a browser that times no graphics (Safari) goes by its frame rate, down only (`msFromGap`). A lower scale draws a smaller part of the post
+  under about 1 (`engine/quality.ts`); a browser that times no graphics (Safari) goes by its frame rate, down only (`msFromGap`). Still late on Low with no pixels left to give: objects and trees come nearer in steps (`RELIEF`), kept for the next stage. A lower scale draws a smaller part of the post
   target (`setRenderScale`), which `engine/gpu/upscale.ts` brings to the screen with sharp edges. WebGL without an effect
   on resizes the canvas (its post target compiles every shader again), before the frame renders: a resize clears it.
 
