@@ -7,6 +7,7 @@ import {
   villageFarmsLandmark,
 } from '../../src/games/rally/maps/ajvatovci/farms';
 import { BARN } from '../../src/games/rally/maps/ajvatovci/village';
+import { frontageColliders } from '../../src/games/rally/maps/ajvatovci/farms/frontage';
 import { FARMS } from '../../src/games/rally/maps/ajvatovci/farms/models';
 import {
   ORCHARD_POLY,
@@ -166,10 +167,23 @@ describe('ajvatovci', () => {
         >[number]),
         `${id} has a model`,
       ).toBe(true);
-    // (one box each; the open barn is four walls and four posts)
+    // (one box each, the open barn four walls and four posts, and one box every couple of metres of the walls and fences along the road)
+    const walls = frontageColliders(world.analytic);
     expect(farms.colliders(world.analytic).length).toBe(
-      VILLAGE_FIX.added.length + 7,
+      VILLAGE_FIX.added.length + 7 + walls.length,
     );
+    const rq = newRoadQuery();
+    for (const w of walls) {
+      world.road.query(w.x, w.z, rq);
+      expect(
+        rq.found && rq.distance - rq.halfWidth < 1.5,
+        `wall at ${w.x.toFixed(0)}, ${w.z.toFixed(0)}`,
+      ).toBe(false);
+      expect(
+        world.gen.netField?.occupied(w.x, w.z, 0) ?? false,
+        `wall on a lane at ${w.x.toFixed(0)}, ${w.z.toFixed(0)}`,
+      ).toBe(false);
+    }
     // Each stands on its terrace: never buried, the plinth down to the ground all round and never tall.
     for (const { b } of FARMS) {
       const { base, foot } = fitOf(b, world.analytic);

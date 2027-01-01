@@ -448,9 +448,9 @@ export async function stageView(view) {
       for (const [o, k, f] of kept) o[k] = f;
     }
   };
-  // (clouds, wind and water stand at the same moment in every picture, so two of a view can be compared)
-  // (a second earlier while it loads: what streams in then has faded in by the picture)
-  g.env.heldTime = 59;
+  // (clouds, wind and water stand at the same moment in every picture, so two of a view can be compared; loading
+  // happens ten seconds earlier, so the level fades it starts are over by then - held at one time they never ran)
+  g.env.heldTime = 50;
   // The car settles on its springs and the camera behind it.
   run(20, 0.05);
   // Everything round the camera, whole.
