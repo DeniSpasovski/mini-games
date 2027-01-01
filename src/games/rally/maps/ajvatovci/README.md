@@ -18,7 +18,8 @@ narrow tarmac with a loose gravel film, in spring colours. Map id `ajvatovci`, s
 The first ~500 m, the **start street**, is hand-modelled: lots with real window and door openings, yards, fences,
 kerbs, sidewalks, power poles and about 100 parked vehicles (`start-row/`); the car bounces off its kerbs, drives on the yards' paving (a slab a few cm thick, `start-row/yard-surfaces.ts`) and stops at fences. At the finish, the hilltop
 church of St. Peter and St. Paul with its bell tower, and the village playground court on the way up, are hand-modelled
-too ([`hilltop/`](hilltop/), `?spawn=church` / `?spawn=court`).
+too ([`hilltop/`](hilltop/), `?spawn=church` / `?spawn=court`). The houses, walls and fences along the village road are
+AI-generated models, placed by eye from street and aerial pictures (not shipped; [`farms/`](farms/)).
 
 Around the stage, the map reaches over Ilinden town, the A2 and Marino (real roads up to 3 km from the stage, about 6 500
 buildings, fields and drains) to explore in free drive. A race loads only the roads near it.
