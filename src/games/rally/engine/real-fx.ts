@@ -10,6 +10,8 @@ export const REAL_EFFECTS = [
   'taa',
   /** The exposure follows the picture's brightness, as an onboard camera's does. */
   'autoexp',
+  /** That exposure leaves the car out: in the bonnet view a white one darkened the road, a black one lit it. */
+  'meter',
   /** Short shadows where things meet, marched through the depth towards the sun. */
   'contact',
   /** Sun rays through the trees. */

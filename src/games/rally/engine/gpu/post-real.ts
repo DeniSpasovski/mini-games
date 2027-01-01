@@ -270,6 +270,7 @@ export class RealPasses {
     dt: own(0),
     restart: own(1),
     exposing: own(0),
+    meter: own(0),
   };
   private readonly exposure = new StorageBufferAttribute(2, 1);
   private readonly from = mapFor(this.history[0].texture);
@@ -1106,7 +1107,7 @@ export class RealPasses {
   /** The picture's log mean, on a grid weighted to the middle, and the exposure eased towards what it asks for. */
   private meterPass() {
     const { u } = this;
-    const { estimate } = this.input;
+    const { estimate, view } = this.input;
     const src = this.measured;
     const store = storage(this.exposure, 'float');
     const [across, down] = [32, 18];
@@ -1133,10 +1134,23 @@ export class RealPasses {
         const w = float(1.2)
           .sub(length(uv.sub(vec2(0.5, 0.55))))
           .toVar();
+        // (the car's own paint says nothing about the light: a white one would darken the road)
+        If(u.meter.greaterThan(0), () => {
+          const z = view.distance(
+            view.raw(view.texel(uv as unknown as V2)),
+          ) as unknown as F;
+          If(this.onCar(view.place(uv as unknown as V2, z)), () => {
+            w.assign(0);
+          });
+        });
         sum.addAssign(log2(max(dot(shown, LUMA), 0.004)).mul(w));
         all.addAssign(w);
       });
-      const mean = exp2(sum.div(all));
+      // (the car all over the picture: as it was)
+      const mean = all
+        .greaterThan(1)
+        .select(exp2(sum.div(max(all, 1))), KEY)
+        .toVar();
       const want = clamp(
         pow(float(KEY).div(mean), u.exposing.mul(FOLLOW)),
         DARKEST,
@@ -1162,6 +1176,7 @@ export class RealPasses {
   expose(renderer: unknown, src: Texture, dt: number): void {
     const { u } = this;
     u.exposing.value = this.exposing ? this.fx.autoexp : 0;
+    u.meter.value = this.fx.meter;
     if (!this.exposing) return;
     this.measured.value = src;
     u.dt.value = dt;
