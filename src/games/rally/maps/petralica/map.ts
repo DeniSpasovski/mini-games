@@ -528,12 +528,12 @@ export const petralicaMap: MapDef = {
     },
     // Maize beds in the gardens: summer only, harvested by autumn.
     {
-      asset: 'corn_row',
+      asset: 'corn',
       cover: ['garden'],
       season: ['summer'],
       density: 0,
       within: beds.maize,
-      rows: { spacing: CLUMPS[0], rowSpacing: CLUMPS[1], face: true },
+      rows: { spacing: CLUMPS[0], rowSpacing: CLUMPS[1] },
       scale: [0.9, 1.05],
     },
     // The maize strips of the fields, within sight of the road.
