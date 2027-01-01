@@ -9,9 +9,6 @@ import { packAttributes } from './instancing';
 
 /** What every game's `WebGPURenderer` needs besides three's own setup. */
 
-/** Textures a shader may read on this card (`limits`): 16 is what WebGPU promises everywhere. */
-export const room = { textures: 16 };
-
 /** More textures and buffers a shader than WebGPU promises everywhere, where the graphics card has them. */
 export async function limits(): Promise<Record<string, number>> {
   const gpu = (navigator as { gpu?: GPU }).gpu;
@@ -25,13 +22,11 @@ export async function limits(): Promise<Record<string, number>> {
     maxStorageBufferBindingSize: 1 << 30,
     maxBufferSize: 1 << 30,
   };
-  const got = Object.fromEntries(
+  return Object.fromEntries(
     Object.entries(want)
       .filter(([k]) => has && k in has)
       .map(([k, v]) => [k, Math.min(v, has![k])]),
   );
-  room.textures = got.maxSampledTexturesPerShaderStage ?? 16;
-  return got;
 }
 
 /**

@@ -1,5 +1,5 @@
-import type { DataTexture } from 'three';
-import { StorageBufferAttribute, type NodeMaterial } from 'three/webgpu';
+import type { Texture } from 'three';
+import type { NodeMaterial } from 'three/webgpu';
 import {
   abs,
   attribute,
@@ -16,6 +16,7 @@ import {
   fract,
   If,
   int,
+  ivec2,
   Loop,
   max,
   min,
@@ -27,7 +28,7 @@ import {
   smoothstep,
   sqrt,
   step,
-  storage,
+  textureLoad,
   uv,
   vec2,
   vec3,
@@ -83,7 +84,7 @@ export interface GravelData extends LitterData {
     relief?: number;
   };
   holes?: {
-    table: { value: DataTexture };
+    table: { value: Texture };
     /** Survey stations per metre of the ribbon. */
     k: { value: number };
     count: number;
@@ -610,26 +611,18 @@ function scanSlope(s: Parameters<typeof tap>[0], g: Footing): V2 {
   return out as unknown as V2;
 }
 
-const holeTables = new WeakMap<DataTexture, StorageBufferAttribute>();
-const holeTable = (t: DataTexture): StorageBufferAttribute => {
-  let b = holeTables.get(t);
-  if (!b) {
-    b = new StorageBufferAttribute(t.image.data as Float32Array, 4);
-    holeTables.set(t, b);
-  }
-  return b;
-};
-
 /** The holes and hollows of a surveyed stage at a point of its ribbon (world/v2/relief.ts `dips`). */
 function holesAt(h: NonNullable<GravelData['holes']>, v: F, side: F) {
   const shape = vec3(0).toVar();
   const rim = float(0).toVar();
   const near = float(0).toVar();
   const stretch = vec2(0).toVar();
-  // (a buffer, not the texture it is in WebGL: this shader has all the textures a card must offer)
-  const table = storage(holeTable(h.table.value), 'vec4').toReadOnly();
   const cell = (i: unknown): V4 => {
-    return table.element(int(i as F)) as unknown as V4;
+    const n = int(i as F);
+    return textureLoad(
+      h.table.value,
+      ivec2(n.mod(h.row), n.div(h.row)),
+    ) as unknown as V4;
   };
   const first = Math.ceil(h.count / h.row) * h.row;
   const st = v.mul(uniformOf(h.k, 'float')).toVar();
