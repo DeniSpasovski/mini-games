@@ -2,9 +2,9 @@
   "node": 24,
   "length": 4479.31,
   "road": {
-    "Mesh": "72 meshes 71680 tris 140fdccc47edf4d2",
+    "Mesh": "72 meshes 71680 tris d13e9f96d5af6650",
     "aerialways": "1 meshes 60 tris 911f2ebeb992d1a1",
-    "barriers": "40 meshes 91974 tris 64af05635b76a798",
+    "barriers": "41 meshes 92604 tris b12754a2fa604216",
     "bridges": "4 meshes 800 tris 22972785b6127ac6",
     "buildings": "233 meshes 134435 tris dc5a894ccae00e73",
     "culverts": "2 meshes 2576 tris b8734910002de416",
