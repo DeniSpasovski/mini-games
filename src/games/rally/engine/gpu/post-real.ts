@@ -56,6 +56,7 @@ import type { RealFx } from '../real-fx';
 import { own, ScreenPass } from './pass';
 import type { DepthView } from './post-ao';
 import { mapFor } from './post-motion';
+import { CarShadow } from './car-shadow';
 import {
   nearSun,
   setDustLight,
@@ -232,6 +233,7 @@ export class RealPasses {
   private readonly kept = new Matrix4();
   private readonly keptInverse = new Matrix4();
   private rigid: Object3D | null = null;
+  private carShadow: CarShadow | null = null;
   private readonly box = new Box3();
   private wheels: readonly Vector3[] = [];
   /** From the wheels' middles down to their feet. */
@@ -325,6 +327,20 @@ export class RealPasses {
     this.wheels = spin?.wheels.map((w) => w.centre) ?? [];
     this.boxed = false;
     this.reset();
+  }
+
+  /** Before the scene's draw: the car into its own shadow map. */
+  cast(renderer: unknown): void {
+    const { sun, rigid } = this;
+    const on =
+      this.fx.carshadow > 0 &&
+      !this.input.night &&
+      !!sun?.castShadow &&
+      !!rigid;
+    if (on) this.carBox();
+    if (!on || this.box.isEmpty()) this.carShadow?.off();
+    else
+      (this.carShadow ??= new CarShadow()).draw(renderer, sun, rigid, this.box);
   }
 
   /** Forget the frames before (a camera cut, a new size). */
@@ -1208,5 +1224,6 @@ export class RealPasses {
     (this.meter as unknown as { dispose(): void }).dispose();
     updateSunShadow(null);
     setDustLight(0);
+    this.carShadow?.dispose();
   }
 }
