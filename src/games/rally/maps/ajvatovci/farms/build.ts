@@ -1,8 +1,10 @@
+import { BoxGeometry, CylinderGeometry, Matrix4 } from 'three';
 import type { Local, V3 } from '../hilltop/build/shapes';
 import type { MatKey } from '../start-row/build/materials';
 import type { BuildingDef } from '../../shared/types';
 import { roofOf, type FarmModel } from './models';
 import { buildOpenBarn } from './open-barn';
+import { atticHouse, modern, unfinished } from './street-houses';
 
 /**
  * Geometry of the village farm buildings (see models.ts), in each building's own frame: x along its long side, z
@@ -10,9 +12,9 @@ import { buildOpenBarn } from './open-barn';
  * faces the road (+1 = local +z): the doors and the balcony go there.
  */
 
-const PLINTH = '#a39e95';
+export const PLINTH = '#a39e95';
 const GUTTER = '#8e9294';
-const SOFFIT = '#6b6c69';
+export const SOFFIT = '#6b6c69';
 
 /** Where the building stands. */
 export interface Site {
@@ -46,7 +48,7 @@ export interface Side {
 }
 
 /** Point on a wall face: `u` along the wall, `y` up, `off` out of it. */
-const onFace = (
+export const onFace = (
   b: BuildingDef,
   s: Side,
   u: number,
@@ -82,7 +84,7 @@ export function onWall(
  * A concrete ramp down from a door (u0..u1 on wall `s`) to the ground in front of it when that lies lower than the
  * floor (a building on a terrace above its lane), about 1 in 5.
  */
-function apron(
+export function apron(
   l: Local,
   b: BuildingDef,
   s: Side,
@@ -146,7 +148,7 @@ export function pane(
 }
 
 /** Half length of a wall (along it). */
-const halfOf = (b: BuildingDef, s: Side): number =>
+export const halfOf = (b: BuildingDef, s: Side): number =>
   s.axis === 'z' ? b.w / 2 : b.d / 2;
 
 /** A window: frame, glass, a mullion, a sill and (houses) the roller-shutter box over it. */
@@ -597,6 +599,39 @@ function barn(
   });
 }
 
+/** A solar water heater on the road side of a gable roof: the tilted collector and the white tank over it. */
+function heater(
+  l: Local,
+  b: BuildingDef,
+  h: number,
+  pitch: number,
+  front: number,
+): void {
+  const x = -b.w / 4;
+  // Roof height halfway down that slope.
+  const y = h + (b.d / 4) * Math.tan(pitch) + 0.15;
+  const z = (front * b.d) / 4;
+  const tilt = new Matrix4()
+    .makeTranslation(x, y + 0.55, z)
+    .multiply(new Matrix4().makeRotationX(front * 0.75));
+  l.add('metal', new BoxGeometry(2, 0.08, 1.6), '#26303c', tilt);
+  l.add(
+    'paint',
+    new CylinderGeometry(0.29, 0.29, 2.2, 14),
+    '#eef0f1',
+    new Matrix4()
+      .makeTranslation(x, y + 1.2, z - front * 0.7)
+      .multiply(new Matrix4().makeRotationZ(Math.PI / 2)),
+  );
+  for (const dx of [-0.9, 0.9])
+    l.box(
+      'metal',
+      [x + dx - 0.03, y - 0.2, z - front * 0.7 - 0.03],
+      [x + dx + 0.03, y + 1.1, z - front * 0.7 + 0.03],
+      '#8b9094',
+    );
+}
+
 /** Village house: rendered, a plinth, windows with roller-shutter boxes, a door, a balcony over it, a chimney. */
 function house(
   l: Local,
@@ -607,7 +642,8 @@ function house(
   const h = b.h;
   const { pitch, over } = roofOf(m);
   const y0 = 0.6;
-  shell(l, b, 'render', m.walls, y0, h, foot);
+  const key: MatKey = m.brick ? 'brick' : 'render';
+  shell(l, b, key, m.walls, y0, h, foot);
   const floors = Math.max(1, b.floors);
   const storey = (h - y0) / floors;
   const frame = m.dark ? '#3b3e41' : '#f4f3ef';
@@ -643,6 +679,7 @@ function house(
           { frame, shutter, free },
         );
       }
+  if (m.heater) heater(l, b, h, pitch, front);
   // Front door with a step and, upstairs, the balcony over it.
   onWall(
     l,
@@ -718,7 +755,7 @@ function house(
     );
   const yE = m.sheet
     ? gableRoof(l, b, h, pitch, over, m.roof, {
-        wallKey: 'render',
+        wallKey: key,
         wall: m.walls,
       })
     : m.gable
@@ -733,7 +770,7 @@ function house(
   const cx = b.w / 4;
   const cz = -front * Math.min(1.6, b.d / 4);
   l.box(
-    'render',
+    key,
     [cx - 0.3, h - 0.5, cz - 0.3],
     [cx + 0.3, ridge + 0.7, cz + 0.3],
     m.walls,
@@ -915,8 +952,18 @@ export function buildFarm(
   m: FarmModel,
   site: Site,
 ): void {
-  if (m.kind === 'openbarn') return buildOpenBarn(l, b, m, site);
-  ({ hall, barn, house, block, shed })[m.kind](l, b, m, site);
+  const build = {
+    hall,
+    barn,
+    house,
+    block,
+    shed,
+    modern,
+    unfinished,
+    attic: atticHouse,
+    openbarn: buildOpenBarn,
+  };
+  build[m.kind](l, b, m, site);
 }
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

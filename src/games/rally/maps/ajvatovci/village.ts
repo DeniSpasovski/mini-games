@@ -7,11 +7,17 @@ import type { BuildingDef, PadDef, PropPlacement } from '../shared/types';
  */
 
 /**
- * Baked footprints that are no building: pools (766 + 773, 925), a bare yard (931), a tree clump (972), and the two
- * houses the data made of the long roadside barn (688, 689: the barn is added below) and a roofless shed in the
- * scrub south of it (686).
+/**
+ * Baked footprints that are no building: pools (766 + 773, 925), a bare yard (931), a tree clump (972), a roofless shed
+ * in the scrub south of the roadside barn (686); and houses by the road drawn as their own models instead (`ADD`, on
+ * the same spot).
  */
-const DROP = new Set([766, 773, 925, 931, 972, 686, 688, 689]);
+const DROP = new Set([
+  766, 773, 925, 931, 972, 686,
+  // (the models' footprints; 688 and 689: the data made two houses of the long barn)
+  688,
+  689, 708, 712, 718, 721, 799, 936,
+]);
 
 type Box = [
   x: number,
@@ -40,10 +46,20 @@ export const BARN = { x: -515.1, z: -134.8, w: 38.9, d: 9.6, angle: 0.086 };
 const ADD: [id: number, ...box: Box][] = [
   // ~1 390 m, after the first split: the long stock barn beside the road, its gable towards it.
   [900027, BARN.x, BARN.z, BARN.w, BARN.d, BARN.angle, 3.85, 1, 'flat'],
-  // ~2 850 m: concrete farm complex, two flat-roofed blocks + a white hall, north of the road.
-  [900001, 814, -157, 18, 10, 2.02, 6.5, 2, 'flat'],
-  [900002, 827.5, -148, 21, 21, 0.52, 9, 3, 'flat'],
-  [900003, 854, -144, 21, 12, 0.47, 5, 1, 'flat'],
+  // ~2 500 - 3 400 m: the houses along the village road, placed from aerial and street pictures.
+  [900030, 530, -197.8, 19, 7, 0.21, 3.2, 1, 'house'],
+  [900040, 548, -187, 22, 9, 1.87, 4.2, 1, 'house'],
+  [900031, 598.6, -168.3, 10.8, 7.8, 1.9, 6.6, 2, 'house'],
+  // (its gable end to the road: the long side runs away from it)
+  [900032, 725.6, -130.2, 12.4, 7, 1.86, 6.2, 2, 'house'],
+  // ~2 850 m: the unfinished brick building (a taller wing and a long block) and the new house beside it.
+  [900001, 812, -155, 16, 12, 2.07, 9.8, 3, 'flat'],
+  [900002, 825.7, -147.4, 20, 19, 0.5, 7.6, 2, 'flat'],
+  [900003, 849.5, -143.5, 21, 11, 0.47, 7, 2, 'flat'],
+  [900035, 923.2, -152.9, 15.6, 12.9, 1.75, 7.8, 2, 'flat'],
+  [900036, 947.1, -116.2, 11.6, 11.2, 0.24, 6.2, 2, 'house'],
+  [900037, 1155.3, -163.1, 20, 8.6, -0.015, 3.3, 1, 'house'],
+  [900039, 1421, -198.7, 23.8, 11, 1.68, 6.2, 2, 'house'],
   // ~3 240 m: the teal sheet-roofed shed behind the junction.
   [900004, 1231, -198, 26, 13, 0.08, 4.5, 1, 'flat'],
   // ~3 290 m: the green-roofed house, the long tiled barn behind it and the L-shaped barn by the road.
@@ -59,7 +75,7 @@ const ADD: [id: number, ...box: Box][] = [
   [900018, 1523.5, -231.5, 50, 27, -0.11, 6, 1, 'flat'],
   [900020, 1540.49, -209.73, 21, 20.21, -0.11, 6, 1, 'flat'],
   [900021, 1490.8, -233.75, 14.5, 12.5, -0.11, 4, 1, 'flat'],
-  [900023, 1504.8, -159.9, 17.3, 11, 1.63, 6.5, 2, 'flat'],
+  [900023, 1504.4, -160.2, 16.9, 9.4, 1.75, 6.7, 2, 'flat'],
   // ~3 600 m: farm building in a fenced yard south of the road.
   [900025, 1611.1, -181, 16, 10, 0.855, 5, 1, 'flat'],
 ];
