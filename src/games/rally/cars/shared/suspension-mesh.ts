@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { SetupPreset } from '../../physics/types';
 
 /**
- * Coil-over / strut geometry for the setup screen's parts bench (and later the in-car suspension). Local frame:
+ * Coil-over / strut geometry for the corners of the car (corner-suspension.ts). Local frame:
  * y = 0 at the lower mount, y up to `suspensionLength`, the unit stands upright, +x = the side the reservoir
  * (rally / race) sticks out to. Three geometries so the caller colours them separately: `body` (the damper
  * housing - anodised / black / silver), `chrome` (shaft, reservoir details, mounts) and `spring` (coloured by

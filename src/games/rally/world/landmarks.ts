@@ -1,6 +1,7 @@
 import type { Group } from 'three';
 import { hilltopLandmark } from '../maps/ajvatovci/hilltop';
 import { kewBuildingsLandmark } from '../maps/jackie/landmarks/kew-blocks';
+import { startHousesLandmark } from '../maps/jackie/landmarks/start-houses';
 import { startRowLandmark } from '../maps/ajvatovci/start-row';
 import { stationLandmark } from '../maps/ajvatovci/station';
 import { villageFarmsLandmark } from '../maps/ajvatovci/farms';
@@ -68,6 +69,7 @@ export interface Landmark {
 
 const REGISTRY: Record<string, Landmark> = {
   [startRowLandmark.id]: startRowLandmark,
+  [startHousesLandmark.id]: startHousesLandmark,
   [hilltopLandmark.id]: hilltopLandmark,
   [stationLandmark.id]: stationLandmark,
   [villageFarmsLandmark.id]: villageFarmsLandmark,

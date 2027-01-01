@@ -1156,7 +1156,7 @@ export class GpuDepthOfField {
     r.setRenderTarget(this.target as never);
     r.render(scene, camera);
     this.view.update(camera, w, h);
-    // (the setup screen's tyre and spring go on top)
+    // (drawn as a scene: a later draw over the canvas keeps the picture)
     this.pass.renderUnder(r);
   }
 

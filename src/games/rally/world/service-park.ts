@@ -474,9 +474,11 @@ const DROPPED: Item = {
 };
 
 const SHEET = [0, 1, 2, 3];
+/** From a car's middle line to a mechanic kneeling at its wheel: their hands reach about 0.8 m. */
+const WHEEL_STAND = 1.65;
 
 /**
- * People round a car at (cx, cz) whose nose points along `fwd` (+1 / -1 along the bay): a mechanic crouching at the
+ * People round a car at (cx, cz) whose nose points along `fwd` (+1 / -1 along the bay): a mechanic on one knee at the
  * front wheel, one bent over the nose, one kneeling at the rear wheel (a raised car's changed wheel), a crew member
  * carrying a tyre in.
  */
@@ -495,7 +497,7 @@ function carCrew(
   const list: (() => void)[] = [
     () => {
       const x = cx + fwd * 1.4;
-      const z = cz + side * 1.45;
+      const z = cz + side * WHEEL_STAND;
       bay.put(
         'mechanic',
         team,
@@ -518,7 +520,7 @@ function carCrew(
     },
     () => {
       const x = cx - fwd * 1.4;
-      const z = cz - side * 1.45;
+      const z = cz - side * WHEEL_STAND;
       bay.put(
         'mechanic',
         team + 2 * TEAM_COUNT,
@@ -741,10 +743,6 @@ const STREET_CAR_V = 1.5;
 /** A street lot's tent stands behind the car, its centre this far from the public edge (m); the lot needs this depth. */
 const STREET_TENT_V = 4.4;
 const PARALLEL_TENT_DEPTH = 6;
-/** Half the width of the widest park car, mirrors included (m): people stand clear of every model. */
-const PARK_CAR_HALF_WIDTH = 1.1;
-/** A person's room from a car's side (m). */
-const PERSON_CLEAR = 0.45;
 
 /**
  * Parc fermé bay: one team car on its ground sheet, nose towards the public edge, the next car close beside it, with
@@ -767,15 +765,19 @@ function ferme(
     bz: number,
     tx: number,
     tz: number,
-  ): void =>
+  ): void => {
+    let pose = rng.int(0, asset === 'driver' ? 1 : 2);
+    // The mechanics here are all at a wheel: down on one knee, never the pose over an open nose (1).
+    if (asset === 'mechanic' && pose === 1) pose = 0;
     bay.put(
       asset,
-      team + TEAM_COUNT * rng.int(0, asset === 'driver' ? 1 : 2),
+      team + TEAM_COUNT * pose,
       bx,
       bz,
       bay.face(bx, bz, tx, tz) + rng.range(-0.3, 0.3),
       { r: 0.4 },
     );
+  };
   if (parallel) {
     const cz = depth - STREET_CAR_V;
     bay.put('team_car', team, w / 2, cz, Math.PI, { must: true, r: 2.2 });
@@ -790,7 +792,7 @@ function ferme(
     // A mechanic at a wheel on the lane side (the gaps between the cars are too tight to stand in), the team's tent
     // (3 x 6 m) in the lane behind it with a tool chest and crew.
     const wx = w / 2 + side * 1.4;
-    person('mechanic', wx, cz - PARK_CAR_HALF_WIDTH - PERSON_CLEAR, wx, cz);
+    person('mechanic', wx, cz - WHEEL_STAND, wx, cz);
     if (depth >= PARALLEL_TENT_DEPTH) {
       const tz = depth - STREET_TENT_V;
       bay.put('gazebo_long', team, w / 2, tz, 0, { r: 1.6 });
@@ -819,10 +821,9 @@ function ferme(
     cx,
     cz,
   );
-  const mx = PARK_CAR_HALF_WIDTH + PERSON_CLEAR;
-  person('mechanic', cx + side * mx, cz + 1.1, cx, cz + 1.1);
+  person('mechanic', cx + side * WHEEL_STAND, cz + 1.1, cx, cz + 1.1);
   if (rng.chance(0.4))
-    person('mechanic', cx - side * mx, cz - 1.2, cx, cz - 1.2);
+    person('mechanic', cx - side * WHEEL_STAND, cz - 1.2, cx, cz - 1.2);
   // The team's tent behind the car (3 x 3 m in a 3.6 m bay) with its tool chest and a crew member or two.
   if (depth >= TENT_DEPTH) {
     bay.put('gazebo', team, cx, 1.8, 0, { r: 1.6 });
