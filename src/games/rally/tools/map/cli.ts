@@ -13,6 +13,7 @@ import { World } from '../../world/world';
 import { BUILDERS } from '../../assets/library';
 import { BESIDE, describeIssue, placementIssues } from './checks';
 import { crownOn, pick, pinRay, thingsAlong, type Pins, type Ray } from './pin';
+import { outline, rank, townOf, type Outline, type Top } from './houses';
 import { planSvg } from './plan';
 import { drawLandmarks, kitHit, sourceOf, trace } from './origins';
 import {
@@ -88,6 +89,9 @@ const HELP = `node scripts/rally/map.mjs <command>
   near  --stage <id> --along m [--side left|right] [--radius m]        what stands there and what places it
   pin   <picture> <x%> <y%>                                           what is under a pin (reads <picture>.pins.json)
   pin   --stage <id> --ray ox,oy,oz,dx,dy,dz                          what a map viewer note points at
+  rank  --stage <id>[,<id>] [--from m] [--to m] [--every m] [--max n]  buildings by how much of the driver's screen they fill
+  outline --stage <id> --ids 12,40 | --from m --to m [--out file.png]  a building's outline against the laser scan's
+        (scan: python scripts/realmap/nyc_buildings.py tops; picture: both grey, scan only red, game only blue)
   --season spring|summer|autumn                                       default: the stage's own
   (views, photos: what tour.mjs and photo.mjs ask for, as JSON)`;
 
@@ -275,6 +279,118 @@ function tourViews(world: World, from: number, to: number) {
   return { views, groups };
 }
 
+/** The stage's buildings by screen share; with two stages (both ways along one road) the mean of the two drives. */
+async function rankCommand(stages: string[]): Promise<void> {
+  const total = new Map<
+    number,
+    { share: number; peak: number; at: string; byHand: boolean; lot: string }
+  >();
+  for (const id of stages) {
+    const world = await worldOf(id);
+    const from = num('from') ?? 0;
+    const to = Math.min(num('to') ?? Infinity, world.stageRoad.length);
+    const town = await townOf(world, from, to);
+    const { list, buildings } = rank(town, from, to, num('every'));
+    console.log(
+      `${id}: ${list.length} buildings seen, ${buildings.toFixed(1)}% of the screen on average`,
+    );
+    for (const r of list) {
+      const b = town.buildings.get(r.id)!;
+      const t = total.get(r.id);
+      const at = `${id} ${r.along.toFixed(0)} m`;
+      const share = r.share / stages.length;
+      if (!t)
+        total.set(r.id, {
+          share,
+          peak: r.peak,
+          at,
+          byHand: r.byHand,
+          lot: `${b.lot?.cls ?? ''} ${b.lot?.year || ''} ${b.h.toFixed(0)} m high, ${b.lot?.dist ?? '?'} m off`,
+        });
+      else {
+        t.share += share;
+        if (r.peak > t.peak) Object.assign(t, { peak: r.peak, at });
+      }
+    }
+  }
+  let sum = 0;
+  const list = [...total].sort((a, b) => b[1].share - a[1].share);
+  for (const [n, [id, r]] of list.slice(0, num('max') ?? 60).entries()) {
+    sum += r.share;
+    console.log(
+      `${n + 1}. #${id}: ${r.share.toFixed(2)}% (${sum.toFixed(0)}% so far), largest ${r.peak.toFixed(1)}% of the screen at ${r.at}; ${r.lot}${r.byHand ? '; hand-built' : ''}`,
+    );
+  }
+  if (opt('json'))
+    writeFileSync(
+      given(opt('json')!),
+      JSON.stringify(list.map(([id, r]) => ({ id, ...r }))),
+    );
+}
+
+/** Each asked building from the road beside it: game outline against the scan's, and a picture of both. */
+async function outlineCommand(world: World, from: number, to: number) {
+  const file = path.resolve(
+    `sources/maps/${world.map.id}/nyc-buildings/tops.json`,
+  );
+  if (!existsSync(file))
+    throw new Error(
+      `no scan kept (${file}): python scripts/realmap/nyc_buildings.py tops scripts/realmap/${world.map.id}.json`,
+    );
+  const scan = JSON.parse(readFileSync(file, 'utf8')) as {
+    cell: number;
+    buildings: Record<string, Top>;
+  };
+  const town = await townOf(world, from, to);
+  const where = alongOf(world, 200);
+  const asked = opt('ids')?.split(',').map(Number);
+  const done: Outline[] = [];
+  for (const [id, b] of town.buildings) {
+    const top = scan.buildings[id];
+    const along = where(b.x, b.z)?.along;
+    if (!top || along === undefined || (asked && !asked.includes(id))) continue;
+    if (!asked && (along < from || along > to)) continue;
+    // (a little before it, as the driver comes up to it)
+    const o = outline(town, id, Math.max(0, along - 25), top, scan.cell);
+    if (o) done.push(o);
+  }
+  done.sort((a, b) => a.overlap - b.overlap);
+  for (const o of done)
+    console.log(
+      `#${o.id} from ${o.along.toFixed(0)} m, ${o.off.toFixed(0)} m off${town.byHand.has(o.id) ? ', hand-built' : ''}: overlap ${o.overlap.toFixed(0)}%, roof line ${o.high >= 0 ? '+' : ''}${o.high.toFixed(1)} m (90% within ${o.rough.toFixed(1)}), width ${o.wide >= 0 ? '+' : ''}${o.wide.toFixed(1)} m${o.seen < 70 ? `, scan saw only ${o.seen.toFixed(0)}%` : ''}`,
+    );
+  const out = opt('out');
+  if (!out || !done.length) return;
+  const shown = done.slice(0, 40);
+  const { w, h } = shown[0].mask;
+  const across = Math.min(8, shown.length);
+  const wide = across * w;
+  const high = Math.ceil(shown.length / across) * h;
+  const rgb = new Uint8Array(wide * high * 3);
+  const ink = [
+    [245, 245, 245],
+    [214, 60, 50],
+    [60, 105, 205],
+    [120, 120, 120],
+  ];
+  shown.forEach((o, n) => {
+    const [ox, oy] = [(n % across) * w, Math.floor(n / across) * h];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        rgb.set(
+          x === 0 || y === 0 ? [180, 180, 180] : ink[o.mask.px[y * w + x]],
+          ((oy + y) * wide + ox + x) * 3,
+        );
+  });
+  writeFileSync(
+    given(out),
+    Buffer.from(png(wide, high, rgb).split(',')[1], 'base64'),
+  );
+  console.log(
+    `${out}: left to right ${shown.map((o) => `#${o.id}`).join(' ')}`,
+  );
+}
+
 async function main(): Promise<void> {
   if (!command || command === '--help') return console.log(HELP);
   let pins: Pins | undefined;
@@ -305,6 +421,7 @@ async function main(): Promise<void> {
   }
   const stageId = opt('stage') ?? pins?.stage;
   if (!stageId) throw new Error('--stage <stage id> is needed');
+  if (command === 'rank') return rankCommand(stageId.split(','));
   const t0 = Date.now();
   const world = await worldOf(stageId, pins?.season);
   const from = num('from') ?? 0;
@@ -359,6 +476,8 @@ async function main(): Promise<void> {
     console.log(
       `\n${issues.length} to look at, ${from.toFixed(0)}-${to.toFixed(0)} m: ${[...byType].map(([k, n]) => `${k} ${n}`).join(', ')} (${((Date.now() - t0) / 1000).toFixed(1)} s)`,
     );
+  } else if (command === 'outline') {
+    await outlineCommand(world, from, to);
   } else if (command === 'photos') {
     console.log(
       JSON.stringify(await photoViews(world, stageId, from, num('to'))),
