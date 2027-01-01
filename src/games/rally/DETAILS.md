@@ -273,7 +273,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     (`setNearShadowFade`, from `RallyGame.placeShadows`: the distance minus a crown shadow's reach at this sun height);
   - the far shadow map (`world/far-shadow.ts`, `quality.farShadow*`, 4-5x the box): terrain, static meshes
     (`farShadowCaster`) and one hashed ellipsoid per tree crown, re-drawn only when its snapped box moves (~every
-    25 m), from inside the main render (`trigger`). Covers only the disc where it has crowns (`setFarShadowDisc`);
+    25 m): on WebGPU over about 12 frames, into a second map copied over the first once whole; on WebGL at once, from inside
+    the main render (`trigger`). Covers only the disc where it has crowns (`setFarShadowDisc`);
     tree materials look it up at their shadow lookup point (out of their own crown, as in the sun's map). The sun's map
     cross-fades into it over `NEAR_FADE` m (no brightness step where they hand over);
   - past both, the baked canopy shadows (World shading below).
@@ -1264,7 +1265,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 
 **Shadows**
 
-- Only LOD0 casts shadows, so every LOD0 radius must reach the far edge of the shadow box (1.5 x `shadowExtent`).
+- Only LOD0 casts shadows: a prop's shadow ends at its LOD0 radius, or at the far edge of the shadow box (1.5 x `shadowExtent`).
 - The shadow pass is triangle bound: hidden parts do not cast, and a whole-area `InstancedMesh` is never culled.
 
 **Loading**
