@@ -21,8 +21,6 @@ export interface Cottage {
   kind: 'cottage';
   /** Bare rubble stone, or lime render (`color`) over it. */
   stone?: boolean;
-  /** That stone in a darker brown. */
-  dark?: boolean;
   color: string;
   roof: string;
   /** Old split stone on the roof instead of clay tiles. */
@@ -33,15 +31,14 @@ export interface Cottage {
   porch?: boolean;
   /** No windows, a wide plank door. */
   store?: boolean;
-  /** Its door this far along the front (share of the length), the wall bare but for the last window; no chimney. */
-  door?: number;
 }
 
 export type Model =
   | Cottage
   | FarmModel
-  /** Clay-plastered stone, the new white house, the long stone barn, the lean-to (houses.ts). */
+  /** Clay-plastered stone, dark stone with an open porch, the new white house, the long stone barn, the lean-to (houses.ts). */
   | { kind: 'mudHouse' }
+  | { kind: 'porchHouse' }
   | { kind: 'villa' }
   | { kind: 'stoneBarn' }
   | { kind: 'leanTo' };
@@ -119,17 +116,7 @@ export const HOMES: Home[] = [
     cottage({ color: WHITE, roof: CLAY, porch: true }),
     -1,
   ),
-  home(
-    [-326.8, 2446.2, 14, 6.2, 1.8, 1, 2.9],
-    cottage({
-      stone: true,
-      dark: true,
-      color: '#ffffff',
-      roof: CLAY,
-      hip: true,
-      door: -0.33,
-    }),
-  ),
+  home([-326.8, 2446.2, 14, 6.2, 1.8, 1, 2.9], { kind: 'porchHouse' }),
   home(
     [-306.5, 2440.4, 8.8, 6.6, 1.35, 1, 3],
     cottage({ stone: true, color: '#ffffff', roof: OLD, hip: true }),
@@ -276,6 +263,8 @@ export const HOMES: Home[] = [
     cottage({ stone: true, color: '#ffffff', roof: CLAY, store: true }),
   ),
 ];
+/** The open porch of the long stone house in the farm's yard: metres of its north end (local -x). */
+export const PORCH = 3;
 export const VILLA = HOMES.find((h) => h.m.kind === 'villa')!;
 
 /** The ground levelled for those that would stand on a tall plinth downhill (`terrain.pads`), wider on the villa's yard side. */
@@ -576,26 +565,22 @@ export const TREES: Tree[] = [
     by([1803, -6.6], [1825, -6.6], [1825, -9], [1803, -9.5]),
     1.7,
     [
-      ['pack_bush', 1.3],
-      ['thicket_shrub', 0.9],
-      ['pack_bush', 1.6],
+      ['pack_bush', 1],
+      ['thicket_shrub', 0.6],
+      ['pack_bush', 1.25],
     ],
   ),
-  ...grove(
-    3104,
-    by([1803, -9.5], [1825, -9.5], [1825, -13], [1803, -13]),
-    3.4,
-    [...THICKET],
-  ),
+  // The farm yard's two tall ones: the mulberry, three trunks under one crown, by its west fence, the old oak on its south one.
+  [-364.7, 2428.4, 'walnut_tree', 1.05],
+  [-365.4, 2431, 'walnut_tree', 1.35],
+  [-364.3, 2433.8, 'walnut_tree', 1],
+  [-373.6, 2441.2, 'oak_tree', 1.45],
   ...grove(3103, by([1846, -5.5], [1868, -5.5], [1866, -22], [1847, -16]), 3, [
     ...THICKET,
     ['locust_tree', 0.5],
   ]),
-  // The walnuts along the lane, the leaning oak at its mouth.
+  // The leaning oak at the lane's mouth.
   ...single(
-    [1794.5, -9.2, 'walnut_tree', 0.75],
-    [1794.8, -14.5, 'walnut_tree', 0.8],
-    [1794.6, -20, 'walnut_tree', 0.7],
     [1780, -8, 'oak_tree', 0.95],
     [1776, -12.5, 'oak_tree', 0.8],
     [1781.5, -14, 'fruit_tree', 1.2],

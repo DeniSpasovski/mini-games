@@ -1,4 +1,10 @@
-import { BufferAttribute, Matrix4, PlaneGeometry } from 'three';
+import {
+  BoxGeometry,
+  BufferAttribute,
+  Matrix4,
+  PlaneGeometry,
+  Vector3,
+} from 'three';
 import { Noise2D, smoothstep } from '../../../../../shared/noise';
 import { Rng } from '../../../../../shared/rng';
 import {
@@ -17,7 +23,7 @@ import {
 import type { Local, V3 } from '../../ajvatovci/hilltop/build/shapes';
 import type { MatKey } from '../../ajvatovci/start-row/build/materials';
 import type { BuildingDef } from '../../shared/types';
-import type { Cottage } from './layout';
+import { PORCH, type Cottage } from './layout';
 
 /**
  * The hamlets' own houses, each in its frame as the village farms' are (ajvatovci/farms/build.ts): x along the long side,
@@ -117,7 +123,7 @@ export function cottage(
   const [pitch, over] = [m.slabs ? 0.36 : 0.46, 0.4];
   const h = b.h;
   const wall = m.stone
-    ? { key: 'drystone' as MatKey, color: m.dark ? DARK_STONE : STONE }
+    ? { key: 'drystone' as MatKey, color: STONE }
     : { key: 'render' as MatKey, color: m.color };
   // Two floors: the lower one in stone, lime render over it.
   const two = b.floors > 1;
@@ -129,7 +135,7 @@ export function cottage(
     'drystone',
     [-b.w / 2 - 0.05, foot, -b.d / 2 - 0.05],
     [b.w / 2 + 0.05, y0, b.d / 2 + 0.05],
-    m.dark ? '#94806a' : '#cdbb9f',
+    '#cdbb9f',
   );
   if (two)
     l.box(
@@ -145,7 +151,7 @@ export function cottage(
     { axis: 'x', sign: 1 },
     { axis: 'x', sign: -1 },
   ];
-  const door = b.w * (m.door ?? (m.store ? 0.18 : 0));
+  const door = m.store ? b.w * 0.18 : 0;
   const width = m.store ? Math.min(2.1, b.w * 0.4) : 1;
   plankDoor(
     l,
@@ -153,23 +159,11 @@ export function cottage(
     fs,
     door,
     [width, m.store ? 0.06 : y0, Math.min(2, h - 0.5)],
-    m.store ? PALE_WOOD : m.door ? '#c9ccc8' : WOOD,
+    m.store ? PALE_WOOD : WOOD,
   );
   if (!m.store) {
-    for (const [half, y, out] of [
-      [0.7, y0 / 2, 0.7],
-      [0.6, y0, 0.4],
-    ])
-      onWall(
-        l,
-        b,
-        fs,
-        'wall',
-        [door - half, door + half],
-        [0, y],
-        [0, out],
-        '#a49b8b',
-      );
+    onWall(l, b, fs, 'wall', [-0.7, 0.7], [0, y0 / 2], [0, 0.7], '#a49b8b');
+    onWall(l, b, fs, 'wall', [-0.6, 0.6], [y0 / 2, y0], [0, 0.4], '#a49b8b');
   }
   const window = (s: Side, u: number, y: number) =>
     windowOn(l, b, s, u, y, 0.85, 1, {
@@ -198,7 +192,7 @@ export function cottage(
           );
         continue;
       }
-      if (s !== fs || Math.abs(u - door) > (m.door ? b.w * 0.6 : 1.1))
+      if (s !== fs || Math.abs(u - door) > 1.1)
         window(s, u, y0 + (floor - y0) * 0.55);
       if (two) window(s, u, floor + (h - floor) * 0.52);
     }
@@ -231,7 +225,7 @@ export function cottage(
         [0, over - 0.06],
         '#5c4735',
       );
-  if (!m.store && !m.door) {
+  if (!m.store) {
     const [x, z] = [b.w * 0.27, -front * b.d * 0.12];
     const ridge = h + (b.d / 2) * Math.tan(pitch);
     l.box(
@@ -248,6 +242,131 @@ export function cottage(
     );
   }
   if (m.porch) porch(l, b, m, front, ground, h, two ? floor : y0);
+}
+
+/**
+ * The long house of dark fieldstone in the hazelnut farm's yard. Its north end (-x) is open under the roof: a wall on the
+ * east only, a pillar in the corner, the door and a window in the pale wall behind.
+ */
+export function porchHouse(
+  l: Local,
+  b: BuildingDef,
+  { foot, ground }: Site,
+): void {
+  const [W, D, h] = [b.w / 2, b.d / 2, b.h];
+  const [pitch, over] = [0.46, 0.4];
+  const inner = -W + PORCH;
+  const stone = (a: V3, c: V3) => l.box('drystone', a, c, DARK_STONE);
+  stone([inner, foot, -D], [W, h, D]);
+  stone([-W, foot, -D], [inner, h, -D + 0.45]);
+  stone([-W, foot, D - 0.42], [-W + 0.42, h - 0.2, D]);
+  l.box('wall', [-W, foot, -D + 0.1], [inner, 0.06, D], '#a8a195');
+  // Beams from the pillar to the walls, boards over the porch.
+  l.box('timber', [-W, h - 0.2, D - 0.32], [inner, h, D - 0.1], WOOD);
+  l.box('timber', [-W + 0.1, h - 0.2, -D], [-W + 0.32, h, D - 0.1], WOOD);
+  l.box('timber', [-W, h, -D], [inner, h + 0.04, D], PALE_WOOD);
+  // The wall under the porch, its door at the yard's end and its window.
+  const back: BuildingDef = { ...b, w: -inner * 2 };
+  const north: Side = { axis: 'x', sign: -1 };
+  onWall(
+    l,
+    back,
+    north,
+    'render',
+    [-D + 0.45, D - 0.3],
+    [0.06, h],
+    [0, 0.03],
+    '#c3c8bd',
+  );
+  const door = D - 0.95;
+  onWall(
+    l,
+    back,
+    north,
+    'paint',
+    [door - 0.5, door + 0.5],
+    [0.06, 2.12],
+    [0.03, 0.07],
+    '#8f938c',
+  );
+  onWall(
+    l,
+    back,
+    north,
+    'paint',
+    [door - 0.43, door + 0.43],
+    [0.1, 2.05],
+    [0.07, 0.09],
+    '#e1e4e0',
+  );
+  onWall(
+    l,
+    back,
+    north,
+    'metal',
+    [door - 0.36, door - 0.24],
+    [1.04, 1.08],
+    [0.09, 0.14],
+    '#5c5f60',
+  );
+  const frame = { frame: '#d9dbd4', sill: '#b9ae9c', free };
+  windowOn(l, back, north, -0.75, 1.45, 0.95, 1, frame);
+  // To the yard: bare stone, one small window under the eaves, the cellar's hatch where the ground falls away.
+  const west: Side = { axis: 'z', sign: 1 };
+  windowOn(l, b, west, W - 2.4, h - 0.75, 0.6, 0.55, frame);
+  const low = Math.min(ground(W - 1.2, D), 0.5) + 0.04;
+  onWall(
+    l,
+    b,
+    west,
+    'paint',
+    [W - 1.6, W - 0.8],
+    [low, low + 0.5],
+    [0, 0.015],
+    '#14110f',
+  );
+  onWall(
+    l,
+    b,
+    west,
+    'timberPost',
+    [W - 1.85, W - 0.55],
+    [low + 0.5, low + 0.62],
+    [-0.05, 0.05],
+    PALE_WOOD,
+  );
+  windowOn(l, b, { axis: 'x', sign: 1 }, 0, 1.6, 0.8, 0.9, frame);
+
+  const eave = hipRoof(l, b, h, pitch, over, '#d2f2f8', 'tiles');
+  const [X, Z] = [W + over, D + over];
+  for (const k of [1, -1]) {
+    const [x, z] = [k * X, k * Z];
+    const [x1, z1] = [x + k * 0.05, z + k * 0.05];
+    const [lo, hi] = [eave - 0.2, eave - 0.005];
+    l.box('timber', [-X, lo, Math.min(z, z1)], [X, hi, Math.max(z, z1)], WOOD);
+    l.box('timber', [Math.min(x, x1), lo, -Z], [Math.max(x, x1), hi, Z], WOOD);
+  }
+  // Pale mortar under the hips' tiles and the ridge's.
+  const t = Math.tan(pitch);
+  const top = h + D * t;
+  const ridge = (b.w - b.d) / 2;
+  for (const sx of [1, -1])
+    for (const sz of [1, -1]) {
+      const a = new Vector3(sx * (W + over), h - over * t, sz * (D + over));
+      const c = new Vector3(sx * ridge, top, 0);
+      const along = c.clone().sub(a);
+      const long = along.length();
+      along.normalize();
+      const side = new Vector3(0, 1, 0).cross(along).normalize();
+      l.add(
+        'render',
+        new BoxGeometry(long, 0.07, 0.17),
+        '#d9c6b2',
+        new Matrix4()
+          .makeBasis(along, along.clone().cross(side).negate(), side)
+          .setPosition(a.add(c).multiplyScalar(0.5)),
+      );
+    }
 }
 
 /** A tiled lean-to on wooden posts along the front, a rail between them; on a second floor its deck too. */

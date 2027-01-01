@@ -17,6 +17,7 @@ import {
   inHamlets,
   LAUREL_T,
   LAURELS,
+  PORCH,
   STACKS,
   TRACKS,
   TREES,
@@ -55,17 +56,32 @@ export const hamletsLandmark: Landmark = {
     for (const { b, m } of HOMES) {
       const roof = m.kind === 'villa' ? 1.3 : m.kind === 'leanTo' ? 1 : 1.8;
       const { base } = fitOf(b, ground);
-      out.push({
-        kind: 'box',
-        x: b.x,
-        z: b.z,
-        y: base - 0.8,
-        h: b.h + roof + 0.8,
-        hx: b.w / 2,
-        hz: b.d / 2,
-        rot: -b.angle,
-        r: Math.hypot(b.w / 2, b.d / 2),
-      });
+      const [c, s] = [Math.cos(b.angle), Math.sin(b.angle)];
+      const [W, D] = [b.w / 2, b.d / 2];
+      // (the porch is open: the house behind it, its east wall, its pillar)
+      const solids =
+        m.kind === 'porchHouse'
+          ? [
+              [PORCH - W, W, -D, D],
+              [-W, PORCH - W, -D, 0.45 - D],
+              [-W, 0.42 - W, D - 0.42, D],
+            ]
+          : [[-W, W, -D, D]];
+      for (const [x0, x1, z0, z1] of solids) {
+        const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2];
+        const [hx, hz] = [(x1 - x0) / 2, (z1 - z0) / 2];
+        out.push({
+          kind: 'box',
+          x: b.x + x * c - z * s,
+          z: b.z + x * s + z * c,
+          y: base - 0.8,
+          h: b.h + roof + 0.8,
+          hx,
+          hz,
+          rot: -b.angle,
+          r: Math.hypot(hx, hz),
+        });
+      }
     }
     const gates = YARD_GATES.map((g) =>
       g.map((s): [number, number] => {

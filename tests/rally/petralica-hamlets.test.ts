@@ -73,7 +73,7 @@ describe('petralica: the hamlets round the first split', () => {
   });
 
   test('the long stone house and the gazebo stand inside the yard’s fence', () => {
-    const house = HOMES.find(({ m }) => m.kind === 'cottage' && m.door)!.b;
+    const house = HOMES.find(({ m }) => m.kind === 'porchHouse')!.b;
     const [c, n] = [Math.cos(house.angle), Math.sin(house.angle)];
     for (const u of [-0.5, 0.5])
       for (const v of [-0.5, 0.5]) {

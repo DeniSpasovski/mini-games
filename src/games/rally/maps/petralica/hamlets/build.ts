@@ -16,7 +16,14 @@ import { woodHeap } from '../ginovci/market-yard';
 import { type Lift, railing } from '../ginovci/runs';
 import { layer, overDrawn, range, tone } from '../valley/ground';
 import { gazebo } from './gazebo';
-import { cottage, leanTo, mudHouse, stoneBarn, villa } from './houses';
+import {
+  cottage,
+  leanTo,
+  mudHouse,
+  porchHouse,
+  stoneBarn,
+  villa,
+} from './houses';
 import {
   by,
   DRIVE,
@@ -130,6 +137,7 @@ export function* buildHamlets(world: World): Generator<void, Group> {
     };
     if (m.kind === 'cottage') cottage(l, b, m, site);
     else if (m.kind === 'mudHouse') mudHouse(l, b, site);
+    else if (m.kind === 'porchHouse') porchHouse(l, b, site);
     else if (m.kind === 'leanTo') leanTo(l, b, site);
     else if (m.kind === 'stoneBarn') stoneBarn(l, b, site);
     else if (m.kind === 'villa') villa(l, b, site);
