@@ -773,7 +773,7 @@ export function* barrierMeshJob(
   // (between the two: dulled zinc gone brown)
   const wornSteel: [number, number, number] = [0.38, 0.28, 0.2];
   const wornPost: [number, number, number] = [0.25, 0.18, 0.12];
-  const railTone = (rusty: BarrierRule['rusty']) =>
+  const railTone = (rusty: BarrierRun['rule']['rusty']) =>
     rusty === 'light'
       ? { beam: wornSteel, post: wornPost }
       : rusty
