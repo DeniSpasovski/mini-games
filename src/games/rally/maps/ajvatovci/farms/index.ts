@@ -245,7 +245,7 @@ export const villageFarmsLandmark: Landmark = {
         );
       yield;
     }
-    buildBarnYard(bucket, world.road, world.analytic);
+    yield* buildBarnYard(bucket, world.road, world.analytic);
     return bucket.build('village-farms');
   },
 };
