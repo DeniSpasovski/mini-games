@@ -1,0 +1,189 @@
+import { describe, expect, test } from '@rstest/core';
+import { Vector3 } from 'three';
+import { SideProfile } from '../../src/games/rally/game/setup-clearance';
+import { getAssetMeta } from '../../src/games/rally/assets/catalog';
+import { CARS, getCar } from '../../src/games/rally/cars';
+import {
+  carSize,
+  heel,
+  parkLayout,
+  setupShot,
+  shotPosition,
+  shownIn,
+  turnsWithView,
+  teamForPaint,
+  type ParkItem,
+  type SetupShot,
+} from '../../src/games/rally/game/setup-park-layout';
+import { setupTabs } from '../../src/games/rally/game/setup-screen';
+import { stageProfile } from '../../src/games/rally/game/stage-profile';
+
+const car = carSize(getCar('skoda_rally').physics);
+const PEOPLE = new Set([
+  'mechanic',
+  'crew',
+  'driver',
+  'visitor',
+  'photographer',
+]);
+
+describe('setup screen service park', () => {
+  const items = parkLayout(car, 0);
+
+  test('places known assets, none of them inside the car', () => {
+    for (const it of items) {
+      expect(getAssetMeta(it.asset), it.asset).toBeDefined();
+      const inside =
+        // (the mechanic doing the gearbox lies under it)
+        !it.gearOnly &&
+        Math.abs(it.x) < car.halfWidth + 0.15 &&
+        Math.abs(it.z) < car.halfLength + 0.15;
+      expect(inside, `${it.asset} at ${it.x}, ${it.z}`).toBe(false);
+    }
+  });
+
+  test('stands the mechanics at the car', () => {
+    const mechanics = items.filter((i) => i.asset === 'mechanic');
+    expect(mechanics.length).toBeGreaterThanOrEqual(4);
+    for (const m of mechanics) {
+      const dx = Math.max(0, Math.abs(m.x) - car.halfWidth);
+      const dz = Math.max(0, Math.abs(m.z) - car.halfLength);
+      expect(Math.hypot(dx, dz)).toBeLessThan(0.6);
+    }
+  });
+
+  /** Distance of `it` from the sight line of a shot (on the ground), between the camera and the car. */
+  const offSight = (it: ParkItem, shot: SetupShot): number => {
+    const pose = setupShot(shot, car);
+    const [cx, , cz] = shotPosition(pose);
+    const [lx, , lz] = pose.look;
+    const dx = lx - cx;
+    const dz = lz - cz;
+    const t = ((it.x - cx) * dx + (it.z - cz) * dz) / (dx * dx + dz * dz);
+    // (behind the camera, or past the near side of the car: not in the way)
+    if (t < 0 || t > 1 - car.halfWidth / pose.dist) return Infinity;
+    return Math.hypot(cx + dx * t - it.x, cz + dz * t - it.z);
+  };
+
+  test('keeps the sight line to the car clear in the close shots', () => {
+    for (const shot of ['tyres', 'susp', 'gear'] as const) {
+      const inWay = items.filter(
+        (i) =>
+          PEOPLE.has(i.asset) && shownIn(i, shot) && offSight(i, shot) < 0.45,
+      );
+      expect(inWay, shot).toEqual([]);
+    }
+  });
+
+  test('keeps the park clear of the car when the player turns it', () => {
+    for (const def of CARS) {
+      const size = carSize(def.physics);
+      const corner = Math.hypot(size.halfLength, size.halfWidth);
+      const layout = parkLayout(size, 0);
+      // (the car's corners, and the back feet of the mechanics kneeling at it)
+      const reach = Math.max(
+        corner,
+        ...layout
+          .filter((i) => !turnsWithView(i) && !i.gearOnly)
+          .map((i) => Math.hypot(...heel(i))),
+      );
+      const hit = layout.filter(
+        (i) => turnsWithView(i) && Math.hypot(i.x, i.z) < reach + 0.3,
+      );
+      expect(hit, def.id).toEqual([]);
+    }
+  });
+
+  test('puts a mechanic under the gearbox end, only for the gearing', () => {
+    for (const [id, end] of [
+      ['skoda_rally', 1],
+      ['porsche_911_930', -1],
+    ] as const) {
+      const leaning = parkLayout(carSize(getCar(id).physics), 0).filter(
+        (i) => i.gearOnly,
+      );
+      expect(leaning).toHaveLength(1);
+      expect(Math.sign(leaning[0].z)).toBe(end);
+      expect(shownIn(leaning[0], 'gear')).toBe(true);
+      for (const shot of ['park', 'tyres', 'susp'] as const)
+        expect(shownIn(leaning[0], shot)).toBe(false);
+    }
+  });
+
+  test('dresses the crew in the team nearest the car paint', () => {
+    expect(teamForPaint('#c4262e')).toBe(1);
+    expect(teamForPaint('#1f4fb5')).toBe(0);
+  });
+});
+
+describe('crew clearance', () => {
+  test('stands a figure back by how far it reaches into the car', () => {
+    const car = new SideProfile(0.2);
+    // A flat side of the car at x = 1, from 0.4 to 0.6 m up.
+    const v = (y: number, z: number) => new Vector3(1, y, z);
+    car.add(v(0.4, -1), v(0.6, -1), v(0.4, 1));
+    car.add(v(0.6, -1), v(0.6, 1), v(0.4, 1));
+    const reach = (x: number, y: number) =>
+      car.standOff([new Vector3(x, y, 0)], 1);
+    expect(reach(0.7, 0.5)).toBeCloseTo(0.3);
+    // (up on the stands too; nothing under the car or on its other side)
+    expect(reach(0.7, 0.72)).toBeCloseTo(0.3);
+    expect(reach(0.7, 0.2)).toBe(0);
+    expect(car.standOff([new Vector3(-0.7, 0.5, 0)], -1)).toBe(0);
+    expect(reach(1.2, 0.5)).toBe(0);
+  });
+});
+
+describe('stage profile', () => {
+  // 100 m up 10 m, then 100 m down 4 m.
+  const route = [0, 100, 0, 100, 110, 0, 200, 106, 0];
+
+  test('adds up the rises and marks the splits', () => {
+    const p = stageProfile(route, 1, 300, 50);
+    expect(p.climb).toBeCloseTo(10);
+    expect(p.splits).toEqual([150]);
+    expect(p.line.split(' ')).toHaveLength(3);
+  });
+
+  test('does not blow a flat road up into hills', () => {
+    const p = stageProfile([0, 5, 0, 100, 5.5, 0, 200, 5, 0], 0, 300, 50);
+    const ys = p.line.split(' ').map((s) => Number(s.split(',')[1]));
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(1);
+  });
+});
+
+describe('setup tabs', () => {
+  const picks = {
+    tyre: 'gravel',
+    setup: 'soft',
+    gearing: 'medium',
+  } as const;
+  const tabs = (carId: string) =>
+    setupTabs({
+      car: getCar(carId),
+      picks,
+      recommended: picks,
+      tyreChoices: ['gravel_hard', 'gravel'],
+      surfaces: ['gravel'],
+      wet: 0,
+    });
+
+  test('lists every option, the pick and the recommendation marked', () => {
+    const [tyres, suspension, gearing] = tabs('skoda_rally');
+    expect(tyres.options.map((o) => o.patch.tyre)).toEqual([
+      'gravel_hard',
+      'gravel',
+    ]);
+    expect(tyres.options.map((o) => o.on)).toEqual([false, true]);
+    expect(tyres.options.map((o) => o.recommended)).toEqual([false, true]);
+    expect(suspension.options).toHaveLength(3);
+    expect(gearing.options).toHaveLength(3);
+  });
+
+  test('shows a fixed gearbox as one standard option', () => {
+    const [, , gearing] = tabs('zastava_101');
+    expect(gearing.options).toHaveLength(1);
+    expect(gearing.options[0].patch).toEqual({});
+    expect(gearing.current).toBe('Standard');
+  });
+});
