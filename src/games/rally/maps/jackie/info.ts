@@ -38,7 +38,7 @@ export const jackieInfo: MapInfo = {
     {
       label: 'USGS 3D Elevation Program (3DEP)',
       url: 'https://www.usgs.gov/3d-elevation-program',
-      note: 'bare-earth lidar elevation; at the Kew Gardens end 1 m ground and road heights from the 2013-14 New York City lidar point cloud; house roof shapes from the same point cloud - US public domain',
+      note: 'bare-earth lidar elevation; at the Kew Gardens end 1 m ground and road heights from the 2013-14 New York City lidar point cloud; house roof shapes and rooftop stair houses from the same point cloud - US public domain',
     },
     {
       label: 'AWS Terrain Tiles (Terrarium)',

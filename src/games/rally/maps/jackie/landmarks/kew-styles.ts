@@ -10,6 +10,8 @@ export interface BlockStyle {
   type: 'block';
   /** Raise (+) / lower (-) the whole building (m): where the survey's ground or roofs disagree with the lidar. */
   lift?: number;
+  /** Top of the walls (m over the ground), where the survey has them higher than the laser scan. */
+  cut?: number;
   /** Wall finish: face brick (tinted), painted render, or a glass curtain wall. */
   wall: 'brick' | 'render' | 'glass';
   /** Brick / render / glass colour. */
@@ -80,7 +82,7 @@ export interface BlockStyle {
   }[];
 }
 
-/** Detached / semi-detached Tudor houses: brick ground floor, half-timbered upper floor, red tile roofs. */
+/** Tudor houses (tudor-houses.ts): of a pair under one roof the lower BIN's colours count. */
 export interface HouseStyle {
   type: 'house';
   lift?: number;
@@ -525,7 +527,7 @@ export const KEW_STYLES: Record<number, KewStyle> = {
   4434542: { ...WALKUP, tint: '#a08a7a' },
   // More Tudor houses seen from the road: 116-45 Union Tpke, 52 Markwood Pl, 2 Upshaw Rd, 78-18 Burns St's garage
   4079071: { ...TUDOR, tiles: '#a96753' },
-  4079192: { ...TUDOR, brick: '#7d6053' },
+  4079192: TUDOR,
   4079181: { ...TUDOR, front: 225 },
   4521557: TUDOR,
   // 412 - 416 Burns St (1935): brick two-family houses
@@ -542,29 +544,31 @@ export const KEW_STYLES: Record<number, KewStyle> = {
   4079074: { ...TUDOR, tiles: '#965646' },
   4079075: TUDOR,
   4079076: { ...TUDOR, tiles: '#a96753' },
-  4079077: { ...TUDOR, brick: '#7d6053', tiles: '#965646' },
+  4079077: TUDOR,
   4079078: TUDOR,
+  // (the lift is for its solid walls: the house itself stands on the scan's ground)
   4079079: { ...TUDOR, lift: -1.5 },
   // 424 Burns St (1935): a brick two-family house, tile roof
   4079635: { ...TUDOR, front: 225, gabled: true },
   // Tudor houses on the north side of Union Tpke and Markwood Pl
   4079189: TUDOR,
   4079186: { ...TUDOR, tiles: '#965646' },
-  4079183: { ...TUDOR, brick: '#7d6053' },
+  4079183: TUDOR,
   4079182: { ...TUDOR, tiles: '#965646' },
   4079190: TUDOR,
-  4079070: { ...TUDOR, brick: '#7d6053' },
-  4079188: { ...TUDOR, tiles: '#a96753' },
+  4079070: TUDOR,
+  4079188: TUDOR,
   4521553: TUDOR,
   4079187: { ...TUDOR, tiles: '#965646' },
   4079184: TUDOR,
-  4079185: { ...TUDOR, brick: '#7d6053' },
+  4079185: TUDOR,
   4079191: { ...TUDOR, front: 225 },
   4079069: { ...TUDOR, tiles: '#a96753' },
   // Mid stretch, beside Cypress Hills Cemetery (stage ~3 000 m): the cemetery's 1931 three-storey mausoleum, pale cast
   // stone walls with tall narrow stained-glass windows between piers, a dark flat roof behind a stone parapet.
   4091324: {
     type: 'block',
+    cut: 15.5,
     wall: 'render',
     tint: '#e4dac3',
     ground: 5.5,

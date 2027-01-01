@@ -54,7 +54,14 @@ interface Building {
   base: number;
 }
 
-const SHAPES = shapes as Shape[];
+const SHAPES = (shapes as Shape[]).map((s): Shape => {
+  const st = KEW_STYLES[s.bin];
+  const cut = st?.type === 'block' ? st.cut : undefined;
+  if (cut === undefined) return s;
+  const low = (p: number[]) =>
+    p.map((v, i) => (i % 3 === 2 ? Math.min(v, cut) : v));
+  return { ...s, walls: s.walls.map(low), roofs: s.roofs.map(low) };
+});
 /** Below the lowest ground point the walls reach this far down (the terrain under a building is not level). */
 const FOOT = 2.5;
 /** Window reveal depth (m). */

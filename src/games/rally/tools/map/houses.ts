@@ -412,10 +412,11 @@ function roofFit(own: number[], top: Top, cell: number) {
     .flat()
     .filter((d) => !Number.isNaN(d))
     .sort((a, b) => a - b);
+  // (no roof seen by both: nothing fits)
+  const fits = off.filter((d) => Math.abs(d) <= ROOF_FIT).length;
   return {
-    roof:
-      (off.filter((d) => Math.abs(d) <= ROOF_FIT).length / off.length) * 100,
-    above: off[off.length >> 1],
+    roof: off.length ? (fits / off.length) * 100 : 0,
+    above: off.length ? off[off.length >> 1] : NaN,
     diff,
   };
 }
