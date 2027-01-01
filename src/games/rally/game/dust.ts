@@ -264,6 +264,9 @@ export class ParticleSystem {
     this.material.uniforms.uLight.value.setScalar(k);
   }
 
+  /** Motion blur of flying water: WebGPU only (a point sprite is square). */
+  setShutter(_seconds: number, _camera: Vector3): void {}
+
   /** Projection scale so `size` is in world metres. Call on resize / FOV change. */
   setViewport(heightPx: number, fovDeg: number): void {
     this.material.uniforms.uScale.value =
@@ -378,6 +381,7 @@ export type Particles = Pick<
   | 'setTaillight'
   | 'setLight'
   | 'setGain'
+  | 'setShutter'
   | 'setViewport'
   | 'emit'
   | 'update'

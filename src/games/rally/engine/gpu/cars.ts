@@ -602,10 +602,10 @@ export function carDirt(node: NodeMaterial): void {
 }
 
 /** Cells of the drops on the car, per metre. */
-const BEADS = 44;
+const BEADS = 70;
 
 /**
- * Water beading on the paint: domed drops 3-9 mm on a ~2.3 cm grid in the car's own space (they ride with it), on the
+ * Water beading on the paint: domed drops 2-6 mm on a ~1.4 cm grid in the car's own space (they ride with it), on the
  * roof, bonnet and boot, fewer on the flanks, where some have joined and run down in thin trails; each a tiny lens with a
  * sharp highlight that is gone a few metres away (from there it read as dust).
  */
@@ -714,7 +714,7 @@ export function carBeads(node: NodeMaterial): void {
     });
   });
   wrapNormal(node, (n) =>
-    normalize(mix(n, normalize(wetFace(node).view.add(tilt.mul(0.5))), dome)),
+    normalize(mix(n, normalize(wetFace(node).view.add(tilt.mul(0.32))), dome)),
   );
   // The sky caught in the top of each drop: a small bright point (drops read as water, not dirt).
   const end = lightEnd.get(node) ?? [];

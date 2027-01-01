@@ -252,7 +252,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   - Haze: lit by the sky's horizon round the view (`setSkyHaze`), so far land fades into the sky behind it; at dusk and in rain with the lamps on too, not at night. A weather sets how far the camera opens up (`WeatherLook.camera`); deep in a fog layer the sun's light comes from all round (`scatterFog`).
   - Exposure: one for the whole day like the per-map light's, scaled by the map's noon light on sunlit ground
     (`noonGroundLight`, `V2.lit`) so a sunlit surface lands where it does in the per-map light. Under trees it opens up
-    like an eye, eased (`Environment.adapt`, `canopyLift`, `V2.adaptStops`): driven by the crown cover round the camera
+    like an eye, eased (`Environment.adapt`, `canopyLift`, `V2.adaptStops`): driven by the crown cover round the camera, and down in a gap of a cloud deck (`sunGapAt`, `V2.gapAdapt`)
     (`CanopyShadows.coverAt`; none for a camera high above the crowns, `UNDER_TREES_HEIGHT`), never by the frame, so it
     cannot chase itself; the env map's sunlit ground a car reflects is shaded with it (`V2.shadeGround`, `wsEnvGround`), else glass and rims go beige. Toward dusk it opens up as the sky's
     light falls (`lowSunLift`, `V2.duskFrom` / `duskStops`), so the shade keeps some light. A camera white balance on
@@ -331,7 +331,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   cube-map probe costs milliseconds a face). Its terrain heights are kept in grids that move with the car (`Heights`), past
   100 m read from the far forest's stored ground: a new lookup is only for ground the car has not been near. The covered
   share of the sky also dims the car's diffuse sky light (`wsSurroundOn.y`). The showroom / car viewer turn it off.
-- **World shading** (tune live with `__worldShading`): cloud shadows, gaps in a cloud deck (`WeatherLook.gaps`: one cloud map opens the sky, `SKY_GAP`, and lights the land under it), a canopy shadow texture that keeps woods dark where
+- **World shading** (tune live with `__worldShading`): cloud shadows, gaps in a cloud deck (`WeatherLook.gaps`: one cloud map opens the sky and shades its deck, `SKY_GAP` / `skyDeck`, and lights the land under it), a canopy shadow texture that keeps woods dark where
   neither shadow map reaches (`world/canopy-shadows.ts`: a coarse whole-map texture plus a 1.5 m local window of 768 m
   around the camera, rebuilt from the generated scatter chunks every 64 m; `environment.canopyGaps` (Rattler, Vodno, Galichica) opens sun flecks
   in it, `wsCanopyDark`), sun flecks near the car (`canopyGaps` > 0: the crown proxies' holes lined up along the sun, so a
@@ -358,7 +358,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     albedo makes up the light a tilted relief facet loses (`/ dot( normal, nonPerturbedNormal )`) and the fade starts early (`RELIEF_FADE`). Dry
     gravel keeps half its specular (`GRAVEL_SPEC`, road and verge): the full grazing sheen turned the far road grey against the brown near road. Rebake: `python3 -I scripts/ground/bake.py sources/rally/polyhaven` (scans in `<id>/`, see its `DETAILS.md`).
 - **Effects:** dust, haze and water splash (`game/dust.ts`; sprites fade into the ground or water under them, `floor`), gravel spray as tumbling stones
-  (`game/gravel-stones.ts`), splash off wheels in water (`rally-game.ts` `emitSplash`; puddles `emitPuddle`), on a wet road mist off each tread and a wide veil in the wake (`emitSpray`, `emitVeil`, `sprayShare`), tyre marks (`game/tyre-marks.ts`) and a contact shadow under the car.
+  (`game/gravel-stones.ts`), splash off wheels in water (`rally-game.ts` `emitSplash`; puddles `emitPuddle`), on a wet road mist off each tread and a wide veil in the wake (`emitSpray`, `emitVeil`, `sprayShare`), flying drops smeared by the camera's shutter (`setShutter`, WebGPU), tyre marks (`game/tyre-marks.ts`) and a contact shadow under the car.
 - **Car lamps** (`CarModel.setBrake(level, reversing)`, `part-materials.ts` `lamp()`, `cars/shared/lamp-halo.ts`): with the lights off a lamp is dark (by day
   too); on, it moves to its `LampNight` glow and gets a soft halo plus a camera-facing corona per lit lens. Brake and reversing lamps follow the pedal and
   gear R (in R the throttle key is the brake pedal). Red glows stay low and pure red because AgX turns a bright red salmon pink. Special cases: a centre-line
@@ -1141,7 +1141,7 @@ pages/        entry points listed in game.json; debug/ = tool page shell
 - **WebGPU** (the default; `?renderer=webgl`: WebGL; `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
   `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): `turf.ts` and
   `blades.ts` near the camera, then the terrain's shader to 1 km (`sward.ts`, `crop.ts`: wheat). `blades.ts`: compute passes list the stems in view, two indirect draws show them; a stem is a hash of its cell, so it never moves. Trees: `trees/gpu/`
-  (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL. Rain: `wet.ts` (plants soak less dark than soil, `plantSoak`); on High
+  (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL. Rain: `wet.ts` (plants soak less dark than soil, `plantSoak`; water runs down walls and trunks, `wetRuns`); on High
   puddles and wet asphalt trace their reflection through the last frame (`wet-mirror.ts`). Lights cost only where they land: `dressModel` skips lamps, a sun of 0 is not `visible` (WebGL keeps it).
 
 ## Performance rules (keep these)

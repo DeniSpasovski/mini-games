@@ -49,6 +49,7 @@ import {
   canopyCoverByVertex,
   dryAt,
   fogScene,
+  uniformOf,
   ws,
   type F,
   type V2,
@@ -302,6 +303,46 @@ const hits = Fn(([xz, rate]: [V2, F]) => {
   ],
 });
 
+const carInv = uniformOf(worldUniforms.wsCarInv, 'mat4');
+const carBox = uniformOf(worldUniforms.wsCarBox, 'vec3');
+/**
+ * How wet rain running down an upright face (a wall, a barrier, a trunk) leaves it, 0..1: streaks in the plan's own noise,
+ * so they run straight down whichever way the face looks. Nothing under an overhang, nor on the car (it moves through the
+ * noise).
+ */
+const wetRuns = Fn(([wp, faceY, far]: [V3, F, F]) => {
+  const out = float(0).toVar();
+  const c = abs(carInv.mul(vec4(wp, 1)).xyz).toVar();
+  const onCar = c.x
+    .lessThan(carBox.z.add(0.3))
+    .and(c.y.lessThan(carBox.y.add(0.3)))
+    .and(c.z.lessThan(carBox.x.add(0.3)));
+  If(onCar.not(), () => {
+    const q = wp.xz.mul(4.5).add(vec2(0.13, -0.09).mul(wp.y)).toVar();
+    const run = smoothstep(
+      0.36,
+      0.64,
+      vnoise(q)
+        .mul(0.65)
+        .add(vnoise(q.mul(3.1).add(19.7)).mul(0.35)),
+    );
+    out.assign(
+      mix(0.68, 1, mix(run, 0.5, smoothstep(25, 70, far))).mul(
+        smoothstep(-0.6, -0.15, faceY),
+      ),
+    );
+  });
+  return out;
+}).setLayout({
+  name: 'wsWetRuns',
+  type: 'float',
+  inputs: [
+    { name: 'wp', type: 'vec3' },
+    { name: 'faceY', type: 'float' },
+    { name: 'far', type: 'float' },
+  ],
+});
+
 export function wetPhysical(node: NodeMaterial): void {
   const defs = definesOf(node);
   const gloss = Number(defs.RALLY_WET ?? 0.55);
@@ -339,10 +380,21 @@ export function wetPhysical(node: NodeMaterial): void {
     const amount = wetAt();
     If(amount.greaterThan(0), () => {
       const up = smoothstep(0.1, 0.85, face.world.y).toVar();
-      const w = amount.mul(mix(0.3, 1, up)).toVar();
+      // Rain soaks what it falls on within minutes: a road or a wall is as dark in light rain as in a downpour (plants are not).
+      const soaked = min(amount.mul(1.35), 1).toVar();
+      const w = (paved ? soaked : amount).mul(mix(0.3, 1, up)).toVar();
       const porous = smoothstep(0.35, 0.9, roughness)
         .mul(float(1).sub(metalness))
         .toVar();
+      if (!leaf)
+        If(porous.greaterThan(0).and(up.lessThan(1)), () => {
+          const runs = wetRuns(
+            wp,
+            face.world.y as unknown as F,
+            camDistance() as unknown as F,
+          );
+          w.assign(max(w, mix(porous.mul(soaked).mul(runs), w, up)));
+        });
       const soaks = porous.mul(0.55).toVar();
       const held = w
         .mul(up)

@@ -129,6 +129,7 @@ import {
   setTrunkShade,
   setTrunkShadeMap,
   setDryZones,
+  sunGapAt,
   setForest,
   setCarDirt,
   setCarWipers,
@@ -431,6 +432,8 @@ export class RallyGame {
   private splashAcc = [0, 0, 0, 0];
   private sprayAcc = [0, 0, 0, 0];
   private veilAcc = 0;
+  private camWas = new Vector3();
+  private camSpeed = new Vector3();
   private rainHitAcc = 0;
   private roofs: DryZone[] = [];
   private nearRoofs: DryZone[] = [];
@@ -1524,9 +1527,12 @@ export class RallyGame {
     if (at) {
       this.tailLight?.setBrake(brake);
       this.tailPos.set(at.x, at.y, at.z).applyMatrix4(root.matrixWorld);
-      this.tailColor
-        .setRGB(1, 0.05, 0.03)
-        .multiplyScalar(this.env.lightNeed * (0.1 + 0.9 * brake));
+      this.tailColor.setRGB(1, 0.05, 0.03).multiplyScalar(
+        this.env.lightNeed *
+          (0.1 + 0.9 * brake) *
+          // (the spray all round a car on a wet road is far more than the dust behind it: a hint of red in it)
+          (1 - 0.75 * Math.min(1, this.env.weatherLook.wet * 1.4)),
+      );
       for (const p of [this.dust, this.splash, this.gravel, this.haze])
         p?.setTaillight(this.tailColor, this.tailPos);
     }
@@ -2935,6 +2941,16 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         nearestZones(this.roofs, camPos.x, camPos.z, DRY_ZONES, this.nearRoofs),
       );
     }
+    if (this.env.weatherLook.wet > 0) {
+      // Flying water smears as in a photo at 1/60 s, as the moving camera sees it. (A respawn or a cut is not motion.)
+      if (dt > 0)
+        this.camSpeed
+          .subVectors(camPos, this.camWas)
+          .divideScalar(dt)
+          .clampLength(0, 80);
+      this.camWas.copy(camPos);
+      this.splash.setShutter(1 / 60, this.camSpeed);
+    }
     if (this.rain) {
       this.rain.update(camPos, dt);
       // No rain falls in a tunnel.
@@ -3268,7 +3284,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     // Daylight: the exposure opens up under trees (a no-op for the per-map look).
     const above = p.y - this.world.heightAt(p.x, p.z);
     const among = 1 - MathUtils.smoothstep(above, ...UNDER_TREES_HEIGHT);
-    this.env.adapt(this.canopy.coverAt(p.x, p.z) * among);
+    this.env.adapt(this.canopy.coverAt(p.x, p.z) * among, sunGapAt(p.x, p.z));
     this.farForest?.update(p);
     this.skyGrid?.update(p);
     const tl = this.terrainLight;
@@ -3587,11 +3603,11 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const out = w.isLeft ? 1 : -1; // (`right` is +X, the car's left)
     const color = this.puddleColor
       .copy(w.surface.loose > 0.2 ? this.sprayTint(i) : this.splashColor)
-      .multiplyScalar(1.2);
+      .multiplyScalar(0.9);
     const r = () => (Math.random() - 0.5) * 2;
     while (this.splashAcc[i] > 1) {
       this.splashAcc[i] -= 1;
-      // Loose drops, and the white body of the sheet (alpha over 1: water is denser than the dust the picture shows).
+      // Loose drops (alpha over 1: a crisp edge), and the thin body of the sheet between them, soon torn to mist.
       const drop = Math.random() < 0.7;
       const side = out * (0.8 + Math.random() * (drop ? 9 : 7) * force);
       const carry = 0.72 + Math.random() * 0.25;
@@ -3605,10 +3621,10 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         1 + Math.random() * (drop ? 7 : 5) * force,
         v.velocity.z * carry + v.right.z * side + r() * 0.5,
         (drop ? 0.04 : 0.12) * (1 + Math.random()),
-        drop ? 0.1 : 2.5 * (1 + Math.random()),
+        drop ? 0.1 : 3.2 * (1 + Math.random()),
         0.33 * (1 + Math.random()),
         color,
-        drop ? 3 : 0.8 * (1 + 0.5 * Math.random()),
+        drop ? 2.4 : 0.26 * (1 + 0.6 * Math.random()),
       );
     }
   }
@@ -3656,8 +3672,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     return this.sprayColor
       .setHex(SPRAY_COLOR)
       .lerp(
-        this.dustColor.setHex(surface.dustColor).multiplyScalar(0.55),
-        0.85 * muddy,
+        this.dustColor.setHex(surface.dustColor).multiplyScalar(0.85),
+        0.75 * muddy,
       );
   }
 
@@ -3665,9 +3681,10 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
   private emitSpray(i: number, wet: number, quality: number, dt: number): void {
     const v = this.vehicle;
     const w = v.wheels[i];
-    const much = sprayShare(w.contactSpeed) * wet;
+    // (loose ground holds more water than a road that drains, and the tread digs it up)
+    const much = sprayShare(w.contactSpeed) * wet * (1 + 0.8 * w.surface.loose);
     if (much <= 0) return;
-    this.sprayAcc[i] += much * 90 * quality * (i >= 2 ? 1 : 0.5) * dt;
+    this.sprayAcc[i] += much * 150 * quality * (i >= 2 ? 1 : 0.5) * dt;
     if (this.sprayAcc[i] < 1) return;
     const color = this.sprayTint(i);
     const p = this.sprayPos;
@@ -3680,7 +3697,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       );
       p.y += 0.1 + Math.random() * 0.2;
       const out = (w.isLeft ? 1 : -1) * (Math.random() * 2.2 - 0.9);
-      const carry = 0.6 + Math.random() * 0.25;
+      // (drawn along in the air behind the car)
+      const carry = 0.72 + Math.random() * 0.23;
       this.dust.emit(
         p,
         v.velocity.x * carry + v.right.x * out + r() * 0.6,
@@ -3690,7 +3708,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         2.4 + Math.random() * 1.6,
         0.45 + Math.random() * 0.45,
         color,
-        0.035 + 0.03 * much,
+        0.055 + 0.045 * much,
       );
       if (i < 2) continue;
       this.splash.emit(
@@ -3712,9 +3730,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const v = this.vehicle;
     const at = v.wheels[2].contact ? 2 : 3;
     if (!v.wheels[at].contact) return;
-    const much = sprayShare(Math.abs(v.speed)) * wet;
+    const much =
+      sprayShare(Math.abs(v.speed)) *
+      wet *
+      (1 + 0.8 * v.wheels[at].surface.loose);
     if (much <= 0) return;
-    this.veilAcc += much * 65 * quality * dt;
+    this.veilAcc += much * 130 * quality * dt;
     if (this.veilAcc < 1) return;
     const color = this.sprayTint(at);
     const p = this.sprayPos;
@@ -3728,7 +3749,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         this.world.heightAt(p.x, p.z) +
         0.3 +
         Math.random() * (0.4 + 0.5 * much);
-      const carry = 0.45 + Math.random() * 0.25;
+      const carry = 0.65 + Math.random() * 0.27;
       this.dust.emit(
         p,
         v.velocity.x * carry + r() * 0.9,
@@ -3738,7 +3759,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         2.2 + Math.random() * 1.6,
         0.9 + Math.random() * 0.7,
         color,
-        0.075 + 0.07 * much,
+        0.09 + 0.08 * much,
       );
     }
   }

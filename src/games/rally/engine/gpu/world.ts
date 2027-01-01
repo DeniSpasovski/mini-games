@@ -324,25 +324,32 @@ export const cloudShadowNear = Fn(([wp]: [V3]) =>
 /** The most `cloudShadow` can be. */
 export const sunMost = (): F => max(ws.sunGaps.x, 1) as unknown as F;
 
-/** The sky dome's side of the gaps (`SKY_GAP` in engine/world-shading.ts). `pixel` = the angle of a pixel (the sky is far). */
-export const skyGap = (dir: V3, pixel: F): F => {
+/**
+ * The cloud deck along a view ray (`SKY_GAP` in engine/world-shading.ts): x how open it is (the gaps stand above the
+ * patches of sun they make on the land), y how thick. `pixel` = the angle of a pixel (the sky is far); `ragged` = the
+ * billows that break the edges up, from metres on the deck and metres a pixel there.
+ */
+export const skyDeck = (dir: V3, pixel: F, ragged: (p: V2, px: F) => F): V2 => {
   const dy = max(dir.y, 0.02).toVar();
   const reach = dir.xz.div(dy).mul(ws.cloud.w).toVar();
-  const p = cameraPosition.xz
-    .add(reach)
-    .sub(ws.wind.xy.mul(ws.time))
-    .mul(ws.cloud.z)
-    .toVar();
-  const level = log2(
-    max(pixel.mul(ws.cloud.w).mul(ws.cloud.z).mul(256).div(dy.mul(dy)), 1),
-  ).toVar();
+  const at = cameraPosition.xz.add(reach).sub(ws.wind.xy.mul(ws.time)).toVar();
+  const px = pixel.mul(ws.cloud.w).div(dy.mul(dy)).toVar();
+  // (a deck without gaps: the same banks as one with)
+  const scale = min(ws.cloud.z, 1 / 2200).toVar();
+  const p = at.mul(scale).toVar();
+  const level = log2(max(px.mul(scale).mul(256), 1)).toVar();
   const n = lod(maps.macro, p, level)
     .r.mul(0.7)
-    .add(lod(maps.macro, p.mul(3.7).add(0.37), level.add(1.89)).r.mul(0.3));
+    .add(lod(maps.macro, p.mul(3.7).add(0.37), level.add(1.89)).r.mul(0.3))
+    .add(ragged(at as unknown as V2, px as unknown as F))
+    .toVar();
   const sun = ws.sunDir.xz.div(max(ws.sunDir.y, 0.2)).mul(ws.cloud.w);
-  return deckGap(n, length(reach.sub(sun))).mul(
-    smoothstep(0.05, 0.2, dir.y),
-  ) as unknown as F;
+  return vec2(
+    deckGap(n as unknown as F, length(reach.sub(sun)) as unknown as F).mul(
+      smoothstep(0.05, 0.2, dir.y),
+    ),
+    smoothstep(0.3, 0.72, n),
+  ) as unknown as V2;
 };
 
 /** Where the finer canopy window counts: its uv and weight (0 = not here). */

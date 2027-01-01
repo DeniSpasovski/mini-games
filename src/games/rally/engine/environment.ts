@@ -322,6 +322,11 @@ const V2 = {
    * cover round the camera (not the frame, so no feedback), eased over `adaptTime` s; open ground keeps its exposure.
    */
   adaptStops: 1,
+  /**
+   * Under a gap in a cloud deck the exposure closes again (`adapt`): the share of the brighter light it makes up for
+   * (in stops; 1 = the sunlit ground no brighter than the ground under the clouds).
+   */
+  gapAdapt: 1,
   adaptTime: 1.5,
   /** The env map's sunlit ground a car reflects at full lift (`adapt`): shade, roughly the sky's share of its light. */
   shadeGround: 0.3,
@@ -571,8 +576,14 @@ function patchSky(sky: Sky): Sky {
     )
     .replace(
       out,
-      'float skyOpen = skyGaps > 0.0 ? skyGaps * skyGap( direction ) : 0.0;\n\t\t\ttexColor = mix( texColor, skyOvercast.rgb * ( 0.5 + 0.5 * max( direction.y, 0.0 ) ) * deckClouds( direction ) * ( 1.0 + 1.6 * skyOpen * ( 1.0 - skyOpen ) ), skyOvercast.a * ( 1.0 - skyOpen ) );\n\t\t\tgl_FragColor = vec4( texColor * skyGain, 1.0 );\n' +
-        SKY_FOG_LAYER,
+      `if ( skyOvercast.a > 0.0 ) {
+				vec2 deck = skyDeck( direction );
+				float skyOpen = skyGaps * deck.x;
+				float bank = mix( 1.0, mix( 1.24, 0.74, deck.y ), smoothstep( 0.03, 0.25, direction.y ) );
+				texColor = mix( texColor, skyOvercast.rgb * ( 0.5 + 0.5 * max( direction.y, 0.0 ) ) * deckClouds( direction ) * bank * ( 1.0 + 0.6 * skyOpen * ( 1.0 - skyOpen ) ), skyOvercast.a * ( 1.0 - skyOpen ) );
+			}
+			gl_FragColor = vec4( texColor * skyGain, 1.0 );
+` + SKY_FOG_LAYER,
     );
   gpuMaterial(mat, 'sky');
   return sky;
@@ -1134,6 +1145,7 @@ export class Environment {
     });
     // A new light: the lift under trees jumps to its value on the next `adapt` (none = 1 until then).
     this.v2Lift = 1;
+    this.gapStop = 1;
     this.liftAt = -1;
     this.refreshExposure();
     this.rebuildEnvMap();
@@ -1187,7 +1199,7 @@ export class Environment {
       (this.night
         ? NIGHT.exposure
         : this.daylight
-          ? this.v2Exposure * this.v2Lift
+          ? this.v2Exposure * this.v2Lift * this.gapStop
           : this.def.exposure) * displayExposure();
     setPlantExposure(this.renderer.toneMappingExposure);
     // Daylight: under trees the ground a car reflects is in shade, not the env map's sunlit disc (lifted by the
@@ -1203,19 +1215,30 @@ export class Environment {
   /** Daylight: the exposure lift under trees (`adapt`) and when it was last eased (-1 = snap on the next call). */
   private v2Lift = 1;
   private liftAt = -1;
+  /** The same for a gap in the clouds: now, and in the middle of one (`applyDaylight`). */
+  private gapStop = 1;
+  private gapClosed = 1;
 
   /**
    * Daylight by day, every frame: ease the exposure toward the lift for the crown cover round the camera (0..1,
-   * `CanopyShadows.coverAt`). Snaps after a relight or a pause; a no-op for the per-map look.
+   * `CanopyShadows.coverAt`) and down where the sun comes through the clouds on it (`gap` 0..1, `sunGapAt`). Snaps after
+   * a relight or a pause; a no-op for the per-map look.
    */
-  adapt(cover: number, now = worldNow()): void {
+  adapt(cover: number, gap = 0, now = worldNow()): void {
     const goal = this.daylight ? canopyLift(cover, V2.adaptStops) : 1;
     const dt = (now - this.liftAt) / 1000;
     const k = this.liftAt < 0 || dt > 2 ? 1 : 1 - Math.exp(-dt / V2.adaptTime);
     this.liftAt = now;
     const lift = this.v2Lift + (goal - this.v2Lift) * k;
-    if (Math.abs(lift - this.v2Lift) < 1e-4) return;
+    const shut = this.daylight ? MathUtils.lerp(1, this.gapClosed, gap) : 1;
+    const stop = this.gapStop + (shut - this.gapStop) * k;
+    if (
+      Math.abs(lift - this.v2Lift) < 1e-4 &&
+      Math.abs(stop - this.gapStop) < 1e-4
+    )
+      return;
     this.v2Lift = lift;
+    this.gapStop = stop;
     this.refreshExposure();
   }
 
@@ -1286,6 +1309,8 @@ export class Environment {
     );
     this.v2Ground.copy(g);
     this.v2SunShare = (this.sun.intensity * sinE) / onGround;
+    const inGap = w.gaps ? sunL * w.gaps.sun * sinE + luminance(sky) : onGround;
+    this.gapClosed = (onGround / inGap) ** V2.gapAdapt;
     // The hemisphere light carries the sky only until the probe is ready (`rebuildEnvMap`); its colour stays the sky's,
     // for the dust (rally-game.ts `lightParticles`).
     this.hemi.color.setRGB(sky[0], sky[1], sky[2]).multiply(V2_WHITE);

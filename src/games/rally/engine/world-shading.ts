@@ -484,9 +484,10 @@ const GAP_GLSL = /* glsl */ `float wsGap( float n, float far ) {
 }`;
 
 /**
- * The sky dome's side of the gaps (WebGPU: `skyGap` in engine/gpu/world.ts): the clouds over the camera at the height
- * whose shadows fall on the land, so a gap stands above the patch of sun it makes. None low over the horizon, where a
- * deck hides its own gaps.
+ * The cloud deck along a view ray (WebGPU: `skyDeck` in engine/gpu/world.ts): x how open it is, y how thick. The clouds
+ * over the camera at the height whose shadows fall on the land, so a gap stands above the patch of sun it makes, their
+ * edges broken up by finer billows (`deckNoise`, engine/environment.ts). No gap low over the horizon, where a deck hides
+ * its own.
  */
 export const SKY_GAP = /* glsl */ `
 uniform sampler2D wsMacro;
@@ -496,12 +497,59 @@ uniform vec4 wsWind;
 uniform vec3 wsSunDir;
 uniform float wsTime;
 ${GAP_GLSL}
-float skyGap( vec3 dir ) {
+vec2 skyDeck( vec3 dir ) {
 	vec2 reach = dir.xz / max( dir.y, 0.02 ) * wsCloud.w;
-	vec2 p = ( cameraPosition.xz + reach - wsWind.xy * wsTime ) * wsCloud.z;
+	vec2 at = cameraPosition.xz + reach - wsWind.xy * wsTime;
+	vec2 p = at * min( wsCloud.z, 1.0 / 2200.0 );
 	float n = texture2D( wsMacro, p ).r * 0.7 + texture2D( wsMacro, p * 3.7 + 0.37 ).r * 0.3;
-	return wsGap( n, length( reach - wsSunDir.xz / max( wsSunDir.y, 0.2 ) * wsCloud.w ) ) * smoothstep( 0.05, 0.2, dir.y );
+	float near = smoothstep( 0.08, 0.3, dir.y );
+	n += near * ( 0.16 * ( deckNoise( at / 300.0 ) - 0.5 ) + 0.1 * ( deckNoise( at / 140.0 + 3.1 ) - 0.5 ) + 0.06 * ( deckNoise( at / 70.0 + 1.7 ) - 0.5 ) );
+	return vec2(
+		wsGap( n, length( reach - wsSunDir.xz / max( wsSunDir.y, 0.2 ) * wsCloud.w ) ) * smoothstep( 0.05, 0.2, dir.y ),
+		smoothstep( 0.3, 0.72, n )
+	);
 }`;
+
+/** The cloud noise's own pixels (`sunGapAt`), read once from its canvas. */
+let macroPixels: { of: Texture; data: Uint8ClampedArray; size: number } | null =
+  null;
+
+/** How much of a gap in the clouds the sun shines through at a place (0..1): the land's `wsCloudShadow` on the CPU. */
+export function sunGapAt(x: number, z: number): number {
+  const u = worldUniforms;
+  const gaps = u.wsSunGaps.value;
+  const map = u.wsMacro.value;
+  // (far gaps never reach the car)
+  if (gaps.x <= 0 || gaps.z > 0 || !map) return 0;
+  if (macroPixels?.of !== map) {
+    const canvas = map.image as HTMLCanvasElement | undefined;
+    const data = canvas
+      ?.getContext?.('2d')
+      ?.getImageData(0, 0, canvas.width, canvas.height).data;
+    if (!canvas || !data) return 0;
+    macroPixels = { of: map, data, size: canvas.width };
+  }
+  const { data, size } = macroPixels;
+  const at = (s: number, t: number) => {
+    // (a canvas starts at the top, a texture at the bottom)
+    const px = s * size - 0.5;
+    const py = (1 - t) * size - 0.5;
+    const i = Math.floor(px);
+    const j = Math.floor(py);
+    const wrap = (n: number) => ((n % size) + size) % size;
+    const red = (a: number, b: number) =>
+      data[(wrap(b) * size + wrap(a)) * 4] / 255;
+    const row = (b: number) => MathUtils.lerp(red(i, b), red(i + 1, b), px - i);
+    return MathUtils.lerp(row(j), row(j + 1), py - j);
+  };
+  const sun = u.wsSunDir.value;
+  const cloud = u.wsCloud.value;
+  const up = cloud.w / Math.max(sun.y, 0.2);
+  const px = (x + sun.x * up - u.wsWind.value.x * u.wsTime.value) * cloud.z;
+  const pz = (z + sun.z * up - u.wsWind.value.y * u.wsTime.value) * cloud.z;
+  const n = 0.7 * at(px, pz) + 0.3 * at(px * 3.7 + 0.37, pz * 3.7 + 0.37);
+  return 1 - MathUtils.smoothstep(n, gaps.y - 0.06, gaps.y + 0.04);
+}
 
 /** The uniforms of `SKY_GAP`, shared with the land. */
 export const skyGapUniforms = () => ({
@@ -1766,6 +1814,14 @@ uniform int wsDryN;
 uniform sampler2D wsGroundAO;
 uniform vec4 wsGroundAOMap;
 ${PUDDLE_GLSL}
+/** How wet rain running down an upright face leaves it, 0..1: streaks in the plan's noise, so they run straight down any face. */
+float wsWetRuns( vec3 wp, float faceY, float far ) {
+	vec3 c = abs( ( wsCarInv * vec4( wp, 1.0 ) ).xyz );
+	if ( c.x < wsCarBox.z + 0.3 && c.y < wsCarBox.y + 0.3 && c.z < wsCarBox.x + 0.3 ) return 0.0;
+	vec2 q = wp.xz * 4.5 + wp.y * vec2( 0.13, -0.09 );
+	float run = smoothstep( 0.36, 0.64, 0.65 * wsVNoise( q ) + 0.35 * wsVNoise( q * 3.1 + 19.7 ) );
+	return mix( 0.68, 1.0, mix( run, 0.5, smoothstep( 25.0, 70.0, far ) ) ) * smoothstep( -0.6, -0.15, faceY );
+}
 /** 1 under a roof (a tunnel, a bridge deck: \`setDryZones\`), 0 out in the rain, soft over the last metre. */
 float wsDryAt( vec3 wp ) {
 	float dry = 0.0;
@@ -2214,8 +2270,18 @@ const WET_PHYSICAL = /* glsl */ `
 			wsFaceN = faceforward( wsFaceN, - vViewPosition, wsFaceN );
 		#endif
 		float wsUp = smoothstep( 0.1, 0.85, dot( wsFaceN, wsUpV ) );
-		float wsW = wsWetAmt * mix( 0.3, 1.0, wsUp );
+		// Rain soaks what it falls on within minutes: a road or a wall is as dark in light rain as in a downpour (plants are not).
+		float wsSoaked = min( wsWetAmt * 1.35, 1.0 );
+		#ifdef RALLY_WET
+			float wsW = wsSoaked * mix( 0.3, 1.0, wsUp );
+		#else
+			float wsW = wsWetAmt * mix( 0.3, 1.0, wsUp );
+		#endif
 		float wsPorous = smoothstep( 0.35, 0.9, roughnessFactor ) * ( 1.0 - metalnessFactor );
+		#ifndef RALLY_FOLIAGE
+			// Rain runs down a wall, a barrier or a trunk (\`wetRuns\` in engine/gpu/wet.ts).
+			if ( wsPorous > 0.0 && wsUp < 1.0 ) wsW = max( wsW, mix( wsPorous * wsSoaked * wsWetRuns( wsPw, ( vec4( wsFaceN, 0.0 ) * viewMatrix ).y, length( vViewPosition ) ), wsW, wsUp ) );
+		#endif
 		#if defined( RALLY_FOLIAGE ) && ! defined( WS_PLANTS )
 			#define WS_PLANTS 1.0
 		#endif
@@ -2231,9 +2297,9 @@ const WET_PHYSICAL = /* glsl */ `
 		wsSheet = ( 1.0 - wsGloss ) * 0.8 * wsW * wsUp * ( 1.0 - 0.8 * wsPlants );
 		normal = normalize( mix( normal, wsFaceN, wsSheet ) );
 		#ifdef RALLY_CAR_WET
-			// Water beading on the paint (\`wetCar\`): domed drops 3-9 mm on a ~2.3 cm grid in the car's own space (they ride
+			// Water beading on the paint (\`wetCar\`): domed drops 2-6 mm on a ~1.4 cm grid in the car's own space (they ride
 			// with it), fewer on the flanks; each a tiny lens with a sharp highlight. (The runs down the sides: WebGPU only.)
-			vec2 wsBp = ( wsUp > 0.5 ? wsObjPos.xz : vec2( wsObjPos.z + wsObjPos.x, wsObjPos.y ) ) * 44.0;
+			vec2 wsBp = ( wsUp > 0.5 ? wsObjPos.xz : vec2( wsObjPos.z + wsObjPos.x, wsObjPos.y ) ) * 70.0;
 			vec2 wsBi = floor( wsBp );
 			vec2 wsBf = wsBp - wsBi;
 			vec3 wsBead = vec3( 0.0 );
@@ -2257,7 +2323,7 @@ const WET_PHYSICAL = /* glsl */ `
 			if ( wsBead.z > 0.0 ) {
 				float wsDome = smoothstep( 0.0, 0.25, wsBead.z );
 				vec3 wsTilt = wsUp > 0.5 ? wsObjX * wsBead.x + wsObjZ * wsBead.y : wsObjZ * wsBead.x;
-				normal = normalize( mix( normal, normalize( wsFaceN + 0.5 * wsTilt ), wsDome ) );
+				normal = normalize( mix( normal, normalize( wsFaceN + 0.32 * wsTilt ), wsDome ) );
 				roughnessFactor = mix( roughnessFactor, 0.03, wsDome );
 				// The sky caught in the top of each drop: a small bright point (drops read as water, not dirt).
 				float wsGlint = smoothstep( 0.55, 0.85, wsBead.z ) * smoothstep( -0.2, 0.4, wsBead.y ) * ( 1.0 - smoothstep( 2.0, 6.0, length( vViewPosition ) ) );

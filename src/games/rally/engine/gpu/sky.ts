@@ -47,7 +47,7 @@ import {
   renderGroup,
 } from 'three/tsl';
 import { SKY_LUT_H, SKY_LUT_W } from '../atmosphere';
-import { skyGap, type F, type V2, type V3, type V4 } from './world';
+import { skyDeck, type F, type V2, type V3, type V4 } from './world';
 
 /**
  * The sky dome for `WebGPURenderer`: three's `SkyNode` (examples/jsm/objects/SkyMesh.js, MIT) with what `patchSky`
@@ -676,21 +676,37 @@ export function skyMaterial(src: ShaderMaterial): NodeMaterial {
     });
     const overcast = vec4u('skyOvercast');
     const gaps = num('skyGaps');
-    const open = float(0).toVar();
-    If(gaps.greaterThan(0), () => {
-      open.assign(skyGap(dir as unknown as V3, pixelAngle).mul(gaps));
+    If(overcast.a.greaterThan(0), () => {
+      const deck = skyDeck(dir as unknown as V3, pixelAngle, (m, px) => {
+        // Billows of 300, 140 and 70 m, each fading out once it is smaller than a pixel (the tile's mips).
+        const p = m.div(300).toVar();
+        const level = log2(px.mul(SIZE / CELLS / 300).add(1e-8)).toVar();
+        const sum = at(p as unknown as V2, level as unknown as F)
+          .mul(0.1)
+          .toVar();
+        p.assign(next(p as unknown as V2, float(3.1) as unknown as F));
+        sum.addAssign(at(p as unknown as V2, level.add(OCTAVE) as F).mul(0.06));
+        p.assign(next(p as unknown as V2, float(1.7) as unknown as F));
+        sum.addAssign(
+          at(p as unknown as V2, level.add(2 * OCTAVE) as F).mul(0.035),
+        );
+        return sum as unknown as F;
+      }).toVar();
+      const open = deck.x.mul(gaps).toVar();
+      // Thin cloud lets the light through, a thick bank is grey underneath; all one grey low over the land.
+      const bank = mix(1.24, 0.74, deck.y);
+      out.assign(
+        mix(
+          out,
+          overcast.rgb
+            .mul(max(dir.y, 0).mul(0.5).add(0.5))
+            .mul(deckClouds(dir as unknown as V3, time))
+            .mul(mix(1, bank, smoothstep(0.03, 0.25, dir.y)))
+            .mul(open.mul(float(1).sub(open)).mul(0.6).add(1)),
+          overcast.a.mul(float(1).sub(open)),
+        ),
+      );
     });
-    out.assign(
-      mix(
-        out,
-        overcast.rgb
-          .mul(max(dir.y, 0).mul(0.5).add(0.5))
-          .mul(deckClouds(dir as unknown as V3, time))
-          // (the thin edge of a gap glows)
-          .mul(open.mul(float(1).sub(open)).mul(1.6).add(1)),
-        overcast.a.mul(float(1).sub(open)),
-      ),
-    );
     out.mulAssign(num('skyGain'));
     // The fog layer over the dome (`SKY_FOG_LAYER`).
     const fog = vec4u('skyFog');
