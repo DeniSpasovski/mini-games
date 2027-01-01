@@ -58,6 +58,10 @@ export interface EngineDspConfig {
   turbine: number;
   /** Exhaust openness (combustion rasp) and induction level, 0..1; airbox resonance (Hz). */
   rasp: number;
+  /** How much one firing differs from the next, x the usual (1). */
+  loose: number;
+  /** The jet noise's power, x the usual (1). */
+  gasRush: number;
   intake: number;
   airbox: number;
   /** Bare valve gear and cooling fan of an air-cooled engine, 0 = none (`CarSoundDef.clatter`). */
@@ -94,6 +98,13 @@ export class EngineDsp {
   declare cut: number;
   declare vary: number;
   declare pitch: number;
+  // The revs glide from one update to the next over the time between two: left (samples), step per sample, samples since.
+  declare glide: number;
+  declare dRpm: number;
+  declare dPitch: number;
+  declare since: number;
+  declare rpmTo: number;
+  declare pitchTo: number;
   declare rpm: number;
   declare load: number;
   declare kRpm: number;
@@ -154,6 +165,12 @@ export class EngineDsp {
     this.cut = 0;
     this.vary = 1;
     this.pitch = 1;
+    this.glide = 0;
+    this.dRpm = 0;
+    this.dPitch = 0;
+    this.since = 0;
+    this.rpmTo = 0;
+    this.pitchTo = 1;
     this.rpm = 0;
     this.load = 0;
     this.kRpm = 1 - Math.exp(-1 / (0.015 * sr));
@@ -248,11 +265,22 @@ export class EngineDsp {
   }
 
   set(p: EngineDspInput): void {
-    this.tRpm = p.rpm;
+    // One update a frame: a jump at each would turn a pull into a row of separate notes at a low frame rate.
+    const n = Math.min(this.since, 0.1 * this.sr);
+    this.since = 0;
+    this.glide = n;
+    this.rpmTo = p.rpm;
+    this.pitchTo = p.pitch;
+    if (n > 0) {
+      this.dRpm = (p.rpm - this.tRpm) / n;
+      this.dPitch = (p.pitch - this.pitch) / n;
+    } else {
+      this.tRpm = p.rpm;
+      this.pitch = p.pitch;
+    }
     this.tLoad = p.load;
     this.cut = p.cut;
     this.vary = p.vary;
-    this.pitch = p.pitch;
   }
 
   /** Uniform 0..1 (xorshift32). */
@@ -325,7 +353,7 @@ export class EngineDsp {
       const bank = cfg.banks[cyl];
       const delay =
         (cfg.headerDelay[cyl] + 0.002) * this.sr +
-        this.gauss() * v * 0.4 * degS;
+        this.gauss() * v * 0.4 * cfg.loose * degS;
       if (this.rand() < this.cut * (1 - over)) {
         // No spark: the piston only pumps the charge out, a soft dull pulse (an overrun pumps already).
         this.spawn(
@@ -344,11 +372,14 @@ export class EngineDsp {
       let amp =
         cfg.cylGain[cyl] *
         (0.22 + 0.78 * load) *
-        Math.max(0.4, 1 + this.gauss() * (0.03 + 0.06 * v));
+        Math.max(
+          0.4,
+          1 + this.gauss() * (0.03 + 0.06 * v) * Math.sqrt(cfg.loose),
+        );
       const shape =
         (1.3 - 0.4 * load) *
         (1 + (cfg.stretch - 1) * load) *
-        Math.max(0.75, 1 + this.gauss() * 0.06 * v);
+        Math.max(0.6, 1 + this.gauss() * 0.06 * v * cfg.loose);
       const noise =
         (0.01 + 0.09 * cfg.rasp * load) *
         (1 + 0.4 * Math.abs(this.gauss()) * v);
@@ -388,7 +419,17 @@ export class EngineDsp {
     const km = 0.55 * cfg.muffler;
     const outGain = 0.78 * (1 - 0.4 * cfg.muffler);
     const jet = cfg.jet * this.load * Math.min(1, this.rpm / cfg.jetRpm);
+    this.since += n;
     for (let i = 0; i < n; i++) {
+      if (this.glide > 0) {
+        this.glide--;
+        this.tRpm += this.dRpm;
+        this.pitch += this.dPitch;
+        if (this.glide <= 0) {
+          this.tRpm = this.rpmTo;
+          this.pitch = this.pitchTo;
+        }
+      }
       this.rpm += (this.tRpm - this.rpm) * this.kRpm;
       this.load += (this.tLoad - this.load) * this.kLoad;
       const dphi = (this.rpm * 6 * this.pitch) / sr;
@@ -604,7 +645,7 @@ function jetGain(cfg: EngineDspConfig, rpm: number): number {
   // The jet's power per unit gain, measured loud (at gain 1 it is a hair over the engine's own, lost in the noise).
   const engine = power(0);
   const unit = Math.max(1e-12, (power(100) - engine) / 1e4);
-  const share = 0.04 * cfg.rasp * (1 - 0.6 * cfg.muffler);
+  const share = 0.04 * cfg.gasRush * cfg.rasp * (1 - 0.6 * cfg.muffler);
   return Math.sqrt((share / (1 - share)) * (engine / unit));
 }
 
@@ -661,6 +702,9 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
   // long echo lifts the once-a-cycle beat instead, a V8's chug. A small twin is thin and raspy. An open V8's firings
   // overlap: long pulses or echoes bury its firing note under the deep ones.
   const few = n <= 4;
+  // A mild beat leaves the boxer's firing note bare: with every pulse alike it is a machine's tone. The recorded ones vary
+  // from firing to firing, have softer fronts and more rush of gas between the pulses.
+  const boxer = s.layout === 'flat4';
   const [stretch, echo]: [number, [number, number]] =
     n === 2
       ? [0.4, [0.1, 1.2]]
@@ -690,7 +734,7 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
     pulseDeg: 32 + 78 * (s.displacement / n),
     stretch,
     echo,
-    attack: Math.sqrt(s.displacement / n / 0.5),
+    attack: Math.sqrt(s.displacement / n / 0.5) * (boxer ? 1.6 : 1),
     jitter: Math.min(1, 0.35 + rough * 4),
     seed: (Math.round(s.displacement * 977) + n * 131 + 7) ^ (id >>> 3),
     headerTrip: (2 * p.header) / C_HEADER,
@@ -701,6 +745,8 @@ function pipeConfig(car: CarDef, sampleRate: number): EngineDspConfig {
     turbine: s.turbo ? 1 : 0,
     // A four's longer pulses carry a longer burst of noise: less of it, or it hisses.
     rasp: s.exhaust * (few ? 0.6 : 1),
+    loose: boxer ? 5 : 1,
+    gasRush: boxer ? 1.5 : 1,
     intake: s.intake * (s.turbo ? 0.45 : 1),
     airbox,
     clatter: s.clatter ?? 0,
