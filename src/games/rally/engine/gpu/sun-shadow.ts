@@ -16,6 +16,7 @@ import {
   int,
   ivec2,
   interleavedGradientNoise,
+  min,
   reference,
   renderGroup,
   screenCoordinate,
@@ -25,8 +26,10 @@ import {
   uniform,
   uniformTexture,
   vec2,
+  vec3,
   vec4,
 } from 'three/tsl';
+import { carMapUsed, carSun, carSunSharp } from './car-shadow';
 import type { F, V2, V3, V4 } from './world';
 
 /**
@@ -84,8 +87,17 @@ export const nearSun = Fn(([wp]: [V3]) => {
         const depth = map.load(
           clamp(p as never, ivec2(0) as never, ivec2(last) as never) as never,
         ).r;
+        const z = c.z.add(info.z).toVar();
         out.assign(
-          vec2(c.z.add(info.z).lessThanEqual(depth).select(1, 0), float(1)),
+          vec2(
+            z
+              .lessThanEqual(depth)
+              .select(
+                carMapUsed() ? carSunSharp(vec3(c.x, float(1).sub(c.y), z)) : 1,
+                0,
+              ),
+            float(1),
+          ),
         );
       },
     );
@@ -120,7 +132,7 @@ function sizesOf(shadow: LightShadow): { size: V2; radius: F } {
   return s;
 }
 
-/** three's `PCFShadowFilter` (five samples in a disc, turned by a pixel's own noise), turned on with every frame. */
+/** three's `PCFShadowFilter` (five samples in a disc, turned by a pixel's own noise), turned on with every frame, and the car's own map. */
 export const turningShadow = Fn(
   ({
     depthTexture,
@@ -148,6 +160,7 @@ export const turningShadow = Fn(
         ).compare(shadowCoord.z as never) as unknown as F,
       );
     }
-    return lit.div(TAPS);
+    const sun = lit.div(TAPS);
+    return carMapUsed() ? min(sun, carSun(shadowCoord, first)) : sun;
   },
 );
