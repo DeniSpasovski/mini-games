@@ -303,7 +303,7 @@ export function powerWires(
       const w = 0.018;
       // Horizontal and vertical ribbons, so the wire is visible from any side.
       f.quad(
-        'metal',
+        'wire',
         [p0[0], p0[1], p0[2] - w],
         [p1[0], p1[1], p1[2] - w],
         [p1[0], p1[1], p1[2] + w],
@@ -311,7 +311,7 @@ export function powerWires(
         '#2f3235',
       );
       f.quad(
-        'metal',
+        'wire',
         [p0[0], p0[1] + w, p0[2]],
         [p1[0], p1[1] + w, p1[2]],
         [p1[0], p1[1] - w, p1[2]],

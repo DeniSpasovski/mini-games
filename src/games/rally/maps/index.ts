@@ -1,4 +1,8 @@
 import { loadSimready, type SimreadyGroup } from '../assets/builders/simready';
+import {
+  loadVehicles,
+  type VehicleGroup,
+} from '../assets/builders/vehicle-data';
 import { loadTreePacks, type PackKind } from '../assets/builders/tree-packs';
 import { STAGES_LIST, released } from '../release';
 import { ajvatovciInfo } from './ajvatovci/info';
@@ -48,6 +52,8 @@ interface MapEntry {
   load: () => Promise<MapDef>;
   /** Baked prop models the map's world builds (`loadSimready`). */
   models: SimreadyGroup[];
+  /** Vehicles of its own on its stages (`loadVehicles`). */
+  vehicles: VehicleGroup[];
   /** Lazy pack tree kinds its hero trees use (`loadTreePacks`). */
   packs?: PackKind[];
 }
@@ -63,39 +69,46 @@ const ENTRIES: MapEntry[] = [
     info: infoOf(testMap),
     load: async () => testMap,
     models: ['park'],
+    vehicles: ['ambulance', 'fire', 'lorries'],
   },
   {
     info: ajvatovciInfo,
     load: async () => (await import('./ajvatovci/map')).ajvatovciMap,
     // (forest: the dead branches thrown on the ditch banks)
     models: ['park', 'yard', 'village', 'forest'],
+    vehicles: ['ambulance', 'fire', 'lorries'],
   },
   {
     info: vodnoInfo,
     load: async () => (await import('./vodno/map')).vodnoMap,
     models: ['park', 'forest'],
+    vehicles: ['ambulance', 'fire', 'lorries'],
   },
   {
     info: petralicaInfo,
     load: async () => (await import('./petralica/map')).petralicaMap,
     // (forest: the woodland floor's limbs, stumps and logs)
     models: ['park', 'village', 'forest'],
+    vehicles: ['ambulance', 'fire', 'lorries', 'tractor'],
   },
   {
     info: galichicaInfo,
     load: async () => (await import('./galichica/map')).galichicaMap,
     models: ['park', 'forest'],
+    vehicles: ['ambulance', 'fire', 'lorries'],
   },
   {
     info: jackieInfo,
     load: async () => (await import('./jackie/map')).jackieMap,
     models: ['park', 'yard', 'forest'],
+    vehicles: ['us', 'fire', 'lorries'],
   },
   {
     info: rattlerInfo,
     load: async () => (await import('./rattler/map')).rattlerMap,
     // (park: the start control's table and the arch blower's generator)
     models: ['park', 'forest'],
+    vehicles: ['us'],
   },
   {
     info: glasbachInfo,
@@ -103,6 +116,7 @@ const ENTRIES: MapEntry[] = [
     // (park: the race-day tables and the marshals' extinguisher stands; village: the bins; forest: the stumps and logs
     // in the felled patches)
     models: ['park', 'village', 'forest'],
+    vehicles: ['ambulance', 'fire', 'lorries'],
   },
 ];
 
@@ -151,6 +165,10 @@ export function stagesOf(mapId: string): StageInfo[] {
   return STAGES.filter((s) => s.map === mapId);
 }
 
+/** The vehicle models `loadMap` fetches with a map. */
+export const vehiclesOf = (mapId: string): VehicleGroup[] =>
+  ENTRIES.find((e) => e.info.id === mapId)!.vehicles;
+
 const loading = new Map<string, Promise<MapDef>>();
 
 /**
@@ -165,6 +183,7 @@ export function loadMap(id: string): Promise<MapDef> {
     p = Promise.all([
       entry.load(),
       loadSimready(...entry.models),
+      loadVehicles(...entry.vehicles),
       loadTreePacks(...(entry.packs ?? [])),
     ]).then(([map]) => map);
     loading.set(info.id, p);

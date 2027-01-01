@@ -168,9 +168,9 @@ the game's `thumbnail.jpg` as link preview; tool pages are `noindex`.
 ## Offline play
 
 `public/sw.js` (copied to the portal root, registered by `src/shared/offline.ts` from every page, production build only):
-pages are network-first, everything else stale-while-revalidate, same-origin GET only. Nothing is precached: a game works
+pages are network-first, files with a hash in their name come from the cache once they are in it, everything else is stale-while-revalidate, same-origin GET only. Nothing is precached: a game works
 offline after one online visit (its car GLBs, meshopt-compressed by the build, are cached when first requested). Relative URLs, so it works under a
-sub-folder such as `/mini-games/`. The cache keeps the newest `MAX_ENTRIES` files (oldest dropped, so stale hashed builds go first). Changing the caching rules: bump `CACHE` in `sw.js`.
+sub-folder such as `/mini-games/`. The cache keeps the newest `MAX_ENTRIES` files, about two whole builds (the oldest dropped, but none this visit used); one rally stage needs 550 to 650. Changing the caching rules: bump `CACHE` in `sw.js`.
 The dev server unregisters any worker on its origin (a `npm run preview` on the same port leaves one that serves stale dev
 bundles) and reloads once.
 

@@ -3,6 +3,10 @@ import { type BufferGeometry, Texture } from 'three';
 import { ASSET_CATALOG } from '../../src/games/rally/assets/catalog';
 import { loadSimready } from '../../src/games/rally/assets/builders/simready';
 import {
+  loadVehicles,
+  VEHICLE_GROUPS,
+} from '../../src/games/rally/assets/builders/vehicle-data';
+import {
   LAZY_PACK_KINDS,
   loadTreePacks,
 } from '../../src/games/rally/assets/builders/tree-packs';
@@ -34,6 +38,7 @@ describe('variant sets', () => {
     await Promise.all([
       loadSimready('park', 'yard', 'village', 'forest'),
       loadTreePacks(...LAZY_PACK_KINDS),
+      loadVehicles(...VEHICLE_GROUPS),
     ]);
   });
 

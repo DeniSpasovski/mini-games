@@ -2,7 +2,8 @@
  * Pictures of a rally view while working and as evidence for a change: loads named spots (a stage, car, season, hour,
  * road position and camera, see `scripts/rally/verify-spots.json` and the pictures of `scripts/rally/screenshots.json`), takes the same view on the
  * running dev server and, with `--vs`, on a second one (main), then prints what a reviewer needs and writes it to `--out`:
- * the console errors, the cost of one frame (draw calls, triangles) and a before | after sheet per spot.
+ * the console errors, the cost of one frame (draw calls, triangles), the megabytes of geometry and textures on the graphics
+ * card (gpu-memory.mjs) and a before | after sheet per spot.
  *
  *   npm run dev:noreload                                          (the change, http://localhost:3000)
  *   node scripts/rally/verify.mjs --list                          the spots and the feature each one shows
@@ -19,6 +20,9 @@
  * The stage stays loaded in a browser of its own (browser.mjs): a first picture takes 1-4 minutes, the next ones on that
  * stage, car, season and hour under one. After an edit it loads again by itself. Main's pictures (`--vs`) are taken once and
  * kept in `--out`: `--fresh` once main, or another checkout served at `--base`, has moved.
+ *
+ *   node scripts/rally/verify.mjs --phone --spot jackie-start-gate --vs http://localhost:3001
+ *                                                                 as a phone draws it: what a map costs there, and its memory
  *
  * Options: `--base <url>` (default http://localhost:3000), `--out <dir>` (default `.verify/`, git-ignored),
  * `--quality high|medium|low`, `--renderer webgpu|webgl` (default webgpu, what players get), `--draft` (WebGL: about half
@@ -96,7 +100,7 @@ const outDir = path.resolve(opt('out', '.verify'));
 const passed = ['quality', 'renderer', 'size'].flatMap((k) =>
   opt(k) ? [`--${k}`, opt(k)] : [],
 );
-if (args.includes('--draft')) passed.push('--draft');
+for (const k of ['--draft', '--phone']) if (args.includes(k)) passed.push(k);
 const fresh = args.includes('--fresh');
 mkdirSync(outDir, { recursive: true });
 /** The spots of a run as screenshots.mjs takes them; `file` = the picture's name under --out. */
@@ -175,8 +179,8 @@ const delta = (a, b) => {
   return `${a} -> ${b} (${d >= 0 ? '+' : ''}${d})`;
 };
 const lines = [
-  '| spot | console errors | draw calls | triangles |',
-  '| --- | --- | --- | --- |',
+  '| spot | console errors | draw calls | triangles | geometry MB | textures MB |',
+  '| --- | --- | --- | --- | --- | --- |',
 ];
 let failed = false;
 for (const id of ids) {
@@ -188,7 +192,7 @@ for (const id of ids) {
   const note =
     spots.get(id).spawn === 'start' ? ' (start: varies by load)' : '';
   lines.push(
-    `| ${id} | ${a?.errors.length ?? '?'}${b ? ` (before ${b.errors.length})` : ''} | ${delta(b?.calls, a?.calls)}${note} | ${delta(b?.triangles, a?.triangles)}${note} |`,
+    `| ${id} | ${a?.errors.length ?? '?'}${b ? ` (before ${b.errors.length})` : ''} | ${delta(b?.calls, a?.calls)}${note} | ${delta(b?.triangles, a?.triangles)}${note} | ${delta(b?.geometryMB, a?.geometryMB)} | ${delta(b?.texturesMB, a?.texturesMB)} |`,
   );
 }
 for (const r of after)

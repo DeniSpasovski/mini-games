@@ -7,10 +7,10 @@ import {
   type BufferGeometry,
 } from 'three';
 import { loadPicture } from '../../engine/small-pictures';
-import { US_EMERGENCY_DATA } from './us-emergency.data';
 import atlasUrl from './us-emergency.jpg';
 import maskUrl from './us-emergency-mask.png';
 import { vehicleModel, type StreetCarShape } from './street-car-models';
+import { vehicleData } from './vehicle-data';
 
 /**
  * The US police car and ambulance (credits: THIRD-PARTY.md): their own triangles, textures, lamps and lettering, one mesh
@@ -24,6 +24,7 @@ export function usEmergencyModel(
   id: UsEmergencyId,
   lod: number,
 ): StreetCarShape {
+  const { US_EMERGENCY_DATA } = vehicleData('us');
   const index = US_EMERGENCY_DATA.findIndex((d) => d.id === id);
   const shape = vehicleModel(US_EMERGENCY_DATA, index, lod, true);
   return {

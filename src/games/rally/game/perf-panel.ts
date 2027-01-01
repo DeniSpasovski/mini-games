@@ -66,7 +66,7 @@ let saved: Saved;
 const tree = (part: TreePart) => (g: RallyGame, on: boolean) =>
   g.trees.setPartVisible(part, on);
 
-const SWITCHES: Switch[] = [
+export const SWITCHES: Switch[] = [
   {
     id: 'terrain',
     label: 'Terrain',
@@ -350,11 +350,11 @@ const SLIDERS: Slider[] = [
     label: 'Shadow map (log2)',
     section: 'Render',
     min: 9,
-    max: 12,
+    max: 13,
     step: 1,
     value: (g) => Math.log2(g.opts.quality.shadowMapSize),
     set: (g, v) => {
-      const size = 2 ** v;
+      const size = Math.round(2 ** v);
       const s = g.env.sun.shadow;
       if (s.mapSize.x === size) return;
       s.mapSize.set(size, size);

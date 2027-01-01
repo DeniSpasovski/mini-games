@@ -73,6 +73,11 @@ queries; "Wait for GPU" measures it by a readback where they are missing), draw 
 costly feature (world layers, each tree part, shadows, clouds, fog, IBL, effects) and sliders (resolution, object /
 tree distance, shadow map, tree impostor threshold, near leaf edge smoothing). Remembered in localStorage, applied only while the panel exists.
 
+Speed test (`?bench=1`, with `stage=` and `spawn=` one stretch only; `game/bench.ts`; for a phone: one tap, about 8 minutes): the autopilot drives a stretch of Rattler, Vodno and The Jackie
+as the device is set up, then shorter ones with one costly part off at a time, and ends on a table to copy (`bench-table.ts`): average and slowest 1 %
+frame, page time, graphics time (a timer where the browser has one, else frames drawn alone), the scale Auto chose, what each part costs. One page load a stage; a stage whose
+page the browser closed twice is left out, with a note.
+
 Console: `__rally.benchmark(240)` (avg / worst ms per frame, works with the tab hidden), `__rally.loadTimings`,
 `__rally.vehicle`, `__rallyProbe()` (what the camera draws; `passes`, WebGL only: draw calls and triangles of a frame by pass, sun shadow included), `__worldShading`, `__mapViewer`, `__carViewer`.
 
@@ -106,12 +111,11 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
 
 ## Game flow
 
-- **Menus** (`game/menu.ts`): welcome -> **select stage** (route outline of the stage and 150 m either side, orbiting 3D view of
-  the stage, length, splits, best time; every stage shows a pre-baked stage card, `tools/stage-card.ts`, cropped to the stage +
-  500 m (north-up; `previewCut: 'route'` turns it along the route, 4096 px long, faded out past the map's bounds) and
-  re-baked with `?bakecard=<stage id>&season=all` / `?bakecards=1&season=all` only when asked, one picture per
-  season, each with a small copy in the JSON that shows until the full picture has loaded; `stageCardHash` covers only
-  what the card draws, so text edits need no re-bake) -> **select car** ->
+- **Menus** (`game/menu.ts`): welcome -> **select stage** (route outline of the stage and 150 m either side, orbiting 3D view of the stage, length,
+  splits, best time; every stage shows a pre-baked stage card, `tools/stage-card.ts`, cropped to the stage + 500 m (north-up; `previewCut: 'route'`
+  turns it along the route, 4096 px long, faded out past the map's bounds) and re-baked with `?bakecard=<stage id>&season=all` /
+  `?bakecards=1&season=all` only when asked, one picture per season, each with a small copy in the JSON that shows until the full picture has loaded;
+  `stageCardHash` covers only what the card draws, so text edits need no re-bake) -> **select car** ->
   **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands on the stages' gravel in a 3D showroom (`game/showroom.ts`, `groundFirst`): car
   screens add studio strip lights to the env map (`Environment` `studio`) and a shallow depth of field
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
@@ -261,16 +265,15 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     cannot chase itself; the env map's sunlit ground a car reflects is shaded with it (`V2.shadeGround`, `wsEnvGround`), else glass and rims go beige. Toward dusk it opens up as the sky's
     light falls (`lowSunLift`, `V2.duskFrom` / `duskStops`), so the shade keeps some light. A camera white balance on
     the scene light (`V2.white`), the map's own tone curve (ACES) and grade.
-- **Shadows:** three layers, each taking over where the one before ends, blended in `engine/world-shading.ts`
-  (`SUN_TERMS`, `SUN_SHADOW`):
-  - the sun's shadow map ahead of the camera (`quality.shadowExtent`, snapped to texels), every frame. Trees cast into
-    it within `quality.treeShadowDistance`; it fades out before a tree past that could shade the ground
-    (`setNearShadowFade`, from `RallyGame.placeShadows`: the distance minus a crown shadow's reach at this sun height);
-  - the far shadow map (`world/far-shadow.ts`, `quality.farShadow*`, 4-5x the box): terrain, static meshes
-    (`farShadowCaster`) and one hashed ellipsoid per tree crown, re-drawn only when its snapped box moves (~every
-    25 m), from inside the main render (`trigger`). Covers only the disc where it has crowns (`setFarShadowDisc`);
-    tree materials look it up at their shadow lookup point (out of their own crown, as in the sun's map). The sun's map
-    cross-fades into it over `NEAR_FADE` m (no brightness step where they hand over);
+- **Shadows:** three layers, each taking over where the one before ends, blended in `engine/world-shading.ts` (`SUN_TERMS`, `SUN_SHADOW`):
+  - the sun's shadow map ahead of the camera (`quality.shadowExtent`, snapped to texels), every frame. Trees cast into it within
+    `quality.treeShadowDistance`; it fades out before a tree past that could shade the ground (`setNearShadowFade`, from `RallyGame.placeShadows`: the
+    distance minus a crown shadow's reach at this sun height);
+  - the far shadow map (`world/far-shadow.ts`, `quality.farShadow*`, 3-5x the box): terrain, static meshes (`farShadowCaster`: buildings, poles, fences and
+    the like, or their shadow pops up by the car; not rails, reeds, wires and streamed props) and one hashed ellipsoid per tree crown, re-drawn when its snapped box moves (~every 25
+    m): on WebGPU over about 12 frames, into a second map copied over the first; on WebGL at once, inside the main render (`trigger`). Covers only the
+    disc where it has crowns (`setFarShadowDisc`); tree materials look it up at their shadow lookup point (out of their own crown, as in the sun's
+    map). The sun's map cross-fades into it over `NEAR_FADE` m (no brightness step where they hand over);
   - past both, the baked canopy shadows (World shading below).
   - Terrain casts into both maps (`TerrainOptions.castShadow`), but only from inside their boxes; a low sun's shadow of a
     ridge runs on for a kilometre. `world/terrain-light.ts` (8 m texels, baked by the terrain worker after the
@@ -1044,10 +1047,10 @@ between carriageways, colliders off other pavements), the generic world / stage 
   `street-pack-extract.py --images`, then `bake-trucks.mjs`); the hub-cap emblem is blanked there.
 - Car GLBs are committed plain (the model scripts and `hull-fit.test.ts` read them); the build copies them meshopt-compressed, without
   the uvs of parts whose material has no picture (`NO_UV`, `scripts/car-model/glb-meshopt.mjs`; `car-glb-meshopt.test.ts`).
-- **Draws, not triangles, are a car's cost** (page thread). `join-parts.ts` (WebGPU) joins a body's plain parts, those of
-  a steering wheel or wiper and a brake (each corner carries its part's finish, so all cars share the shader), and draws the
-  corner suspension in two (`joinKinds`). `castSolid` casts the body as one mesh. What turns on the body gets
-  `userData.moves`; a material with `userData.noShadow` (tyre lettering) casts nothing.
+- **Draws, not triangles, are a car's cost** (page thread). `join-parts.ts` (WebGPU) joins a body's plain parts, those of a steering wheel or wiper
+  and a brake (each corner carries its part's finish, so all cars share the shader), and draws the corner suspension in two (`joinKinds`). `castSolid`
+  casts the body as one mesh (on Low no finer than half a shadow texel, `coarse`). What turns on the body gets `userData.moves`; a material with
+  `userData.noShadow` (tyre lettering) casts nothing.
 - **Crew** (`game/car-crew.ts`, `assets/builders/crew.ts` + `crew-*.ts`): a driver and co-driver in every car whose cockpit shows through its
   glass, built for it in the people worker from `model.cockpit` (seat, wheel, roof and floor as modelled; `rhd` swaps the seats; measured with
   `scripts/car-model/cockpit.py`). A mid level by default, the full one within a few metres. `game/car-crew.ts` moves both with the car, takes
@@ -1144,9 +1147,10 @@ pages/        entry points listed in game.json; debug/ = tool page shell
 ```
 
 - **One-off work mid-stage** (liveries, printed shirts, parked cars): `inSlices` (engine/slices.ts), 2 ms a frame, on in-memory canvases (a GPU canvas compiles shaders).
-- **Lost WebGL context or WebGPU device** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps,
-  far shadow, ground occlusion) do not survive one, so the stage stops under a "Graphics reset" notice and reloads once
-  the context is back (the menu just reloads). `disposeRenderer` ends a renderer and its ResizeObserver.
+- **Lost WebGL context or WebGPU device** (`onContextLoss` in engine/renderer.ts): render-target bakes (impostors, crop cards, env maps, far shadow,
+  ground occlusion) do not survive one, so the stage stops under a "Graphics reset" notice and reloads once the context is back (the menu just
+  reloads). `disposeRenderer` ends a renderer and its ResizeObserver. A phone's page can also just die: `game/crash-guard.ts` leaves a mark while a
+  stage runs, and a stage that died starts lighter (`lighterQuality`) until a quality is picked or a new build is out.
 - **WebGPU** (the default; `?renderer=webgl`: WebGL; `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
   `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): `turf.ts` and
   `blades.ts` near the camera, then the terrain's shader to 1 km (`sward.ts`, `crop.ts`: wheat). `blades.ts`: compute passes list the stems in view, two indirect draws show them; a stem is a hash of its cell, so it never moves. Trees: `trees/gpu/`
@@ -1167,8 +1171,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 
 - Background work shares one budget a frame (`RallyGame.frameSlack`), spent in order by terrain, objects, the tree job and
   the canopy. Never give a system a fixed slice; the ground near the car is built whatever it costs (`URGENT_MS`).
-- No garbage in per-frame or per-texel loops: hot loops take plain numbers and typed arrays (`splatEllipse` in
-  world/canopy-shadows.ts).
+- No garbage in per-frame or per-texel loops: hot loops take plain numbers and typed arrays (`splatEllipse` in world/canopy-shadows.ts).
 - Per-instance caches live on the instance (`ScatterInstance.streamed`), never in a `WeakMap` over every scatter
   instance: one with 300k+ entries made 30-50 ms GC pauses. A chunk's colliders are made when first asked for (a forest has a million).
 - Big GPU uploads go up in row bands (`copyTextureToTexture`), never whole while driving. Pictures first drawn mid-stage: `decodedTexture`.
@@ -1181,9 +1184,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 
 **Draw calls**
 
-- Never clone geometry or materials per instance: `getAsset(id, variant, lod)` -> `InstancedMesh`. Variant sets draw
-  every variant of an LOD in one mesh (`getVariantSet`, `?variantsets=0`): build a heavy part with an index, every
-  instance runs all corners of all variants.
+- Never clone geometry or materials per instance: `getAsset(id, variant, lod)` -> `InstancedMesh`. Variant sets draw every variant of an LOD in one
+  mesh (`getVariantSet`, `?variantsets=0`): build a heavy part with an index, every instance runs all corners of all variants.
 - Whole-map static meshes are merged per material into a `BatchedMesh` at load (`world/static-batch.ts`,
   `STATIC_ROAD_GROUPS`; the Ajvatovci fleet's own by `buildFleet`); anything that changes later stays a plain mesh. No `BatchedMesh` for streamed meshes (terrain
   tiles): writes into its shared buffers stall ANGLE / D3D11.
@@ -1195,8 +1197,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   (`getTerrainMaterial(far, holes)`) draw on the tiles a culvert stands on; warm-up meshes (`TerrainRenderer.warmUp`) compile it and the far variant at load (far tiles come from the terrain worker once it is ready).
 - At most 16 samplers in a shader program (D3D11 / most GPUs; SwiftShader in CI allows more). The stage road, batched, is
   at 16 at night (the headlights' shadow map): a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does. three counts vertex textures in too: `RallyGame` raises `capabilities.maxTextures` for the sky grid's.
-- Many materials = many draws: use a texture array (`engine/texture-array.ts`). A custom shader scales
-  `envMapIntensity`, never replaces it.
+- Many materials = many draws: use a texture array (`engine/texture-array.ts`). A custom shader scales `envMapIntensity`, never replaces it.
 - The car's lamps are compiled into every lit shader at night: `wsLowBeam` returns first where a beam cannot reach, and a spot
   light that lights nothing skips `RE_Direct`. Keep both exits ahead of any new lamp maths.
 - Scatter LOD1+ buckets draw only the camera's view (`InstanceStreamer.setView`); a shadow-casting one (people close up)
@@ -1204,11 +1205,10 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Empty InstancedMeshes are hidden (each still costs a draw setup). A split by camera distance runs before the render
   (the road `DistanceCull` calls `userData.beforeRender`), not in `onBeforeRender`, which needs a visible mesh; the
   cull hides an empty InstancedMesh only under such a hook (nothing else would show it again once filled).
-- Level fades (`world/lod-fade.ts`, catalog `fade`: grass, weeds, crops, vines, people): a level change at a rebuild draws
-  the instance in both buckets for 0.3 s with a per-instance `instFade` (start, role); the fade copy of the material
-  (`lodFadeMaterial`) dithers the two with the trees' 8 x 8 pattern, only while a fade runs (its `discard` costs early
-  depth). One copy casts the shadow; when the fades end, a bucket without outgoing copies draws plain again (`endFades`), one
-  with them at the next rebuild. The far end of the last level fades too (grass: plant by plant, `thin`),
+- Level fades (`world/lod-fade.ts`, catalog `fade`: grass, weeds, crops, vines, people): a level change at a rebuild draws the instance in both
+  buckets for 0.3 s with a per-instance `instFade` (start, role); the fade copy of the material (`lodFadeMaterial`) dithers the two with the trees' 8
+  x 8 pattern, only while a fade runs (its `discard` costs early depth). One copy casts the shadow; when the fades end, a bucket without outgoing
+  copies draws plain again (`endFades`), one with them at the next rebuild. The far end of the last level fades too (grass: plant by plant, `thin`),
   and while driving an instance new to the stream fades in.
 - Wheat depth prepass (`engine/crops.ts` `setCropPrepass`, streamer `prepassChild`): every wheat mesh has a child drawing
   the same instances first, depth only (the lit program itself, stopping after the alpha test), and the lit cards then test
@@ -1221,55 +1221,51 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 
 - The ground draws after all that stands on it (`GROUND_ORDER`), the sky last, at the far plane: covered pixels skip them. Nothing
   opaque may count on either being under it (the horizon backdrop's `depthPush` in world/horizon.ts).
-- Trees: how they are drawn, their levels,
-  fades and shadows: the tree spec ([ProceduralTrees](../../../.claude/reference/trees/ProceduralTrees.md),
-  [Drawing](../../../.claude/reference/trees/Drawing.md), [Performance](../../../.claude/reference/trees/Performance.md)).
-  Measure with the tree overlay (`F6`) and `?treebench=1`.
+- Trees: how they are drawn, their levels, fades and shadows: the tree spec ([ProceduralTrees](../../../.claude/reference/trees/ProceduralTrees.md),
+  [Drawing](../../../.claude/reference/trees/Drawing.md), [Performance](../../../.claude/reference/trees/Performance.md)). Measure with the tree
+  overlay (`F6`) and `?treebench=1`.
 - Past `forestDistance` the far forest takes over (`world/far-forest.ts`: far tree impostors to `FAR_REACH`, WebGPU `FAR_REACH_COMPUTE`, then the
   canopy shell). Its canopy map comes from the generated scatter chunks, elsewhere the tree rules (`estimate`); a map
   with a real canopy raster (`landcover.canopy`) raises it to the real canopy share and stand height (`realCanopy`), as
   the scatter's woods are thinner than the real ones. The far trees ramp from the scatter's cover to it (`FAR_RAMP`).
 - A map can end its trees sooner (`MapDef.forestDistance`, under the quality's): a flat closed forest (Rattler, 250 m),
   where the trees past the first rows are hidden and cost only GPU time. Never on a map with views over the woods.
-- Such a forest also thins its depth (`ScatterRule.deep`): past `from` m from the road and from every cell outside its
-  woods covers (`Landcover.depthAt`), only a hashed share of the trees stays, so every tree line facing the road, a
-  meadow or water stays whole. Each kept tree counts for the dropped ones in the far forest and canopy shadow maps
-  (`ScatterInstance.weight`), and is always an impostor past 92 m (trees/draw.ts `hidden`); the first rows take their
-  level by size on screen; `rows` makes the trees behind a tree line's first rows impostors too (not thinned). Stage
-  only: free drive keeps every tree (`World` `thinDeep`; its scatter skips the stage cache). Rattler keeps 30 % past
-  40 m, the stage's reset distance, and 15 m of rows.
+- Such a forest also thins its depth (`ScatterRule.deep`): past `from` m from the road and from every cell outside its woods covers
+  (`Landcover.depthAt`), only a hashed share of the trees stays, so every tree line facing the road, a meadow or water stays whole. Each kept tree
+  counts for the dropped ones in the far forest and canopy shadow maps (`ScatterInstance.weight`), and is always an impostor past 92 m (trees/draw.ts
+  `hidden`); the first rows take their level by size on screen; `rows` makes the trees behind a tree line's first rows impostors too (not thinned).
+  Stage only: free drive keeps every tree (`World` `thinDeep`; its scatter skips the stage cache). Rattler keeps 30 % past 40 m, the stage's reset
+  distance, and 15 m of rows.
 - **Frame rate limit** option (`engine/frame-limit.ts`; the menu too): 60 on phones and tablets unless picked, else off.
-- Render scale option (`RENDER_SCALE`). Auto (`game/auto-scale.ts`, down to 50 %) takes the most
-  that holds 60 fps, in one step, and starts from the last one that did. Phones start on it, at 1.5 pixels a point or more, never
-  under about 1 (`engine/quality.ts`); a browser that times no graphics (Safari) goes by its frame rate, down only (`msFromGap`). A lower scale draws a smaller part of the post
-  target (`setRenderScale`), which `engine/gpu/upscale.ts` brings to the screen with sharp edges. WebGL without an effect
-  on resizes the canvas (its post target compiles every shader again), before the frame renders: a resize clears it.
+- Render scale option (`RENDER_SCALE`). Auto (`game/auto-scale.ts`, down to 50 %) takes the most that holds 60 fps, in one step, and starts from the
+  last one that did. Phones start on it, at 1.5 pixels a point or more, never under about 1 (`engine/quality.ts`); a browser that times no graphics
+  (Safari) goes by its frame rate, down only (`msFromGap`). Still late on Low with no pixels left to give: objects and trees come nearer in steps
+  (`RELIEF`), at last with no far shadow, kept for the next stage. A lower scale draws a smaller part of the post target (`setRenderScale`), which `engine/gpu/upscale.ts` brings
+  to the screen with sharp edges. WebGL without an effect on resizes the canvas (its post target compiles every shader again), before the frame
+  renders: a resize clears it.
 
 **Streaming and distances**
 
-- Streaming is time-sliced within the frame budget: terrain, the 1 m heightfield, grass chunks
-  (`ScatterField.detailSteps`), instance re-bucketing. Whole-map work uses `world.analytic` and spatial grids, never
-  all-against-all.
+- Streaming is time-sliced within the frame budget: terrain, the 1 m heightfield, grass chunks (`ScatterField.detailSteps`), instance re-bucketing.
+  Whole-map work uses `world.analytic` and spatial grids, never all-against-all.
 - Scatter chunks past 1.25 x the view distance are dropped (`ScatterField.pruneChunks`), so memory stays flat.
-- **Page memory:** WebGL on Low or a touch device keeps no copy of what the graphics card has (`engine/free-arrays.ts`): road, trees,
-  ground, plant pictures, streamed shapes but plants; nothing may read them. WebGL on Low halves big pictures
-  (`engine/small-pictures.ts`, `loadPicture`). Phones run 2 workers a pool (`limitWorkers`).
-- Nothing is drawn past the streamed terrain (`quality.viewDistance`; the road group via `world/distance-cull.ts`).
-  Knobs: `engine/quality.ts`, LOD distances in `assets/catalog.ts`, `TERRAIN_LODS`, the **Object distance** option.
+- **Page memory:** WebGL on Low or a touch device keeps no copy of what the graphics card has (`engine/free-arrays.ts`): road, trees, ground, plant
+  pictures, streamed shapes but plants; nothing may read them. WebGL on Low halves big pictures (`engine/small-pictures.ts`, `loadPicture`). Roads and
+  buildings keep normals and colours in 16 bits (`engine/small-vertices.ts`). Phones run 2 workers a pool (`limitWorkers`).
+- Nothing is drawn past the streamed terrain (`quality.viewDistance`; the road group via `world/distance-cull.ts`). Knobs: `engine/quality.ts`, LOD
+  distances in `assets/catalog.ts`, `TERRAIN_LODS`, the **Object distance** option.
 
 **Shadows**
 
-- Only LOD0 casts shadows, so every LOD0 radius must reach the far edge of the shadow box (1.5 x `shadowExtent`).
+- Only LOD0 casts shadows: a prop's shadow ends at its LOD0 radius, or at the far edge of the shadow box (1.5 x `shadowExtent`).
 - The shadow pass is triangle bound: hidden parts do not cast, and a whole-area `InstancedMesh` is never culled.
 
 **Loading**
 
-- Loading ends with a warm-up (`RallyGame.init`): compile, then one render with culling off, so shaders (shadow pass
-  included) and uploads happen behind the loading screen. A material first used mid-stage compiles then (a hitch): it
-  must be in the scene at load (`assetIds` adds the world-placed assets).
-  The warm-up also redraws the ground occlusion once, and draws a bucket caught mid-fade with its plain materials too.
-  Compile only there, not after each load phase: on a cold driver cache the D3D driver then stalls the first frames
-  after the screen goes.
+- Loading ends with a warm-up (`RallyGame.init`): compile, then one render with culling off, so shaders (shadow pass included) and uploads happen
+  behind the loading screen. A material first used mid-stage compiles then (a hitch): it must be in the scene at load (`assetIds` adds the
+  world-placed assets). The warm-up also redraws the ground occlusion once, and draws a bucket caught mid-fade with its plain materials too. Compile
+  only there, not after each load phase: on a cold driver cache the D3D driver then stalls the first frames after the screen goes.
 - **Disk cache of generated data** (`world/gen-cache.ts`, IndexedDB `rally-gen` via `gen-cache-worker.ts`): what a load
   generates (scatter chunks, heightfield chunks, coarse terrain tiles, crop cards) is written in idle time after it; the stage's next load reads it back in the worker. Keys start with the build id (`__BUILD_ID__`, new on every production build)
   and the scope `<map>|<stage>|<season>`; other builds' entries are deleted on the next write, 4 stages kept.
@@ -1278,7 +1274,9 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - **What stands on the chunks is placed by a worker** (`world/placed-chunks.ts`; not on touch devices): one of its own while the
   stage loads. What it has not placed the page does, in slices (`Scatter.chunkSteps`).
 - Baked meshes are binary: a `*.data.ts` holds the numbers, its `*.data.bin` the packed meshes (`shared/data-bin.ts`,
-  `scripts/data/data-bin.mjs`), fetched at the module's top level; a decoder reads a mesh through `dataView`.
+  `scripts/data/data-bin.mjs`), fetched at the module's top level; a decoder reads a mesh through `dataView`. A vehicle that only some maps have is a group of
+  `assets/builders/vehicle-data.ts`, named in those maps' entries (`maps/index.ts`): only they download it. A worker that builds no models is
+  given empty files (`giveBin`).
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
   textures. `play.ts` starts the tree and terrain workers while the map data loads. `__rally.loadTimings` splits the load by phase.
 - **A landmark with `inWorker` is built in the terrain worker** (`world/landmark-parts.ts`; Petralica's), or on the page without one.
@@ -1290,15 +1288,14 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   is built in ~512 m chunks (`v2/net-chunks.ts`) by the terrain worker in free drive, 1.2 km ahead of the camera (`world/far-roads.ts`),
   a mesh a frame; a race has them only within `raceReach` (Petralica), never on Low. The network is solved whole, but for a race on Low: only
   the roads within 250 m of its own (`roadsNear`; the ground is not the network's there, `stageKept`).
-- Every map samples its terrain tiles and the map of its tall plants (`plant-samples.ts`) in one worker (`world/terrain-jobs.ts`, `terrain-worker.ts`), with its own `World`:
-  1 m chunks and coarse tiles (`terrain-samples.ts`). The load asks for them before the roads (`request`) and goes on once
-  they are there (`OPEN_GROUND` m out where the low-detail ground lies below). The page samples inline until the worker is ready, for a late
-  near tile, and at load on a map without that ground (the same tiles).
-  One worker: more busy threads cost frame time on a laptop. It gets two jobs at a time: the WebGPU grass's tiles, the ground ahead,
-  then any tile coarser than the one already there (`TerrainRenderer.plan`). Until a
-  tile is in, road network (v2) maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw,
-  roads opened as on the coarse tiles, sampled by the worker from the start outwards), less the chunks a streamed tile covers.
-  Its index switches between two buffers (`SWAP_MS`): writing into a buffer the GPU still draws from stalls ANGLE.
+- Every map samples its terrain tiles and the map of its tall plants (`plant-samples.ts`) in one worker (`world/terrain-jobs.ts`,
+  `terrain-worker.ts`), with its own `World`: 1 m chunks and coarse tiles (`terrain-samples.ts`). The load asks for them before the roads (`request`)
+  and goes on once they are there (`OPEN_GROUND` m out where the low-detail ground lies below). The page samples inline until the worker is ready, for
+  a late near tile, and at load on a map without that ground (the same tiles). One worker: more busy threads cost frame time on a laptop. It gets two
+  jobs at a time: the WebGPU grass's tiles, the ground ahead, then any tile coarser than the one already there (`TerrainRenderer.plan`). Until a tile
+  is in, road network (v2) maps draw a low-detail ground under the whole map (`world/far-ground.ts`: 32 m vertices, one draw, roads opened as on the
+  coarse tiles, sampled by the worker from the start outwards), less the chunks a streamed tile covers. Its index switches between two buffers
+  (`SWAP_MS`): writing into a buffer the GPU still draws from stalls ANGLE.
 - A long load-time task holds every worker pool up: slice once-per-page bakes (`bakeCropCards`); label and `paint()` first.
 
 ## Temperatures (`StageDef.temps`)
@@ -1353,8 +1350,8 @@ the road at `?spawn=<m>` (`start` = the stage start) in free drive, chase camera
 own season and hour unless the row says otherwise. The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
 
-`scripts/rally/verify.mjs` (`npm run verify:rally`) takes the same views as evidence for a change: `--spot <id>` (any id of `screenshots.json` or `verify-spots.json`, `--list`) on the running dev server, and with `--vs <url>` also on a second one (a checkout of `main`), then prints per spot the console errors, draw calls and triangles of one frame (compare counts on road spots: at a `start` they vary by load) and writes a before | after sheet to `.verify/` (git-ignored; attach it to the PR thread). Exit code 1 on a console error.
-While working, `--view "<play link or its query>&at=3,1.6,-7&look=0,0.5,4"` takes any view (`at` / `look` = right, up, forward of the car in metres; none = chase camera; repeat it for more views in one go). Give several views to one call, `--size 960x540` for a quick look.
+`scripts/rally/verify.mjs` (`npm run verify:rally`) takes the same views as evidence for a change: `--spot <id>` (any id of `screenshots.json` or `verify-spots.json`, `--list`) on the running dev server, and with `--vs <url>` also on a second one (a checkout of `main`), then prints per spot the console errors, draw calls and triangles of one frame (compare counts on road spots: at a `start` they vary by load), the megabytes of geometry and textures on the graphics card (`gpu-memory.mjs`; whole on WebGL, on WebGPU what the pictures so far needed) and writes a before | after sheet to `.verify/` (git-ignored; attach it to the PR thread). Exit code 1 on a console error.
+While working, `--view "<play link or its query>&at=3,1.6,-7&look=0,0.5,4"` takes any view (`at` / `look` = right, up, forward of the car in metres; none = chase camera; repeat it for more views in one go). Give several views to one call, `--size 960x540` for a quick look, `--phone` for what a phone gets (touch screen, WebGL, Low).
 
 Both scripts share a headless browser that stays open (`scripts/rally/browser.mjs`): a stage loads once, further pictures of it (same car, season, hour) skip the load, and it loads again by itself after a source file changed here (another checkout's server moved, main's `--vs` too: `--fresh`). A second run waits for the first. It closes after 20 idle minutes, or with `node scripts/rally/browser.mjs close`.
 

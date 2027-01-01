@@ -1,4 +1,4 @@
-import { describe, expect, rs, test } from '@rstest/core';
+import { beforeAll, describe, expect, rs, test } from '@rstest/core';
 import { Texture } from 'three';
 import {
   foodTruck,
@@ -11,11 +11,14 @@ import {
 import { SERVICE_VEHICLE_DATA } from '../../src/games/rally/assets/builders/service-vehicles.data';
 import { serviceVehicleModel } from '../../src/games/rally/assets/builders/street-car-models';
 import { TEAM_COUNT } from '../../src/games/rally/assets/builders/teams';
+import { loadVehicles } from '../../src/games/rally/assets/builders/vehicle-data';
 
 // Materials draw their textures on a canvas (no DOM here).
 rs.mock('../../src/games/rally/engine/textures', () => ({
   getTexture: () => new Texture(),
 }));
+
+beforeAll(() => loadVehicles('lorries'));
 
 /**
  * The vans and trucks of pack 7 (baked by scripts/car-model/bake-street-cars.mjs --vans, with their own textures like the

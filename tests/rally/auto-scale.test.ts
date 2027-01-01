@@ -114,3 +114,59 @@ describe('render scale Auto on a phone', () => {
     expect(new AutoScale(0.5, 1).scale).toBe(1);
   });
 });
+
+describe('relief: what Auto takes off the distances once pixels are no help', () => {
+  /** `cost` ms whatever the pixels, less with each step of relief. */
+  const stuck = (cost: number[], seconds: number, most = 2, floor = 0.6) => {
+    const auto = new AutoScale(1, floor, 0, most);
+    const at: number[] = [];
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      const was = auto.relief;
+      auto.next(t * 1000, cost[auto.relief] * (0.9 + 0.1 * auto.scale ** 2));
+      if (auto.relief !== was) at.push(Math.round(t));
+    }
+    return { auto, at };
+  };
+
+  test('a frame of geometry: one step, and no more once it fits', () => {
+    const { auto, at } = stuck([22, 15, 12], 60);
+    expect(auto.relief).toBe(1);
+    expect(at[0]).toBeGreaterThanOrEqual(4);
+  });
+
+  test('never past the last step, and none where it is not allowed', () => {
+    expect(stuck([40, 38, 36], 120).auto.relief).toBe(2);
+    expect(stuck([40, 38, 36], 120, 0).auto.relief).toBe(0);
+  });
+
+  test('by the frame rate: relief that does not show is the last (a phone capped at 30)', () => {
+    const run = (byRate: boolean) => {
+      const auto = new AutoScale(1, 0.6, 0, 2);
+      for (let t = 0; t < 60; t += 1 / 30) auto.next(t * 1000, 33.3, byRate);
+      return auto.relief;
+    };
+    expect(run(true)).toBe(1);
+    expect(run(false)).toBe(2);
+  });
+
+  test('a step down taken back is no room to spare', () => {
+    const auto = new AutoScale(1, 0.6, 2, 2);
+    let backs = 0;
+    for (let t = 0; t < 30; t += 1 / 60) {
+      const was = auto.scale;
+      if (auto.next(t * 1000, 22) > was) {
+        backs++;
+        expect(auto.roomy).toBe(false);
+      }
+    }
+    expect(backs).toBeGreaterThan(0);
+  });
+
+  test('not while pixels still help', () => {
+    const auto = new AutoScale(1, 0.5, 0, 2);
+    for (let t = 0; t < 60; t += 1 / 60)
+      auto.next(t * 1000, 24 * (0.15 + 0.85 * auto.scale ** 2));
+    expect(auto.relief).toBe(0);
+    expect(auto.scale).toBeLessThan(0.9);
+  });
+});

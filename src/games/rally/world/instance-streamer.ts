@@ -27,6 +27,7 @@ import {
   hasAsset,
   requestAsset,
 } from '../assets/library';
+import { VEHICLE_ASSETS } from '../assets/builders/vehicle-data';
 import {
   lodFadeDepthMaterial,
   lodFadeMaterial,
@@ -1615,10 +1616,11 @@ export function assetIds(world: World): Set<string> {
     ...world.map.roadside.map((r) => r.asset),
     ...(world.stageDef.roadside ?? []).map((r) => r.asset),
     ...(world.stageDef.cornerFans ? CORNER_FAN_ASSETS : []),
-    // (a start control alone places a few of them: those come in with the fixed instances below)
+    // (a start control alone places a few of them: those come in with the fixed instances below, as do the vehicles
+    // that are not on every map)
     ...(world.stageDef.servicePark?.lots.length ||
     world.stageDef.servicePark?.placed?.length
-      ? SERVICE_PARK_ASSETS
+      ? SERVICE_PARK_ASSETS.filter((id) => !(id in VEHICLE_ASSETS))
       : []),
     ...world.map.props.map((p) => p.asset),
     ...(world.stageDef.props ?? []).map((p) => p.asset),
