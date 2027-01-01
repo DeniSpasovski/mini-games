@@ -1,6 +1,6 @@
-import { Group, Matrix4, Vector2 } from 'three';
+import { Group, Matrix4, Vector2, Vector3 } from 'three';
 import { hash3 } from '../../../../../shared/rng';
-import type { StaticCollider } from '../../../physics/types';
+import type { GroundSample, StaticCollider } from '../../../physics/types';
 import type { BuildingDef } from '../../shared/types';
 import type { Landmark } from '../../../world/landmarks';
 import type { World } from '../../../world/world';
@@ -8,6 +8,7 @@ import { Bucket, Frame } from '../../ajvatovci/start-row/build/kit';
 import type { MatKey } from '../../ajvatovci/start-row/build/materials';
 import network from '../network.json';
 import shapes from './kew-shapes.json';
+import rooftops from './rooftops.json';
 import {
   Out,
   panel,
@@ -19,12 +20,7 @@ import {
 } from './kew-draw';
 import { buildRow, buildShop } from './row-houses';
 import { buildTudor } from './tudor-houses';
-import {
-  KEW_STYLES,
-  type BlockStyle,
-  type HouseStyle,
-  type KewStyle,
-} from './kew-styles';
+import { KEW_STYLES, type BlockStyle, type KewStyle } from './kew-styles';
 
 /**
  * The buildings seen from the parkway at the Kew Gardens end, each from its own record: the city's 3-D building model
@@ -550,6 +546,27 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
   if (st.hip) hipRoofs(o, s, b.base, st);
   else roofs(o, s, b.base, st.roof, st.wall === 'glass' ? 0.4 : PARAPET);
   if (st.cupola) cupola(o, s, b.base, st);
+  rooftop(o, s, b.base, st);
+}
+
+/** What the scan shows standing on the roof (rooftops.json): stair and lift houses with a door, thin ones chimneys. */
+function rooftop(o: Out, s: Shape, base: number, st: BlockStyle): void {
+  const list = (rooftops as Record<string, number[][]>)[s.bin] ?? [];
+  for (const [x, z, w, d, a, roof, rise] of list) {
+    const m = new Matrix4()
+      .makeRotationY(-a)
+      .setPosition(x, base + roof - PARAPET, z);
+    const top = PARAPET + rise;
+    const glass = st.wall === 'glass';
+    const wall = glass ? '#8b9096' : shade(st.tint, 0.88);
+    const key: MatKey = glass || st.wall === 'render' ? 'render' : 'paleBrick';
+    o.box(key, [-w / 2, 0, -d / 2], [w / 2, top, d / 2], wall, m);
+    const [cw, cd] = [w / 2 + 0.06, d / 2 + 0.06];
+    o.box('paint', [-cw, top, -cd], [cw, top + 0.1, cd], st.coping, m);
+    if (Math.min(w, d) < 1.6) continue;
+    const mk = m.clone().multiply(new Matrix4().setPosition(0, 0, d / 2));
+    o.face('paint', -0.45, 0.1, 0.45, 2.15, 0.02, '#4a4d50', mk);
+  }
 }
 
 /** One double-hung window in its hole: reveals, sashes and glass, sill, lintel, sometimes an air conditioner. */
@@ -1106,24 +1123,21 @@ function cupola(o: Out, s: Shape, base: number, st: BlockStyle): void {
   }
 }
 
-function buildHouse(o: Out, b: Building, st: HouseStyle): void {
-  const s = b.shape;
-  // The survey's highest points are chimney tops, so the roof ridge is a little under them.
-  const ridge =
-    Math.max(...s.roofs.flatMap((r) => r.filter((_, i) => i % 3 === 2))) - 0.8;
-  buildTudor(o, s, b.base, st, ridge, wingsOf(ringOf(s), s.rect));
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 
-function* build(_world: World): Generator<void, Group> {
+function* build(world: World): Generator<void, Group> {
   const bucket = new Bucket();
+  const ground = { normal: new Vector3() } as GroundSample;
+  const land = (x: number, z: number): number => {
+    world.sampleGround(x, z, ground);
+    return ground.height;
+  };
   for (const b of BUILDINGS) {
     const base = baseOf(b.shape);
     const tile = `kew ${Math.floor(b.shape.rect[0] / 128)},${Math.floor(b.shape.rect[1] / 128)}`;
     const o = new Out(new Frame(bucket, tile, undefined, { x: 0, z: 0 }));
     const bb: Building = { ...b, base };
-    if (b.style.type === 'house') buildHouse(o, bb, b.style);
+    if (b.style.type === 'house') buildTudor(o, b.shape, base, b.style, land);
     else if (b.style.type === 'row') buildRow(o, b.shape, base, b.style);
     else if (b.style.type === 'shop') buildShop(o, b.shape, base, b.style);
     else buildBlock(o, bb, b.style);

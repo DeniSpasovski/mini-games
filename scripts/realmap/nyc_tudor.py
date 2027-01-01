@@ -181,7 +181,7 @@ def tudor(m):
         jobs.append([(k, u[on], v[on], h[on], W, D) for k in (('S', 'SH') if W < 9 else KINDS)])
     with Pool() as pool:
         fits = pool.map(fit, [j for g in jobs for j in g], chunksize=1)
-    for house, group in zip(made, jobs):
+    for at, (house, group) in enumerate(zip(made, jobs)):
         mine, fits = fits[: len(group)], fits[len(group) :]
         least = min(f[1] for f in mine)
         # (a further ridge has to earn its place)
@@ -202,6 +202,11 @@ def tudor(m):
         if 'G' in kind or 'T' in kind:
             house['gables'] = x[i : i + 3]
             house['through'] = 'T' in kind
+        if on < 0.6:
+            # Trees over it (a garage): a plain low roof.
+            house = {k: v for k, v in house.items() if k not in ('front_ridge', 'hip', 'gables', 'through')}
+            house['stem'] = [4.6, 0.6, 0]
+            made[at] = house
         print(f"  {house['bins']} {kind} {on:.0%} within 0.4 m (off {miss:.2f} m)")
     path = os.path.join(m.folder, 'landmarks/tudor-roofs.json')
     with open(path, 'w') as fh:
