@@ -4,7 +4,7 @@
   "road": {
     "Mesh": "72 meshes 71680 tris d13e9f96d5af6650",
     "aerialways": "1 meshes 60 tris 911f2ebeb992d1a1",
-    "barriers": "41 meshes 92604 tris b12754a2fa604216",
+    "barriers": "41 meshes 92604 tris 12c67b4055a1671e",
     "bridges": "4 meshes 800 tris 22972785b6127ac6",
     "buildings": "233 meshes 134435 tris dc5a894ccae00e73",
     "culverts": "2 meshes 2576 tris b8734910002de416",
@@ -16,7 +16,7 @@
     "rock-cuts": "14 meshes 3480 tris cd48307eaf26dcaf",
     "stage-signs": "10 meshes 25272 tris 2f8588c17500006a",
     "stage:wear": "3 meshes 5750 tris ff19c2b68c48e21c",
-    "street-detail": "23 meshes 18354 tris 90bd1cf4ab6fba36",
+    "street-detail": "23 meshes 18306 tris 886ae56c7e691142",
     "turnTracks": "11 meshes 16439 tris 6d95c062ed58a321",
     "vodno-car-parks": "13 meshes 40009 tris f0f972f8cbda3dd2",
     "vodno-corner-house": "2 meshes 4278 tris a29e94d81289de69",
@@ -27,7 +27,7 @@
     "vodno-graffiti-wall": "3 meshes 468 tris ff37871cee0a80b8",
     "vodno-hairpin-islands": "5 meshes 23769 tris 181c4b64566c40b2",
     "vodno-nerezi": "1 meshes 2109 tris 69955431fb269d07",
-    "vodno-osm-features": "19 meshes 59990 tris 2f51de6149577f62",
+    "vodno-osm-features": "19 meshes 55392 tris 0f0dca446e763492",
     "vodno-outposts": "2 meshes 1372 tris 42611ddba473842e",
     "vodno-park-houses": "7 meshes 2712 tris 4ab0c7aae10b1fe7",
     "vodno-picnic": "3 meshes 3964 tris b81aa6b328cd3ec8",
@@ -48,5 +48,5 @@
   },
   "ground": "416a709f906028c7",
   "tiles": "3ecec9d0152d4a52",
-  "scatter": "3a68c350538b977f"
+  "scatter": "f2805e80d40f40e4"
 }

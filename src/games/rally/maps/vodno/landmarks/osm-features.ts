@@ -544,6 +544,7 @@ function blockWall(
       (p) => [p[0] + p[2], p[1]],
     );
   };
+  // (the garden's side is one plain face: nobody sees its blocks)
   // one block, its faces a little proud or shy of the wall (split stone)
   const stone = (seed: number, t: number): { d: number; color: string } => {
     const h = hash3(seed, 5, 1, 29);
@@ -557,6 +558,18 @@ function blockWall(
     const y0 = Math.min(ys[i], ys[i + 1]) - 0.3;
     l.box('render', [0, y0, -0.12], [len, y1 - 0.08, 0.12], TAN_MORTAR, m);
     l.box('render', [0, y1 - 0.08, -0.19], [len, y1, 0.19], TAN_CAP, m);
+    quad(
+      'render',
+      m,
+      [
+        [0, y0, -0.14],
+        [len, y0, -0.14],
+        [len, y1 - 0.08, -0.14],
+        [0, y1 - 0.08, -0.14],
+      ],
+      [0, 0, -1],
+      TAN_BLOCKS[0],
+    );
     const ground = Math.min(ys[i], ys[i + 1]);
     for (let c = 0; y1 - 0.08 - c * BLOCK.h > ground + 0.05; c++) {
       const hi = y1 - 0.08 - c * BLOCK.h;
@@ -566,19 +579,18 @@ function blockWall(
         const x1 = Math.min(len, x + BLOCK.l - 0.015);
         const k = i * 977 + c * 31 + Math.round(x / BLOCK.l);
         const { d, color } = stone(k, 0.14);
-        for (const z of [-d, d])
-          quad(
-            'render',
-            m,
-            [
-              [x0, lo, z],
-              [x1, lo, z],
-              [x1, hi, z],
-              [x0, hi, z],
-            ],
-            [0, 0, Math.sign(z)],
-            color,
-          );
+        quad(
+          'render',
+          m,
+          [
+            [x0, lo, d],
+            [x1, lo, d],
+            [x1, hi, d],
+            [x0, hi, d],
+          ],
+          [0, 0, 1],
+          color,
+        );
       }
     }
     if (top === 'rails')

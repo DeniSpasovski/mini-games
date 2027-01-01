@@ -143,8 +143,9 @@ const WHEAT_LODS: LodSpec[] = [{ maxDistance: 90, castShadow: false }];
  */
 const CORN_LODS: LodSpec[] = [{ maxDistance: 110, castShadow: false }];
 
-/** Vineyard rows: full detail (shadows) near, trunks + 2 cards to 160 m, the cards out to 450 m (seen across the plain). */
+/** Vineyard rows: full detail near, plainer trunks to 60 m (the end of the shadows), trunks + 2 cards to 160 m, the cards out to 450 m (seen across the plain). */
 const VINE_LODS: LodSpec[] = [
+  { maxDistance: 30, castShadow: true },
   { maxDistance: 60, castShadow: true },
   { maxDistance: 160, castShadow: false },
   { maxDistance: 450, castShadow: false },
