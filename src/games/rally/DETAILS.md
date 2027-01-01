@@ -481,7 +481,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
     the car, nearest first (`world/build-queue.ts`), and draws the next cheaper LOD until one is there. Built levels are capped (`LAZY_BUDGET`, 48 MB): idle
     ones the car left ~600 m behind are dropped, least recently used first (`InstanceStreamer.evict`), and rebuilt if needed.
 - **Guard rails** (`barriers`): continuous swept rails / Jersey walls by distance; `hairpinRails` (`maps/shared/real-map.ts`)
-  puts them on the outside of every tight bend of a mountain road (Galichica). `rusty: true` = weathered brown steel (Vodno).
+  puts them on the outside of every tight bend of a mountain road (Galichica). `rusty: true` = weathered brown steel, `'light'` = grey gone part brown (Vodno).
   `MapDef.dropRails` derives more (`world/drop-rails.ts`): wherever the carved ground falls more than `minDrop` m within `within`
   (3) m of the verge; the map's own `barriers` (hand, hairpin, OSM-mapped `barrier=guard_rail`) win on their side and stretch,
   and a derived run ending within `gap` of one carries it on (its steel and offset, no gap).
@@ -1024,7 +1024,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
   rounded at load (`wheel-rounding.ts`: the rings of the pack's 20-sided tyres and rims and 12-sided hubs get twice the sides on the half that faces out, on their own circles; spokes, body and uv untouched, no edge shared with the body is split; also the US fire engine), LOD 1 / 2
   meshopt reductions (budgets: `tests/rally/street-car.test.ts`). One shared material (`streetCarMaterial`): the atlas, with the paint (per-vertex `color`)
   multiplied in only where the mask is white; the taxi adds its sign base (`vehicle`) and lit sign (`taxi_sign`, glows at night). Variants 0-9 = model
-  (`STREET_CAR_MIX` weights the streets' picks; 10-12 = the white hatch, dark sedan, white minivan a map places); LODs set `separateVariants`.
+  (`STREET_CAR_MIX` weights the streets' picks; 10-13 = white hatch, dark sedan, white minivan, red hatch a map places); LODs set `separateVariants`.
 - Pack 7's five vans and trucks (`service-vehicles.data.ts`, `bake-street-cars.mjs --vans`, `serviceVehicleModel`) share that atlas and dress the service
   park (`builders/service.ts`: team paint through the tint mask, stripes and awnings a second `vehicle` part up to LOD 1, `PACK_VEHICLE_LODS`) and the
   Ajvatovci start-row lots; bake both lists again after every atlas change (budgets: `tests/rally/service-vehicles.test.ts`).
