@@ -990,7 +990,8 @@ function mixedStone(): MeshStandardMaterial {
   map.repeat.setScalar(2 / MIXED_TILE);
   const m = new MeshStandardMaterial({
     map,
-    color: new Color().setRGB(0.84, 0.85, 0.88),
+    // (greys the brown tile and lifts it to the photos' brightness)
+    color: new Color().setRGB(1.15, 1.25, 1.52),
     vertexColors: true,
     roughness: 0.95,
     metalness: 0,
@@ -1022,7 +1023,7 @@ function mixedStone(): MeshStandardMaterial {
     float off = abs( fract( vMsP.x / ${every} ) - 0.5 ) * ${every};
     float joint = ( 1.0 - smoothstep( 0.012, 0.03 + px, off ) ) * ( 1.0 - smoothstep( 0.05, 0.15, px ) );
     float seep = ( 1.0 - smoothstep( 0.0, 0.45, off ) ) * cwNoise( vMsP * vec2( 3.0, 0.5 ) + 9.0 );
-    diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.36, 0.355, 0.35 ), clamp( run * 0.85 + soot * 0.55 + seep * 0.6, 0.0, 1.0 ) );
+    diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.44, 0.435, 0.43 ), clamp( run * 0.85 + soot * 0.55 + seep * 0.6, 0.0, 1.0 ) );
     diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.3, 0.28, 0.25 ), lime * 0.3 );
     diffuseColor.rgb *= 1.0 - 0.75 * joint;
   }`,

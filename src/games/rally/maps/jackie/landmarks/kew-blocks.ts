@@ -919,7 +919,7 @@ function curtain(o: Out, pl: Plane, st: BlockStyle, m: Matrix4): void {
     const sc = (pc.s0 + pc.s1) / 2;
     const from = (x: number, z: number): number =>
       Math.hypot(pl.ox + pl.nz * sc - x, pl.oz - pl.nx * sc - z);
-    // Bands of one look, bottom to top: the lobby's dark glass, dark below the pale band's step, pale above.
+    // Bands of one look, bottom to top: the lobby's dark glass, rows below the light band's step, the band above.
     const light = pale ? st.light! : undefined;
     const step =
       light?.steps?.find(([x, z]) => from(x, z) < 0.7)?.[2] ?? -Infinity;
@@ -979,7 +979,7 @@ function glassBand(
     m,
     pts.map(([sv, hv]): P2 => [sv / st.win.bay, hv / st.floor]),
   );
-  // Rows of lighter glass (`rows`: every other one; the pale band: all), a few panes at a time a shade apart.
+  // Rows of lighter glass (`rows`: every other one; the `light` band: all), a few panes at a time a shade apart.
   const pane = light?.tint ?? st.rows;
   const run = 3 * st.win.bay;
   for (let k = light ? 0 : 1; pane; k += light ? 1 : 2) {

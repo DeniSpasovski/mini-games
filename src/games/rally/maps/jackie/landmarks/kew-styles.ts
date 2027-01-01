@@ -431,8 +431,8 @@ export const KEW_STYLES: Record<number, KewStyle> = {
   // 80-15 Grenfell St (1930): dark red-brown brick (seen far off in the photo; openings guessed)
   4079666: { ...PREWAR, tint: '#7f6158', fire: [{ face: 320, at: [0.35] }] },
   // 119-40 Union Tpke (1926): six storeys of dark red-brown brick at the parkway, a broad cream course under the top
-  // floor, which is of lighter grey brick, a fine one over the ground floor, the parapet painted red, three fire
-  // escapes on the parkway side and one on the Queens Blvd side (openly licensed photo from the overpass)
+  // floor, which is of lighter grey brick, fine ones under the parapet and over the ground floor, the parapet painted
+  // red, three fire escapes on the parkway side and one on the Queens Blvd side (openly licensed photo from the overpass)
   4080004: {
     ...PREWAR,
     tint: '#6c554d',

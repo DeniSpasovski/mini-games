@@ -4,7 +4,7 @@ rust laid at random heights with thin dark joints, as the 1930s parkway walls ar
 usage: python3 scripts/facades/bake-ashlar-mix.py [out file] [preview.png]
 
 Every stone is cut from the faces in `rough_stone.webp` (Poly Haven `rustic_stone_wall`, CC0, baked by bake.py), turned
-or mirrored and given one of the wall's tones. The tile repeats every TILE_M m both ways (world/v2/mesh-base.ts `MASONRY`).
+or mirrored and given one of the wall's tones. The tile repeats every 4.8 m both ways (world/v2/mesh-base.ts `MIXED_TILE`).
 """
 import sys
 
@@ -13,7 +13,6 @@ from PIL import Image
 
 HERE = 'src/games/rally/engine/facades/'
 SZ = 1024
-TILE_M = 4.8
 CELL = 16  # px, 7.5 cm
 N = SZ // CELL
 # Clean stone faces in the scan (px: left, top, right, bottom).

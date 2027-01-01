@@ -455,7 +455,7 @@ export function stainedStone(node: NodeMaterial, d: { joint: number }): void {
       0,
       1,
     );
-    colour.rgb.mulAssign(mix(vec3(1), vec3(0.36, 0.355, 0.35), dirt));
+    colour.rgb.mulAssign(mix(vec3(1), vec3(0.44, 0.435, 0.43), dirt));
     colour.rgb.assign(mix(colour.rgb, vec3(0.3, 0.28, 0.25), lime.mul(0.3)));
     colour.rgb.mulAssign(inv(joint.mul(0.75)));
   });

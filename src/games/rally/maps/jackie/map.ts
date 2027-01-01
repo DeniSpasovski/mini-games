@@ -184,8 +184,8 @@ export const STAGE_PAVE: [number, number] = [4.05, 4.35];
 
 // The Highland Blvd bridges' masonry over the parkway's mixed stone (drive video 0:20 / 0:25): grey ashlar on the
 // eastbound bridge, weathered brown-grey on the westbound one.
-const HIGHLAND_GREY: [number, number, number] = [0.7, 0.82, 1];
-const HIGHLAND_BROWN: [number, number, number] = [0.85, 0.9, 1];
+const HIGHLAND_GREY: [number, number, number] = [0.8, 0.86, 0.9];
+const HIGHLAND_BROWN: [number, number, number] = [0.95, 0.93, 0.88];
 // The Kew Gardens interchange's flyovers (OSM ways with a deck there: the Van Wyck Expwy viaducts and the ramps) and
 // their girders' light blue paint (drive video westbound 0:05-0:17).
 const KEW_FLYOVERS = [
@@ -300,12 +300,12 @@ export const jackieMap: MapDef = {
     falls: falls.falls,
     // (and the other carriageway's height over ours: 0.2-0.5 m higher past the start, 230-700 m)
     fallHeights: falls.heights,
-    // retaining wall look per stretch (drive videos, our lane): stone + picket railing by default (the 1930s parkway,
-    // Kew Gardens); chain-link on the stone cuts through the cemeteries (2:05-2:25); board-formed concrete walls with
-    // trees at the rim below Union Tpke (4:55-5:00); a concrete wall + chain-link past the first arch (1:41-1:43);
     // the parkway's stone: small mixed stones, sooty and streaked, under a concrete coping (openly licensed photos of the
     // Kew Gardens cut)
     stone: 'mixed',
+    // retaining wall look per stretch (drive videos, our lane): stone + picket railing by default (the 1930s parkway,
+    // Kew Gardens); chain-link on the stone cuts through the cemeteries (2:05-2:25); board-formed concrete walls with
+    // trees at the rim below Union Tpke (4:55-5:00); a concrete wall + chain-link past the first arch (1:41-1:43)
     wallStyles: [
       // Myrtle Ave's north-east corner: no stone wall past the bridge, a low concrete wall at the road edge and the wooded
       // bank behind it with a chain-link fence (drive video 3:34-3:37)

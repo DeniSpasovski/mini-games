@@ -1447,8 +1447,11 @@ export function walls(
           if (mixed)
             p.conc.strip(cap, [out, -MIXED_COPE_H, 0], [out, 0, 0], MIXED_COPE);
         };
+        /** The coping's offsets, front to back: its ends are closed between them. */
+        let cope: [number, number] | undefined;
         const copeTop = (tc: number) => {
           const out = tWall - sg * 0.08;
+          cope = [out, tc];
           const col = mixed ? MIXED_COPE : color;
           top.strip(cap, [out, 0, 0], [tc, 0, 0], col, false);
           copeFront(out);
@@ -1467,7 +1470,7 @@ export function walls(
             false,
           );
         } else if (kind === WALL_CUT && !w.wallLane[side][i0]) {
-          // the coping in the wall's stone; behind it, over a wall carrying a street's edge or with one right behind, the sidewalk
+          // the coping (the wall's stone, or concrete on dirty stone); behind it, over a wall carrying a street's edge or with one right behind, the sidewalk
           // (drive videos s06 0:55-0:59: a thin coping, the railing, then the pavement - no band of stone)
           const tc = tWall + sg * WALL_COPING;
           copeTop(tc);
@@ -1698,9 +1701,15 @@ export function walls(
             a = k;
           }
         } else {
-          const out = kind === WALL_FILL ? tWall : tWall - sg * 0.08;
-          top.strip(cap, [out, 0, 0], [tWall + back, 0, 0], topColor, false);
-          copeFront(kind === WALL_FILL ? tWall + sg * 0.03 : out);
+          // (a fill wall is a parapet: its concrete course shows on both sides)
+          const fill = kind === WALL_FILL;
+          const lip = mixed ? sg * 0.03 : 0;
+          const out = fill ? tWall + lip : tWall - sg * 0.08;
+          const rim = tWall + back - (fill ? lip : 0);
+          top.strip(cap, [out, 0, 0], [rim, 0, 0], topColor, false);
+          copeFront(out);
+          if (fill) copeFront(rim);
+          cope = [out, rim];
         }
         // end faces close the body (a wall is an object, not a skin)
         const other = kind === WALL_CUT ? rear : inner;
@@ -1709,6 +1718,19 @@ export function walls(
           const a = face[k];
           const o = other[k];
           const bot = Math.min(a.bot, o.bot);
+          const r = cap[k ? cap.length - 1 : 0];
+          if (mixed && cope && r) {
+            const on = k ? 0.02 : -0.02; // m past the end face
+            p.conc.wall(
+              cope.map((off) => ({
+                x: r.x + r.tz * off + r.tx * on,
+                z: r.z - r.tx * off + r.tz * on,
+                bot: r.y - MIXED_COPE_H,
+                top: r.y,
+              })),
+              MIXED_COPE,
+            );
+          }
           if (thin && style.coping !== undefined) {
             // (a village wall: its end is the thin top's depth of stone, then the grass's own fall to the land
             // (`lawnToLand`) - not a 3 m block sloping off the top)
