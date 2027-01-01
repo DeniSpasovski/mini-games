@@ -17,7 +17,7 @@ import { firing } from './engine-sound';
  *  - a silencer: a chamber (notches) plus absorption (low-pass), then the jet noise of the gas leaving the tip (pulsed
  *    by the flow, after any turbine or silencer: a trace; the rasp is the pulses' steep fronts) and radiation off the tip
  *  - intake: suction pulses at each intake valve through the runner and the airbox resonance, induction hiss and
- *    valve-train ticks (the engine bay output)
+ *    valve-train ticks, and the bare valve gear and fan of an air-cooled engine (the engine bay output)
  * Outputs: exhaust tip A, exhaust tip B (the same pipe twice on a single system), engine bay.
  */
 

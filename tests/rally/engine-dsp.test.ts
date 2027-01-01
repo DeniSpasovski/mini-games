@@ -100,8 +100,13 @@ describe('engine dsp', () => {
     const Dsp = new Function(
       `return (${EngineDsp.toString()});`,
     )() as typeof EngineDsp;
-    const cfg = engineDspConfig(getCar('audi_rs6'), SR);
-    for (const load of [1, 0]) {
+    // The Fiat is the air-cooled one (`clatter`).
+    for (const [id, load] of [
+      ['audi_rs6', 1],
+      ['audi_rs6', 0],
+      ['pezetka', 1],
+    ] as const) {
+      const cfg = engineDspConfig(getCar(id), SR);
       const out = [new EngineDsp(cfg), new Dsp(cfg)].map((d) => {
         d.set({ rpm: 4000, load, cut: 0, vary: 1, pitch: 1 });
         const x = new Float32Array(128);
