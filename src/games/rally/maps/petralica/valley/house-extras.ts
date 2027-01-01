@@ -220,24 +220,24 @@ export function vines(
       turn,
       size: [
         (long / HEDGE_LENGTH) * 1.04,
-        0.17 + 0.07 * k(i, 2),
+        0.1 + 0.07 * k(i, 2),
         (out / m / 0.84) * 1.12,
       ] as V3,
       variant: i % 3,
     };
   });
-  const sprays = Math.round((to - from) * 1.1);
+  const sprays = Math.round((to - from) * 2);
   return [
     ...flat,
     ...Array.from({ length: sprays }, (_, i) => ({
       asset: 'pack_bush',
       at: at(
         from + ((to - from) * (i + k(i, 3))) / sprays,
-        out - 0.1 - 0.35 * k(i, 4),
-        PERGOLA - 0.3 + 0.12 * k(i, 5),
+        out * (i % 3 ? 1.02 - 0.12 * k(i, 4) : k(i, 4)),
+        PERGOLA - 0.42 + 0.3 * k(i, 5),
       ),
       turn: 6.3 * k(i, 6),
-      size: [0.5, 0.42, 0.5] as V3,
+      size: [0.62, 0.5, 0.62] as V3,
       variant: i % 3,
     })),
   ];
