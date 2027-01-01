@@ -8,7 +8,7 @@ import { footOf } from './start-towers';
  * The building site on the left of the road at 250-340 m (not in OSM), from the drive videos: five blocks of flats
  * going up as bare concrete frames (slabs on columns, stair cores), red clay brick infill with window openings on the
  * lower floors, open floors over them with props under the newest slab and rebar standing out of the top columns; the
- * site's office containers and stacks of timber and brick pallets behind the green net on the road. Placed by eye from
+ * site's office containers and stacks of timber and brick pallets behind the rusty fence on the road. Placed by eye from
  * the aerial reference. Local frames: x along the block's road face, z towards the road, y up from the ground at the
  * site.
  */

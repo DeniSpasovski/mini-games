@@ -99,7 +99,7 @@ export function dressHq(ctx: LotCtx): void {
     f,
     a.corners,
     ah,
-    { mat: 'panel', tint: '#6a6e72' },
+    { mat: 'panel', tint: '#8b9093' },
     { mat: 'roofing', tint: RED },
   );
   const CENTRE = 6.4; // half the width of the glass entrance wall
@@ -125,40 +125,46 @@ export function dressHq(ctx: LotCtx): void {
           '#e4e6e7',
         );
     if (!street) continue;
-    // Glazing either side of the entrance (all along the sides).
+    // Glazing west of the entrance and along the sides: a row of glass on both upper floors, a thin white ledge between
+    // them. East of the entrance: a tall strip of glass, then the top row alone under a red canopy.
     const zones: [number, number][] = facade
       ? [
           [0.8, m - PILLARS - 0.6],
-          [m + PILLARS + 0.6, L - 0.8],
+          [m + PILLARS + 5, L - 0.8],
         ]
       : [[0.8, L - 0.8]];
-    for (const [z0, z1] of zones) {
-      for (const [y0, y1] of [
-        [5.2, 8],
-        [9.2, 12],
-      ]) {
-        w.paint(
-          [z0 - 0.2, z1 + 0.2],
-          [y0 - 0.65, y0 - 0.35],
-          [-0.02, 1.7],
-          RED,
-        );
+    if (facade)
+      w.applied([m + PILLARS + 1.2, m + PILLARS + 3.6], [3.6, 12.6], 0.02, {
+        across: 0.8,
+        rows: [6.6, 9.6],
+        frame: '#c9cdd0',
+      });
+    zones.forEach(([z0, z1], k) => {
+      const canopied = facade && k === 1;
+      for (const [y0, y1] of canopied
+        ? [[8.6, 11.4]]
+        : [
+            [5.2, 8],
+            [9.2, 12],
+          ])
         w.applied([z0, z1], [y0, y1], 0.02, {
           across: 1.4,
           frame: COLOR.mullion,
         });
-      }
-      // Ground floor: separate windows in the dark cladding.
+      if (canopied)
+        w.paint([z0 - 0.4, L + 0.2], [11.7, 12.1], [-0.02, 1.9], RED);
+      else w.paint([z0 - 0.8, z1 + 0.8], [8.25, 8.45], [-0.02, 0.7], '#e4e6e7');
+      // Ground floor: separate windows in the cladding.
       for (let u = z0 + 0.6; u + 3.2 <= z1 - 0.4; u += 4)
         w.window([u, u + 3.2], [0.8, 3.4], {
           frame: COLOR.doorFrame,
           sill: false,
           panes: 3,
         });
-    }
+    });
     if (!facade) continue;
-    // The entrance wall: glass leaning out over its whole height under a red cap between the
-    // pillars, with the doors, a red canopy and steps at the foot.
+    // The entrance wall: glass leaning out over its whole height under a pale cap between the red
+    // pillars, with the doors, a canopy and steps at the foot.
     const lean = 1.8;
     const base = 0.3;
     const top = ah - 3.6;
@@ -176,13 +182,13 @@ export function dressHq(ctx: LotCtx): void {
       [m - PILLARS, m + PILLARS],
       [top, top + 0.7],
       [-0.02, lean + 0.5],
-      RED,
+      '#d3d7da',
     );
     w.paint([m - PILLARS, m - CENTRE], [0, ah - 2.6], [-0.02, 2.3], RED);
     w.paint([m + CENTRE, m + PILLARS], [0, ah - 2.6], [-0.02, 2.3], RED);
     w.paint([m - 2.3, m + 2.3], [0, 3.2], [0, 0.62], COLOR.doorFrame);
     w.panel('glass', [m - 2.1, m + 2.1], [0.1, 3.05], 0.66, '#ffffff', true);
-    w.paint([m - CENTRE, m + CENTRE], [4.6, 4.85], [0.6, 3.6], RED);
+    w.paint([m - CENTRE, m + CENTRE], [4.6, 4.85], [0.6, 2.4], '#d3d7da');
     w.paint([m - 3, m + 3], [0, 0.18], [0.3, 2.6], COLOR.steps);
     w.paint([m - 2.5, m + 2.5], [0.18, 0.36], [0.3, 1.6], COLOR.steps);
   }
@@ -301,7 +307,7 @@ export function dressService(ctx: LotCtx): void {
 export function dressShowroom(ctx: LotCtx): void {
   const { shell, h } = ctx;
   const CLAD = '#5d6266';
-  const FASCIA = '#eceeed';
+  const FASCIA = '#dfe2e1';
   const frontWall = shell.side(ctx.front)!;
   for (const w of shell.walls) {
     const L = w.length;
@@ -342,18 +348,24 @@ export function dressShowroom(ctx: LotCtx): void {
     // The dark front wraps round the corner, with a tall strip of glass in it.
     w.box('panel', near(-0.24, 3), [-0.1, h - 2], [-0.02, 0.24], CLAD);
     w.applied(near(0.9, 2.3), [0.35, h - 2.3], 0.27, { frame: COLOR.mullion });
-    // Two ribbons of windows in the light panels.
-    for (let d = 5; d + 2.6 < L - 1.5; d += 4.4)
-      for (const y of [
-        [4.9, 6],
-        [6.6, 7.6],
-      ] as [number, number][])
-        w.window(near(d, d + 2.6), y, {
-          frame: COLOR.doorFrame,
-          sill: false,
-          panes: 2,
-          depth: 0.1,
-        });
+    // Two ribbons of windows in the light panels, a bay at a time between the downpipes; the first bay, behind the
+    // front, has a tall window on the upper floor.
+    const pane = (d0: number, d1: number, y: [number, number], panes: number) =>
+      w.window(near(d0, d1), y, {
+        frame: COLOR.doorFrame,
+        sill: false,
+        panes,
+        depth: 0.1,
+      });
+    pane(5.2, 8.4, [5.7, 7.8], 2);
+    pane(5.2, 8.4, [3.6, 4.6], 2);
+    // (over the roller doors on the west side)
+    const low: [number, number] = w.w.side === 'w' ? [4.8, 5.6] : [3.8, 4.6];
+    for (let d = 9.6; d + 5.4 < L - 0.8; d += 6.4) {
+      w.paint(near(d - 0.75, d - 0.63), [0, h], [0, 0.12], '#9ca2a6');
+      pane(d, d + 5.4, [6.8, 7.8], 4);
+      pane(d, d + 5.4, low, 4);
+    }
     // Two roller doors off the west drive, behind the office.
     if (w.w.side === 'w')
       for (const d of [L * 0.42, L * 0.42 + 6.5])
