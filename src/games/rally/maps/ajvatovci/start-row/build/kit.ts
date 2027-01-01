@@ -12,6 +12,7 @@ import {
   Vector3,
   type ColorRepresentation,
 } from 'three';
+import { shareCorners } from '../../../../engine/geo';
 import type { TextureId } from '../../../../engine/textures';
 import { ORIGIN } from '../frame';
 import { fitPlane, type Plane } from '../yard-surfaces';
@@ -42,7 +43,7 @@ import {
 // (the yard planes: ../yard-surfaces.ts, shared with the physics)
 export { fitPlane, type Plane };
 
-/** Growing arrays of one mesh: positions, normals, uvs and vertex colours (all triangles). */
+/** Growing arrays of one mesh: positions, normals, uvs and vertex colours (all triangles; the mesh made shares corners). */
 export class Soup {
   pos: number[] = [];
   nor: number[] = [];
@@ -74,7 +75,7 @@ export class Soup {
       new BufferAttribute(new Float32Array(col), this.alpha.length ? 4 : 3),
     );
     g.computeBoundingSphere();
-    return g;
+    return shareCorners(g);
   }
 }
 
@@ -259,7 +260,7 @@ function mergeSoups(
   g.setAttribute('color', new BufferAttribute(col, 3));
   g.setAttribute('lotMat', new BufferAttribute(mat, 4));
   g.computeBoundingSphere();
-  return g;
+  return shareCorners(g);
 }
 
 /** Tile key (128 m) of a site point: one mesh per tile and material (group); bigger tiles = fewer draw calls. */
