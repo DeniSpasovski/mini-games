@@ -29,7 +29,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { carSun, carSunSharp } from './car-shadow';
+import { carMapUsed, carSun, carSunSharp } from './car-shadow';
 import type { F, V2, V3, V4 } from './world';
 
 /**
@@ -92,7 +92,10 @@ export const nearSun = Fn(([wp]: [V3]) => {
           vec2(
             z
               .lessThanEqual(depth)
-              .select(carSunSharp(vec3(c.x, float(1).sub(c.y), z)), 0),
+              .select(
+                carMapUsed() ? carSunSharp(vec3(c.x, float(1).sub(c.y), z)) : 1,
+                0,
+              ),
             float(1),
           ),
         );
@@ -157,6 +160,7 @@ export const turningShadow = Fn(
         ).compare(shadowCoord.z as never) as unknown as F,
       );
     }
-    return min(lit.div(TAPS), carSun(shadowCoord, first));
+    const sun = lit.div(TAPS);
+    return carMapUsed() ? min(sun, carSun(shadowCoord, first)) : sun;
   },
 );

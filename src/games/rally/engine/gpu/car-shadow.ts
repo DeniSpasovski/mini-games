@@ -63,6 +63,21 @@ target.depthTexture = depth;
 const map = uniformTexture(depth) as unknown as {
   load(p: unknown): V4;
 };
+let used = false;
+/**
+ * Whether the page's shaders read the map at all, said before the first is built. One texture more in everything the sun
+ * lights: only where it is drawn, and never on a card that offers no more than the 16 every card has (the stage road is
+ * close to that).
+ */
+export function useCarMap(renderer: unknown, on: boolean): void {
+  const { backend } = renderer as {
+    backend?: { device?: { limits: Record<string, number> } };
+  };
+  used =
+    on && (backend?.device?.limits.maxSampledTexturesPerShaderStage ?? 0) > 16;
+}
+export const carMapUsed = (): boolean => used;
+
 /** w: 1 while the map is there; how wide one metre is in it. */
 const stretchAt = new Vector4(1, 1, 1, 0);
 const shiftAt = new Vector4();

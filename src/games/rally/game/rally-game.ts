@@ -33,6 +33,7 @@ import {
 } from '../engine/post-fx';
 import { SunGlare } from '../engine/sun-glare';
 import type { QualitySettings } from '../engine/quality';
+import { realFx } from '../engine/real-fx';
 import { glOf, gpuBackend, isGpu, maxAnisotropy } from '../engine/gpu/switch';
 import {
   bakeCropCards,
@@ -676,6 +677,12 @@ export class RallyGame {
     this.env = new Environment(this.scene, this.renderer, map.environment, q, {
       weather: this.world.stageDef.weather,
     });
+    gpuBackend()?.useCarMap(
+      this.renderer,
+      q.name === 'high' &&
+        !this.env.night &&
+        realFx(location.search).carshadow > 0,
+    );
     await frame();
 
     // Tree variants: generated in a worker (or read from the disk cache) and their impostors baked before any

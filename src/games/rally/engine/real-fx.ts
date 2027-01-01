@@ -10,7 +10,7 @@ export const REAL_EFFECTS = [
   'taa',
   /** The exposure follows the picture's brightness, as an onboard camera's does. */
   'autoexp',
-  /** That exposure leaves the car out: in the bonnet view a white one darkened the road, a black one lit it. */
+  /** That exposure leaves the car out: or a white bonnet would darken the road and a black one light it. */
   'meter',
   /** The car's shadow from a map of its own, sharp where the tyres stand (gpu/car-shadow.ts). */
   'carshadow',

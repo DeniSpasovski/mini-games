@@ -56,7 +56,7 @@ import type { RealFx } from '../real-fx';
 import { own, ScreenPass } from './pass';
 import type { DepthView } from './post-ao';
 import { mapFor } from './post-motion';
-import { CarShadow } from './car-shadow';
+import { CarShadow, carMapUsed } from './car-shadow';
 import {
   nearSun,
   setDustLight,
@@ -333,6 +333,7 @@ export class RealPasses {
   cast(renderer: unknown): void {
     const { sun, rigid } = this;
     const on =
+      carMapUsed() &&
       this.fx.carshadow > 0 &&
       !this.input.night &&
       !!sun?.castShadow &&
@@ -1130,6 +1131,8 @@ export class RealPasses {
     return Fn(() => {
       const sum = float(0).toVar();
       const all = float(0).toVar();
+      const carSum = float(0).toVar();
+      const carAll = float(0).toVar();
       Loop(across * down, ({ i }) => {
         const n = int(i);
         const uv = vec2(
@@ -1150,23 +1153,30 @@ export class RealPasses {
         const w = float(1.2)
           .sub(length(uv.sub(vec2(0.5, 0.55))))
           .toVar();
+        const bright = log2(max(dot(shown, LUMA), 0.004)).toVar();
         // (the car's own paint says nothing about the light: a white one would darken the road)
         If(u.meter.greaterThan(0), () => {
           const z = view.distance(
             view.raw(view.texel(uv as unknown as V2)),
           ) as unknown as F;
           If(this.onCar(view.place(uv as unknown as V2, z)), () => {
+            carSum.addAssign(bright.mul(w));
+            carAll.addAssign(w);
             w.assign(0);
           });
         });
-        sum.addAssign(log2(max(dot(shown, LUMA), 0.004)).mul(w));
+        sum.addAssign(bright.mul(w));
         all.addAssign(w);
       });
-      // (the car all over the picture: as it was)
-      const mean = all
-        .greaterThan(1)
-        .select(exp2(sum.div(max(all, 1))), KEY)
-        .toVar();
+      // (the car nearly all over the picture: the little left says less than the whole)
+      const whole = all.add(carAll).toVar();
+      const mean = exp2(
+        mix(
+          sum.add(carSum).div(whole),
+          sum.div(max(all, 1e-3)),
+          smoothstep(0.03, 0.15, all.div(whole)),
+        ),
+      ).toVar();
       const want = clamp(
         pow(float(KEY).div(mean), u.exposing.mul(FOLLOW)),
         DARKEST,
