@@ -75,6 +75,7 @@ import {
   setFreeArrays,
   uploadShapes,
 } from '../engine/free-arrays';
+import { shrinkVertices } from '../engine/small-vertices';
 import { setSmallPictures } from '../engine/small-pictures';
 import { FrameLimit } from '../engine/frame-limit';
 import {
@@ -742,6 +743,7 @@ export class RallyGame {
     // material instead of a draw per tile (world/static-batch.ts). Not the gantries / signs / cable cars (own
     // textures or moving parts).
     batchRoad(road);
+    shrinkVertices(road);
     if (freeArrays) {
       releaseStaticRoad(road);
       uploadShapes(this.renderer, road);
