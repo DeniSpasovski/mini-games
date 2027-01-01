@@ -5,12 +5,14 @@ import type { ScatterInstance } from '../../../world/scatter';
 import { fitOf } from '../../ajvatovci/farms';
 import { nearPolygon, offLine, streetAt, wellInside } from '../ginovci/layout';
 import { standing } from '../parked';
+import { LOT } from '../properties/layout';
 import { buildHamlets } from './build';
 import {
   built,
   CARS,
   DRIVE,
   FENCES,
+  GAZEBO,
   HOMES,
   inHamlets,
   LAUREL_T,
@@ -18,6 +20,7 @@ import {
   STACKS,
   TRACKS,
   TREES,
+  WELL,
   WOOD_HEAPS,
   YARD_GATES,
   YARD_T,
@@ -30,6 +33,8 @@ export const hamletsLandmark: Landmark = {
   occupies: (x, z, m) =>
     built(x, z, m) ||
     nearPolygon(DRIVE, x, z, m) ||
+    // (the farm's yard is mown: no tall grass or wild bushes in it)
+    nearPolygon(LOT, x, z, 0) ||
     (inHamlets(x, z, 4) &&
       (TRACKS.some((line) => offLine(line, x, z) < 1.2 + m) ||
         (m > 0.4 &&
@@ -89,16 +94,18 @@ export const hamletsLandmark: Landmark = {
           });
         }
       }
-    for (const [x, z, r] of [
-      ...WOOD_HEAPS.map(([x, z]) => [x, z, 0.95]),
-      ...STACKS.map(([x, z]) => [x, z, 0.6]),
+    for (const [x, z, r, h] of [
+      ...WOOD_HEAPS.map(([x, z]) => [x, z, 0.95, 1.05]),
+      ...STACKS.map(([x, z]) => [x, z, 0.6, 1.05]),
+      [GAZEBO.x, GAZEBO.z, GAZEBO.r, 3.5],
+      [WELL.x, WELL.z, WELL.half, 0.85],
     ])
       out.push({
         kind: 'cylinder',
         x,
         z,
         y: ground.height(x, z) - 0.4,
-        h: 1.05,
+        h,
         r,
       });
     return out;

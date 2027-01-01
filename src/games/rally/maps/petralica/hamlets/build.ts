@@ -15,17 +15,20 @@ import { nearPolygon, offLine, type P, streetAt } from '../ginovci/layout';
 import { woodHeap } from '../ginovci/market-yard';
 import { type Lift, railing } from '../ginovci/runs';
 import { layer, overDrawn, range, tone } from '../valley/ground';
+import { gazebo } from './gazebo';
 import { cottage, leanTo, mudHouse, stoneBarn, villa } from './houses';
 import {
   by,
   DRIVE,
   type Fence,
   FENCES,
+  GAZEBO,
   HOMES,
   LAUREL_T,
   MOUTHS,
   STACKS,
   TRACKS,
+  WELL,
   WOOD_HEAPS,
   YARD_FROM,
   YARD_GATES,
@@ -42,6 +45,7 @@ const big = new Noise2D(0x91);
 const fine = new Noise2D(0x92);
 const RED = new Color().setRGB(0.98, 0.6, 0.38);
 const DUST = new Color().setRGB(1.12, 0.98, 0.78);
+const DUG = new Color().setRGB(1.12, 0.84, 0.58);
 const RUT = new Color().setRGB(0.9, 0.74, 0.55);
 const MULCH = new Color().setRGB(0.36, 0.27, 0.2);
 
@@ -171,9 +175,43 @@ export function* buildHamlets(world: World): Generator<void, Group> {
         );
       }
   }
+  gazebo(bucket, tile(GAZEBO.x, GAZEBO.z), lift);
+  const well = new Local(
+    bucket,
+    tile(WELL.x, WELL.z),
+    WELL,
+    lift(WELL.x, WELL.z),
+  );
+  well.box(
+    'wall',
+    [-WELL.half, -0.4, -WELL.half],
+    [WELL.half, 0.42, WELL.half],
+    '#a8a296',
+  );
+  well.box('metal', [-0.3, 0.42, -0.3], [0.3, 0.46, 0.3], '#6f6a62');
   yield;
 
   const drawn = overDrawn(world);
+  // The earth dug up round the new gazebo.
+  layer(
+    frame(GAZEBO.x, GAZEBO.z),
+    (u, v) => [GAZEBO.x + u, GAZEBO.z + v],
+    [-4.2, 4.2, 0.4],
+    range(-4.2, 4.2, 0.4),
+    drawn,
+    (x, z) => [
+      tone(DUG, x, z, 0.16),
+      0.9 *
+        (1 -
+          smoothstep(
+            2.3,
+            3.7,
+            Math.hypot(x - GAZEBO.x, z - GAZEBO.z) +
+              0.9 * big.noise2(x * 0.5, z * 0.5) +
+              0.4 * fine.noise2(x, z),
+          )),
+    ],
+  );
   // Bare earth at the drives' mouths, the wheels' ruts in it.
   for (const { from, to, side, deep, soil } of MOUTHS) {
     const mid = (from + to) / 2;

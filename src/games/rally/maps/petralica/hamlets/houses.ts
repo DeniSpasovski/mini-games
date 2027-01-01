@@ -26,6 +26,7 @@ import type { Cottage } from './layout';
 
 /** The stone walls' scan under this tint: warm brown fieldstone. */
 const STONE = '#e6cfae';
+const DARK_STONE = '#a8927a';
 const WOOD = '#6e543c';
 const PALE_WOOD = '#8d7a62';
 const free = (): boolean => true;
@@ -116,7 +117,7 @@ export function cottage(
   const [pitch, over] = [m.slabs ? 0.36 : 0.46, 0.4];
   const h = b.h;
   const wall = m.stone
-    ? { key: 'drystone' as MatKey, color: STONE }
+    ? { key: 'drystone' as MatKey, color: m.dark ? DARK_STONE : STONE }
     : { key: 'render' as MatKey, color: m.color };
   // Two floors: the lower one in stone, lime render over it.
   const two = b.floors > 1;
@@ -128,7 +129,7 @@ export function cottage(
     'drystone',
     [-b.w / 2 - 0.05, foot, -b.d / 2 - 0.05],
     [b.w / 2 + 0.05, y0, b.d / 2 + 0.05],
-    '#cdbb9f',
+    m.dark ? '#94806a' : '#cdbb9f',
   );
   if (two)
     l.box(
@@ -144,7 +145,7 @@ export function cottage(
     { axis: 'x', sign: 1 },
     { axis: 'x', sign: -1 },
   ];
-  const door = m.store ? b.w * 0.18 : 0;
+  const door = b.w * (m.door ?? (m.store ? 0.18 : 0));
   const width = m.store ? Math.min(2.1, b.w * 0.4) : 1;
   plankDoor(
     l,
@@ -152,11 +153,23 @@ export function cottage(
     fs,
     door,
     [width, m.store ? 0.06 : y0, Math.min(2, h - 0.5)],
-    m.store ? PALE_WOOD : WOOD,
+    m.store ? PALE_WOOD : m.door ? '#c9ccc8' : WOOD,
   );
   if (!m.store) {
-    onWall(l, b, fs, 'wall', [-0.7, 0.7], [0, y0 / 2], [0, 0.7], '#a49b8b');
-    onWall(l, b, fs, 'wall', [-0.6, 0.6], [y0 / 2, y0], [0, 0.4], '#a49b8b');
+    for (const [half, y, out] of [
+      [0.7, y0 / 2, 0.7],
+      [0.6, y0, 0.4],
+    ])
+      onWall(
+        l,
+        b,
+        fs,
+        'wall',
+        [door - half, door + half],
+        [0, y],
+        [0, out],
+        '#a49b8b',
+      );
   }
   const window = (s: Side, u: number, y: number) =>
     windowOn(l, b, s, u, y, 0.85, 1, {
@@ -185,7 +198,7 @@ export function cottage(
           );
         continue;
       }
-      if (s !== fs || Math.abs(u - door) > 1.1)
+      if (s !== fs || Math.abs(u - door) > (m.door ? b.w * 0.6 : 1.1))
         window(s, u, y0 + (floor - y0) * 0.55);
       if (two) window(s, u, floor + (h - floor) * 0.52);
     }
@@ -218,7 +231,7 @@ export function cottage(
         [0, over - 0.06],
         '#5c4735',
       );
-  if (!m.store) {
+  if (!m.store && !m.door) {
     const [x, z] = [b.w * 0.27, -front * b.d * 0.12];
     const ridge = h + (b.d / 2) * Math.tan(pitch);
     l.box(

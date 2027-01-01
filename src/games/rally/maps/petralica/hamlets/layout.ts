@@ -21,6 +21,8 @@ export interface Cottage {
   kind: 'cottage';
   /** Bare rubble stone, or lime render (`color`) over it. */
   stone?: boolean;
+  /** That stone in a darker brown. */
+  dark?: boolean;
   color: string;
   roof: string;
   /** Old split stone on the roof instead of clay tiles. */
@@ -31,6 +33,8 @@ export interface Cottage {
   porch?: boolean;
   /** No windows, a wide plank door. */
   store?: boolean;
+  /** Its door this far along the front (share of the length), the wall bare but for the last window; no chimney. */
+  door?: number;
 }
 
 export type Model =
@@ -116,9 +120,15 @@ export const HOMES: Home[] = [
     -1,
   ),
   home(
-    [-320.8, 2446.6, 14, 6.2, 1.8, 1, 2.9],
-    cottage({ color: EARTH, roof: CLAY }),
-    -1,
+    [-326.8, 2446.2, 14, 6.2, 1.8, 1, 2.9],
+    cottage({
+      stone: true,
+      dark: true,
+      color: '#ffffff',
+      roof: CLAY,
+      hip: true,
+      door: -0.33,
+    }),
   ),
   home(
     [-306.5, 2440.4, 8.8, 6.6, 1.35, 1, 3],
@@ -391,9 +401,17 @@ export const FENCES: Fence[] = [
   // The first hamlet's grass lane: from the plank-gated yard's corner round to the house behind it.
   {
     look: 'concrete',
-    line: [LOT[3], ...by([1797, -6.8], [1797, -22]), [-352, 2457.6]],
+    line: [
+      LOT[LOT.length - 1],
+      ...by([1797, -6.8], [1797, -22]),
+      [-352, 2457.6],
+    ],
   },
 ];
+
+/** In the yard behind the plank gate: the new gazebo (its corners `r` out, side `door` open) and the well's concrete box. */
+export const GAZEBO = { x: -360, z: 2435.2, yaw: 0.35, r: 1.75, door: 4 };
+export const WELL = { x: -352.2, z: 2435.8, yaw: 0.5, half: 0.8 };
 
 // ----- Ground -----
 
@@ -429,6 +447,7 @@ export const hamletLawns = [
   [
     [-355, 2413],
     [-319, 2429],
+    [-323, 2447],
     [-329, 2458],
     [-350, 2456],
     [-375, 2452],
@@ -453,6 +472,8 @@ const clear = (x: number, z: number, m: number): boolean =>
   HOMES.every(({ b }) => !inside(b, x, z, m)) &&
   TRACKS.every((line) => offLine(line, x, z) > 1.6 + m / 2) &&
   FENCES.every(({ line }) => offLine(line, x, z) > 0.9) &&
+  offLine([...LOT, LOT[0]], x, z) > 0.9 &&
+  Math.hypot(x - GAZEBO.x, z - GAZEBO.z) > GAZEBO.r + m &&
   !nearPolygon(YARD, x, z, 1);
 /** The stage's middle line past the hamlets. */
 const ROAD = [along(1700, 1900, 0), along(2060, 2420, 0)];
@@ -691,6 +712,8 @@ export function built(x: number, z: number, m: number): boolean {
     FENCES.some(({ line }) => offLine(line, x, z) < 0.35 + m) ||
     WOOD_HEAPS.some(([hx, hz]) => Math.hypot(x - hx, z - hz) < 1.5 + m) ||
     STACKS.some(([hx, hz]) => Math.hypot(x - hx, z - hz) < 0.8 + m) ||
+    Math.hypot(x - GAZEBO.x, z - GAZEBO.z) < GAZEBO.r + 0.9 + m ||
+    Math.hypot(x - WELL.x, z - WELL.z) < 1.3 + m ||
     CARS.some(([hx, hz]) => Math.hypot(x - hx, z - hz) < 2.2 + m)
   );
 }

@@ -1,10 +1,14 @@
 import { describe, expect, test } from '@rstest/core';
 import { fitOf, inside } from '../../src/games/rally/maps/ajvatovci/farms';
-import { offLine } from '../../src/games/rally/maps/petralica/ginovci/layout';
+import {
+  nearPolygon,
+  offLine,
+} from '../../src/games/rally/maps/petralica/ginovci/layout';
 import { hamletsLandmark } from '../../src/games/rally/maps/petralica/hamlets';
 import {
   DRIVE,
   FENCES,
+  GAZEBO,
   HOMES,
   TRACKS,
   TREES,
@@ -66,6 +70,22 @@ describe('petralica: the hamlets round the first split', () => {
       for (const { line } of FENCES)
         expect(offLine(line, x, z)).toBeGreaterThan(0.35);
     }
+  });
+
+  test('the long stone house and the gazebo stand inside the yard’s fence', () => {
+    const house = HOMES.find(({ m }) => m.kind === 'cottage' && m.door)!.b;
+    const [c, n] = [Math.cos(house.angle), Math.sin(house.angle)];
+    for (const u of [-0.5, 0.5])
+      for (const v of [-0.5, 0.5]) {
+        const [x, z] = [u * house.w, v * house.d];
+        expect(
+          nearPolygon(LOT, house.x + x * c - z * n, house.z + x * n + z * c, 0),
+        ).toBe(true);
+      }
+    expect(nearPolygon(LOT, GAZEBO.x, GAZEBO.z, 0)).toBe(true);
+    expect(offLine([...LOT, LOT[0]], GAZEBO.x, GAZEBO.z)).toBeGreaterThan(
+      GAZEBO.r + 0.5,
+    );
   });
 
   test('the villa’s floor is level with its drive', () => {
