@@ -106,6 +106,9 @@ export const villageLawns = (data.lawns as number[][]).map((pts) => ({
   wet: 0.55,
 }));
 
+/** What a house's roof looks like from above (by row): `r` clay, `d` dark clay, else a colour of `ROOF_COLOR`. */
+export const villageRoof = (i: number): string => (data.rows as Row[])[i][6];
+
 /** The houses placed by hand. */
 export const villageHouses = (data.rows as Row[]).map(placed);
 

@@ -4,6 +4,8 @@ import type { World } from '../../../world/world';
 import type { TerrainSampler } from '../../../world/heightfield';
 import {
   buildFarm,
+  halfOf,
+  onFace,
   onWall,
   type Side,
   type Site,
@@ -60,6 +62,7 @@ import {
   mainRoadZ,
 } from './layout';
 import { concreteShaft, cornerPole, poleFoot } from './poles';
+import { weatherFrom } from '../house-kit';
 import { OUTBUILDINGS } from './outbuilding-plans';
 import { buildOutbuildings } from './outbuildings';
 import { market, porchHouse, postOffice } from './shops';
@@ -118,9 +121,13 @@ function cable(f: Frame, a: V3, b: V3, sag: number, w = 0.014): void {
 }
 
 /** Concrete stairs up the front wall to a door on the first floor, with a landing and an iron railing. */
-function outsideStairs(l: Local, { b, front, stairs }: House, site: Site) {
-  const s: Side = { axis: 'z', sign: front };
-  const end = stairs! * (b.w / 2);
+export function outsideStairs(
+  l: Local,
+  { b, front, stairs }: Pick<House, 'b' | 'front' | 'stairs'>,
+  site: Site,
+  s: Side = { axis: 'z', sign: front },
+): void {
+  const end = stairs! * halfOf(b, s);
   const top = 0.6 + (b.h - 0.6) / 2;
   const n = Math.round(top / 0.18);
   const run = 0.27;
@@ -132,7 +139,8 @@ function outsideStairs(l: Local, { b, front, stairs }: House, site: Site) {
     return [Math.min(p, q), Math.max(p, q)];
   };
   const land = 1.5;
-  const foot = Math.min(0, site.ground(u(land + n * run), 0)) - 0.4;
+  const [fx, , fz] = onFace(b, s, u(land + n * run), 0, wide / 2);
+  const foot = Math.min(0, site.ground(fx, fz)) - 0.4;
   // The landing at the wall's end on two piers, the flight down along the wall.
   onWall(
     l,
@@ -706,6 +714,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   for (const h of HOUSES) {
     const { b, m, front } = h;
     const { base, foot } = fitOf(b, ground);
+    const weather = weatherFrom(bucket, tile(b.x, b.z));
     const l = new Local(
       bucket,
       tile(b.x, b.z),
@@ -726,6 +735,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
     if (h.as) ({ market, postOffice, porchHouse, kiosk })[h.as](l, h, site);
     else buildFarm(l, b, m, site);
     if (h.stairs) outsideStairs(l, h, site);
+    weather(base, base + b.h, 0.6, h.as === 'market' ? 1.3 : 2.5);
     yield;
   }
 

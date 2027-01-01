@@ -20,6 +20,8 @@ import {
 import { standing } from '../parked';
 import { villageHouses } from '../village';
 import { buildValley, driveHouseFit } from './build';
+import { HOUSE_IDS } from './house-plans';
+import { houseColliders, inHouse } from './houses';
 import {
   APRON,
   BEDS,
@@ -150,13 +152,15 @@ export const valleyLandmark: Landmark = {
   occupies: (x, z, m) =>
     built(x, z, m) ||
     DRIVE_HOUSES.some(({ b }) => inside(b, x, z, m + 0.5)) ||
+    inHouse(x, z, m + 0.3) ||
     (m > 0.4 &&
       TREES.some(
         ([tx, tz]) =>
           Math.abs(x - tx) < m + 0.8 && Math.hypot(x - tx, z - tz) < m + 0.8,
       )),
 
-  replaces: (b) => DRIVE_HOUSES.some((h) => h.b.id === b.id),
+  replaces: (b) =>
+    HOUSE_IDS.has(b.id) || DRIVE_HOUSES.some((h) => h.b.id === b.id),
 
   surfaceAt: (x, z) => (nearPolygon(NEW_APRON, x, z, 0) ? 'tarmac' : undefined),
 
@@ -173,6 +177,7 @@ export const valleyLandmark: Landmark = {
 
   colliders: (ground) => {
     const out = meshColliders(FENCES, ground);
+    out.push(...houseColliders(ground));
     for (const { b, m } of DRIVE_HOUSES)
       out.push({
         kind: 'box',

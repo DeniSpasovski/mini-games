@@ -47,9 +47,9 @@ export const MAIN_YAW = -Math.atan(MAIN.slope);
 /**
  * Clay roofs, as tints over the tile's own orange (they take the red down, not up): old and brown, weathered, new.
  */
-const OLD = '#a6dcf5';
-const CLAY = '#d2f2f8';
-const NEW = '#ffffff';
+const OLD = '#88d1fc';
+const CLAY = '#aeffff';
+const NEW = '#b4f1fc';
 const WHITE = '#efece4';
 const CREAM = '#e9dcbd';
 const PEACH = '#e8cdb0';
@@ -198,7 +198,7 @@ export const HOUSES: House[] = [
     h: 2.9,
   }),
   house([-1287, 3787, 9.4, 9, E, 1], { roof: OLD, walls: CREAM }, 1),
-  house([-1290.5, 3770, 27, 12, E, 2], { roof: '#d8d0d0', walls: PEACH }, 1),
+  house([-1290.5, 3770, 27, 12, E, 2], { roof: CLAY, walls: PEACH }, 1),
   house([-1280, 3747, 12, 9.6, 0.1, 2], { roof: CLAY, walls: CREAM }, 1),
   house([-1279, 3733.5, 10, 7, 0, 1], { kind: 'barn', roof: '#97968f' }, 1, {
     h: 2.8,

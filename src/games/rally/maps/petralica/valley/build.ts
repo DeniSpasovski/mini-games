@@ -16,6 +16,7 @@ import { BARN, CORNER_SHOP } from '../ginovci/outbuilding-plans';
 import { buildOutbuildings } from '../ginovci/outbuildings';
 import { softEdge, type Lift } from '../ginovci/runs';
 import { bridge, deckOf } from './bridge';
+import { buildHouses } from './houses';
 import { looseGround } from './ground';
 import {
   beside,
@@ -150,6 +151,7 @@ export function* buildValley(world: World): Generator<void, Group> {
       },
     );
   }
+  yield* buildHouses(bucket, ground, tile);
   heap(at(HEAP.s, HEAP.t), HEAP.r, HEAP.h, '#a5714f');
   yield;
 
