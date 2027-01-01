@@ -66,6 +66,8 @@ const SHAPES = (shapes as Shape[]).map((s): Shape => {
 const FOOT = 2.5;
 /** Window reveal depth (m). */
 const REVEAL = 0.2;
+/** How far a wall may stand off another's plane and still be drawn in it (m). */
+const SAME_PLANE = 0.15;
 /** Roof surface below the parapet top (m). */
 const PARAPET = 0.7;
 
@@ -227,7 +229,7 @@ interface Plane {
 }
 
 function planesOf(s: Shape, base: number): Plane[] {
-  const planes = new Map<string, Plane>();
+  const planes: Plane[] = [];
   for (const w of s.walls) {
     const P: V3[] = [];
     for (let i = 0; i < w.length; i += 3) P.push([w[i], w[i + 1], w[i + 2]]);
@@ -244,10 +246,15 @@ function planesOf(s: Shape, base: number): Plane[] {
     if (l < 1e-6) continue;
     nx /= l;
     nz /= l;
-    const off = P[0][0] * nx + P[0][1] * nz;
-    const ang = Math.round(Math.atan2(nz, nx) * 90);
-    const key = `${ang},${Math.round(off * 4)}`;
-    let pl = planes.get(key);
+    // Walls in one plane share a window grid: every corner within a few cm of it.
+    let pl = planes.find(
+      (q) =>
+        q.nx * nx + q.nz * nz > 0.999 &&
+        P.every(
+          ([x, z]) =>
+            Math.abs((x - q.ox) * q.nx + (z - q.oz) * q.nz) < SAME_PLANE,
+        ),
+    );
     if (!pl) {
       // Local x = (nz, -nx) so that (x, y, z = n) is right-handed.
       const ox = P[0][0];
@@ -281,7 +288,7 @@ function planesOf(s: Shape, base: number): Plane[] {
         s1: -Infinity,
         m,
       };
-      planes.set(key, pl);
+      planes.push(pl);
     }
     const pts: P2[] = P.map(([x, z, h]) => [
       (x - pl.ox) * pl.nz - (z - pl.oz) * pl.nx,
@@ -307,7 +314,7 @@ function planesOf(s: Shape, base: number): Plane[] {
     pl.s0 = Math.min(pl.s0, s0);
     pl.s1 = Math.max(pl.s1, s1);
   }
-  return [...planes.values()];
+  return planes;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -361,14 +368,40 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
         );
         pc.top = cut;
       }
+  // A parapet level all round, where the survey has part of it lower.
+  if (st.parapet)
+    for (const pc of planes.flatMap((pl) => pl.pieces)) {
+      const { top } = pc;
+      if (top > st.parapet - 0.1 || top < st.parapet - 4.5) continue;
+      pc.pts = pc.pts.map(([sv, hv]): P2 => [
+        sv,
+        hv > top - 0.1 ? st.parapet! : hv,
+      ]);
+      pc.top = st.parapet;
+    }
   let pi = 0;
   for (const pl of planes) {
     pi++;
     const m = pl.m;
-    if (st.wall === 'glass') {
-      curtain(o, pl, st, m);
-      continue;
-    }
+    // A part with its own windows (a tower over a lower wing): by the piece's top, or its place.
+    const partOf = (pc: Piece) => {
+      const sc = (pc.s0 + pc.s1) / 2;
+      return st.parts?.find(
+        (p) =>
+          pc.top >= p.minTop &&
+          pc.top <= (p.maxTop ?? Infinity) &&
+          (!p.near ||
+            Math.hypot(
+              pl.ox + pl.nz * sc - p.near[0],
+              pl.oz - pl.nx * sc - p.near[1],
+            ) <= p.near[2]),
+      );
+    };
+    const isGlass = (pc: Piece): boolean =>
+      (partOf(pc)?.style.wall ?? st.wall) === 'glass';
+    const glazed = pl.pieces.filter(isGlass);
+    if (glazed.length) curtain(o, { ...pl, pieces: glazed }, st, m);
+    if (glazed.length === pl.pieces.length) continue;
     // Facade with windows: one grid per plane, each window kept where a piece holds it whole.
     const lines = floorLines(st, topAll);
     const cols = columns(st, pl.s0, pl.s1);
@@ -376,25 +409,25 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
       .filter((f) => near(f.face, pl.bearing, 25) && pl.s1 - pl.s0 > 8)
       .flatMap((f) => f.at.map((t) => pl.s0 + (pl.s1 - pl.s0) * t));
     for (const [qi, pc] of pl.pieces.entries()) {
-      // A part with its own windows (a tower over a lower wing): by the piece's top, or its place.
-      const sc = (pc.s0 + pc.s1) / 2;
-      const part = st.parts?.find(
-        (p) =>
-          pc.top >= p.minTop &&
-          (!p.near ||
-            Math.hypot(
-              pl.ox + pl.nz * sc - p.near[0],
-              pl.oz - pl.nx * sc - p.near[1],
-            ) <= p.near[2]),
-      );
+      if (isGlass(pc)) continue;
+      const part = partOf(pc);
       const ps: BlockStyle = part ? { ...st, ...part.style } : st;
       const wallKey = keyOf(ps);
       const pcols = part ? columns(ps, pl.s0, pl.s1) : cols;
       const wins: Win[] = [];
-      for (const [fi, y] of lines.entries()) {
+      const front = pc.grounded ? ps.front : undefined;
+      const frontTop = front
+        ? (front[front.length - 1].to ?? pc.top)
+        : -Infinity;
+      const plines = part ? floorLines(ps, topAll) : lines;
+      for (const [fi, y] of ps.blind || ps.ribbon ? [] : plines.entries()) {
         const y0 = y + (fi === 0 ? Math.max(ps.win.sill, 1.0) : ps.win.sill);
         const y1 = y0 + ps.win.h;
-        if (y0 < pc.bot + 0.3 || y1 > pc.top - 0.5) continue;
+        if (
+          y0 < Math.max(pc.bot + 0.3, frontTop) ||
+          y1 > pc.top - (ps.attic ?? 0.5)
+        )
+          continue;
         for (const c of pcols) {
           const w0 = c - ps.win.w / 2;
           const w1 = c + ps.win.w / 2;
@@ -437,6 +470,42 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
         ps.tint,
         m,
       );
+      if (ps.stripe)
+        for (const y of plines.slice(1)) {
+          const y0 = y + ps.win.sill + ps.win.h + 0.1;
+          const y1 = Math.min(y0 + ps.stripe.h, pc.top - 0.15);
+          if (y0 > pc.bot && y1 > y0 + 0.2)
+            o.face(wallKey, pc.s0, y0, pc.s1, y1, 0.012, ps.stripe.color, m);
+        }
+      if (front) streetFront(o, pc, front, m);
+      if (ps.ribbon && !ps.blind) {
+        const end = pl.s1 - pl.s0 > 25 ? ps.ribbon : 0.8;
+        const a = Math.max(pc.s0, pl.s0 + end);
+        const b = Math.min(pc.s1, pl.s1 - end);
+        for (const y of b > a + 0.6 ? plines : []) {
+          const y0 = y + ps.win.sill;
+          const y1 = y0 + ps.win.h;
+          if (
+            y0 < Math.max(pc.bot, frontTop) ||
+            y1 > pc.top - (ps.attic ?? 0.5)
+          )
+            continue;
+          o.face('glass', a, y0, b, y1, 0.03, '#727a84', m);
+          for (
+            let x = Math.ceil(a / ps.win.bay) * ps.win.bay;
+            x < b;
+            x += ps.win.bay
+          )
+            o.face('paint', x - 0.05, y0, x + 0.05, y1, 0.05, ps.frame, m);
+          o.ledge(
+            'paint',
+            [a, y0 - 0.1, 0],
+            [b, y0, 0.08],
+            shade(ps.tint, 0.85),
+            m,
+          );
+        }
+      }
       for (const [a, b] of bayPiers)
         o.box(
           'paint',
@@ -553,7 +622,136 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
   if (st.hip) hipRoofs(o, s, b.base, st);
   else roofs(o, s, b.base, st.roof, st.wall === 'glass' ? 0.4 : PARAPET);
   if (st.cupola) cupola(o, s, b.base, st);
+  for (const { at, y, face } of st.rounds ?? []) {
+    const m = new Matrix4()
+      .makeRotationY(Math.PI - (face * Math.PI) / 180)
+      .setPosition(at[0], b.base + y, at[1]);
+    const disc = (r: number, z: number, color: string): void =>
+      o.poly(
+        'paint',
+        Array.from({ length: 20 }, (_, i): V3 => {
+          const t = (i / 20) * Math.PI * 2;
+          return [Math.cos(t) * r, Math.sin(t) * r, z];
+        }),
+        color,
+        [0, 0, 1],
+        m,
+      );
+    disc(1.75, 0.05, shade(st.tint, 0.72));
+    disc(1.5, 0.07, '#4b4a48');
+  }
+  antennas(o, s, b.base, st);
+  roofFins(o, b.base, st);
   rooftop(o, s, b.base, st);
+}
+
+/** The layers of a street front (`BlockStyle.front`): shop glass with its posts, brick with grooves, proud bands. */
+function streetFront(
+  o: Out,
+  pc: Piece,
+  front: NonNullable<BlockStyle['front']>,
+  m: Matrix4,
+): void {
+  const { s0, s1 } = pc;
+  const posts = (pitch: number): number[] => {
+    const n = Math.max(1, Math.round((s1 - s0) / pitch));
+    return Array.from({ length: n + 1 }, (_, i) => s0 + ((s1 - s0) * i) / n);
+  };
+  for (const { from, to, of, color, out = 0, slits, columns: col } of front) {
+    const y0 = from <= 0 ? -FOOT : from;
+    const y1 = to ?? pc.top + 0.07;
+    if (of === 'band')
+      o.box('paint', [s0 - out, y0, -0.05], [s1 + out, y1, out], color, m);
+    else if (of === 'brick') {
+      o.face('paleBrick', s0, y0, s1, y1, 0.02, color, m);
+      for (const c of slits ? posts(slits).slice(1, -1) : [])
+        o.face(
+          'paint',
+          c - 0.14,
+          Math.max(y0, 0.2),
+          c + 0.14,
+          y1,
+          0.03,
+          shade(color, 0.35),
+          m,
+        );
+    } else {
+      o.face('glass', s0, y0, s1, y1, 0.03, color, m);
+      for (const c of posts(2.4))
+        o.box('metal', [c - 0.05, y0, 0], [c + 0.05, y1, 0.09], '#3a3c3e', m);
+    }
+    const at = col ? posts(col.every) : [];
+    for (const [i, c] of at.entries()) {
+      // the end ones stand on the corners
+      const w = col!.width / 2;
+      const x = Math.min(Math.max(c, s0 + w - 0.2), s1 - w + 0.2);
+      o.box('paint', [x - w, y0, 0], [x + w, y1, 0.22], col!.color, m);
+      if (col!.arch && i > 0)
+        blindArch(o, (at[i - 1] + c) / 2, 1.35, y1 - 1, col!.color, m);
+    }
+  }
+}
+
+/** The surround of a blind round-headed arch: half width `r` to the inside, crown at `top`. */
+function blindArch(
+  o: Out,
+  c: number,
+  r: number,
+  top: number,
+  color: string,
+  m: Matrix4,
+): void {
+  const w = 0.4;
+  const spring = top - r - w;
+  for (const side of [-1, 1]) {
+    const a = c + side * r;
+    const b = a + side * w;
+    o.box(
+      'paint',
+      [Math.min(a, b), -FOOT, 0],
+      [Math.max(a, b), spring, 0.12],
+      color,
+      m,
+    );
+  }
+  const at = (k: number, rr: number): V3 => [
+    c - Math.cos((k / 10) * Math.PI) * rr,
+    spring + Math.sin((k / 10) * Math.PI) * rr,
+    0.12,
+  ];
+  for (let k = 0; k < 10; k++)
+    o.poly(
+      'paint',
+      [at(k, r), at(k, r + w), at(k + 1, r + w), at(k + 1, r)],
+      color,
+      [0, 0, 1],
+      m,
+    );
+}
+
+/** Phone antennas: white panels on thin poles along the roof edge. */
+function antennas(o: Out, s: Shape, base: number, st: BlockStyle): void {
+  for (const { from, to, n } of st.antennas ?? [])
+    for (let i = 0; i < n; i++) {
+      const t = n > 1 ? i / (n - 1) : 0;
+      const x = from[0] + (to[0] - from[0]) * t;
+      const z = from[1] + (to[1] - from[1]) * t;
+      const roof = Math.max(
+        ...s.roofs
+          .filter((r) => {
+            const ring: P2[] = [];
+            for (let k = 0; k < r.length; k += 3) ring.push([r[k], r[k + 1]]);
+            return inside(x, z, ring);
+          })
+          .map((r) => r[2]),
+      );
+      if (!Number.isFinite(roof)) continue;
+      const m = new Matrix4()
+        .makeRotationY(-Math.atan2(to[1] - from[1], to[0] - from[0]))
+        .setPosition(x, base + roof - PARAPET, z);
+      o.box('metal', [-0.04, 0, -0.04], [0.04, 3, 0.04], '#8c9094', m);
+      o.box('paint', [-0.17, 1, 0.04], [0.17, 3.1, 0.2], '#e3e5e5', m);
+    }
 }
 
 /** What the scan shows standing on the roof (rooftops.json): stair and lift houses with a door, thin ones chimneys. */
@@ -674,7 +872,7 @@ function window_(o: Out, st: BlockStyle, w: Win, m: Matrix4, r: number): void {
     ],
   );
   // Sashes: frame round the opening and the meeting rail (lower sash a touch proud).
-  const f = 0.055;
+  const f = st.frameWidth ?? 0.055;
   const z = d + 0.04;
   const fc = st.frame;
   o.face('paint', s0, y0, s1, y0 + f, z, fc, m);
@@ -727,42 +925,39 @@ function window_(o: Out, st: BlockStyle, w: Win, m: Matrix4, r: number): void {
 
 /** Glass curtain wall: pane colour per face, mullions and floor spandrels. */
 function curtain(o: Out, pl: Plane, st: BlockStyle, m: Matrix4): void {
-  const light =
+  const pale =
     st.light &&
     st.light.bearings.some((b) => near(b, pl.bearing, 12)) &&
     pl.s1 - pl.s0 <= (st.light.maxWidth ?? Infinity);
-  const tint = light ? st.light!.tint : st.tint;
-  const mullion = light
-    ? (st.light!.stripe ?? st.frame)
-    : (st.mullion ?? st.frame);
   for (const pc of pl.pieces) {
-    const uv = pc.pts.map(([sv, hv]): P2 => [sv / st.win.bay, hv / st.floor]);
-    // The pale band's panes are opaque-looking light glass: a flat colour, not the dark pane texture.
-    o.poly(
-      light ? 'paint' : 'glass',
-      pc.pts.map(([sv, hv]): V3 => [sv, hv, 0]),
-      tint,
-      [0, 0, 1],
-      m,
-      uv,
-    );
-    // Mullions on the pane grid, spandrels at each floor.
-    const y0 = Math.max(pc.bot, 0);
-    for (
-      let sv = Math.ceil(pc.s0 / st.win.bay) * st.win.bay;
-      sv < pc.s1 - 0.05;
-      sv += st.win.bay
-    )
-      o.box('metal', [sv - 0.05, y0, 0], [sv + 0.05, pc.top, 0.07], mullion, m);
-    for (let y = st.ground; y < pc.top - 0.3; y += st.floor)
-      if (y > pc.bot)
+    const sc = (pc.s0 + pc.s1) / 2;
+    const from = (x: number, z: number): number =>
+      Math.hypot(pl.ox + pl.nz * sc - x, pl.oz - pl.nx * sc - z);
+    // Bands of one look, bottom to top: the lobby's clear glass, dark below the pale band's step, pale above.
+    const light = pale ? st.light! : undefined;
+    const step =
+      light?.steps?.find(([x, z]) => from(x, z) < 0.7)?.[2] ?? -Infinity;
+    const lobby = light?.lobby ?? -Infinity;
+    if (!light || step >= pc.top)
+      glassBand(o, pc, pc.bot, pc.top, st, undefined, m);
+    else {
+      const y = Math.max(step, lobby, pc.bot);
+      if (y > pc.bot) glassBand(o, pc, pc.bot, y, st, undefined, m);
+      glassBand(o, pc, y, pc.top, st, light, m);
+    }
+    for (const c of light?.canopy ?? []) {
+      if (from(...c.at) > c.r || pc.bot > c.from) continue;
+      const [a, b] = [pc.s0 - c.out * 0.4, pc.s1 + c.out * 0.4];
+      o.box('paint', [a, c.from, 0], [b, c.to, c.out], light!.tint, m);
+      for (const y of [c.from, (c.from + c.to) / 2, c.to])
         o.box(
           'metal',
-          [pc.s0, y - (light ? 0.45 : 0.25), 0],
-          [pc.s1, y + 0.05, 0.05],
-          light ? mullion : shade(mullion, 1.1),
+          [a, y - 0.06, 0],
+          [b, y + 0.06, c.out + 0.04],
+          light!.stripe ?? st.frame,
           m,
         );
+    }
     o.box(
       'paint',
       [pc.s0, pc.top - 0.3, -0.25],
@@ -770,6 +965,100 @@ function curtain(o: Out, pl: Plane, st: BlockStyle, m: Matrix4): void {
       st.coping,
       m,
     );
+  }
+}
+
+/** Part of a curtain wall between two heights: panes, mullions on the pane grid, spandrels at each floor. */
+function glassBand(
+  o: Out,
+  pc: Piece,
+  bot: number,
+  top: number,
+  st: BlockStyle,
+  light: BlockStyle['light'],
+  m: Matrix4,
+): void {
+  const mullion = light ? (light.stripe ?? st.frame) : (st.mullion ?? st.frame);
+  // A piece cut at a height: its outline held between the two.
+  const pts = pc.pts.map(([sv, hv]): P2 => [
+    sv,
+    Math.min(Math.max(hv, bot === pc.bot ? -Infinity : bot), top),
+  ]);
+  // The pale band's panes are opaque-looking light glass: a flat colour, not the dark pane texture.
+  o.poly(
+    light ? 'paint' : 'glass',
+    pts.map(([sv, hv]): V3 => [sv, hv, 0]),
+    light ? light.tint : st.tint,
+    [0, 0, 1],
+    m,
+    pts.map(([sv, hv]): P2 => [sv / st.win.bay, hv / st.floor]),
+  );
+  const y0 = Math.max(bot, 0);
+  for (
+    let sv = Math.ceil(pc.s0 / st.win.bay) * st.win.bay;
+    sv < pc.s1 - 0.05;
+    sv += st.win.bay
+  )
+    o.box('metal', [sv - 0.05, y0, 0], [sv + 0.05, top, 0.07], mullion, m);
+  // Panes half a storey high.
+  for (let y = st.ground; y < top - 0.3; y += st.floor / 2)
+    if (y > bot)
+      o.box(
+        'metal',
+        [pc.s0, y - 0.06, 0],
+        [pc.s1, y + 0.05, 0.05],
+        light ? mullion : shade(mullion, 1.1),
+        m,
+      );
+}
+
+/** Quarter arches of dark glass standing on the roof edge, open below on slanted legs. */
+function roofFins(o: Out, base: number, st: BlockStyle): void {
+  for (const { from, to, base: low, top } of st.fins ?? []) {
+    const len = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const m = new Matrix4()
+      .makeRotationY(-Math.atan2(to[1] - from[1], to[0] - from[0]))
+      .setPosition(from[0], base, from[1]);
+    const open = low + (top - low) * 0.38;
+    const arch: P2[] = [[0, open]];
+    for (let i = 0; i <= 8; i++) {
+      const t = ((8 - i) / 8) * (Math.PI / 2);
+      arch.push([Math.cos(t) * len, open + Math.sin(t) * (top - open)]);
+    }
+    for (const side of [1, -1]) {
+      const z = side * 0.3;
+      o.poly(
+        'glass',
+        arch.map(([x, y]): V3 => [x, y, z]),
+        st.tint,
+        [0, 0, side],
+        m,
+        arch.map(([x, y]): P2 => [x / st.win.bay, y / st.floor]),
+      );
+    }
+    for (let i = 1; i < arch.length; i++) {
+      const [a, b] = [arch[i], arch[(i + 1) % arch.length]];
+      o.poly(
+        'metal',
+        [
+          [a[0], a[1], -0.35],
+          [b[0], b[1], -0.35],
+          [b[0], b[1], 0.35],
+          [a[0], a[1], 0.35],
+        ],
+        '#3b3f46',
+        i === arch.length - 1 ? [0, -1, 0] : [0.5, 1, 0],
+        m,
+      );
+    }
+    for (const x of [0.15, len * 0.33, len * 0.66, len - 0.3])
+      o.box(
+        'metal',
+        [x - 0.1, low - 0.5, -0.1],
+        [x + 0.1, open, 0.1],
+        '#3b3f46',
+        m,
+      );
   }
 }
 
@@ -1082,6 +1371,18 @@ function hipRoofs(o: Out, s: Shape, base: number, st: BlockStyle): void {
         1,
       ); // fmt: skip
       const ridge = Math.min(base + y, yE + (D / 2) * slope);
+      const e = [1, -1].find(
+        (k) =>
+          hp.gable &&
+          Math.hypot(
+            x + (k * ca * W) / 2 - hp.gable[0],
+            z + (k * sa * W) / 2 - hp.gable[1],
+          ) < 6,
+      );
+      if (e) {
+        pedimentRoof(o, m, e, W / 2, D / 2, yE, ridge, st);
+        continue;
+      }
       hipRoof(
         o,
         m,
@@ -1095,6 +1396,74 @@ function hipRoofs(o: Out, s: Shape, base: number, st: BlockStyle): void {
       );
     }
   }
+}
+
+/** A roof along local x: a white pediment at its `e` (+-1) end, hipped at the other. */
+function pedimentRoof(
+  o: Out,
+  m: Matrix4,
+  e: number,
+  hw: number,
+  hd: number,
+  eave: number,
+  ridge: number,
+  st: BlockStyle,
+): void {
+  const [L, D] = [hw + 0.4, hd + 0.4];
+  const white = st.coping;
+  const tiles = st.hip!.tiles;
+  const hip: V3 = [-e * (L - D), ridge, 0];
+  const top: V3 = [e * L, ridge, 0];
+  for (const k of [1, -1]) {
+    const a: V3 = [-e * L, eave, k * D];
+    const b: V3 = [e * L, eave, k * D];
+    o.poly('roofing', [a, b, top, hip], tiles, [0, 1, k * 0.3], m);
+    o.box(
+      'paint',
+      [-L, eave - 0.35, k > 0 ? hd : -D],
+      [L, eave - 0.02, k > 0 ? D : -hd],
+      white,
+      m,
+    );
+    // raking cornice and its underside
+    o.poly(
+      'paint',
+      [[b[0], eave - 0.35, b[2]], b, top, [top[0], ridge - 0.35, 0]],
+      white,
+      [e, 0, 0],
+      m,
+    );
+    o.poly(
+      'paint',
+      [
+        [e * L, eave - 0.35, k * D],
+        [e * L, ridge - 0.35, 0],
+        [e * hw, ridge - 0.35, 0],
+        [e * hw, eave - 0.35, k * D],
+      ],
+      white,
+      [0, -1, 0],
+      m,
+    );
+  }
+  o.poly(
+    'roofing',
+    [[-e * L, eave, -D], [-e * L, eave, D], hip],
+    tiles,
+    [-e * 0.3, 1, 0],
+    m,
+  );
+  o.poly(
+    'render',
+    [
+      [e * hw, eave - 0.1, -hd],
+      [e * hw, eave - 0.1, hd],
+      [e * hw, ridge - 0.05, 0],
+    ],
+    white,
+    [e, 0, 0],
+    m,
+  );
 }
 
 /** A white lantern with a pyramid cap on the roof over (x, z) (the school's cupola). */
