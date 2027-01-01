@@ -1410,6 +1410,7 @@ export class Network {
   private readonly deckStyles: NonNullable<NetworkDef['deckStyles']>;
   private readonly rampRails: NonNullable<NetworkDef['rampRails']>;
   private readonly banks: NonNullable<NetworkDef['banks']>;
+  private readonly ownWalls: NonNullable<NetworkDef['ownWalls']>;
   private readonly pavement: NonNullable<NetworkDef['pavement']>;
   private readonly tunnelDefs: NonNullable<NetworkDef['tunnels']>;
   private readonly openBeside: NonNullable<NetworkDef['openBeside']>;
@@ -1594,6 +1595,7 @@ export class Network {
     this.deckStyles = def.deckStyles ?? [];
     this.rampRails = def.rampRails ?? [];
     this.banks = def.banks ?? [];
+    this.ownWalls = def.ownWalls ?? [];
     this.edgeWalls = def.edgeWalls ?? [];
     this.pavement = def.pavement ?? [];
     this.tunnelDefs = def.tunnels ?? [];
@@ -8406,6 +8408,17 @@ export class Network {
           w.al.s[i] >= e.from &&
           w.al.s[i] <= e.to,
       )
+    );
+  }
+
+  /** Way `w`'s cut wall at `s` m along it on `side` is drawn by the map (`ownWalls`), not here. */
+  ownWall(w: Way, side: 0 | 1, s: number): boolean {
+    return this.ownWalls.some(
+      (o) =>
+        o.edge === w.id &&
+        o.side === side &&
+        s >= (o.from ?? 0) &&
+        s <= (o.to ?? Infinity),
     );
   }
 

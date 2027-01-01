@@ -38,36 +38,18 @@ import {
 import { SEASON_LABELS, SEASONS, seasonParam, type Season } from '../season';
 import type { SourceLink, StageInfo } from '../maps/shared/types';
 import { peakPower } from '../physics/drivetrain';
+import { SETUP_FOR_TYRE, SETUP_NAMES } from '../physics/car-setup';
+import { carTyreLabel } from '../physics/car-tyres';
+import { GEARING_NAMES, isGearingId, hasGearings } from '../physics/gearing';
+import { loadStageCardData, loadStageRise } from '../tools/stage-card';
 import {
-  applySetup,
-  compliance,
-  SETUP_COLORS,
-  SETUP_FOR_TYRE,
-  SETUP_IDS,
-  SETUP_NAMES,
-  setupCharacter,
-} from '../physics/car-setup';
-import { carGripRating, carTyreLabel } from '../physics/car-tyres';
-import {
-  applyGearing,
-  GEARING_IDS,
-  GEARING_NAMES,
-  gearTopSpeeds,
-  isGearingId,
-  hasGearings,
-  topSpeed,
-} from '../physics/gearing';
-import { SURFACES } from '../physics/surfaces';
-import { loadStageRise } from '../tools/stage-card';
-import {
-  GRIP_LABELS,
   isTyreId,
   tyreChoices,
   TYRES,
   wetTyre,
   type TyreId,
 } from '../physics/tyres';
-import type { CarPhysicsDef, GearingId, SetupId } from '../physics/types';
+import type { GearingId, SetupId } from '../physics/types';
 import { isTestCar, isTestStage, TEST_NOTE } from '../release';
 import { portalUrl } from '../../../shared/portal-link';
 import { paramNumber, paramOneOf } from '../../../shared/url-params';
@@ -78,6 +60,7 @@ import {
   loadDisplayMode,
   saveDisplayMode,
 } from '../engine/display';
+import { CAR_SILHOUETTES } from './car-silhouettes';
 import { CAMERA_MODES, type CameraMode } from './camera-rig';
 import { isTouchDevice } from './touch-controls';
 import {
@@ -107,12 +90,7 @@ import {
   type RenderScale,
   type RallySettings,
 } from './settings';
-import {
-  SEASON_ICONS,
-  SETUP_ICONS,
-  TIME_ICONS,
-  WEATHER_ICONS,
-} from './menu-icons';
+import { SEASON_ICONS, TIME_ICONS, WEATHER_ICONS } from './menu-icons';
 import {
   isRaining,
   WEATHER_LABELS,
@@ -123,6 +101,13 @@ import {
   type Weather,
 } from '../weather';
 import { Showroom } from './showroom';
+import {
+  setupInfo,
+  setupList,
+  setupTabs,
+  stageStrip,
+  type SetupPicks,
+} from './setup-screen';
 import { replayUrl } from './replay/debug-export';
 import { confirmButton, nameForm, storageLine } from './replay/manage-ui';
 import { clearGenCache, setGenCacheEnabled } from '../world/gen-cache';
@@ -496,17 +481,25 @@ class MainMenu {
     setup: SetupId;
     gearing: GearingId;
   } | null = null;
-  /**
-   * Setup screen: 0 = tyre row, 1 = suspension row, 2 = gearing row (cars that can change it) - up / down switch, left /
-   * right change the choice.
-   */
-  private setupRow = 0;
+  /** The setup screen's open tab, and whether anything was opened or changed since it came up (the camera's move). */
+  private setupTab = 0;
+  private setupTouched = false;
+  /** A landscape phone (PHONE_SCREEN): compact menus, Stage times one at a time too. */
+  private readonly phone = window.matchMedia(PHONE_SCREEN);
+  /** Wider than tall: stages and cars show one at a time, with a grid of all of them (`pickerScreen`). */
+  private readonly landscape = window.matchMedia('(orientation: landscape)');
+  /** The grid of all stages / cars is open over the view. */
+  private grid = false;
+  private onResize = () => this.frameSubject();
+  private onLayoutChange = () => this.show(this.screen);
   private music: MenuMusic;
   private onKey = (e: KeyboardEvent) => this.key(e);
   private pad = new GamepadMenuNav(
     (a) => this.nav(a),
     undefined,
     () => this.toggleExtra(),
+    // Right stick: turn the car (rad/s at full tilt).
+    (tilt) => this.showroom.turn(tilt * 2.6),
   );
   /** Y has moved the controller to the screen's extra controls (`extra`); `held` = the one to keep over a rebuild. */
   private inExtra = false;
@@ -556,6 +549,10 @@ class MainMenu {
     // The start screen car already wears the tyres + suspension it gets by default on the last picked stage.
     this.showSetupCar();
     window.addEventListener('keydown', this.onKey);
+    window.addEventListener('resize', this.onResize);
+    this.phone.addEventListener('change', this.onLayoutChange);
+    this.landscape.addEventListener('change', this.onLayoutChange);
+    swipe(bg, (d) => this.oneAtATime() && !this.grid && this.flip(d));
     this.root.addEventListener('pointerdown', () => (this.inExtra = false));
     // Console handle: __rallyMenu.showroom
     (window as unknown as { __rallyMenu: MainMenu }).__rallyMenu = this;
@@ -687,20 +684,27 @@ class MainMenu {
       !entering && ['setup', 'map', 'car', 'times'].includes(screen)
         ? this.panel.scrollTop
         : 0;
+    if (entering && screen === 'setup') this.setupTouched = false;
     this.held = !entering && this.inExtra ? this.holdExtra() : null;
-    if (entering) this.inExtra = false;
+    if (entering) this.inExtra = this.grid = false;
+    this.cardSize.disconnect();
+    this.showroom.freeArea = null;
     this.screen = screen;
+    this.root.classList.toggle('phone', this.phone.matches);
+    this.root.classList.toggle('one', this.oneAtATime());
+    this.root.classList.toggle('grid-open', this.oneAtATime() && this.grid);
     this.panel.dataset.screen = screen;
     this.root.dataset.screen = screen;
     this.panel.replaceChildren();
     this.root
       .querySelectorAll(
-        '.menu-times-card, .menu-side-card, .menu-plate, .setup-part',
+        '.menu-times-card, .menu-side-card, .menu-plate, .setup-info, .setup-stage, .menu-flip',
       )
       .forEach((el) => el.remove());
     if (screen === 'welcome') this.welcome();
-    // The stage plate (S number, name, length, surface) once a stage is being picked (not on the welcome screen).
-    if (screen === 'map' || screen === 'car' || screen === 'setup')
+    // The stage plate (S number, name, length, surface) once a stage is being picked (not on the welcome screen; the
+    // setup screen has its own strip there).
+    if (screen === 'map' || screen === 'car')
       this.root.append(this.stagePlate());
     if (screen === 'options')
       this.panel.append(
@@ -724,9 +728,10 @@ class MainMenu {
     if (screen === 'car') this.carSelect();
     if (screen === 'setup') this.setupSelect();
     // Stage select shows the map from the air, everything else the car.
-    // The setup screen drives the showroom itself (parts bench, see setupSelect).
+    // The setup screen drives the showroom itself (see setupSelect).
     if (screen === 'map') this.showMap(this.map);
     else if (screen !== 'setup' && screen !== 'times') this.showroom.showCar();
+    if (this.oneAtATime()) this.pickerScreen();
     // While the player is on the start menu, get the stage screen's map view ready.
     if (screen === 'welcome') this.showroom.warmMap(this.map.id);
     // First visit with no quality chosen: measure the picking screens, the stage then starts on the result.
@@ -766,7 +771,7 @@ class MainMenu {
         this.screen === 'options'
           ? OPTIONS_FOCUS
           : this.screen === 'setup'
-            ? '.setup-tune.active .setup-tune-main'
+            ? '.setup-opt.on'
             : '[data-primary]',
       )
       ?.focus({ preventScroll: true });
@@ -875,7 +880,7 @@ class MainMenu {
         ${portal ? `<a class="menu-btn" href="${portal}">‹ All games</a>` : ''}
       </div>
       ${stepPips(0, 'Stage · Car · Go')}
-      <div class="menu-foot">↑↓ select · Enter confirm · Esc back<br>Gamepad: D-pad select · A confirm · B back · Y side panel</div>`;
+      <div class="menu-foot">↑↓ select · Enter confirm · Esc back<br>Gamepad: D-pad select · A confirm · B back · Y side panel<br>Drag or right stick: turn the car</div>`;
     this.panel
       .querySelector('[data-a="start"]')!
       .addEventListener('click', () => this.show('map'));
@@ -942,6 +947,7 @@ class MainMenu {
       <p>Every wheel has a disc or drum of its real size; the pads lose bite when cold and fade when the disc gets too hot.</p>
       ${links(BRAKE_RESEARCH, '')}
       ${MUSIC_CREDITS.length ? `<h2>Music</h2>${links(MUSIC_CREDITS, '')}` : ''}`;
+    if (this.phone.matches) foldSections(body);
     this.panel.append(
       header('About'),
       body,
@@ -981,7 +987,9 @@ class MainMenu {
     void this.addReplays(card, m).then(() => this.focusExtra());
     const list = this.stageList(this.timesMap, false, (i) => {
       this.timesMap = i;
+      this.grid = false;
       this.show('times');
+      if (this.phone.matches) return;
       this.panel
         .querySelectorAll<HTMLElement>('.menu-card')
         .item(i)
@@ -992,8 +1000,8 @@ class MainMenu {
       list,
       buttons(['Back', () => this.show('welcome'), true]),
     );
-    // The results start level with the first stage card.
-    card.style.top = `${this.topIn(list)}px`;
+    // The results start level with the first stage card (phones lay them out in CSS).
+    if (!this.phone.matches) card.style.top = `${this.topIn(list)}px`;
     this.showMap(m);
   }
 
@@ -1167,12 +1175,13 @@ class MainMenu {
   private mapSelect(): void {
     this.panel.append(header('Select stage', '', 1));
     const list = this.stageList(this.mapIndex, true, (i) => {
-      if (this.mapIndex === i) return this.show('car');
+      if (this.mapIndex === i && !this.oneAtATime()) return this.show('car');
       this.mapIndex = i;
+      this.grid = false;
       this.show('map');
     });
     this.panel.append(list);
-    // Wide screens: the description sits in a card right of the list; phones open it under the selected stage.
+    // The description's card: along the foot, or beside the list in a tall window (`sideCard`).
     const details = this.stageDetails();
     if (!this.sideCard(details, list))
       list.children[this.mapIndex]?.after(details);
@@ -1313,7 +1322,7 @@ class MainMenu {
     return this.slotHour(m, timeOfDay(this.time));
   }
 
-  /** Left / right on Select stage: the previous / next time of day (wraps). */
+  /** Left / right on Select stage's list (tall windows): the previous / next time of day (wraps). */
   private stepTime(d: number): void {
     const hour = this.hourFor(this.map);
     if (hour === undefined) return;
@@ -1326,13 +1335,14 @@ class MainMenu {
   /**
    * Description card of Select stage / Select car (`.menu-side-card`): it docks beside the list (left aligned, minimizable, the map / car stays full size behind it) with its top
    * level with `align` (the header height depends on the font) on screens >= `SIDE_CARD_MIN_WIDTH` px wide, above the
-   * buttons on phones. Always returns true.
+   * buttons on narrow ones. One at a time: along the foot of the screen, always open (CSS). Always returns true.
    */
   private sideCard(card: HTMLElement, align: HTMLElement): boolean {
     card.classList.add('menu-side-card');
-    card.prepend(this.minimizer(card, 'Details'));
     this.root.append(card);
-    // Phones: the card covers the map / car above the buttons (CSS), no alignment needed.
+    if (this.oneAtATime()) return true;
+    card.prepend(this.minimizer(card, 'Details'));
+    // Narrow windows: the card covers the map / car above the buttons (CSS), no alignment needed.
     if (window.innerWidth < SIDE_CARD_MIN_WIDTH) return true;
     const top = this.topIn(align);
     card.style.top = `${top}px`;
@@ -1392,9 +1402,12 @@ class MainMenu {
       b.classList.toggle('selected', i === this.carIndex);
       const best = times.find((r) => r.car === c.id);
       const stale = best && isOldRun(best, timesVersion(this.map.id));
-      b.innerHTML = `<span><b>${c.name}${testBadge(isTestCar(c.id))}</b><small>${c.className}</small></span>
+      b.innerHTML = `${silhouette(c.id)}<span><b>${c.name}${testBadge(isTestCar(c.id))}</b><small>${c.className}</small></span>
         <span class="menu-car-best${stale ? ' old' : ''}">${best ? formatTime(best.time) : ''}</span>`;
-      b.addEventListener('click', () => this.selectCar(i));
+      b.addEventListener('click', () => {
+        this.grid = false;
+        this.selectCar(i);
+      });
       list.append(b);
     });
 
@@ -1419,7 +1432,7 @@ class MainMenu {
       .querySelector('[data-a="setup"]')!
       .addEventListener('click', () => this.show('setup'));
 
-    // Wide screens: the description sits in a card right of the car list; phones keep it under the list.
+    // The description's card: along the foot, or beside the list in a tall window (`sideCard`).
     const beside = this.sideCard(specs, filter);
     this.panel.append(
       list,
@@ -1429,6 +1442,97 @@ class MainMenu {
         ['Start stage ›', () => this.start(), true],
       ),
     );
+  }
+
+  /** The screen shows one stage / car at a time: the pickers wherever the window is wider than tall, Stage times on phones. */
+  private oneAtATime(): boolean {
+    if (this.screen === 'times') return this.phone.matches;
+    return (
+      (this.screen === 'map' || this.screen === 'car') && this.landscape.matches
+    );
+  }
+
+  /**
+   * One at a time: the list becomes a grid that the "All stages / All cars" button opens over the view (a tap on a tile picks it
+   * and closes the grid); with it closed, arrows and a swipe on the 3D view step through them one at a time, and the
+   * description card runs along the foot under its name. Layout: `.one` in menu.css.
+   */
+  private pickerScreen(): void {
+    const car = this.screen === 'car';
+    const toggle = document.createElement('button');
+    toggle.className = 'menu-btn menu-grid-toggle';
+    toggle.textContent = this.grid ? 'Close' : car ? 'All cars' : 'All stages';
+    toggle.setAttribute('aria-expanded', String(this.grid));
+    toggle.addEventListener('click', () => this.toggleGrid());
+    this.panel.append(toggle);
+    for (const [d, label, name] of [
+      [-1, '‹', 'prev'],
+      [1, '›', 'next'],
+    ] as const) {
+      const b = document.createElement('button');
+      b.className = `menu-btn menu-flip ${name}`;
+      b.textContent = label;
+      b.setAttribute('aria-label', name === 'prev' ? 'Previous' : 'Next');
+      b.addEventListener('click', () => this.flip(d));
+      this.root.append(b);
+    }
+    const card = this.root.querySelector<HTMLElement>('.menu-side-card');
+    if (card) {
+      card.prepend(this.cardHead());
+      this.cardSize.observe(card);
+    }
+    this.frameSubject();
+  }
+
+  /** Name line of the description card along the foot: what the list row says. */
+  private cardHead(): HTMLElement {
+    const head = div('menu-card-head');
+    const times = loadTimes(this.map.id, CAR_IDS);
+    if (this.screen === 'car') {
+      const best = times.find((r) => r.car === this.car.id);
+      const stale = best && isOldRun(best, timesVersion(this.map.id));
+      head.innerHTML = `<b>${this.car.name}${testBadge(isTestCar(this.car.id))}</b><small>${this.car.className}</small>${best ? `<span class="menu-car-best${stale ? ' old' : ''}">Best ${formatTime(best.time)}</span>` : ''}`;
+      return head;
+    }
+    const card = this.panel.querySelector('.menu-card.selected')!;
+    head.innerHTML = `<b>${card.querySelector('.menu-card-title')!.innerHTML}</b><small>${[...card.querySelectorAll('.menu-tags span')].map((t) => t.textContent).join(' · ')}</small>${card.querySelector('.menu-best')?.outerHTML ?? ''}`;
+    return head;
+  }
+
+  private toggleGrid(): void {
+    this.grid = !this.grid;
+    this.show(this.screen);
+    const picked = this.panel.querySelector<HTMLElement>(
+      '.menu-card.selected, .menu-car.selected',
+    );
+    if (!this.grid) return;
+    picked?.focus({ preventScroll: true });
+    picked?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** The previous / next stage or car (wraps). */
+  private flip(d: number): void {
+    if (this.screen === 'car') return this.stepCar(d);
+    const n = STAGES.length;
+    if (this.screen === 'map') this.mapIndex = (this.mapIndex + d + n) % n;
+    else this.timesMap = (this.timesMap + d + n) % n;
+    this.show(this.screen);
+  }
+
+  private readonly cardSize = new ResizeObserver(() => this.frameSubject());
+
+  /** One at a time: the car / map is framed between the top bar and the description card, the arrows level with it. */
+  private frameSubject(): void {
+    if (!this.oneAtATime()) return;
+    const card = this.root.querySelector<HTMLElement>('.menu-side-card');
+    const bar = this.root.querySelector<HTMLElement>('.menu-slab')!;
+    const h = this.root.clientHeight || 1;
+    if (!card || this.grid) return;
+    const rootTop = this.root.getBoundingClientRect().top;
+    const top = bar.offsetHeight;
+    const bottom = card.getBoundingClientRect().top - rootTop;
+    this.showroom.freeArea = { top: top / h, bottom: (h - bottom) / h };
+    this.root.style.setProperty('--menu-flip-y', `${(top + bottom) / 2}px`);
   }
 
   /** The picked car's livery number (cars/shared/livery.ts), remembered per car. */
@@ -1519,178 +1623,37 @@ class MainMenu {
   }
 
   /**
-   * Optional setup screen ("tuner slab"): the menu slab with one slanted row per setting - tyres, suspension, gearing.
-   * Up / down pick the row, left / right (or the row's arrows) change it; the active row opens a detail block
-   * (description, ratings, recommended chip). The car stays whole on the right; the part window above it shows the
-   * active row's pick live (a transparent DOM window onto the showroom canvas, see Showroom.showSetup), gearing its
-   * speed-per-gear chart. Cars with fixed gearing show "Standard" with no arrows. Most players skip it: every row starts
-   * on the stage recommendation.
+   * Optional setup screen: three tabs on the slab (tyres, suspension, gearing), each listing every option the car has
+   * (setup-screen.ts). The car stands in its service park to the right, and the camera moves to what the open tab
+   * changes (Showroom.showSetup); the card top right says what the pick does, the strip bottom right what stage it is
+   * for. Most players skip it: every option starts on the stage recommendation.
    */
   private setupSelect(): void {
     const map = this.map;
     const car = this.car;
-    const p = applySetup(car.physics, this.setup);
-    const fixed = !hasGearings(car.physics);
     this.panel.append(header('Setup car', `${car.name} · ${map.name}`));
     // The car beside the slab re-renders with the chosen tyre and suspension (ride height) on every pick.
     this.showSetupCar();
-    // The road surfaces the stage uses, in driving order.
-    const surfaces = [...new Set(map.surfaces)];
-    const reco = '<em class="menu-reco">Recommended</em>';
-    const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-    /** `n` slanted pips, `on` of them lit; `cls` = rating colour `r0`..`r3`, `n` = neutral amount (rebound, pull), or `at` (amber: which option is picked). */
-    const pips = (on: number, n: number, cls: string) =>
-      `<span class="setup-pips ${cls}">${Array.from({ length: n }, (_, i) => `<i${(cls === 'at' ? i === on - 1 : i < on) ? ' class="on"' : ''}></i>`).join('')}</span>`;
-
-    type Tune = {
-      key: string;
-      icon: keyof typeof SETUP_ICONS;
-      value: string;
-      /** Index of the pick among the row's options, and how many there are (no arrows when 1). */
-      at: number;
-      count: number;
-      step: (d: number) => void;
-      detail: string;
-      /** The part window: a 3D studio key, or HTML (gearing chart). */
-      view: { key: string } | { html: string };
-      caption: string;
-    };
-
-    const tyre = TYRES[this.tyre];
-    const choices = this.tyreChoices;
-    const tyreTune: Tune = {
-      key: 'Tyres',
-      icon: 'tyre',
-      value: `<i class="menu-tyre-dot" style="background:${hex(tyre.color)}"></i>${tyre.name}`,
-      at: choices.indexOf(this.tyre),
-      count: choices.length,
-      step: (d) => {
-        const n = choices.length;
-        this.setSetup(
-          { tyre: choices[(choices.indexOf(this.tyre) + d + n) % n] },
-          0,
-        );
+    const tabs = setupTabs({
+      car,
+      picks: { tyre: this.tyre, setup: this.setup, gearing: this.gearing },
+      recommended: {
+        tyre: this.recTyre,
+        setup: this.recSetup,
+        gearing: this.recGearing,
       },
-      detail: `<p>${carTyreLabel(car.physics, this.tyre)} · ${tyre.blurb}</p>
-        <dl>${surfaces
-          .map((s) => {
-            const r = carGripRating(p, this.tyre, s, this.wet);
-            return `<dt>${SURFACES[s].name}</dt><dd>${pips(r + 1, 4, `r${r}`)}${GRIP_LABELS[r]}</dd>`;
-          })
-          .join('')}</dl>${this.tyre === this.recTyre ? reco : ''}`,
-      view: { key: `tyre:${this.tyre}` },
-      caption: `<b>${tyre.name}</b><small>${carTyreLabel(car.physics, this.tyre)}</small>`,
-    };
-
-    const preset = car.physics.setups[this.setup];
-    const rebound = Math.min(
-      5,
-      Math.max(1, Math.round(preset.front.rebound / 1600)),
-    );
-    // Ride height vs the car's standard one (+ = more ground clearance, higher centre of mass).
-    const rideMm = Math.round(preset.ride * 1000);
-    const ride =
-      rideMm === 0
-        ? 'standard'
-        : `${rideMm > 0 ? '+' : '−'}${Math.abs(rideMm)} mm`;
-    const suspTune: Tune = {
-      key: 'Suspension',
-      icon: 'susp',
-      value: `<i class="menu-tyre-dot spring" style="background:${hex(SETUP_COLORS[this.setup])}"></i>${SETUP_NAMES[this.setup]}`,
-      at: SETUP_IDS.indexOf(this.setup),
-      count: SETUP_IDS.length,
-      step: (d) => {
-        const n = SETUP_IDS.length;
-        this.setSetup(
-          { setup: SETUP_IDS[(SETUP_IDS.indexOf(this.setup) + d + n) % n] },
-          1,
-        );
-      },
-      detail: `<p>${setupCharacter(compliance(p))}</p>
-        <dl>
-          <dt>Travel</dt><dd>${Math.round(preset.travel * 1000)} mm</dd>
-          <dt>Ride height</dt><dd>${ride}</dd>
-          <dt>Spring</dt><dd>${Math.round(preset.front.spring / 1000)} / ${Math.round(preset.rear.spring / 1000)} N/mm</dd>
-          <dt>Rebound</dt><dd>${pips(rebound, 5, 'n')}</dd>
-        </dl>${this.rangeBar().outerHTML}${this.setup === this.recSetup ? reco : ''}`,
-      view: { key: `susp:${this.setup}` },
-      caption: `<b>${SETUP_NAMES[this.setup]}</b><small>Travel ${Math.round(preset.travel * 1000)} mm · ride ${ride}</small>`,
-    };
-
-    // One speed scale for every gearing: the longest preset's top-gear redline speed.
-    const scale = Math.max(
-      ...GEARING_IDS.map((id) =>
-        Math.max(...gearTopSpeeds(applyGearing(car.physics, id), this.tyre)),
-      ),
-    );
-    const gid: GearingId = fixed ? 'medium' : this.gearing;
-    const d = applyGearing(car.physics, gid);
-    // Wheel torque vs medium, kept modest: the close-ratio boxes make the real 0-100 gap small.
-    const pull = Math.min(
-      5,
-      Math.max(
-        1,
-        Math.round(
-          3 + (d.gearbox.finalDrive / car.physics.gearbox.finalDrive - 1) * 5,
-        ),
-      ),
-    );
-    const gearName = fixed ? 'Standard' : GEARING_NAMES[gid];
-    const gearTune: Tune = {
-      key: 'Gearing',
-      icon: 'gear',
-      value: gearName,
-      at: fixed ? 0 : GEARING_IDS.indexOf(gid),
-      count: fixed ? 1 : GEARING_IDS.length,
-      step: (k) => {
-        const n = GEARING_IDS.length;
-        this.setSetup(
-          {
-            gearing:
-              GEARING_IDS[(GEARING_IDS.indexOf(this.gearing) + k + n) % n],
-          },
-          2,
-        );
-      },
-      detail: `<p>${d.engine.electric ? 'One fixed gear: the motors pull from standstill to top speed.' : fixed ? 'No configuration available - road car gearbox.' : gid === 'short' ? 'Harder pull, lower top speed.' : gid === 'long' ? 'Higher top speed, softer pull.' : 'Standard final drive.'}</p>
-        <dl>
-          <dt>Top speed</dt><dd>${Math.round(topSpeed(d, this.tyre) * 3.6)} km/h</dd>
-          <dt>Final drive</dt><dd>${d.gearbox.finalDrive.toFixed(2)}</dd>
-          <dt>Pull</dt><dd>${pips(pull, 5, 'n')}</dd>
-        </dl>${!fixed && gid === this.recGearing ? reco : ''}`,
-      view: { html: gearChart(d, scale, this.tyre) },
-      caption: `<b>${gearName} gearing</b><small>Speed at the redline per gear, km/h</small>`,
-    };
-
-    const tunes = [tyreTune, suspTune, gearTune];
-    const active = tunes[this.setupRow] ?? tyreTune;
-    const list = div('setup-tunes');
-    tunes.forEach((t, row) => {
-      const on = row === this.setupRow;
-      const el = div(`setup-tune${on ? ' active' : ''}`);
-      const arrows = t.count > 1;
-      el.innerHTML = `<button class="menu-card setup-tune-main${on ? ' selected' : ''}">
-          <span class="ic">${SETUP_ICONS[t.icon]}</span><span class="tx"><span class="k">${t.key}</span><span class="v">${t.value}</span></span>
-        </button>${arrows ? '<button class="setup-arrow" data-d="-1" aria-label="Previous">‹</button><button class="setup-arrow" data-d="1" aria-label="Next">›</button>' : ''}`;
-      // Click / Enter / A on a row makes it active; on the active row it steps to the next option.
-      el.querySelector('.setup-tune-main')!.addEventListener('click', () => {
-        if (this.setupRow === row) return arrows && t.step(1);
-        this.setupRow = row;
-        this.show('setup');
-      });
-      el.querySelectorAll<HTMLElement>('.setup-arrow').forEach((b) =>
-        b.addEventListener('click', () => t.step(Number(b.dataset.d))),
-      );
-      list.append(el);
-      if (on) {
-        const det = div('setup-detail');
-        det.innerHTML = `${t.count > 1 ? pips(t.at + 1, t.count, 'at') : ''}${t.detail}`;
-        list.append(det);
-      }
+      tyreChoices: this.tyreChoices,
+      surfaces: map.surfaces,
+      wet: this.wet,
     });
-
+    const open = this.setupTab;
     this.panel.append(
-      list,
+      ...setupList(
+        tabs,
+        open,
+        (i) => this.openSetupTab(i),
+        (patch) => this.setSetup(patch),
+      ),
       buttons(
         [
           'Reset',
@@ -1703,43 +1666,42 @@ class MainMenu {
         ['Start stage ›', () => this.start(), true],
       ),
     );
-
-    // The part window over the right of the screen (where the car screen has its spec card).
-    const part = div('setup-part');
-    part.innerHTML =
-      'key' in active.view
-        ? `<div class="setup-view" data-view="${active.view.key}"></div>`
-        : `<div class="setup-view gear-view">${active.view.html}</div>`;
-    const cap = div('setup-part-caption');
-    cap.innerHTML = active.caption;
-    part.append(cap);
-    this.root.append(part);
-    // The window exists now: point the showroom's studio at it (it changes on every re-render).
+    this.root.append(setupInfo(tabs[open]), this.setupStage(map));
+    // The camera stays wide until something is opened or changed; tyres and gearbox need the car in the air.
     this.showroom.showSetup(
       car.id,
-      [...part.querySelectorAll<HTMLElement>('[data-view]')].map((el) => ({
-        key: el.dataset.view!,
-        el,
-      })),
+      this.setupTouched ? tabs[open].shot : 'park',
+      tabs[open].shot === 'tyres' || tabs[open].shot === 'gear',
     );
   }
 
-  /** "Adjustment range": where on soft ... stiff this car three presets can reach (rally car wide, road / race car narrow). */
-  private rangeBar(): HTMLElement {
-    const c = (id: SetupId) => compliance(applySetup(this.car.physics, id));
-    const left = 100 * (1 - c('soft'));
-    const right = 100 * (1 - c('stiff'));
-    const el = div('menu-range');
-    el.title =
-      'How far this car can be set up between soft (gravel) and stiff (tarmac)';
-    el.innerHTML = `<span>soft</span><div><i style="left:${left}%;width:${Math.max(4, right - left)}%"></i></div><span>stiff</span>`;
-    return el;
+  /** The stage strip of the setup screen (the other pre-drive screens have the stage plate there). */
+  private setupStage(m: StageInfo): HTMLElement {
+    const hour = this.hourFor(m);
+    return stageStrip(
+      {
+        number: stageNumber(m),
+        name: m.name,
+        km: stageLength(m) / 1000,
+        surfaces: stageSurfaces(m),
+        splits: m.timing.splits,
+        temps:
+          hour === undefined
+            ? undefined
+            : stageTemps(m, hour, this.seasonFor(m), 0, this.weather),
+        sky: WEATHER_LABELS[this.weather],
+      },
+      loadStageCardData(m.map, m.id).then((d) => d.stage),
+    );
   }
 
-  private setSetup(
-    patch: { tyre?: TyreId; setup?: SetupId; gearing?: GearingId },
-    row: number,
-  ): void {
+  private openSetupTab(i: number): void {
+    this.setupTab = i;
+    this.setupTouched = true;
+    this.show('setup');
+  }
+
+  private setSetup(patch: Partial<SetupPicks>): void {
     this.pick = {
       map: this.map.id,
       car: this.car.id,
@@ -1747,7 +1709,7 @@ class MainMenu {
       setup: patch.setup ?? this.setup,
       gearing: patch.gearing ?? this.gearing,
     };
-    this.setupRow = row;
+    this.setupTouched = true;
     this.show('setup');
   }
 
@@ -1867,6 +1829,7 @@ class MainMenu {
     const box = this.inExtra ? this.extra() : null;
     if (box?.contains(document.activeElement)) return this.extraNav(box, a);
     const s = this.screen;
+    if (this.oneAtATime() && this.pickerNav(a)) return;
     if (a === 'back') {
       if (s === 'options' || s === 'about' || s === 'map' || s === 'times')
         this.show('welcome');
@@ -1886,29 +1849,17 @@ class MainMenu {
       if (up && this.visibleCars()[0] === this.carIndex) this.focusFilter();
       else this.stepCar(up ? -1 : 1);
     } else if (s === 'setup' && (up || a === 'down')) {
-      // The gearing row is only selectable when the car can change it.
-      const rows = hasGearings(this.car.physics) ? 3 : 2;
-      this.setupRow = (this.setupRow + (up ? -1 : 1) + rows) % rows;
-      this.show('setup');
-      this.panel
-        .querySelector('.setup-tune.active')
-        ?.scrollIntoView({ block: 'nearest' });
+      const options = [
+        ...this.panel.querySelectorAll<HTMLElement>('.setup-opt'),
+      ];
+      const n = options.length;
+      const at = options.findIndex((o) => o.classList.contains('on'));
+      options[(at + (up ? -1 : 1) + n) % n]?.click();
+      this.panel.querySelector('.setup-opt.on')?.scrollIntoView({
+        block: 'nearest',
+      });
     } else if (s === 'setup' && (a === 'left' || a === 'right')) {
-      const d = a === 'left' ? -1 : 1;
-      if (this.setupRow === 0) {
-        const choices = this.tyreChoices;
-        const n = choices.length;
-        const k = (choices.indexOf(this.tyre) + d + n) % n;
-        this.setSetup({ tyre: choices[k] }, 0);
-      } else if (this.setupRow === 2) {
-        const n = GEARING_IDS.length;
-        const k = (GEARING_IDS.indexOf(this.gearing) + d + n) % n;
-        this.setSetup({ gearing: GEARING_IDS[k] }, 2);
-      } else {
-        const n = SETUP_IDS.length;
-        const k = (SETUP_IDS.indexOf(this.setup) + d + n) % n;
-        this.setSetup({ setup: SETUP_IDS[k] }, 1);
-      }
+      this.openSetupTab((this.setupTab + (a === 'left' ? -1 : 1) + 3) % 3);
     } else if (s === 'times' && (up || a === 'down')) {
       this.timesMap =
         (this.timesMap + (up ? -1 : 1) + STAGES.length) % STAGES.length;
@@ -1926,6 +1877,41 @@ class MainMenu {
     } else {
       moveFocus(this.panel, a);
     }
+  }
+
+  /**
+   * Keys / controller on the one-at-a-time screens: left / right step, down goes into the description card (as Y),
+   * up to the top bar. In the open grid the d-pad walks the tiles and the bar. False = the usual handling.
+   */
+  private pickerNav(a: NavAction): boolean {
+    if (a === 'confirm' || a === 'start') return false;
+    if (this.grid) {
+      this.tick.play();
+      if (a === 'back') this.toggleGrid();
+      else moveFocus(this.panel, a);
+      return true;
+    }
+    if (a === 'back') return false;
+    const el = document.activeElement;
+    const inBar =
+      el instanceof HTMLElement &&
+      this.panel.contains(el) &&
+      !el.hasAttribute('data-primary');
+    if (inBar) {
+      this.tick.play();
+      if (a === 'down') this.focusDefault();
+      else if (a !== 'up') moveFocus(this.panel, a);
+      return true;
+    }
+    if (a === 'left' || a === 'right') {
+      this.tick.play();
+      this.flip(a === 'left' ? -1 : 1);
+    } else if (a === 'down') this.toggleExtra();
+    else {
+      this.tick.play();
+      this.panel.querySelector<HTMLElement>('.menu-grid-toggle')?.focus();
+    }
+    return true;
   }
 
   private focusFilter(): void {
@@ -1953,6 +1939,10 @@ class MainMenu {
 
   dispose(): void {
     window.removeEventListener('keydown', this.onKey);
+    window.removeEventListener('resize', this.onResize);
+    this.phone.removeEventListener('change', this.onLayoutChange);
+    this.landscape.removeEventListener('change', this.onLayoutChange);
+    this.cardSize.disconnect();
     this.pad.dispose();
     this.music.dispose();
     this.showroom.dispose();
@@ -2355,6 +2345,10 @@ const MAX_ROWS = 10;
 const SIDE_CARD_MIN_WIDTH = 800;
 /** Below this height (landscape phones) the stage plate is hidden on the stage / car screens (menu.css, same value). */
 const SHORT_SCREEN_HEIGHT = 560;
+/** A phone held sideways: compact menus. */
+const PHONE_SCREEN = `(max-height: ${SHORT_SCREEN_HEIGHT - 1}px) and (orientation: landscape)`;
+/** A drag this long (CSS px) on the 3D view steps to the next stage / car. */
+const SWIPE_PX = 40;
 /** A stage that climbs less than this (m) shows no second, colder temperature on Select stage. */
 const MIN_RISE = 50;
 
@@ -2491,6 +2485,37 @@ function div(className: string): HTMLDivElement {
   return d;
 }
 
+/** A horizontal swipe (finger or pen; a mouse has the arrows) on `el`: `step` gets +1 for a swipe to the left (next), -1 to the right. */
+function swipe(el: HTMLElement, step: (d: number) => void): void {
+  let from: { x: number; y: number; id: number } | null = null;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    from = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  });
+  el.addEventListener('pointerup', (e) => {
+    if (!from || from.id !== e.pointerId) return;
+    const dx = e.clientX - from.x;
+    const dy = e.clientY - from.y;
+    from = null;
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 1.5)
+      step(dx < 0 ? 1 : -1);
+  });
+  el.addEventListener('pointercancel', () => (from = null));
+}
+
+/** About on a phone: each `h2` section folds under its title, so the screen is not one long list of credits. */
+function foldSections(body: HTMLElement): void {
+  for (const h of body.querySelectorAll('h2')) {
+    const fold = document.createElement('details');
+    const title = document.createElement('summary');
+    title.textContent = h.textContent;
+    fold.append(title);
+    while (h.nextSibling && (h.nextSibling as Element).tagName !== 'H2')
+      fold.append(h.nextSibling);
+    h.replaceWith(fold);
+  }
+}
+
 /** Dev-server marker on a test-only car / map (release.ts) - published builds never list one. */
 function testBadge(test: boolean): string {
   return test
@@ -2573,12 +2598,19 @@ function cumulative(m: StageInfo): number[] {
 /** Inside of a stage plate: S number (the stage's place on its map: only a map with several stages, Galichica, goes past S1), name, map, length and surface. */
 export function stagePlateHtml(m: StageInfo): string {
   const map = MAPS.find((x) => x.id === m.map)?.name;
-  const surfaces = [...new Set(m.surfaces)]
+  return `<b class="n">S${stageNumber(m)}</b>
+    <div class="t"><b>${m.name}</b>
+    <small>${map && !m.name.includes(map) ? `${map} · ` : ''}${(stageLength(m) / 1000).toFixed(1)} km · ${stageSurfaces(m)}</small></div>`;
+}
+
+function stageNumber(m: StageInfo): number {
+  return stagesOf(m.map).findIndex((x) => x.id === m.id) + 1;
+}
+
+function stageSurfaces(m: StageInfo): string {
+  return [...new Set(m.surfaces)]
     .map((s) => s.replace(/_/g, ' + '))
     .join(' → ');
-  return `<b class="n">S${stagesOf(m.map).findIndex((x) => x.id === m.id) + 1}</b>
-    <div class="t"><b>${m.name}</b>
-    <small>${map && !m.name.includes(map) ? `${map} · ` : ''}${(stageLength(m) / 1000).toFixed(1)} km · ${surfaces}</small></div>`;
 }
 
 function stageLength(m: StageInfo): number {
@@ -2643,27 +2675,7 @@ function routeSvg(m: StageInfo): string {
   </svg>`;
 }
 
-/**
- * Setup screen gearing chart: one bar per gear = the road speed at the redline in that gear, capped at the car's real
- * top speed (drag can stop it before the redline - the Zastava tops out at 160 km/h, not 5th gear's 199), shared scale
- * `scale` m/s across the row so short / medium / long compare at a glance; the top speed printed on the last bar.
- */
-function gearChart(def: CarPhysicsDef, scale: number, tyre: TyreId): string {
-  const top = topSpeed(def, tyre);
-  const speeds = gearTopSpeeds(def, tyre).map((v) => Math.min(v, top));
-  const n = speeds.length;
-  const w = 220;
-  const h = 100;
-  const pad = 14;
-  const bw = (w - pad * 2) / n - 6;
-  const bars = speeds
-    .map((v, i) => {
-      const bh = Math.max(2, (v / scale) * (h - 30));
-      const x = pad + i * ((w - pad * 2) / n) + 3;
-      const y = h - 12 - bh;
-      const top = i === n - 1;
-      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="1"${top ? ' class="top"' : ''}/><text x="${(x + bw / 2).toFixed(1)}" y="${h - 1}" text-anchor="middle">${i + 1}</text>${top ? `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" class="top">${Math.round(v * 3.6)}</text>` : ''}`;
-    })
-    .join('');
-  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Speed at the redline per gear">${bars}</svg>`;
+/** The car from the side (car-silhouettes.ts), all cars at one scale. */
+function silhouette(car: string): string {
+  return `<svg class="menu-silhouette" viewBox="-264 -174 528 188" aria-hidden="true"><path d="${CAR_SILHOUETTES[car] ?? ''}"/></svg>`;
 }

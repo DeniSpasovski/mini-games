@@ -1,6 +1,7 @@
 /**
  * A real photo beside the game, seen from the same spot. A photo is kept once with where it was taken from; `show` takes
- * the game's view from there and puts the two side by side.
+ * the game's view from there and puts the two side by side. A position within 9 m of the stage road is moved into the
+ * road's lane (street pictures' recorded positions are often metres off); `add --no-snap` keeps it as given.
  *
  *   node scripts/rally/photo.mjs add <photo.jpg> --stage petralica --link "<maps street view address>"
  *   node scripts/rally/photo.mjs add <photo.jpg> --stage petralica --at 41.99,21.51 --heading 250 [--pitch 0] [--fov 60]
@@ -72,10 +73,10 @@ const kept = () => {
   return JSON.parse(out.split('\n').find((l) => l.startsWith('{"map"')));
 };
 
-/** Where a maps street view address looks from: `@lat,lon,3a,75y,250h,90t`. */
+/** Where a maps street view address looks from: `@lat,lon,3a,75y,250h,90t` (the `a` number is the altitude: any). */
 function fromLink(link) {
-  const at = link.match(/@(-?[\d.]+),(-?[\d.]+),3a((?:,-?[\d.]+[a-z])*)/);
-  if (!at) fail('not a street view address (@lat,lon,3a,..y,..h,..t)');
+  const at = link.match(/@(-?[\d.]+),(-?[\d.]+),[\d.]+a((?:,-?[\d.]+[a-z])*)/);
+  if (!at) fail('not a street view address (@lat,lon,..a,..y,..h,..t)');
   const part = (letter) => {
     const m = at[3].match(new RegExp(`,(-?[\\d.]+)${letter}(?![a-z])`));
     return m ? Number(m[1]) : undefined;
@@ -112,6 +113,7 @@ if (command === 'add') {
       .filter((k) => opt(k) !== undefined)
       .map((k) => [k, number(k)]),
   );
+  if (args.includes('--no-snap')) extra.snap = false;
   writeFileSync(
     list,
     JSON.stringify(

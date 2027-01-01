@@ -8,6 +8,7 @@ import {
   SPECTATOR_WINTER,
 } from '../../src/games/rally/assets/catalog';
 import { buildAsset, variantSeed } from '../../src/games/rally/assets/library';
+import { mechanicLies } from '../../src/games/rally/assets/builders/people';
 
 // Materials draw their textures on a canvas (no DOM here).
 rs.mock('../../src/games/rally/engine/textures', () => ({
@@ -64,7 +65,7 @@ describe('people', () => {
     const meta = ASSET_CATALOG.find((a) => a.id === id)!;
     const variants = Array.from({ length: meta.variants }, (_, v) => v);
 
-    test('every variant: the body, what it wears and a flag part when waving one, feet on the ground, 0.8-2.4 m tall (arms up), within budget', () => {
+    test('every variant: the body, what it wears and a flag part when waving one, feet on the ground, 0.8-2.4 m tall (arms up) unless lying, within budget', () => {
       for (const v of variants) {
         const near = measure(id, v, 0);
         // The base body, the worn / held parts (one mesh) and a hand flag (its own mesh, waved by the people_flag material).
@@ -72,8 +73,9 @@ describe('people', () => {
         expect(near.parts).toBeGreaterThanOrEqual(1);
         expect(near.lo).toBeGreaterThan(-0.005);
         expect(near.lo).toBeLessThan(0.02);
-        expect(near.hi).toBeGreaterThan(0.8);
-        expect(near.hi).toBeLessThan(2.4);
+        const lies = id === 'mechanic' && mechanicLies(v);
+        expect(near.hi).toBeGreaterThan(lies ? 0.4 : 0.8);
+        expect(near.hi).toBeLessThan(lies ? 1 : 2.4);
         expect(near.tris).toBeLessThan(24000);
         expect(measure(id, v, 1).tris).toBeLessThan(10000);
         expect(measure(id, v, 2).tris).toBeLessThan(260);

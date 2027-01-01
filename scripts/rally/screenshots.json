@@ -27,7 +27,7 @@
     "season": "summer",
     "tod": 7.5,
     "spawn": 2950,
-    "note": "Village edge: first houses, crew at the junction"
+    "note": "Village edge: the walled yard at the junction, first houses"
   },
   {
     "id": "ajvatovci-night",
@@ -296,6 +296,17 @@
     "note": "Menu: Select stage, Forest Rally highlighted, 1280x720",
     "kind": "stage-select",
     "settle": 60000
+  },
+  {
+    "id": "ui-setup",
+    "file": "src/games/rally/screenshots/ui-setup.jpg",
+    "stage": "test",
+    "car": "skoda_rally",
+    "season": "summer",
+    "spawn": "start",
+    "note": "Menu: Setup car, the service park, 1280x720",
+    "kind": "setup",
+    "settle": 90000
   },
   {
     "id": "thumbnail",

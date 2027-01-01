@@ -199,7 +199,7 @@ export interface CarModelDef {
   >;
   /** Road dust on the tyres' sidewalls and in the grooves (old road cars, see cars/shared/tyre-mesh.ts). */
   tyreDust?: boolean;
-  /** Look of this car's coil-overs / struts on the setup screen (cars/shared/suspension-mesh.ts). */
+  /** Look of this car's coil-overs / struts (cars/shared/suspension-mesh.ts). */
   suspensionStyle: SuspensionStyle;
   /**
    * Rally door plate (car number + rally name, cars/shared/rally-badge.ts) - centre on the front door in

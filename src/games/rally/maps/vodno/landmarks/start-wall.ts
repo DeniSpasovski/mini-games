@@ -11,9 +11,6 @@ import type { Area, Site } from './sites';
  * a render pillar every other joint. `WALL_PTS` is the line 6.6 m left of the stage road's centre, world metres.
  */
 const WALL_PTS: readonly [number, number][] = [
-  [1514.2, -997.0],
-  [1518.1, -993.1],
-  [1522.4, -989.3],
   [1526.7, -985.8],
   [1530.9, -983.0],
   [1535.5, -980.9],
@@ -24,9 +21,9 @@ const WALL_PTS: readonly [number, number][] = [
 /** Longest section of the wall (m): the polyline is cut into equal sections of about this length. */
 const SECTION = 3;
 /** The base reaches this far above the terraces behind it (m), the fence its own height above that. */
-const BASE_UP = 0.5;
+const BASE_UP = 0.15;
 const FENCE = 1.2;
-const SLATS = ['#a96b3d', '#b47745', '#9d6236', '#b07240'];
+const SLATS = ['#8e5b37', '#97643d', '#855331', '#93603a'];
 
 export const WALL_SITE: Site = { x: WALL_PTS[0][0], z: WALL_PTS[0][1], yaw: 0 };
 

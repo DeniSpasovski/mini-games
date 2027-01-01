@@ -109,8 +109,9 @@ const FIXED_CARS: [number, string][] = [
   [streetCarIndex('hatch'), '#e9eaec'],
   [streetCarIndex('sedan'), '#23262b'],
   [streetCarIndex('minivan'), '#eceeef'],
+  [streetCarIndex('hatch'), '#a81f1c'],
 ];
-/** First variant of `FIXED_CARS`: the white hatch at a Petralica house, then the dark sedan and the white van of the Vodno hotel. */
+/** First variant of `FIXED_CARS`: the white hatch at a Petralica house, then the dark sedan and the white van of the Vodno hotel, the red hatch by its gate. */
 export const STREET_CAR_FIXED = STREET_CAR_COUNT;
 
 export const finish = (parts: BufferGeometry[]) => ({

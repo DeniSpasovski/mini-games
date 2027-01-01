@@ -1,3 +1,4 @@
+import { named } from '../../../../world/named-materials';
 import {
   DoubleSide,
   FrontSide,
@@ -192,6 +193,23 @@ export const MATS = {
     shadow: false,
     blend: true,
   },
+  /** Wet earth and washed stones laid on the stage road (Petralica's brook): over its own polygon offset (-3 / -6). */
+  creekEarth: {
+    map: 'facade_aggregate',
+    tile: [2.6, 2.6],
+    roughness: 1,
+    decal: 2,
+    shadow: false,
+    blend: true,
+  },
+  creekStone: {
+    map: 'facade_limestone',
+    tile: [1.2, 1.2],
+    roughness: 0.8,
+    envMapIntensity: 0.6,
+    // (and over the water between them)
+    decal: 3,
+  },
   /** Concrete block paving (yards, sidewalks). */
   pavers: {
     map: 'lot_pavers',
@@ -298,8 +316,8 @@ export const MATS = {
   tiles: { map: 'lot_roof_tiles', tile: [2, 2], roughness: 0.8 },
   /** Bitumen shingles (the Vodno hairpin's pavilion): u along the eaves, v up the slope. */
   shingles: { map: 'lot_shingles', tile: [2, 2], roughness: 0.95 },
-  /** Interlocking pantiles (the Glasbach village), tinted per roof; UVs as `tiles`. */
-  pantiles: { map: 'lot_pantiles', tile: [2, 2], roughness: 0.75, own: true },
+  /** Interlocking pantiles (the Glasbach village, the Vodno inn), tinted per roof; UVs as `tiles`. */
+  pantiles: { map: 'lot_pantiles', tile: [2, 2], roughness: 0.75 },
   /** Terracotta brick infill (the Vodno crossroad hotel). */
   brick: { map: 'lot_brick', tile: [2, 2], roughness: 0.9 },
   /** Face brick tinted per building (the Jackie apartment blocks and towers at Kew Gardens). */
@@ -311,7 +329,7 @@ export type MatKey = keyof typeof MATS;
 const cache = new Map<MatKey, Material>();
 
 /** The shared material for `key` (created on first use; needs the DOM for its texture). */
-export function lotMaterial(key: MatKey): Material {
+export const lotMaterial = named('lot', (key: MatKey): Material => {
   let m = cache.get(key);
   if (m) return m;
   const def: MatDef = MATS[key];
@@ -334,7 +352,7 @@ export function lotMaterial(key: MatKey): Material {
   m.name = `lot_${key}`;
   cache.set(key, m);
   return m;
-}
+});
 
 /**
  * Material groups: the keys of a group share ONE material (and one mesh per tile) - their textures are
@@ -430,77 +448,80 @@ const groupCache = new Map<string, Material>();
  * no texture array - for landmarks that use only untextured keys (building the array renders every lot texture).
  * `ids`: an array of just these textures in place of the shared one.
  */
-export function groupMaterial(
-  group: MatGroup,
-  plain = false,
-  ids?: TextureId[],
-): Material {
-  const cacheKey = plain
-    ? `${group}-plain`
-    : ids
-      ? `${group}-${ids.join('+')}`
-      : group;
-  const m = groupCache.get(cacheKey);
-  if (m) return m;
-  const decal = GROUP_DECAL[group];
-  const mat = new MeshStandardMaterial({
-    vertexColors: true,
-    polygonOffset: decal > 0,
-    polygonOffsetFactor: -2 * decal,
-    polygonOffsetUnits: -4 * decal,
-  });
-  const maps = plain
-    ? undefined
-    : { value: ids ? textureArray(ids, LAYER) : lotArray() };
-  gpuMaterial(mat, 'lot', { maps });
-  mat.onBeforeCompile = (shader) => {
-    addWorldUniforms(shader);
-    if (maps) shader.uniforms.lotMaps = maps;
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nattribute vec4 lotMat;\nvarying vec4 vLotMat;\nvarying vec2 vLotUv;',
-      )
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvLotMat = lotMat;\nvLotUv = uv;',
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        plain
-          ? '#include <common>\nvarying vec4 vLotMat;\nvarying vec2 vLotUv;'
-          : '#include <common>\nuniform mediump sampler2DArray lotMaps;\nvarying vec4 vLotMat;\nvarying vec2 vLotUv;',
-      )
-      .replace(
-        '#include <map_fragment>',
-        plain
-          ? ''
-          : // Sampled outside any branch (a layer change across a pixel quad keeps its derivatives).
-            'vec4 lotTex = texture( lotMaps, vec3( vLotUv, max( floor( vLotMat.x + 0.5 ), 0.0 ) ) );\n' +
-              'diffuseColor *= vLotMat.x < -0.5 ? vec4( 1.0 ) : lotTex;',
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        'float roughnessFactor = vLotMat.y;',
-      )
-      .replace(
-        '#include <metalnessmap_fragment>',
-        'float metalnessFactor = vLotMat.z;',
-      )
-      .replace(
-        // The uniform carries scene.environmentIntensity (scene.environment lit materials): scale it, never replace it.
-        '#include <envmap_physical_pars_fragment>',
-        ShaderChunk.envmap_physical_pars_fragment
-          .split('envMapIntensity')
-          .join('( envMapIntensity * vLotMat.w )'),
-      );
-  };
-  mat.customProgramCacheKey = () => (plain ? 'lot-plain-v1' : 'lot-array-v2');
-  mat.name = `lot_${cacheKey}`;
-  groupCache.set(cacheKey, mat);
-  return mat;
-}
+export const groupMaterial = named(
+  'lot group',
+  (
+    group: MatGroup,
+    plain: boolean | undefined,
+    ids: TextureId[] | undefined,
+  ): Material => {
+    const cacheKey = plain
+      ? `${group}-plain`
+      : ids
+        ? `${group}-${ids.join('+')}`
+        : group;
+    const m = groupCache.get(cacheKey);
+    if (m) return m;
+    const decal = GROUP_DECAL[group];
+    const mat = new MeshStandardMaterial({
+      vertexColors: true,
+      polygonOffset: decal > 0,
+      polygonOffsetFactor: -2 * decal,
+      polygonOffsetUnits: -4 * decal,
+    });
+    const maps = plain
+      ? undefined
+      : { value: ids ? textureArray(ids, LAYER) : lotArray() };
+    gpuMaterial(mat, 'lot', { maps });
+    mat.onBeforeCompile = (shader) => {
+      addWorldUniforms(shader);
+      if (maps) shader.uniforms.lotMaps = maps;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nattribute vec4 lotMat;\nvarying vec4 vLotMat;\nvarying vec2 vLotUv;',
+        )
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvLotMat = lotMat;\nvLotUv = uv;',
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          plain
+            ? '#include <common>\nvarying vec4 vLotMat;\nvarying vec2 vLotUv;'
+            : '#include <common>\nuniform mediump sampler2DArray lotMaps;\nvarying vec4 vLotMat;\nvarying vec2 vLotUv;',
+        )
+        .replace(
+          '#include <map_fragment>',
+          plain
+            ? ''
+            : // Sampled outside any branch (a layer change across a pixel quad keeps its derivatives).
+              'vec4 lotTex = texture( lotMaps, vec3( vLotUv, max( floor( vLotMat.x + 0.5 ), 0.0 ) ) );\n' +
+                'diffuseColor *= vLotMat.x < -0.5 ? vec4( 1.0 ) : lotTex;',
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          'float roughnessFactor = vLotMat.y;',
+        )
+        .replace(
+          '#include <metalnessmap_fragment>',
+          'float metalnessFactor = vLotMat.z;',
+        )
+        .replace(
+          // The uniform carries scene.environmentIntensity (scene.environment lit materials): scale it, never replace it.
+          '#include <envmap_physical_pars_fragment>',
+          ShaderChunk.envmap_physical_pars_fragment
+            .split('envMapIntensity')
+            .join('( envMapIntensity * vLotMat.w )'),
+        );
+    };
+    mat.customProgramCacheKey = () => (plain ? 'lot-plain-v1' : 'lot-array-v2');
+    mat.name = `lot_${cacheKey}`;
+    groupCache.set(cacheKey, mat);
+    return mat;
+  },
+);
 
 export const groupCastsShadow = (group: MatGroup): boolean => group === 'solid';
 

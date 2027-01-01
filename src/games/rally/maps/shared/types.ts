@@ -1935,8 +1935,8 @@ export interface BarrierRule {
   onBridge?: boolean;
   /** Break the barrier where a side road / ramp joins on the same side, within this distance along (m, + half its width). */
   skipJunctions?: number;
-  /** Guard rail only: weathered, rusted brown steel instead of galvanised. */
-  rusty?: boolean;
+  /** Guard rail only: weathered, rusted brown steel instead of galvanised; 'light' = grey steel gone brown in part. */
+  rusty?: boolean | 'light';
   /** Guard rail only: 2 = a second W-beam under the first on the same posts (a two-tier rail). */
   tiers?: 2;
   /** Guard rail only: its last metres bend out to end at this point (world x, z), e.g. a railing's first post it meets. */

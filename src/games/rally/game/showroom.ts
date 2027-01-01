@@ -11,6 +11,7 @@ import {
   MeshBasicMaterial,
   OrthographicCamera,
   PerspectiveCamera,
+  Raycaster,
   Scene,
   type Texture,
   Vector3,
@@ -21,15 +22,26 @@ import { getAssetMeta } from '../assets/catalog';
 import { isTreeType } from '../trees/species';
 import { getCar } from '../cars';
 import { CarModel } from '../cars/shared/car-model';
+import { liveryInfo } from '../cars/shared/livery';
 import type { RallyBadge } from '../cars/shared/rally-badge';
 import { createDepthOfField } from '../engine/depth-of-field';
 import { ContactShadow } from './contact-shadow';
 import { Environment } from '../engine/environment';
 import type { TyreId } from '../physics/tyres';
-import { SetupBench } from './setup-bench';
+import { MAT_THICKNESS } from './service-mat';
+import { SetupPark } from './setup-park';
+import {
+  carSize,
+  setupShot,
+  shotPosition,
+  teamForPaint,
+  type CarSize,
+  type SetupShot,
+  type ShotPose,
+} from './setup-park-layout';
 import { FrameLimit } from '../engine/frame-limit';
 import type { QualitySettings } from '../engine/quality';
-import { isGpu, maxAnisotropy } from '../engine/gpu/switch';
+import { maxAnisotropy } from '../engine/gpu/switch';
 import {
   bindCameraAspect,
   createRenderer,
@@ -82,6 +94,38 @@ const CAR_SHIFT = 0.07;
 /** Orbit distance of the turntable car on every car screen: leaves room for the spec card docked on the right. */
 const CAR_DIST_SCALE = 1.05;
 const CAR_ENV = { ...testMap.environment, fogDensity: 0.02, sunElevation: 24 };
+/** Setup screen: less haze, so the service park behind the car reads. */
+const SETUP_ENV = { ...CAR_ENV, fogDensity: 0.006, sunElevation: 26 };
+/** How high the car is jacked for a tyre change (m), and a wheel change: seconds, how far the wheels come off (m). */
+const STAND_LIFT = 0.16;
+/** Higher for the gearbox: a mechanic lies under the car. */
+const GEAR_LIFT = 0.3;
+const SWAP_TIME = 0.7;
+const SWAP_OUT = 0.34;
+
+/** The setup screen's state: its scene, and the camera and car easing towards what is being changed. */
+interface SetupState {
+  key: string;
+  car: CarSize;
+  park: SetupPark;
+  shot: SetupShot;
+  pose: ShotPose;
+  /** Jacked up: wanted, and how far it is now (m). */
+  stands: boolean;
+  lift: number;
+  /** Seconds into a wheel change, or -1. */
+  swap: number;
+  /** Seconds on the screen (the wide shot drifts a little). */
+  time: number;
+  /** The body's underside at each stand spot, over the car's root (m), once the model is in. */
+  sills?: number[];
+  /** The player is turning the car: the camera holds the whole park, `spin` rad round from it. */
+  free: boolean;
+  spin: number;
+}
+/** How high the setup screen's stands hold the car (m). */
+const standLift = (shot: SetupShot, stands: boolean): number =>
+  !stands ? 0 : shot === 'gear' ? GEAR_LIFT : STAND_LIFT;
 /** Map view: camera height angle over the stage (rad), ~36 deg. */
 const ORBIT_ELEVATION = Math.atan2(0.7, 0.95);
 /**
@@ -199,6 +243,11 @@ export class Showroom {
    * centred in the screen area right of the menu panel (`panelRight`, the stage view).
    */
   private fixedShift: number | null = CAR_SHIFT;
+  /**
+   * One at a time (menu.ts): the parts of the screen height covered above and below (menu bar, description card), as fractions; the
+   * subject is centred in what is left, with no sideways shift. null = beside the panel.
+   */
+  freeArea: { top: number; bottom: number } | null = null;
   private env: Environment;
   /** Car screens: shallow depth of field on the turntable car (off on low quality). */
   private dof?: ReturnType<typeof createDepthOfField>;
@@ -206,11 +255,9 @@ export class Showroom {
   private model?: CarModel;
   /** The stages' soft patch under the car (contact-shadow.ts). */
   private contact?: ContactShadow;
-  /** Setup screen: the car's tyres and coil-overs, one little studio per picker box (setup-bench.ts). */
-  private bench?: SetupBench;
-  private benchCar = '';
-  /** The picker boxes (DOM windows) the studios are rendered into. */
-  private benchBoxes: { key: string; el: HTMLElement }[] = [];
+  /** The setup screen, while it is up. */
+  private setup?: SetupState;
+  private livery = 0;
   /** Tyre fitted to the turntable car (the stage's pick, set by the menu). */
   private tyre: TyreId | null = null;
   /** Ride height offset of the car's suspension preset (m): shown now (eases towards the target) and wanted. */
@@ -220,6 +267,8 @@ export class Showroom {
   /** "Loading model" spinner over the car area while a car's GLB downloads (styles: menu.css `.car-loading`). */
   private loadCue: HTMLElement;
   private angle = 0.7;
+  /** The player has turned the car themselves (`turn`): it no longer turns on its own. */
+  private held = false;
   private running = true;
   private target = new Vector3(0, 0.75, 0);
   private pad = new Group();
@@ -281,6 +330,7 @@ export class Showroom {
     this.pad.add(this.ground);
     this.scene.add(this.pad);
     this.env.update(this.target);
+    this.dragToTurn(this.renderer.domElement);
 
     let last = performance.now();
     const loop = (now: number) => {
@@ -293,6 +343,47 @@ export class Showroom {
       last = now;
     };
     requestAnimationFrame(loop);
+  }
+
+  /**
+   * Turn the car by `angle` (rad, positive = its near side goes right): the mouse or the right stick. From then on
+   * it stays where it is put. On the setup screen the camera drops back to the whole park first. No effect on the
+   * stage views.
+   */
+  turn(angle: number): void {
+    if (this.mapView || this.wanted || !angle) return;
+    this.held = true;
+    const s = this.setup;
+    if (!s) {
+      this.angle -= angle;
+      return;
+    }
+    if (!s.free) {
+      s.free = true;
+      s.park.setShot('park');
+    }
+    // (kept within half a turn, so the way back to a shot is the short one)
+    s.spin = Math.atan2(Math.sin(s.spin - angle), Math.cos(s.spin - angle));
+  }
+
+  /** Dragging the picture with the mouse turns the car: a drag across the canvas is a full turn. */
+  private dragToTurn(el: HTMLCanvasElement): void {
+    let x: number | null = null;
+    el.addEventListener('pointerdown', (e) => {
+      // (touch is left to the screens: the car select swipes)
+      if (e.button !== 0 || e.pointerType !== 'mouse') return;
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      x = e.clientX;
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (x === null) return;
+      this.turn(((e.clientX - x) / (el.clientWidth || 1)) * Math.PI * 2);
+      x = e.clientX;
+    });
+    const up = () => (x = null);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
   }
 
   /**
@@ -331,6 +422,7 @@ export class Showroom {
       return;
     }
     this.key = key;
+    this.livery = livery;
     this.model?.dispose();
     const def = getCar(carId);
     const m = new CarModel(def, {
@@ -367,8 +459,12 @@ export class Showroom {
 
   /** Fit a tyre compound on the turntable car (tread, rim size, compound ring); applies to later cars too. */
   setTyre(tyre: TyreId): void {
+    const s = this.setup;
+    const change = this.tyre !== null && tyre !== this.tyre;
     this.tyre = tyre;
-    this.model?.setTyre(tyre);
+    // Up on the stands the wheels come off, and go back on with the new rubber (`setupFrame`).
+    if (s && change && s.lift > STAND_LIFT / 2) s.swap = 0;
+    else this.model?.setTyre(tyre);
   }
 
   /** Ride height offset (m) of the chosen suspension preset: the shown car's body eases up / down over its wheels. */
@@ -378,32 +474,75 @@ export class Showroom {
 
   /** Car mode (turntable). */
   showCar(): void {
+    this.renderer.domElement.style.cursor = 'grab';
     this.wanted = undefined;
+    this.leaveSetup();
     this.display(undefined);
-    this.bench?.dispose();
-    this.bench = undefined;
-    this.benchCar = '';
-    this.benchBoxes = [];
     this.fixedShift = CAR_SHIFT;
   }
 
   /**
-   * Setup mode: the turntable car stays where it is on the car screens (the picker boxes sit over the left) and each
-   * picker box (`key` = `tyre:<id>` / `susp:<id>`, a transparent DOM element) shows its own live 3D part - the car's
-   * tyre on its rim or coil-over (see setup-bench.ts). Call again after the menu re-renders (the elements change); the
-   * studios are only rebuilt when the car changes.
+   * Setup screen: the car (`setCar` first) in its service park (crew, kit and trucks above Low graphics), the camera on
+   * `shot` and the car up on axle stands when `stands`. Call again after every change.
    */
-  showSetup(carId: string, boxes: { key: string; el: HTMLElement }[]): void {
+  showSetup(carId: string, shot: SetupShot, stands: boolean): void {
+    this.renderer.domElement.style.cursor = 'grab';
     this.wanted = undefined;
     this.display(undefined);
-    if (this.benchCar !== carId) {
-      this.bench?.dispose();
-      this.bench = new SetupBench(getCar(carId));
-      this.benchCar = carId;
+    // Right of the panel, like the stage screen: the camera frames the free part of the screen.
+    this.fixedShift = null;
+    const def = getCar(carId);
+    const team = teamForPaint(liveryInfo(def, this.livery).base);
+    const key = `${carId}#${team}`;
+    let s = this.setup;
+    if (s?.key !== key) {
+      s?.park.dispose();
+      const car = carSize(def.physics);
+      const park = new SetupPark(
+        car,
+        team,
+        this.quality.name !== 'low',
+        Math.min(8, maxAnisotropy(this.renderer)),
+      );
+      this.pad.add(park.group);
+      // The mat lies where the tyres stand: the gravel round it sinks by its thickness, not the tyres into it.
+      this.ground.position.y = -MAT_THICKNESS;
+      this.setup = s = {
+        key,
+        car,
+        park,
+        shot,
+        pose: setupShot(shot, car),
+        stands,
+        lift: standLift(shot, stands),
+        swap: -1,
+        time: 0,
+        free: false,
+        spin: 0,
+      };
+      this.env.apply(SETUP_ENV, true);
+      this.env.update(this.target);
     }
-    this.benchBoxes = boxes;
-    // The normal turntable ground + sky + car stay as the background (like the car screen), the pickers sit over them.
-    this.fixedShift = CAR_SHIFT;
+    // A tab or an option picked: back to the view that shows it.
+    s.free = false;
+    s.shot = shot;
+    s.stands = stands;
+    s.park.setShot(shot);
+  }
+
+  private leaveSetup(): void {
+    const s = this.setup;
+    if (!s) return;
+    this.setup = undefined;
+    s.park.dispose();
+    this.ground.position.y = 0;
+    this.model?.setStands(0);
+    if (this.tyre) this.model?.setTyre(this.tyre);
+    // The turntable carries on from where the camera stands.
+    this.angle = Math.atan2(this.camera.position.x, this.camera.position.z);
+    this.camera.fov = 30;
+    this.env.apply(CAR_ENV, true);
+    this.env.update(this.target);
   }
 
   /**
@@ -412,6 +551,8 @@ export class Showroom {
    * until the map's terrain is built, then roads / trees / buildings fill in.
    */
   showMap(mapId: string): void {
+    this.renderer.domElement.style.cursor = '';
+    this.leaveSetup();
     this.fixedShift = null;
     this.preloadCards();
     this.wanted = this.getMap(mapId);
@@ -585,7 +726,6 @@ export class Showroom {
       this.mapFrame(dt, this.mapView, w, h);
       return;
     }
-    this.bench?.update(dt);
     if (this.model && this.ride !== this.rideTarget) {
       // Ease to the new set-up's ride height (~0.25 s), then snap.
       const d = this.rideTarget - this.ride;
@@ -597,18 +737,96 @@ export class Showroom {
     }
     const cw = this.renderer.domElement.clientWidth;
     this.loadCue.style.left = `${(0.5 + (w > h ? this.shift() : 0)) * cw}px`;
-    this.angle += dt * 0.18;
     // Back off on narrow windows so the car still fits beside the panel.
-    const dist = 8.2 * Math.max(1, 1.7 / (w / h)) * CAR_DIST_SCALE;
+    const narrow = Math.max(1, 1.7 / (w / h));
     const cam = this.camera;
-    cam.position.set(
-      Math.sin(this.angle) * dist,
-      1.9,
-      Math.cos(this.angle) * dist,
-    );
-    cam.lookAt(this.target);
+    if (this.setup) this.setupFrame(dt, this.setup, narrow);
+    else {
+      if (!this.held) this.angle += dt * 0.18;
+      const dist = 8.2 * narrow * CAR_DIST_SCALE;
+      cam.position.set(
+        Math.sin(this.angle) * dist,
+        1.9,
+        Math.cos(this.angle) * dist,
+      );
+      cam.lookAt(this.target);
+    }
     this.render(w, h, 0.1, 3000);
-    if (this.bench) this.renderBoxes();
+  }
+
+  /** The setup screen's camera, jacks and wheel change, each a step nearer to what is wanted. */
+  private setupFrame(dt: number, s: SetupState, narrow: number): void {
+    s.time += dt;
+    const want = setupShot(s.free ? 'park' : s.shot, s.car);
+    const k = 1 - Math.exp(-3.5 * dt);
+    const pose = s.pose;
+    const ease = (a: number, b: number) => a + (b - a) * k;
+    pose.look = [0, 1, 2].map((i) =>
+      ease(pose.look[i], want.look[i]),
+    ) as ShotPose['look'];
+    const turn = want.yaw - pose.yaw;
+    pose.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
+    pose.dist = ease(pose.dist, want.dist);
+    pose.height = ease(pose.height, want.height);
+    pose.fov = ease(pose.fov, want.fov);
+    if (!s.free) s.spin *= 1 - k;
+    s.park.setSpin(s.spin);
+    const drift =
+      s.shot === 'park' && !this.held ? Math.sin(s.time * 0.16) * 0.05 : 0;
+    const cam = this.camera;
+    cam.fov = pose.fov;
+    cam.position.set(
+      ...shotPosition({
+        ...pose,
+        yaw: pose.yaw + s.spin + drift,
+        dist: pose.dist * narrow,
+      }),
+    );
+    cam.lookAt(...pose.look);
+
+    const model = this.model;
+    if (!model) return;
+    const lift = standLift(s.shot, s.stands);
+    s.lift =
+      Math.abs(lift - s.lift) < 1e-3
+        ? lift
+        : s.lift + (lift - s.lift) * (1 - Math.exp(-6 * dt));
+    let out = 0;
+    if (s.swap >= 0) {
+      s.swap += dt;
+      out = Math.sin(Math.PI * Math.min(1, s.swap / SWAP_TIME)) * SWAP_OUT;
+      if (s.swap >= SWAP_TIME / 2 && this.tyre) model.setTyre(this.tyre);
+      if (s.swap >= SWAP_TIME) s.swap = -1;
+    }
+    model.setStands(s.lift, out);
+    if (!s.sills && !this.loadCue.classList.contains('on')) {
+      s.sills = this.measureSills(model, s);
+      s.park.clearCar(model.root, s.lift, GEAR_LIFT);
+    }
+    // (from the root, so a stand follows the spring set's ride height and the tyre's size)
+    s.park.setStands(
+      s.park.standSpots.map((_, i) => {
+        if (s.lift <= 0.02) return 0;
+        const height = s.sills
+          ? model.root.position.y + s.sills[i]
+          : 0.18 + s.lift;
+        return Math.min(0.5, Math.max(0.1, height));
+      }),
+    );
+  }
+
+  /** Where the body is over each stand spot: a ray up from under the car. */
+  private measureSills(model: CarModel, s: SetupState): number[] {
+    const ray = new Raycaster();
+    ray.camera = this.camera;
+    const up = new Vector3(0, 1, 0);
+    model.root.updateMatrixWorld(true);
+    return s.park.standSpots.map(([x, z]) => {
+      ray.set(new Vector3(x, 0.02, z), up);
+      const hit = ray.intersectObject(model.root, true)[0];
+      const height = hit ? hit.point.y : 0.18 + s.lift;
+      return height - model.root.position.y;
+    });
   }
 
   private mapFrame(dt: number, v: MapView, w: number, h: number): void {
@@ -624,6 +842,7 @@ export class Showroom {
    * the screen): none.
    */
   private shift(): number {
+    if (this.freeArea) return 0;
     if (this.fixedShift !== null) return this.fixedShift;
     const width = this.renderer.domElement.clientWidth || 1;
     const panel = this.panelRight();
@@ -652,9 +871,11 @@ export class Showroom {
     const shift = aspect > 1 ? this.shift() : 0;
     const tH = t * aspect * (1 - 2 * shift);
     // Lifted centre (MAP_LIFT, see `render`): less room above it, more below.
-    const tUp = t * (1 - 2 * MAP_LIFT);
-    const tDown = t * (1 + 2 * MAP_LIFT);
-    const key = `${fov}|${aspect.toFixed(3)}|${shift.toFixed(3)}|${v.fit.length}`;
+    const free = this.freeArea;
+    const room = free ? 1 - free.top - free.bottom : 1;
+    const tUp = t * (free ? room : 1 - 2 * MAP_LIFT);
+    const tDown = t * (free ? room : 1 + 2 * MAP_LIFT);
+    const key = `${fov}|${aspect.toFixed(3)}|${shift.toFixed(3)}|${room.toFixed(3)}|${v.fit.length}`;
     if (v.fitCache?.key === key) return v.fitCache.d;
     let d: number;
     if (!v.fit.length) {
@@ -780,38 +1001,14 @@ export class Showroom {
     shown.visible = true;
   }
 
-  /**
-   * Draw every picker box's studio camera into the box's screen rectangle (scissor) over the background that was just
-   * rendered - no clear, only the depth buffer - so the parts sit on the normal showroom ground and sky.
-   */
-  private renderBoxes(): void {
-    const r = this.renderer;
-    const bench = this.bench!;
-    bench.scene.environment = this.scene.environment;
-    const canvas = r.domElement.getBoundingClientRect();
-    const autoClear = r.autoClear;
-    r.autoClear = false;
-    r.setScissorTest(true);
-    for (const { key, el } of this.benchBoxes) {
-      const card = bench.cards.get(key);
-      if (!card || !el.isConnected) continue;
-      const b = el.getBoundingClientRect();
-      if (b.width < 4 || b.height < 4) continue;
-      if (b.bottom < canvas.top || b.top > canvas.bottom) continue;
-      const x = b.left - canvas.left;
-      // (WebGL counts the rows from the bottom, WebGPU from the top)
-      const y = isGpu(r) ? b.top - canvas.top : canvas.bottom - b.bottom;
-      r.setViewport(x, y, b.width, b.height);
-      r.setScissor(x, y, b.width, b.height);
-      r.clearDepth();
-      card.cam.aspect = b.width / b.height;
-      card.cam.updateProjectionMatrix();
-      r.render(bench.scene, card.cam);
-    }
-    r.setScissorTest(false);
-    r.setViewport(0, 0, canvas.width, canvas.height);
-    r.autoClear = autoClear;
+  /** What the depth of field holds sharp. */
+  private focus(): Vector3 {
+    return this.setup
+      ? this.focusPoint.set(...this.setup.pose.look)
+      : this.target;
   }
+
+  private focusPoint = new Vector3();
 
   private render(w: number, h: number, near: number, far: number): void {
     const cam = this.camera;
@@ -819,14 +1016,24 @@ export class Showroom {
     cam.far = far;
     // Off-centre projection: keep the subject right of the menu panel (also updates the projection).
     const shift = w > h ? this.shift() : 0;
-    // Stage view: the subject a little above the middle (MAP_LIFT); car screens: vertically centred.
-    const lift = this.mapView ? h * MAP_LIFT : 0;
+    // Stage view: the subject a little above the middle (MAP_LIFT); setup: below the card top right, well below on a
+    // short screen, where the card reaches half way down; the other car screens: vertically centred. One at a time:
+    // centred between the bar and the card instead (`freeArea`).
+    const free = this.freeArea;
+    const short = this.renderer.domElement.clientHeight < 560;
+    const lift = free
+      ? (h * (free.bottom - free.top)) / 2
+      : this.mapView
+        ? h * MAP_LIFT
+        : this.setup
+          ? -h * (short ? 0.13 : 0.02)
+          : 0;
     cam.setViewOffset(w, h, -w * shift, lift, w, h);
     // The car reflects this sky / studio alone (a stage driven before on this page left its surroundings on).
     surroundOff();
     this.env.follow(cam.position);
     if (this.dof && !this.mapView)
-      this.dof.render(this.scene, cam, cam.position.distanceTo(this.target));
+      this.dof.render(this.scene, cam, cam.position.distanceTo(this.focus()));
     else this.renderer.render(this.scene, cam);
   }
 
@@ -834,7 +1041,7 @@ export class Showroom {
     this.running = false;
     this.model?.dispose();
     this.contact?.dispose();
-    this.bench?.dispose();
+    this.setup?.park.dispose();
     for (const v of this.maps.values()) v.dispose();
     this.ground.geometry.dispose();
     // (the stage that follows draws them all, on the same shared material)

@@ -1,6 +1,7 @@
 import type { Group } from 'three';
 import { hilltopLandmark } from '../maps/ajvatovci/hilltop';
 import { kewBuildingsLandmark } from '../maps/jackie/landmarks/kew-blocks';
+import { startHousesLandmark } from '../maps/jackie/landmarks/start-houses';
 import { startRowLandmark } from '../maps/ajvatovci/start-row';
 import { stationLandmark } from '../maps/ajvatovci/station';
 import { villageFarmsLandmark } from '../maps/ajvatovci/farms';
@@ -9,6 +10,7 @@ import { resortLandmark } from '../maps/ajvatovci/resort';
 import { glasbachJunctionLandmark } from '../maps/glasbach/junction';
 import { glasbachVillageLandmark } from '../maps/glasbach/village';
 import { ginovciLandmark } from '../maps/petralica/ginovci';
+import { brookCrossingLandmark } from '../maps/petralica/brook-crossing';
 import { valleyLandmark } from '../maps/petralica/valley';
 import { propertiesLandmark } from '../maps/petralica/properties';
 import { VODNO_LANDMARKS } from '../maps/vodno/landmarks';
@@ -50,6 +52,8 @@ export interface Landmark {
   keepsClear?(x: number, z: number): boolean;
   /** The surface the car drives on where the landmark paves the ground (undefined elsewhere): physics only. */
   surfaceAt?(x: number, z: number): SurfaceId | undefined;
+  /** How high the loose stones it lays stand under a wheel at (x, z) (m, 0 = none), felt as loose gravel. */
+  stones?(x: number, z: number): number;
   /**
    * Asphalt it lays on up to the stage road's edge (a lot's apron along the road): the road's edge there neither crumbles nor
    * drops a skirt, but keeps its edge line (road-mesh.ts `pavedOnNet`).
@@ -57,12 +61,15 @@ export interface Landmark {
   pavedBesideRoad?(x: number, z: number): boolean;
   /** Rally assets (trees, bushes) it stands among: added to the fixed scatter, so they get LOD / colliders. */
   instances(ground: TerrainSampler): ScatterInstance[];
+  /** The terrain worker may build it (world/landmark-parts.ts): every material comes from a named maker, `world` alone decides the rest. */
+  inWorker?: boolean;
   /** Geometry, built in a time-sliced job (yield now and then). Browser only. */
   build(world: World): Generator<void, Group | undefined>;
 }
 
 const REGISTRY: Record<string, Landmark> = {
   [startRowLandmark.id]: startRowLandmark,
+  [startHousesLandmark.id]: startHousesLandmark,
   [hilltopLandmark.id]: hilltopLandmark,
   [stationLandmark.id]: stationLandmark,
   [villageFarmsLandmark.id]: villageFarmsLandmark,
@@ -71,6 +78,7 @@ const REGISTRY: Record<string, Landmark> = {
   [propertiesLandmark.id]: propertiesLandmark,
   [ginovciLandmark.id]: ginovciLandmark,
   [valleyLandmark.id]: valleyLandmark,
+  [brookCrossingLandmark.id]: brookCrossingLandmark,
   [glasbachVillageLandmark.id]: glasbachVillageLandmark,
   [glasbachJunctionLandmark.id]: glasbachJunctionLandmark,
   [kewBuildingsLandmark.id]: kewBuildingsLandmark,

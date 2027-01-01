@@ -305,6 +305,7 @@ Then the lamps in every state (`scripts/rally/lamp-sheet.mjs --car <id>`), and t
 - **Logos** also sit on the steering wheel, wheel caps, seats, inside lamp glass and in the paint texture.
 - Every borrowed part (a rim, a cockpit) has its author in this car's README and `credit`.
 - Boxy profile baked and wired (step 6c): fallback body and street car checked.
+- Its silhouette for the All cars tiles baked: `node scripts/rally/car-silhouettes.mjs <car id>` (dev server running).
 - `cameras` in the car's `.ts` (hood and bumper eye, model space): check `car-viewer.html?car=<id>&view=hood` and `view=bumper`;
   `tests/rally/car-cameras.test.ts` keeps the body out of both.
 - `npm run check`, `npm run test:changed`; after a GLB rebuild also `tests/rally/car-glb-meshopt.test.ts`.
@@ -345,8 +346,7 @@ after changing `regen`: braking through the motors on lift-off can lock the rear
 - No usable rim in the source: `rally-rim.py <out.glb>` builds a ten-spoke rally rim from numbers.
 - A busy source rim: `glb-rim-extract.py --min-island 400` drops small islands (wheel nuts / bolts); `wheel-stl-to-glb.mjs --two-tone <r>:<face hex>:<lip hex>`
   paints the rim in two colours as vertex colours (centre / spokes below unit radius r, lip above; the game then ignores `model.rim.color`,
-  worked example `cars/porsche-911-930/`: ash-black centre, silver lip, with `--flange 0.68`; the setup screen's tyre
-  pickers use the same material, `createRimMaterial` in `car-model.ts`).
+  worked example `cars/porsche-911-930/`: ash-black centre, silver lip, with `--flange 0.68`).
 - `model.wheelByCompound` gives a compound its own wheel GLB and / or rim colour (`rimColorFor`, `wheelModelFor` in `stl-wheel.ts`).
 - Wide gravel tyres lose grip on loose ground (`sizeFactors`): keep a rally tyre near 235 mm, and raise `rear.grip` for more than the M3's power.
 - A GLB body whose paint / carbon split lives only in its texture: `glb-to-parts-stl.py` rule `{"mat": "Body", "texture": {"maxLum": 0.42, "maxSat": 0.06, "blur": 9, "refine": 0.02}, "y": [..], "z": [..], "material": "carbon"}`

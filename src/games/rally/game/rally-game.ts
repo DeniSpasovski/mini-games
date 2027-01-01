@@ -107,6 +107,7 @@ import {
   type TreeBenchReport,
 } from './tree-bench';
 import { buildRoadMeshSliced, type NetFromWorker } from '../world/road-mesh';
+import { landmarksOf } from '../world/landmarks';
 import { SkyGrid } from '../world/sky-grid';
 import { TerrainJobs, type TerrainScope } from '../world/terrain-jobs';
 import { chunksRound, PlacedChunks } from '../world/placed-chunks';
@@ -597,7 +598,13 @@ export class RallyGame {
       roadsWithin: this.freeDrive ? undefined : opts.quality.roadsWithin,
     };
     this.terrainJobs = new TerrainJobs(scope);
-    if (opts.map.network) this.roadNetwork = this.terrainJobs.network();
+    if (opts.map.network)
+      this.roadNetwork = {
+        network: this.terrainJobs.network(),
+        landmarks: landmarksOf(opts.map).some((l) => l.inWorker)
+          ? this.terrainJobs.landmarks()
+          : undefined,
+      };
     // (the crowd dresses for the hour and weather of the run)
     this.world = new World(
       roadsNear(mapInSeason(opts.map, this.season), scope.roadsWithin),
@@ -615,7 +622,7 @@ export class RallyGame {
       },
     );
     // (once the network is there: before, a second worker takes the processor from what the page waits for)
-    void Promise.resolve(this.roadNetwork).then(() => {
+    void Promise.resolve(this.roadNetwork?.network).then(() => {
       if (isTouchDevice()) return;
       this.placed = new PlacedChunks({ ...scope, everyTree: this.freeDrive });
       const { scatter } = this.world;
@@ -719,7 +726,7 @@ export class RallyGame {
     });
     this.terrain.cache = this.genCache;
     // (the worker samples the ground while the page builds the roads, once it has made what those wait for)
-    void Promise.resolve(this.roadNetwork).then(() =>
+    void Promise.resolve(this.roadNetwork?.network).then(() =>
       this.terrain.request(spawn.position, OPEN_GROUND),
     );
 

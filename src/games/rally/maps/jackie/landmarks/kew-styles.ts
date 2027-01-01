@@ -100,7 +100,35 @@ export interface HouseStyle {
   front: number;
 }
 
-export type KewStyle = BlockStyle | HouseStyle;
+/** A house of a pair on 82nd Avenue (row-houses.ts `buildRow`). */
+export interface RowHouseStyle {
+  type: 'row';
+  lift?: number;
+  brick: string;
+  /** Side of the party wall seen from the street: the porch, door and gable sit beside it. */
+  party: 'left' | 'right';
+  /** The gable's face. */
+  gable: 'brick' | 'cream' | 'white';
+  tiles: string;
+  door: string;
+  /** Awning over the outer upstairs window. */
+  awning?: string;
+  /** Half of the chimney on the party wall. */
+  chimney?: boolean;
+}
+
+/** A shop front at the row's west end (row-houses.ts `buildShop`). */
+export interface ShopRowStyle {
+  type: 'shop';
+  lift?: number;
+  brick: string;
+  sign: string;
+  /** Roller shutter colour; without one the front is glazed. */
+  shutter?: string;
+  awning?: string;
+}
+
+export type KewStyle = BlockStyle | HouseStyle | RowHouseStyle | ShopRowStyle;
 
 // Prewar six-storey blocks (1923-1932) along Union Tpke and Austin St: liver / red-brown brick, white double-hung
 // sashes, limestone sills and string courses, air conditioners, black steel fire escapes (frames t1-06 .. t1-10).
@@ -142,7 +170,7 @@ const TOWER: BlockStyle = {
 };
 
 // Kew Gardens' Tudor houses on Union Tpke and Markwood Pl (1920-25): brick ground floor, stucco and dark timber
-// upstairs, steep red clay tile roofs with a cross gable to the street (aerial photo, frames t1-12 .. t1-20).
+// upstairs, steep clay tile roofs with a timbered gable to the street (aerial photo, frames t1-12 .. t1-20).
 const TUDOR: HouseStyle = {
   type: 'house',
   brick: '#8f6a5c',
@@ -150,8 +178,8 @@ const TUDOR: HouseStyle = {
   stucco: '#e6dfcf',
   timber: '#4a3a30',
   eaves: 5.6,
-  tiles: '#7a4a3d',
-  frame: '#f1eee6',
+  tiles: '#93543f',
+  frame: '#8a6a52',
   front: 135,
 };
 
@@ -198,6 +226,18 @@ const ROW: BlockStyle = {
   ac: 0.15,
   roof: '#d4d1ca',
 };
+
+const PAIR: RowHouseStyle = {
+  type: 'row',
+  brick: '#98675a',
+  party: 'right',
+  gable: 'brick',
+  tiles: '#9a5f4c',
+  door: '#7a4a2c',
+};
+const ORANGE = '#b87c50';
+const SHOP: ShopRowStyle = { type: 'shop', brick: '#8a5546', sign: '#55504a' };
+const WHITE_SIGN = '#e6e3dc';
 
 export const KEW_STYLES: Record<number, KewStyle> = {
   // 118-17 Union Tpke: buff brick tower, balconies down its north-west end
@@ -493,43 +533,43 @@ export const KEW_STYLES: Record<number, KewStyle> = {
   4079660: { ...PREWAR, tint: '#97786b' },
   4434542: { ...WALKUP, tint: '#a08a7a' },
   // More Tudor houses seen from the road: 116-45 Union Tpke, 52 Markwood Pl, 2 Upshaw Rd, 78-18 Burns St's garage
-  4079071: { ...TUDOR, tiles: '#7f5041' },
+  4079071: { ...TUDOR, tiles: '#9a5d46' },
   4079192: { ...TUDOR, brick: '#866254' },
   4079181: { ...TUDOR, front: 225 },
   4521557: { ...TUDOR, eaves: 3.2, upper: 'brick' },
   // 412 - 416 Burns St (1935): brick two-family houses
-  4079639: { ...TUDOR, upper: 'brick', front: 225, tiles: '#7f5041' },
+  4079639: { ...TUDOR, upper: 'brick', front: 225, tiles: '#9a5d46' },
   4079640: { ...TUDOR, upper: 'brick', front: 225 },
   4079641: { ...TUDOR, upper: 'brick', front: 225, brick: '#866254' },
   // 418 - 422 Burns St (1935): brick two-family houses like 424, tile roofs
   4079636: { ...TUDOR, upper: 'brick', front: 225 },
-  4079637: { ...TUDOR, upper: 'brick', front: 225, tiles: '#734436' },
+  4079637: { ...TUDOR, upper: 'brick', front: 225, tiles: '#84483a' },
   4079638: { ...TUDOR, upper: 'brick', front: 225, brick: '#866254' },
   // 116-23 .. 116-45 Union Tpke (1920-25): the row of Tudor houses at the west end of the stretch
   4079072: TUDOR,
   4079073: { ...TUDOR, brick: '#866254' },
-  4079074: { ...TUDOR, tiles: '#734436' },
+  4079074: { ...TUDOR, tiles: '#84483a' },
   4079075: { ...TUDOR, upper: 'brick' },
-  4079076: { ...TUDOR, tiles: '#7f5041' },
-  4079077: { ...TUDOR, brick: '#866254', tiles: '#734436' },
+  4079076: { ...TUDOR, tiles: '#9a5d46' },
+  4079077: { ...TUDOR, brick: '#866254', tiles: '#84483a' },
   4079078: TUDOR,
   4079079: { ...TUDOR, eaves: 3.2, upper: 'brick', lift: -1.5 },
   // 424 Burns St (1935): a brick two-family house, tile roof
   4079635: { ...TUDOR, upper: 'brick', front: 225 },
   // Tudor houses on the north side of Union Tpke and Markwood Pl
   4079189: TUDOR,
-  4079186: { ...TUDOR, tiles: '#734436' },
+  4079186: { ...TUDOR, tiles: '#84483a' },
   4079183: { ...TUDOR, brick: '#866254' },
-  4079182: { ...TUDOR, tiles: '#734436', front: 225 },
+  4079182: { ...TUDOR, tiles: '#84483a', front: 225 },
   4079190: { ...TUDOR, upper: 'brick' },
   4079070: { ...TUDOR, brick: '#866254' },
-  4079188: { ...TUDOR, tiles: '#7f5041' },
+  4079188: { ...TUDOR, tiles: '#9a5d46' },
   4521553: { ...TUDOR, eaves: 3.2 },
-  4079187: { ...TUDOR, upper: 'brick', tiles: '#734436' },
+  4079187: { ...TUDOR, upper: 'brick', tiles: '#84483a' },
   4079184: TUDOR,
   4079185: { ...TUDOR, brick: '#866254' },
   4079191: { ...TUDOR, front: 225 },
-  4079069: { ...TUDOR, tiles: '#7f5041' },
+  4079069: { ...TUDOR, tiles: '#9a5d46' },
   // Mid stretch, beside Cypress Hills Cemetery (stage ~3 000 m): the cemetery's 1931 three-storey mausoleum, pale cast
   // stone walls with tall narrow stained-glass windows between piers, a dark flat roof behind a stone parapet.
   4091324: {
@@ -593,31 +633,32 @@ export const KEW_STYLES: Record<number, KewStyle> = {
     roof: '#6d6e70',
     hip: { rise: 2.8, tiles: '#707377' },
   },
-  // Stage ~4 580 - 4 780 m, left above the wall: 87-55 Myrtle Ave and the 82 Ave row of two-storey brick row houses
-  // (1925-50), fronts to the parkway, white-coated flat roofs (2024 aerial photo).
+  // Stage ~4 580 - 4 780 m, left above the wall. 87-55 Myrtle Ave: two-storey brick row houses with flat roofs.
   4094159: { ...ROW, tint: '#9b6e5d' },
   4094160: { ...ROW, tint: '#9b6e5d' },
   4094161: { ...ROW, tint: '#a27a66' },
   4094162: { ...ROW, tint: '#a27a66' },
-  4094602: { ...ROW, tint: '#8f6656' },
-  4094603: { ...ROW, tint: '#8f6656' },
-  4094604: { ...ROW, tint: '#94705f' },
-  4094605: { ...ROW, tint: '#94705f' },
-  4094606: { ...ROW, tint: '#a5806b' },
-  4094639: { ...ROW, tint: '#a5806b' },
-  4094640: { ...ROW, tint: '#9b6e5d' },
-  4094641: { ...ROW, tint: '#9b6e5d' },
-  4094642: { ...ROW, tint: '#a27a66' },
-  4094643: { ...ROW, tint: '#a27a66' },
-  4094644: { ...ROW, tint: '#8f6656' },
-  4094645: { ...ROW, tint: '#8f6656' },
-  4094646: { ...ROW, tint: '#94705f' },
-  4094647: { ...ROW, tint: '#94705f' },
-  4094648: { ...ROW, tint: '#a5806b' },
-  4094649: { ...ROW, tint: '#a5806b' },
-  4094650: { ...ROW, tint: '#9b6e5d' },
-  4094651: { ...ROW, tint: '#9b6e5d' },
-  4094652: { ...ROW, tint: '#a27a66' },
-  4094653: { ...ROW, tint: '#a27a66' },
-  4094654: { ...ROW, tint: '#8f6656' },
+  // 88-1 to 88-9 82 Ave: shop fronts with flats over them, west to east (street pictures)
+  4094606: { ...SHOP, brick: '#85503f', sign: '#3a3d45', awning: '#2f3550' },
+  4094605: { ...SHOP, brick: '#8d5543', sign: '#27336b' },
+  4094604: { ...SHOP, brick: '#7d5546', sign: WHITE_SIGN, shutter: '#d9b3ad' },
+  4094603: { ...SHOP, brick: '#94594a', sign: '#2c5aa8', awning: '#c9c6bd' },
+  4094602: { ...SHOP, brick: '#8a5546', sign: '#55504a', shutter: '#b9bcbe' },
+  // 88-11 to 88-49 82 Ave: the tile-roofed pairs (west house's party wall on its right, seen from the street)
+  4094654: { ...PAIR, party: 'left', gable: 'cream' },
+  4094653: { ...PAIR, party: 'right', gable: 'cream', door: '#e8e5dd' },
+  4094652: { ...PAIR, party: 'left', gable: 'cream', door: '#2e2623' },
+  4094651: { ...PAIR, party: 'right', chimney: true },
+  4094650: { ...PAIR, party: 'left', chimney: true, awning: '#cfd3d6' },
+  4094649: { ...PAIR, party: 'right', gable: 'white', door: '#5f7560' },
+  4094648: { ...PAIR, party: 'left', gable: 'white', tiles: ORANGE },
+  4094647: { ...PAIR, party: 'right' },
+  4094646: { ...PAIR, party: 'left' },
+  4094645: { ...PAIR, party: 'right', gable: 'cream' },
+  4094644: { ...PAIR, party: 'left', gable: 'cream' },
+  4094643: { ...PAIR, party: 'right', chimney: true },
+  4094642: { ...PAIR, party: 'left', chimney: true },
+  4094641: { ...PAIR, party: 'right', chimney: true },
+  4094640: { ...PAIR, party: 'left', chimney: true, awning: '#d8d6cf' },
+  4094639: { ...PAIR, party: 'left' },
 };

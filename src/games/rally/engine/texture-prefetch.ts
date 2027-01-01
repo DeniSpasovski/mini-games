@@ -1,3 +1,4 @@
+import type { GroundTile } from './ground-pixels';
 import { WorkerPool } from '../../../shared/worker-pool';
 import { pavingImage } from './paving';
 import type { TextureResult } from './texture-worker';
@@ -258,6 +259,36 @@ export function rememberTextures(mapId: string): void {
   }
 }
 
+/** Hands a job to the texture workers; false: there are none. */
+function post(
+  job: { texture: TextureId } | { tile: GroundTile },
+  done: (r: TextureResult | null) => void,
+): boolean {
+  return (pool ??= makePool()).post(job, [], (r) => {
+    done(r);
+    // (all drawn: idle workers would stay for the whole stage)
+    if (pool?.busy) return;
+    pool?.close();
+    pool = undefined;
+  });
+}
+
+/** A ground layer's texels from a worker; null: the page decodes it. */
+export function groundTile(
+  tile: GroundTile,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  return new Promise((go) => {
+    if (
+      typeof OffscreenCanvas === 'undefined' ||
+      !post(
+        { tile: { ...tile, url: new URL(tile.url, document.baseURI).href } },
+        (r) => go(r?.pixels ?? null),
+      )
+    )
+      go(null);
+  });
+}
+
 export function prefetchTextures(mapId: string, network: boolean): void {
   if (typeof OffscreenCanvas === 'undefined') return;
   // A name that is not a texture any more (renamed since it was stored) is skipped.
@@ -273,11 +304,7 @@ export function prefetchTextures(mapId: string, network: boolean): void {
       drawableInWorker(texture) &&
       !pavingImage(texture)
     )
-      (pool ??= makePool()).post({ texture }, [], (r) => {
+      post({ texture }, (r) => {
         if (r?.bitmap) primeTexture(texture, r.bitmap);
-        // (all drawn: idle workers would stay for the whole stage)
-        if (pool?.busy) return;
-        pool?.close();
-        pool = undefined;
       });
 }

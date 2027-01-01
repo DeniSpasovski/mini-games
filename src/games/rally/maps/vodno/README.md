@@ -24,8 +24,8 @@ Landmarks (OpenStreetMap plans, rough shapes in the style of the Ajvatovci hillt
 (beside the finish) and Gorno Nerezi, the lookout tower, the Markovi Kuli ruins, the restaurant beside the Sredno Vodno church, and
 three car parks beside the stage road (the
 Sredno Vodno one at the finish with its flag, lamps, watch towers, bus stop with a log pavilion, timber gazebo, picnic shelters and the mountain huts across the road; the Vidikovec with a grass island, a wooden notice board, a rusting yellow lattice lookout tower,
-a three-level garden with stairs below it and rusted guard rails on its approach), the wooden gate past the first crossroad (two log towers, a notice board and a shelter) and two blocks
-of flats behind one street wall on the start street, and a brick-and-concrete hotel behind the side street at the first crossroad (its forecourt on the road, road
+a three-level garden with stairs below it and rusted guard rails on its approach), the wooden gate past the first crossroad (two log towers, a notice board and a shelter on a gravel lot with hikers' cars, a billboard after it), the start
+street behind the start line (two blocks of flats and a yellow corner block with its parking yard, tan block walls with iron bars or timber rails, rusty chain-link), and an unplastered brick-and-concrete hotel behind the side street at the first crossroad (its forecourt on the road, road
 wall, sign boards), and the gravel trail car park at the hairpin above Sredno Vodno with the hiking trail's stone posts, a shelter and
 picnic tables under tall pines, oak wood right to its asphalt, hikers' cars in its bays and two curved dry-stone walls round the earth terraces at its rounded end, sand and crushed-stone piles closing the side road and a gazebo on the grass island of the hairpin; another gazebo stands on the gravel pull-off at 2.3 km, where the hiking trail leaves. Rock cuts with
 layered faces line the road where it is dug into the hill, stony fill banks and guard rails where it drops away, and the

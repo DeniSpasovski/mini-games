@@ -39,7 +39,7 @@ UI look and rules: [STYLEGUIDE.md](STYLEGUIDE.md).
 
 | Map                                     | Where                       | Length       | Surface            | Status        |
 | --------------------------------------- | --------------------------- | ------------ | ------------------ | ------------- |
-| [Petralica](maps/petralica/)            | North Macedonia (mountains) | 9.6 km       | gravel + tarmac    | playable      |
+| [Petralica](maps/petralica/)            | North Macedonia (mountains) | 8.4 km       | gravel + tarmac    | playable      |
 | [Ajvatovci Hill](maps/ajvatovci/)       | Ilinden, North Macedonia    | 4.5 km       | old tarmac         | playable      |
 | [The Jackie](maps/jackie/) (2 stages)   | New York City               | 7.4 km       | tarmac, bridges    | playable      |
 | [Forest Rally](maps/test/)              | procedural forest           | 1.7 km       | gravel             | physics       |

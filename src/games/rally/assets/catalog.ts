@@ -785,8 +785,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
       'A piece of a rock band breaking out of a steep hillside (~3 m across, its face at +Z, open back buried in the slope): CC0 Poly Haven rock-face scans; placed in rows along the contour by a scatter rule with `outcrop` (world/outcrops.ts). Solid.',
     variants: 4,
     lods: [
-      { maxDistance: 70, castShadow: true },
-      { maxDistance: 220, castShadow: true },
+      { maxDistance: 70, castShadow: true, separateVariants: true },
+      { maxDistance: 220, castShadow: true, separateVariants: true },
       { maxDistance: 900, castShadow: false, oneVariant: true },
     ],
     colliders: [{ kind: 'box', hx: 1.3, hz: 0.6, z: -0.2, h: 1.6, r: 1.45 }],
@@ -848,8 +848,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Mechanic',
     category: 'props',
     description:
-      'Service-park mechanic in team overalls. Variant % 12 = team (builders/teams.ts), variant / 12 = pose (crouch at a wheel, bent over the nose, kneel).',
-    variants: 36,
+      'Service-park mechanic in team overalls. Variant % 12 = team (builders/teams.ts), variant / 12 = pose (on one knee leaning in low, bent over the nose, on one knee, on their back under a car).',
+    variants: 48,
     lods: PEOPLE_LODS,
     fade: true,
   },
@@ -1156,8 +1156,8 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Street car',
     category: 'props',
     description:
-      'Parked car: a model of the CC BY packs with its own textures (street-car-models.ts). Variants 0-9 are the models (hatch, pickup, sport, minivan, SUV, coupe, off-road, compact, sedan, wagon) in a seeded paint; 10 = white hatch, 11 = dark sedan, 12 = white minivan (placed on purpose). Faces +X. Solid.',
-    variants: 13,
+      'Parked car: a model of the CC BY packs with its own textures (street-car-models.ts). Variants 0-9 are the models (hatch, pickup, sport, minivan, SUV, coupe, off-road, compact, sedan, wagon) in a seeded paint; 10 = white hatch, 11 = dark sedan, 12 = white minivan, 13 = red hatch (placed on purpose). Faces +X. Solid.',
+    variants: 14,
     lods: carLods(40, 100, 420),
     colliders: [{ kind: 'box', hx: 2.3, hz: 0.96, h: 1.4, r: 2.5 }],
   },

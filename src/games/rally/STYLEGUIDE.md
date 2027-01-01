@@ -12,10 +12,9 @@ and `hud.css` use `var(--ui-*)` only, so a change of look starts there.
 
 ## Principles
 
-- **The 3D view is the hero.** No card over the middle of the screen on the stage, car and setup screens: the spec card sits
-  right beside the menu list (left aligned, never far across the screen) and is narrow, the setup part window docks to the
-  right edge, the menu slab stays on the left. The map or car keeps its full size and place; the card may cover a corner of
-  it, so it has a **Details** tab that minimizes it to its one description (what this stage or car is).
+- **The 3D view is the hero.** No card over the middle of the screen on the stage, car and setup screens: Select stage and
+  Select car give the map or car the whole width, framed clear of the bar and the card along the foot; the setup screen's
+  two cards dock to the right edge, its slab stays on the left.
 - **One primary action per screen**, a solid amber button. Everything else is a raised glass row.
 - **Calm menus, loud moments.** Menus stay flat and dark; the energy goes into the start, the splits and the results.
 - **Text sits on a plate.** Every HUD text group has a dark glass plate, never bare text over the sky.
@@ -66,6 +65,8 @@ ratings from the `--ui-rate-*` set (its orange is not the accent). "Recommended"
   shows through it.
 - **Card** (`.menu-card`): same as a button; the selected card gets the amber bar and a 20% amber tint (solid amber is for
   primary buttons only, so the second text line stays readable). All cards in a list have one height: tags stay on one row, long text truncates.
+- **Route and silhouette** (`.menu-route`, `.menu-silhouette`): amber drawing in a dark window at the start of a stage / car row;
+  the cars share one scale. The best time sits under the silhouette in the grid.
 - **Segmented control** (`.menu-seg`): slanted chips, the active one amber.
 - **Tabs** (`.menu-tabs`): split a screen whose settings no longer fit (Options: Game / Graphics). Condensed uppercase on
   the title's line, over a hairline; the shown tab is white with a slanted amber underline, the rest `--ui-text-2`. Only the
@@ -75,31 +76,34 @@ ratings from the `--ui-rate-*` set (its orange is not the accent). "Recommended"
 - **Step pips**: three slanted bars (Stage, Car, Go) under the screen title.
 - **Spec card** (`.menu-side-card`, `.menu-times-card`): the glass detail card of Select stage, Select car and Stage times,
   docked at the slab's edge with the amber left bar. The three screens share one placement, so a new menu screen with a
-  detail card reuses the class. The map or car behind it never resizes or moves for it. Phones lay the card over the view
-  above the buttons.
-- **Details tab** (`.menu-card-min`): top right of the spec card on wide screens; it shrinks the card to its description
+  detail card reuses the class. On the one-at-a-time screens (Layout rules) it runs along the foot instead.
+- **Details tab** (`.menu-card-min`): top right of the spec card where it sits beside a list (windows taller than wide); it shrinks the card to its description
   (what this stage or car is, never hidden) and hides the rest (stats, dropdowns, buttons). Stage times has no tab: the table is the
-  point of that screen. The choice is kept while moving between the menu screens. Phones keep the card open.
-- **Stage plate** (`.menu-plate`): bottom right on the stage, car and setup screens and while loading: `S<n>` on amber (the
+  point of that screen. The choice is kept while moving between the menu screens.
+- **Stage plate** (`.menu-plate`): bottom right while loading: `S<n>` on amber (the
   stage's place on its map, so only a map with several stages goes past S1), then name, length and surface on glass.
 - **Dropdown** (`.menu-select`): native `<select>` (keyboard and phone friendly) with the picked option's amber line icon in
   front, an amber left edge and our own chevron.
 - **Icons** ([`game/menu-icons.ts`](game/menu-icons.ts)): 24 px grid line icons, 1.8 px stroke, `currentColor`. Amber in a
-  dropdown (season, time of day), white in front of a setup row (tyre, spring, gearbox).
+  dropdown (season, time of day), white on a setup tab (tyre, spring, gearbox).
 - **Pips** (`.setup-pips`): slanted bars for a rating or an amount. Four lit in the `--ui-rate-*` colour for grip, five white
-  for an amount (rebound, pull), amber `.at` pips for which option of a row is picked. Always with the word or number beside them.
+  for an amount (rebound, pull). Always with the word or number beside them.
 - **Recommended** (`.menu-reco`): white hairline chip, no fill.
 
 ## Setup car
 
-The menu slab with one slanted row per setting (`.setup-tune`: white icon, label, value, ‹ › arrows):
+Every option is on screen; nothing is behind arrows.
 
-- ↑↓ pick the row, ←→ or the arrows change it; Enter / A on the active row steps to the next option.
-- The active row has the amber bar and tint and opens a detail block under it (`.setup-detail`): which option of the row is
-  picked, the description, the numbers with pips, the Recommended chip.
-- The part window top right (`.setup-part`) shows the active row's pick live (tyre, coil-over) or the gearing chart, with its
-  name on a caption plate. The car stays whole between the slab and the window.
-- One primary button: Start stage. Reset and Back are glass.
+- **Tabs** (`.setup-tab`: icon, label, the pick) over the open tab's **options** (`.setup-opt` cards: compound dot or spring
+  bar, name, one line of numbers, the Recommended chip). Tyres go two to a row.
+- ↑↓ pick the option, ←→ switch tabs. One primary button: Start stage. Reset and Back are glass.
+- **Info card** top right (`.setup-info`): the pick's name, chip, description, numbers with pips, gear chart.
+- **Stage strip** bottom right (`.setup-stage`, instead of the stage plate): `S<n>`, name, length and surface, the height
+  profile with its splits, climb, air and road temperature, sky.
+- The 3D view is the car in its service park: wide on arrival, then on what the open tab changes. Keep the middle and lower
+  right of the screen for it.
+- Short screens (phones): tabs without icons, tighter tiles, a smaller info card, no stage strip; the car sits lower, under
+  the card.
 
 ## HUD
 
@@ -135,6 +139,10 @@ The menu slab with one slanted row per setting (`.setup-tune`: white icon, label
 
 - Small screens: the action buttons and the version label stay visible; at under 560 px height the logo shrinks, the stage
   plate and hints hide and the setup part window shrinks. The mobile game is landscape only (check 915x412).
+- One at a time (`.menu-root.one`): Select stage and Select car on every landscape screen, Stage times too on phones. A top
+  bar (Back, title, filter, **All stages** / **All cars**, the primary button), side arrows and a card along the foot that
+  opens with the name; the grid covers the view and closes on a pick. A new pick list follows the same pattern.
+- Phones (`.menu-root.phone`): the same at a smaller size, Options in two columns, About folded; nothing long to scroll.
 - The same UI in two places shares code (options, leaderboard, buttons).
 - Motion: one 200 ms ease (`--ui-move`) for hover and focus; nothing animates under `prefers-reduced-motion`.
 

@@ -32,6 +32,7 @@ import { fieldLinkPads, fieldLotPad, startLotPad } from './service-park';
 import { startRowPads } from './start-row';
 import { villageFarmPads } from './farms';
 import {
+  BARN_YARD,
   ORCHARD_ANGLE,
   ORCHARD_POLY,
   VILLAGE_POOLS,
@@ -90,6 +91,7 @@ const WILD = [
   'industrial',
   'urban',
   'garden',
+  'rough',
 ];
 
 /** Weeds and volunteers of the ploughed parcels, in drifts tens of metres wide. */
@@ -721,6 +723,32 @@ export const ajvatovciBase: MapDef = {
       { cover: 'young_orchard', angle: ORCHARD_ANGLE, poly: ORCHARD_POLY },
       // The hotel's grounds by the A2 (./resort): lawns and park, not the fields the land cover reads there.
       { cover: 'garden', poly: RESORT_GROUNDS.flat() },
+      // Round the long barn after the first split: rough grass in front and behind (its own cover, `rough`: a meadow's
+      // hummocks would change the verge), vine rows past that and across the road, and its gravel yard (./village.ts).
+      {
+        cover: 'rough',
+        poly: [
+          -548, -125, -556, -128, -546, -146, -532, -158, -525, -178, -516,
+          -180, -488, -160, -494, -142, -537, -143, -535, -131,
+        ],
+        over: ['crop'],
+      },
+      {
+        cover: 'vineyard',
+        angle: 0.6,
+        poly: [
+          -488, -196, -455, -216, -420, -160, -470, -117, -486, -124, -487,
+          -162,
+        ],
+        over: ['crop'],
+      },
+      {
+        cover: 'vineyard',
+        angle: 0.5,
+        poly: [-600, -152, -548, -150, -565, -112, -576, -92, -606, -100],
+        over: ['crop'],
+      },
+      { cover: 'farmyard', poly: BARN_YARD },
       // Ajvatovci's own gardens (the one baked built-up zone also covers Ilinden and Marino): far more trees.
       {
         cover: 'garden',
@@ -775,6 +803,8 @@ export const ajvatovciBase: MapDef = {
       water: [0.75, 0.25, 0, 0],
       vineyard: [0.5, 0.5, 0, 0],
       cemetery: [0.8, 0.12, 0, 0.08],
+      farmyard: [0.08, 0.22, 0, 0.7],
+      rough: [0.95, 0.05, 0, 0],
     },
     // Long strips running NNE like the real parcels: meadow / fodder (green), ploughed and wheat (weight left unused =
     // the season's crop tint: green in spring, golden in summer, stubble in autumn).
@@ -1272,6 +1302,21 @@ export const ajvatovciBase: MapDef = {
     ...townGardens(),
     // Ploughed land: volunteers and weeds in drifts, low and far apart.
     ...ploughWeeds(),
+    // The barn yard: dry weeds in the gravel.
+    ...(
+      [
+        ['dry_grass', 14, [0.3, 0.7]],
+        ['dry_weeds', 3, [0.3, 0.6]],
+      ] as const
+    ).map(([asset, density, scale]): ScatterRule => ({
+      asset,
+      cover: ['farmyard'],
+      tint: [1.1, 0.96, 0.7],
+      density,
+      detail: true,
+      minRoadDist: 2,
+      scale: [scale[0], scale[1]],
+    })),
     // The uncut stand between the road and the fields, which hold most of the roadside: loose dry grass, knee to waist
     // high, behind the straw mat at the edge (`road.verge.straw`).
     ...seedingGrass({ cover: ['crop'], verge: 700, scale: [0.8, 1.15] }).map(

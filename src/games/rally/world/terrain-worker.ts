@@ -33,6 +33,8 @@ const modules = import('../../../shared/data-bin').then(({ giveBin }) => {
     import('./plant-samples'),
     import('./gen-cache'),
     import('../maps/shared/near-roads'),
+    import('./landmark-parts'),
+    import('./named-materials'),
   ]);
 });
 
@@ -202,6 +204,19 @@ scope.onmessage = async (e) => {
       scope.postMessage(
         { id: job.id, network } satisfies TerrainAnswer,
         buffers,
+      );
+    } else if (job.kind === 'landmarks') {
+      const m = await modules;
+      const { landmarkParts, landmarkBuffers } = m[14];
+      m[15].nameMaterials();
+      await world.streetSpaceReady;
+      world.analytic.remember(true);
+      const landmarks = await sliced(landmarkParts(world)).finally(() =>
+        world.analytic.remember(false),
+      );
+      scope.postMessage(
+        { id: job.id, landmarks } satisfies TerrainAnswer,
+        landmarkBuffers(landmarks),
       );
     } else {
       const tile = tileSamples(world, job);

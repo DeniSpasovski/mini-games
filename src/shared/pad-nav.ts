@@ -14,7 +14,8 @@
  *
  * Y is optional (`alt`): a screen with controls the d-pad doesn't walk (rally's side cards).
  *
- * The right stick scrolls the element `scrollable()` returns (long cards: results, how to play).
+ * The right stick scrolls the element `scrollable()` returns (long cards: results, how to play); sideways it can be
+ * given to a screen with something to turn (`turn`: rally's car).
  *
  * While a pad drives the menus, `<html data-input="pad">` makes the focused
  * control visible (programmatic focus doesn't always get :focus-visible);
@@ -48,8 +49,8 @@ const SCROLL_SPEED = 900;
 export class GamepadMenuNav {
   private prev: boolean[] = [];
   private padId = '';
-  /** Per stick axis (left x, left y, right y): seen near centre since the pad connected. */
-  private armed = [false, false, false];
+  /** Per stick axis (left x, left y, right y, right x): seen near centre since the pad connected. */
+  private armed = [false, false, false, false];
   private stickDir: NavDir | null = null;
   private dir: NavDir | null = null;
   private dirTime = 0;
@@ -60,12 +61,13 @@ export class GamepadMenuNav {
 
   /**
    * `handler` receives every action; ignore the ones that don't apply. `scrollable` = what the right stick scrolls,
-   * `alt` = what Y does.
+   * `alt` = what Y does, `turn` gets the right stick's sideways tilt (-1..1) times the seconds held.
    */
   constructor(
     private handler: (a: NavAction) => void,
     private scrollable?: () => HTMLElement | null,
     private alt?: () => void,
+    private turn?: (tilt: number) => void,
   ) {
     window.addEventListener('mousemove', this.clearPadMode);
     window.addEventListener('mousedown', this.clearPadMode);
@@ -83,10 +85,11 @@ export class GamepadMenuNav {
     if (!pad) return;
     if (pad.id + pad.index !== this.padId) {
       this.padId = pad.id + pad.index;
-      this.armed = [false, false, false];
+      this.armed = [false, false, false, false];
       this.stickDir = null;
     }
     this.scroll(pad, dt);
+    this.sideways(pad, dt);
     const pressed = (i: number) => pad.buttons[i]?.pressed ?? false;
     for (const [i, a] of BUTTONS) {
       if (pressed(i) && !this.prev[i]) this.fire(a);
@@ -116,6 +119,15 @@ export class GamepadMenuNav {
         this.fire(dir);
       }
     }
+  }
+
+  private sideways(pad: Gamepad, dt: number): void {
+    if (!this.turn || pad.mapping !== 'standard') return;
+    const v = pad.axes[2] ?? 0;
+    if (Math.abs(v) < STICK_REST) this.armed[3] = true;
+    if (!this.armed[3] || Math.abs(v) < SCROLL_DEAD) return;
+    const m = (Math.abs(v) - SCROLL_DEAD) / (1 - SCROLL_DEAD);
+    this.turn(Math.sign(v) * m * dt);
   }
 
   private scroll(pad: Gamepad, dt: number): void {
@@ -174,7 +186,7 @@ function menuPad(): Gamepad | undefined {
 // --- focus helpers (shared by gamepad and keyboard menu navigation) ---------------------
 
 const FOCUSABLE =
-  'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled])';
+  'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), summary';
 
 /** Visible focusable controls inside `container`. */
 export function focusables(container: HTMLElement): HTMLElement[] {

@@ -46,7 +46,7 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
   open fence ends, fences across paving, crops on grass, overlaps: a list to look at, not a test; its x, z go in a
   `--view` camera), `plan` (top-down drawing), `near` (what stands at a distance along the stage and the line that places it), `pin` (what is under a pin).
 - `tour.mjs` (a picture to each side every few metres + draws by kind of thing), `photo.mjs` (a kept street photo
-  beside the game from the same spot; photos stay in git-ignored `sources/`). Every `--manifest` picture run keeps
+  beside the game from the same spot, the camera moved into the road's lane; photos stay in git-ignored `sources/`). Every `--manifest` picture run keeps
   `<picture>.pins.json`: keep it beside a picture that is sent, so a pin on it can be named.
 - Map viewer: a click names the thing, "Notes" collects and copies them (each with its ray for `map.mjs pin --ray`),
   "Badly placed things" runs the checks round the camera.
@@ -99,7 +99,7 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
 - **Keyboard:** `W` / `S` throttle / brake (hold `S` when stopped = reverse), `A` / `D` steer, `Space` handbrake,
   `R` reset to road, `C` camera, `Esc` menu, `Q` / `E` shift (`G` manual gearbox), `T` traction / stability assist, `B` ABS,
   `M` mute, `F2` telemetry, `F3` stats, `F4` force vectors + hull, `F6` tree debug view, `F8` autopilot, `` ` `` perf panel, `F9` save the portal thumbnail (dev)
-- **Gamepad:** RT / LT throttle / brake, left stick steer, right stick look around (chase: the stick's position is the camera's around the car, up = in front looking back; in-car: right = look right, down = look back; back on release), A / X handbrake, B reset, Y camera, LB / RB shift; menus: d-pad / stick, A / B, Y = the side card (Setup car, livery, season / time / weather, replays; setup: its buttons) (the B that closes the pause menu is not a reset); steering mode: Options -> Pad steering (PHYSICS.md "Steering input")
+- **Gamepad:** RT / LT throttle / brake, left stick steer, right stick look around (chase: the stick's position is the camera's around the car, up = in front looking back; in-car: right = look right, down = look back; back on release), A / X handbrake, B reset, Y camera, LB / RB shift; menus: d-pad / stick, A / B, right stick sideways turns the car, Y = the side card (Setup car, livery, season / time / weather, replays; setup: its buttons) (the B that closes the pause menu is not a reset); steering mode: Options -> Pad steering (PHYSICS.md "Steering input")
 - **Replay:** `Space` / `K` play, `←` / `→` / `J` / `L` ±5 s (`Shift` ±1 s), `,` / `.` frame, `[` / `]` speed, `Home` / `End`, `C` / `1`-`8` camera, `H` clean feed, `P` photo mode, `V` export, `Esc` exit; pad X play, Y clean feed, LB / RB camera, B exit
 - **Photo:** drag orbit, right-drag / `Shift`-drag pan, wheel zoom, `W` `A` `S` `D` / arrows orbit, `Q` / `E` zoom, `R` recentre, `Enter` / `P` take photo, `H` hide, `Esc` back; pad left stick orbit, right stick zoom / pan, LT / RT focal length, A take photo, Y hide, B back; touch drag orbit, two fingers pan / pinch zoom
 - **Touch:** floating steering stick (or arrows: Options -> Touch steering), BRAKE / GAS, reset to road and pause, landscape only (`game/touch-controls.ts`)
@@ -115,6 +115,11 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands on the stages' gravel in a 3D showroom (`game/showroom.ts`, `groundFirst`): car
   screens add studio strip lights to the env map (`Environment` `studio`) and a shallow depth of field
   (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
+- **One at a time** (`MainMenu.oneAtATime`, `.menu-root.one`): Select stage and Select car on any landscape screen, Stage
+  times too on phones (under 560 px high: `PHONE_SCREEN`, `.phone`). ‹ ›, left / right or a swipe step; **All stages** /
+  **All cars** opens the list as a grid, a pick closes it (`pickerScreen`; the cars' silhouettes are baked, `game/car-silhouettes.ts`); down goes into the card, up to the top bar
+  (`pickerNav`). The car / map is framed between the bar and the card (`Showroom.freeArea`). On phones Options has two
+  columns and About folds its sections. Windows taller than wide keep the list with the card beside or over it.
 - **Options** (main and pause menu, `buildOptions`): **Game** tab = gearbox, traction assist and ABS (each hidden for cars
   with `physics.noTractionControl` / `noAbs`), car number (doors, some bonnets), start camera, steering, volume, menu music;
   **Graphics** tab = quality, object distance, render scale, frame limit, display, post effects, stage cache. Saved in
@@ -131,14 +136,14 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
 - **About:** every external source per map (`MapDef.sources` + its stages' `StageDef.sources`) and car (`CarDef.sources`), menu music
   credits, plus `version` from `game.json`.
 - **Select car**: a "Loading model" spinner (`Showroom.loadCue`) while the GLB downloads; an All / AWD / RWD / FWD filter row
-  (`driveGroup` from `drivetrain.frontSplit`, not remembered). On screens >= 800 px the description / stats / livery sit in a card
-  docked beside the list (`.menu-side-card`, `MainMenu.sideCard`, shared with Select stage and Stage times); the showroom car keeps its
-  place and size (`CAR_SHIFT`, `CAR_DIST_SCALE`) and may run behind it. The card's **Details** tab (`MainMenu.minimizer`) minimizes it
+  (`driveGroup` from `drivetrain.frontSplit`, not remembered). The description / stats / livery sit in the card
+  along the foot (`.menu-side-card`, `MainMenu.sideCard`, shared with Select stage and Stage times). In a window taller than wide
+  the card docks beside the list from 800 px; the showroom car keeps its place and size (`CAR_SHIFT`, `CAR_DIST_SCALE`). There the card's **Details** tab (`MainMenu.minimizer`) minimizes it
   to its description; narrower screens lay it over the map above the buttons. The last picked stage and car are remembered
-  (`rally.settings`, saved on Start; a hidden or unknown car falls back to the default), the livery dropdown (‹ › or left / right) per car at once (`liveries`; on top of the card on low screens).
+  (`rally.settings`, saved on Start; a hidden or unknown car falls back to the default), the livery dropdown (‹ › or left / right) per car at once (`liveries`).
 - **Select stage**: the stage's description (`StageDef.description`: what the drive is like for the player, no data sources or build
   details), the recommended set-up and the **Season** / **Time of day** dropdowns (with the **Month** it is driven in) sit in the same
-  card (phones: under the selected stage); left / right (or the pad) step the time; the list cards keep the route, tags and best time.
+  card; in the list layout left / right step the time; the list cards keep the route, tags and best time.
 - **Time of day** (`game/time-of-day.ts`, the one config): early morning 07:00, mid day 12:00, afternoon 15:30, evening 17:30, night
   01:00, each a `?tod=<hours>` hour, so any stage of a map with `environment.timeOfDay` takes any of them. A stage keeps its own default
   hour on its nearest slot (Jackie opens on "Early morning · 08:00"); `StageDef.slotHours` moves a slot (Vodno's early morning is
@@ -381,7 +386,7 @@ its `reversed()` view) for timing, spawn, signs, fans, closures and the autopilo
 | ----------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `test`      | Forest Rally    | procedural 1.7 km forest gravel stage, hairpin, crest jump, test pad                                                                                                                  |
 | `ajvatovci` | Ajvatovci Hill  | real world (Ilinden, North Macedonia), 4.5 km old tarmac                                                                                                                              |
-| `petralica` | Petralica       | real world (North Macedonia), 9.6 km mountain stage, 560 m of climb, paved roads on the v2 road engine                                                                                |
+| `petralica` | Petralica       | real world (North Macedonia), 8.4 km mountain stage, 440 m of climb, paved roads on the v2 road engine                                                                                |
 | `jackie`    | The Jackie      | real world (New York), 7.4 km parkway with bridges and a tunnel, on the v2 road engine (`world/v2/`)                                                                                  |
 | `galichica` | Galichica       | real world (North Macedonia), pass road between Lake Ohrid and Lake Prespa, 3 stages (two run against the road); West released, East and Prespa test                                  |
 | `vodno`     | Vodno Hillclimb | real world (Skopje, North Macedonia), 4.0 km hillclimb up Mount Vodno, whole suburb, ai-generated churches and summit landmarks, cross, mast, moving cable car, on the v2 road engine |
@@ -476,7 +481,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
     the car, nearest first (`world/build-queue.ts`), and draws the next cheaper LOD until one is there. Built levels are capped (`LAZY_BUDGET`, 48 MB): idle
     ones the car left ~600 m behind are dropped, least recently used first (`InstanceStreamer.evict`), and rebuilt if needed.
 - **Guard rails** (`barriers`): continuous swept rails / Jersey walls by distance; `hairpinRails` (`maps/shared/real-map.ts`)
-  puts them on the outside of every tight bend of a mountain road (Galichica). `rusty: true` = weathered brown steel (Vodno).
+  puts them on the outside of every tight bend of a mountain road (Galichica). `rusty: true` = weathered brown steel, `'light'` = grey gone part brown (Vodno).
   `MapDef.dropRails` derives more (`world/drop-rails.ts`): wherever the carved ground falls more than `minDrop` m within `within`
   (3) m of the verge; the map's own `barriers` (hand, hairpin, OSM-mapped `barrier=guard_rail`) win on their side and stretch,
   and a derived run ending within `gap` of one carries it on (its steel and offset, no gap).
@@ -628,7 +633,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   join flush) and none round the mouth corners (their dust strip is the edge). The cut fades to 0 over 6 m onto bridge decks and plazas.
 - **Water:** canals / drains / rivers (`paths` surface `water`) and `lakes`, with real banks and water physics
   (`world/lakes.ts`, `water-mesh.ts`). `Lakes.query` reads only the outline edges near the point (a 16 m grid per outline): exact `sd` within
-  `LAKE_REACH` of the shore, `-LAKE_REACH` further inside (every user stops at `LAKE_SHELF`); test `lakes-index`.
+  `LAKE_REACH` of the shore, `-LAKE_REACH` further inside (every user stops at `LAKE_SHELF`); test `lakes-index`. A `brook` runs over the stage road as a trickle
+  (`TerrainGenerator.channelCrossings`, `BROOK`: its depth, a little more in the rain); Petralica's stones there: `maps/petralica/brook-crossing.ts`.
 - **Railways:** OSM tracks as `rail` paths with a drivable ballast hump, rails and catenary (`world/railways.ts`, `rail-mesh.ts`);
   the bed is the `rail_track` canvas (sleepers, rust) with the gravel ground scan's stones between the sleepers.
 - **Buildings:** placeholder boxes with stable ids (`buildings.csv`, viewer `?building=N`) or mesh buildings from the real
@@ -646,7 +652,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   `world/scatter.ts`), so no limb hangs over the road.
 - **Landmarks:** hand-modelled lots on graded pads that replace the placeholders, hooks `surfaceAt` / `keepsClear` / `groundOverride` (`world/landmarks.ts`,
   `pads.ts`; Ajvatovci `start-row`, `hilltop`, `station`; Vodno's car parks, gate, start-street flats and wall, and the brick hotel behind the side street at
-  the first crossroad: `maps/vodno/landmarks/`, `start-blocks.ts`, `start-wall.ts`, `hotel.ts`). A `PathDef.bare` street gets no kerbs / sidewalks / lamps
+  the first crossroad: `maps/vodno/landmarks/`, `start-blocks.ts`, `start-wall.ts`, `hotel.ts`; Jackie's service-road houses at the start, `maps/jackie/landmarks/start-houses/`). A `PathDef.bare` street gets no kerbs / sidewalks / lamps
   inside `cityStreets` reach.
 - **City maps** (Jackie v1, retired; the code is kept for the next city map): one-way carriageways, bridges and decks, portals, junction plazas, parkway lanes, continuous
   barriers, retaining walls, gores, overhead signs, kerbs / crosswalks / lamps, parked vehicles (`world/bridge-mesh.ts`,
@@ -866,7 +872,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   `solidLaneRadius` (`solidLaneRuns`; a lone short bend keeps its dashes, `SOLID_MIN`; the other carriageway follows the stage road's curves), wall / fence style per stage stretch
   (`network.wallStyles`: concrete / stone wall, railing / chain-link / none on its rim, outer barrier jersey / guard rail /
   none; where the wall is the edge, `cutBarrier` none, a concrete apron runs from the pavement to its face, `wallAprons`),
-  graded grass banks in place of cut walls by edge stretch (`network.banks`), ground fences that run on behind an exit
+  graded grass banks in place of cut walls by edge stretch (`network.banks`), no cut wall drawn where a landmark builds the front itself (`network.ownWalls`; collision and terrain stay, the landmark's `meshSink` hides the step), ground fences that run on behind an exit
   ramp's foot (`roadFences` `ramps`), a street deck's facing by OSM way id (`network.deckStyles`: `steel` = painted plate girders, `paintedSteel`,
   girders under a higher slab, masonry abutments; with `paint` / `parapet: 'concrete'` / `piers: 'bents'` a modern viaduct:
   its own paint, concrete parapets, cross frames, round columns under cap beams), stone arches under street decks
@@ -1018,7 +1024,7 @@ between carriageways, colliders off other pavements), the generic world / stage 
   rounded at load (`wheel-rounding.ts`: the rings of the pack's 20-sided tyres and rims and 12-sided hubs get twice the sides on the half that faces out, on their own circles; spokes, body and uv untouched, no edge shared with the body is split; also the US fire engine), LOD 1 / 2
   meshopt reductions (budgets: `tests/rally/street-car.test.ts`). One shared material (`streetCarMaterial`): the atlas, with the paint (per-vertex `color`)
   multiplied in only where the mask is white; the taxi adds its sign base (`vehicle`) and lit sign (`taxi_sign`, glows at night). Variants 0-9 = model
-  (`STREET_CAR_MIX` weights the streets' picks; 10-12 = the white hatch, dark sedan, white minivan a map places); LODs set `separateVariants`.
+  (`STREET_CAR_MIX` weights the streets' picks; 10-13 = white hatch, dark sedan, white minivan, red hatch a map places); LODs set `separateVariants`.
 - Pack 7's five vans and trucks (`service-vehicles.data.ts`, `bake-street-cars.mjs --vans`, `serviceVehicleModel`) share that atlas and dress the service
   park (`builders/service.ts`: team paint through the tint mask, stripes and awnings a second `vehicle` part up to LOD 1, `PACK_VEHICLE_LODS`) and the
   Ajvatovci start-row lots; bake both lists again after every atlas change (budgets: `tests/rally/service-vehicles.test.ts`).
@@ -1083,17 +1089,22 @@ Each stage recommends a tyre (`MapDef.tyre`) and with it a suspension preset (gr
 has its own tyre sizes per tyre family and a tyre grade (road / rally / slick) (`physics.tyres`), suspension presets (`physics.setups`) and gearings (`physics.gearings`). Grip =
 surface x compound x tyre size / grade x set-up. Details and tuning workflow: [PHYSICS.md](PHYSICS.md), rally-physics-tuning skill.
 
-**Setup screen** (`game/menu.ts` `setupSelect`, `game/setup-bench.ts`, `Showroom.renderBoxes`): optional; most players never
+**Setup screen** (`game/menu.ts` `setupSelect`, `game/setup-screen.ts`, `Showroom.showSetup`): optional; most players never
 open it.
 
-- The menu slab with one row per setting: **Tyres** (five: soft and hard tarmac, mixed, hard and soft gravel; grip pips per
-  surface of the stage), **Suspension** (travel, ride height, spring, rebound, the car's soft-stiff range), **Gearing** (top speed,
-  final drive, pull; race cars only, else "Standard"). `RECOMMENDED` marks the stage's pick.
-- ↑↓ / D-pad pick the row, ←→ or the row's arrows change it, Enter / A on the active row steps to the next option, Esc / B back.
-  Choices are not saved (they reset with the stage or car); the URL and the leaderboard carry them.
-- The part window top right shows the active row's pick: a transparent DOM element; `renderBoxes` draws the showroom, then the
-  part's studio camera (`setup-bench.ts`) into it; gearing shows its speed-per-gear chart there. Call `showSetup(carId, boxes)`
-  again after the menu re-renders. Styles: `game/menu.css` "Setup screen".
+- Three tabs on the slab, each listing every option: **Tyres** (the car's compounds, grip pips), **Suspension** (travel, ride
+  height), **Gearing** (top speed; "Standard" alone where fixed). The card top right explains the pick (grip per surface of the
+  stage, spring / rebound and the car's soft-stiff range, gear chart); the strip bottom right is the stage (`stage-profile.ts`
+  draws the height profile and splits from the card's route, plus climb, air / road temperature and sky).
+- ↑↓ / D-pad pick the option, ←→ switch tabs, Y reaches the buttons, Esc / B back. Choices are not saved (they reset with the
+  stage or car); the URL and the leaderboard carry them.
+- The car stands in a service park (`setup-park.ts`, placed by `setup-park-layout.ts`: stage assets, team colour nearest the
+  car's paint) on a worn mat (`service-mat.ts`, one flat textured quad). Low graphics: mat and axle stands only.
+- The camera starts wide, then moves to what the open tab changes (`setupShot`). Tyres and gearing put the car on stands
+  (`CarModel.setStands`), higher for gearing: a mechanic lies under the gearbox end. Side and gearing shots clear the near
+  crew (`ParkItem.near`); kneeling mechanics stand back by each car's own shape (`setup-clearance.ts`).
+- A mouse drag or the right stick turns the menu's car (`Showroom.turn`; touch is left to the screens) and ends its own
+  turning. Here the camera drops back to the whole park, which stays behind the car (`turnsWithView`), until a pick.
 - In game: no set-up HUD; a "hold on!" line at GO for a poor tyre pick; the dash shows the four tyre temperatures
   and a disc mark per wheel (PHYSICS.md "Tyre temperature" / "Brakes"); `F2` shows tyre, set-up, per-wheel grip, tyre and disc temperature.
 
@@ -1103,7 +1114,7 @@ normal + groove maps, materials, dust tint), `tyre-sidewall.ts` (wordmark, tyre 
 Tyre detail levels (`tyre-lod.ts`, `CarModel.setTyreLod` from the game loop): the full displaced tread at rest, below 20 km/h and
 within 9 m of the camera; a ~3k-triangle tyre with the same normal map further away (no lettering past 25 m); above 20-40 km/h
 (dithered crossfade) the same low tyre with the tread smeared along the rolling direction (no strobing). Replays scale the speed by
-the playback rate (paused = full detail). Never called (car viewer, showroom, setup bench) = full detail.
+the playback rate (paused = full detail). Never called (car viewer, showroom) = full detail.
 Cars whose model has empty wheel wells set `model.cornerSuspension` (`cars/shared/corner-suspension.ts`): a coil-over in the car's
 style plus arms / drive shafts, following the live wheel travel (Zastava, M3, GT2, C4, Lancer, 22B; Skoda and Fiesta show the model's own).
 A wheel GLB rim with `COLOR_0` vertex colours (two-tone, Porsche 930) gets its own `vertexColors` material (`rimColored` in
@@ -1173,7 +1184,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 **Draw calls**
 
 - Never clone geometry or materials per instance: `getAsset(id, variant, lod)` -> `InstancedMesh`. Variant sets draw
-  every variant of an LOD in one mesh (`getVariantSet`, `?variantsets=0`).
+  every variant of an LOD in one mesh (`getVariantSet`, `?variantsets=0`): build a heavy part with an index, every
+  instance runs all corners of all variants.
 - Whole-map static meshes are merged per material into a `BatchedMesh` at load (`world/static-batch.ts`,
   `STATIC_ROAD_GROUPS`; the Ajvatovci fleet's own by `buildFleet`); anything that changes later stays a plain mesh. No `BatchedMesh` for streamed meshes (terrain
   tiles): writes into its shared buffers stall ANGLE / D3D11.
@@ -1271,6 +1283,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
   `scripts/data/data-bin.mjs`), fetched at the module's top level; a decoder reads a mesh through `dataView`.
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
   textures. `play.ts` starts the tree and terrain workers while the map data loads. `__rally.loadTimings` splits the load by phase.
+- **A landmark with `inWorker` is built in the terrain worker** (`world/landmark-parts.ts`; Petralica's), or on the page without one.
+  A worker has no textures: every material comes from a maker made with `named` (`world/named-materials.ts`), which the page asks again.
 - **The roads the stage loads with are made in the terrain worker** (`TerrainJobs.network`) while the page makes the
   rest of the road mesh; `v2/net-geometry.ts` is what crosses over. No worker, or a silent one: the page runs the same code. Nothing
   under `netGeometry` may touch a canvas or a material. Its searches use `near-lists.ts`.
@@ -1350,7 +1364,7 @@ Both scripts share a headless browser that stays open (`scripts/rally/browser.mj
 | ------------------------------ | ---------------- | --------------- | -------- | ------------- | ------------------------------------------------------------------------ |
 | `ajvatovci/start-street.jpg`   | ajvatovci        | yugo_rally      | 200 m    | summer 07:30  | Start street between the warehouses                                      |
 | `ajvatovci/farmland-road.jpg`  | ajvatovci        | citroen_c4      | 1500 m   | summer 07:30  | Farmland road: wheat left, meadow right, power line ahead                |
-| `ajvatovci/hill-road.jpg`      | ajvatovci        | zastava_rally   | 2950 m   | summer 07:30  | Village edge: first houses, crew at the junction                         |
+| `ajvatovci/hill-road.jpg`      | ajvatovci        | zastava_rally   | 2950 m   | summer 07:30  | Village edge: walled yard at the junction                                |
 | `ajvatovci/night.jpg`          | ajvatovci        | bimmer_m3       | 1500 m   | summer 01:00  | The farmland road at night, headlights on                                |
 | `galichica/livada-pass.jpg`    | galichica_west   | audi_rs6        | 14000 m  | autumn 09:00  | Climb to the Livada pass, bare slope                                     |
 | `galichica/prespa-climb.jpg`   | galichica_east   | merc_190        | 24000 m  | spring 09:00  | Climb from Lake Prespa, lake on the right                                |
@@ -1376,6 +1390,7 @@ Both scripts share a headless browser that stays open (`scripts/rally/browser.mj
 | `vodno/cross-ridge.jpg`        | vodno            | skoda_rally     | 4400 m   | summer 08:30  | Free camera over the north slope: mast, cable car, Millennium Cross      |
 | `start.jpg`                    | ajvatovci        | zastava_rally   | start    | summer 07:30  | Zastava 101 Rally (blue) at Ajvatovci Hill start                         |
 | `ui-stage.jpg`                 | menu             | -               | -        | stage default | Start rally, Select stage: first stage highlighted, 1280x720             |
+| `ui-setup.jpg`                 | menu             | skoda_rally     | -        | stage default | Setup car, wide view: the service park, 1280x720                         |
 | `thumbnail.jpg`                | jackie           | zastava_rally   | 3500 m   | summer 08:00  | Portal cover, with thumbnail-640.jpg                                     |
 | `public/og-image.jpg`          | portal home page | -               | -        | -             | link preview 1200x630, taken after the cover                             |
 
