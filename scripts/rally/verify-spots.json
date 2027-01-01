@@ -34,5 +34,14 @@
     "tod": 14,
     "spawn": 3440,
     "note": "The planted pines on both sides, the most leaf cards in one view: every pine has its needles"
+  },
+  {
+    "id": "petralica-hamlet",
+    "stage": "petralica",
+    "car": "skoda_rally",
+    "season": "summer",
+    "tod": 16.5,
+    "spawn": 2135,
+    "note": "The hamlet after the first split: the old clay house at the road, the white one behind its fence, the orchards"
   }
 ]

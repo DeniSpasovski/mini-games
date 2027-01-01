@@ -102,11 +102,24 @@ export class Bucket {
 
   /**
    * `plain`: grouped keys get the untextured group material (no lot texture array to build). `own`: they get a texture
-   * array of just the textures used here, for a map with no other lots (the shared array holds every map's).
+   * array of just the textures used here, for a map with no other lots (the shared array holds every map's); a list of keys
+   * = the one array all the lots of a map share. `indexed`: equal corners are kept once (half the memory; a smaller load on
+   * a phone).
    */
-  build(name: string, o: { plain?: boolean; own?: boolean } = {}): Group {
+  build(
+    name: string,
+    o: {
+      plain?: boolean;
+      own?: boolean | readonly MatKey[];
+      indexed?: boolean;
+    } = {},
+  ): Group {
     const own = new Map<MatGroup, TextureId[]>();
-    if (o.own) {
+    if (Array.isArray(o.own)) {
+      const ids = layersOf(o.own as MatKey[]);
+      for (const group of ['solid', 'ground', 'patch'] as const)
+        own.set(group, ids);
+    } else if (o.own) {
       const used = new Set<MatKey>();
       for (const soups of this.tiles.values())
         for (const [key, soup] of soups) if (soup.pos.length) used.add(key);
@@ -124,7 +137,7 @@ export class Bucket {
       mat: Material,
       shadow: boolean,
     ) => {
-      const mesh = new Mesh(g, mat);
+      const mesh = new Mesh(o.indexed ? indexed(g) : g, mat);
       mesh.name = `${tile} ${label}`;
       mesh.castShadow = shadow;
       mesh.receiveShadow = true;
@@ -158,6 +171,62 @@ export class Bucket {
     this.tiles.clear();
     return group;
   }
+}
+
+/** The same triangles with every corner that is equal in all its attributes kept once. */
+export function indexed(g: BufferGeometry): BufferGeometry {
+  const names = Object.keys(g.attributes);
+  const from = names.map((k) => g.attributes[k] as BufferAttribute);
+  const n = from[0].count;
+  const bits = from.map(
+    (a) => new Uint32Array((a.array as Float32Array).buffer),
+  );
+  // (open addressing over the corners kept so far)
+  let size = 1;
+  while (size < n * 2) size *= 2;
+  const slots = new Int32Array(size).fill(-1);
+  const kept: number[] = [];
+  const index = new Uint32Array(n);
+  const same = (a: number, b: number): boolean =>
+    from.every(({ itemSize: s }, k) => {
+      for (let c = 0; c < s; c++)
+        if (bits[k][a * s + c] !== bits[k][b * s + c]) return false;
+      return true;
+    });
+  for (let i = 0; i < n; i++) {
+    let h = 2166136261;
+    from.forEach(({ itemSize: s }, k) => {
+      for (let c = 0; c < s; c++) {
+        h = Math.imul(h ^ bits[k][i * s + c], 16777619);
+        h ^= h >>> 15;
+      }
+    });
+    let slot = (h >>> 0) % size;
+    while (slots[slot] >= 0 && !same(kept[slots[slot]], i))
+      slot = (slot + 1) % size;
+    if (slots[slot] < 0) {
+      slots[slot] = kept.length;
+      kept.push(i);
+    }
+    index[i] = slots[slot];
+  }
+  const out = new BufferGeometry();
+  names.forEach((name, k) => {
+    const { itemSize: s, array } = from[k];
+    const to = new Float32Array(kept.length * s);
+    kept.forEach((v, i) => {
+      for (let c = 0; c < s; c++) to[i * s + c] = array[v * s + c];
+    });
+    out.setAttribute(name, new BufferAttribute(to, s));
+  });
+  out.setIndex(
+    new BufferAttribute(
+      kept.length > 65535 ? index : new Uint16Array(index),
+      1,
+    ),
+  );
+  out.boundingSphere = g.boundingSphere;
+  return out;
 }
 
 /** One geometry from the soups of a material group, each vertex tagged with its key's `lotMat`. */

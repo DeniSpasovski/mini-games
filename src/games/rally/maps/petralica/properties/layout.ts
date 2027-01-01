@@ -33,6 +33,9 @@ export const ORCHARD: P[] = [
 export const LOT: P[] = [
   [-357.8, 2411.0],
   [-319.4, 2428.4],
+  // (round the back of the long stone house: hamlets/)
+  [-320.6, 2438.9],
+  [-324.4, 2455.5],
   [-329.2, 2459.9],
   [-377.2, 2435.8],
 ];
@@ -49,7 +52,7 @@ export interface Gate {
 /** Wooden plank gates on concrete pillars, on the road side of both fences. */
 export const GATES: Gate[] = [
   { ring: ORCHARD, edge: 7, t: 0.45, width: 4.2 },
-  { ring: LOT, edge: 3, t: 0.62, width: 4.2 },
+  { ring: LOT, edge: LOT.length - 1, t: 0.86, width: 4.2 },
 ];
 
 /** Tall trees lining the road where it runs through the hedge below the plantation. */

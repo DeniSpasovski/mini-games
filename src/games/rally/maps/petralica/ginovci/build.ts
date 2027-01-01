@@ -1,5 +1,6 @@
 import { Color, CylinderGeometry, Matrix4, Vector2, type Group } from 'three';
 import { mapSeason } from '../../shared/climate';
+import { LOT_SET } from '../lot-set';
 import type { World } from '../../../world/world';
 import type { TerrainSampler } from '../../../world/heightfield';
 import {
@@ -808,7 +809,7 @@ export function* buildGinovci(world: World): Generator<void, Group> {
   cornCrib(put(-1283.4, 3758.4, 0.2));
   yield;
   yardDrain(bucket, rolled(lotLand));
-  const group = bucket.build('ginovci', { own: true });
+  const group = bucket.build('ginovci', LOT_SET);
   // The street's own scanned asphalt, one surface with the roads they open onto,
   // but the market's yard, which has kept its older, darker asphalt.
   for (const [name, lots, texture, tone] of [

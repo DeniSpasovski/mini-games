@@ -15,8 +15,8 @@ stage 2.
 | ![Petralica at night](screenshots/night.jpg)           |
 
 Most of the route is real OpenStreetMap road; about 1 km above Petralica and the last 1.1 km were traced from a route
-screenshot and are up to 80 m off in places. The start in Ginovci and the roadside to the motorway bridge are laid out by
-hand (`ginovci/`, `valley/`), and the houses and trees stand where the real ones do.
+screenshot and are up to 80 m off in places. The start in Ginovci, the roadside to the motorway bridge and the two hamlets round the first split are laid out by
+hand (`ginovci/`, `valley/`, `hamlets/`), and the houses and trees stand where the real ones do.
 
 ```bash
 npm run dev     # /games/rally/?stage=petralica&spawn=7500
