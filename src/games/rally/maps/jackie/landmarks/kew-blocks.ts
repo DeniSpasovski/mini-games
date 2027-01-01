@@ -25,7 +25,7 @@ import { KEW_STYLES, type BlockStyle, type KewStyle } from './kew-styles';
 /**
  * The buildings seen from the parkway at the Kew Gardens end, each from its own record: the city's 3-D building model
  * (NYC 3-D Building Model, 2014 survey: every wall and roof of the building, kew-shapes.json) dressed as in the drive
- * video (kew-styles.ts) - brick tinted per building, windows cut into the walls with reveals, sashes, sills, air
+ * video and openly licensed street photos (kew-styles.ts) - brick tinted per building, windows cut into the walls with reveals, sashes, sills, air
  * conditioners, string courses, cornices and copings, steel fire escapes, stacked balconies, glass curtain walls, and
  * Tudor houses with half-timbered gables under clay tile roofs. The row on 82nd Avenue by Myrtle Avenue is modelled
  * after the street instead (row-houses.ts), as are the Tudor houses (tudor-houses.ts). They replace the footprint
@@ -246,7 +246,7 @@ function planesOf(s: Shape, base: number): Plane[] {
     if (l < 1e-6) continue;
     nx /= l;
     nz /= l;
-    // Walls in one plane share a window grid: every corner within a few cm of it.
+    // Walls in one plane share a window grid: every corner within SAME_PLANE of it.
     let pl = planes.find(
       (q) =>
         q.nx * nx + q.nz * nz > 0.999 &&
@@ -435,13 +435,6 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
           wins.push({ s0: w0, s1: w1, y0, y1 });
         }
       }
-      const piers: [number, number][] =
-        ps.pilasters && pl.s1 - pl.s0 > 12
-          ? ps.pilasters.at.map((t) => {
-              const c = pl.s0 + (pl.s1 - pl.s0) * t;
-              return [c - ps.pilasters!.width / 2, c + ps.pilasters!.width / 2];
-            })
-          : [];
       // Piers between every window bay (a pilastered front).
       const bayPiers: [number, number][] = [];
       if (ps.piers)
@@ -450,13 +443,6 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
           if (c - ps.piers.width / 2 > pc.s0 && c + ps.piers.width / 2 < pc.s1)
             bayPiers.push([c - ps.piers.width / 2, c + ps.piers.width / 2]);
         }
-      if (piers.length) {
-        const keep = wins.filter(
-          (w) => !piers.some(([a, b]) => w.s1 > a - 0.2 && w.s0 < b + 0.2),
-        );
-        wins.length = 0;
-        wins.push(...keep);
-      }
       panel(
         o,
         wallKey,
@@ -474,7 +460,7 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
         for (const y of plines.slice(1)) {
           const y0 = y + ps.win.sill + ps.win.h + 0.1;
           const y1 = Math.min(y0 + ps.stripe.h, pc.top - 0.15);
-          if (y0 > pc.bot && y1 > y0 + 0.2)
+          if (y0 > pc.bot && y1 > y0 + 0.05)
             o.face(wallKey, pc.s0, y0, pc.s1, y1, 0.012, ps.stripe.color, m);
         }
       if (front) streetFront(o, pc, front, m);
@@ -516,18 +502,6 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
         );
       for (const [wi, w] of wins.entries())
         window_(o, ps, w, m, h(pi * 997 + qi, wi));
-      for (const [a, b] of piers)
-        if (a > pc.s0 && b < pc.s1)
-          o.face(
-            'paleBrick',
-            a,
-            Math.max(pc.bot, -FOOT),
-            b,
-            pc.top - 0.15,
-            0.04,
-            ps.pilasters!.color,
-            m,
-          );
       if (ps.plinth && pc.grounded) {
         const yb = ps.ground - 0.25;
         const low = wins.filter((w) => w.y1 < yb);
@@ -933,7 +907,7 @@ function curtain(o: Out, pl: Plane, st: BlockStyle, m: Matrix4): void {
     const sc = (pc.s0 + pc.s1) / 2;
     const from = (x: number, z: number): number =>
       Math.hypot(pl.ox + pl.nz * sc - x, pl.oz - pl.nx * sc - z);
-    // Bands of one look, bottom to top: the lobby's clear glass, dark below the pale band's step, pale above.
+    // Bands of one look, bottom to top: the lobby's dark glass, dark below the pale band's step, pale above.
     const light = pale ? st.light! : undefined;
     const step =
       light?.steps?.find(([x, z]) => from(x, z) < 0.7)?.[2] ?? -Infinity;
@@ -1012,7 +986,7 @@ function glassBand(
       );
 }
 
-/** Quarter arches of dark glass standing on the roof edge, open below on slanted legs. */
+/** Quarter arches of dark glass standing on the roof edge, open below on upright legs. */
 function roofFins(o: Out, base: number, st: BlockStyle): void {
   for (const { from, to, base: low, top } of st.fins ?? []) {
     const len = Math.hypot(to[0] - from[0], to[1] - from[1]);
@@ -1036,7 +1010,7 @@ function roofFins(o: Out, base: number, st: BlockStyle): void {
         arch.map(([x, y]): P2 => [x / st.win.bay, y / st.floor]),
       );
     }
-    for (let i = 1; i < arch.length; i++) {
+    for (let i = 0; i < arch.length; i++) {
       const [a, b] = [arch[i], arch[(i + 1) % arch.length]];
       o.poly(
         'metal',
@@ -1047,7 +1021,7 @@ function roofFins(o: Out, base: number, st: BlockStyle): void {
           [a[0], a[1], 0.35],
         ],
         '#3b3f46',
-        i === arch.length - 1 ? [0, -1, 0] : [0.5, 1, 0],
+        i === 0 ? [-1, 0, 0] : i === arch.length - 1 ? [0, -1, 0] : [0.5, 1, 0],
         m,
       );
     }
@@ -1159,27 +1133,32 @@ function balconies(
   m: Matrix4,
 ): void {
   const bal = st.balconies!;
-  for (const pc of pl.pieces) {
-    if (pc.s1 - pc.s0 < 4) continue;
-    const spans: [number, number][] = bal.at
-      ? pl.s1 - pl.s0 > 12
-        ? bal.at.map((t) => {
-            const c = pl.s0 + (pl.s1 - pl.s0) * t;
-            return [c - bal.width! / 2, c + bal.width! / 2];
-          })
-        : [[pc.s0 + 0.4, pc.s1 - 0.4]]
-      : [[pc.s0 + 0.4, pc.s1 - 0.4]];
-    for (const [a, b] of spans)
-      for (const [i, y] of lines.entries()) {
-        if (a < pc.s0 || b > pc.s1) continue;
-        if (i < bal.from || y < pc.bot + 1 || y > pc.top - 2.5 || y > top - 3)
-          continue;
-        o.box('paint', [a, y - 0.18, 0], [b, y, 1.4], '#d8d4ca', m);
-        o.box('paint', [a, y, 1.34], [b, y + 1.0, 1.4], bal.rail, m);
-        o.box('paint', [a, y, 0], [a + 0.06, y + 1.0, 1.4], bal.rail, m);
-        o.box('paint', [b - 0.06, y, 0], [b, y + 1.0, 1.4], bal.rail, m);
-      }
-  }
+  // The survey splits a face into pieces: a stack may cross from one to the next where they touch.
+  const sorted = [...pl.pieces].sort((p, q) => p.s0 - q.s0);
+  const holds = (a: number, b: number, y: number): boolean => {
+    let x = a;
+    for (const pc of sorted)
+      if (pc.s0 < x + 0.05 && y >= pc.bot + 1 && y <= pc.top - 2.5)
+        x = Math.max(x, pc.s1);
+    return x >= b;
+  };
+  const spans: [number, number][] =
+    bal.at && pl.s1 - pl.s0 > 12
+      ? bal.at.map((t) => {
+          const c = pl.s0 + (pl.s1 - pl.s0) * t;
+          return [c - bal.width! / 2, c + bal.width! / 2];
+        })
+      : sorted
+          .filter((pc) => pc.s1 - pc.s0 >= 4)
+          .map((pc) => [pc.s0 + 0.4, pc.s1 - 0.4]);
+  for (const [a, b] of spans)
+    for (const [i, y] of lines.entries()) {
+      if (i < bal.from || y > top - 3 || !holds(a, b, y)) continue;
+      o.box('paint', [a, y - 0.18, 0], [b, y, 1.4], '#d8d4ca', m);
+      o.box('paint', [a, y, 1.34], [b, y + 1.0, 1.4], bal.rail, m);
+      o.box('paint', [a, y, 0], [a + 0.06, y + 1.0, 1.4], bal.rail, m);
+      o.box('paint', [b - 0.06, y, 0], [b, y + 1.0, 1.4], bal.rail, m);
+    }
 }
 
 /** Flat roofs a parapet below the wall tops (tar or white coated), each the survey's roof outline. */

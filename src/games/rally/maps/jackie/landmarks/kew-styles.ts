@@ -25,7 +25,7 @@ export interface BlockStyle {
     stripe?: string;
     /** Where the band steps in lower down: the wall at world (x, z) is dark below this height. */
     steps?: [number, number, number][];
-    /** Clear glass of the lobby up to this height. */
+    /** The lobby: dark glass up to this height. */
     lobby?: number;
     /** Glass boxes standing `out` m proud over the entrance, on the band's walls within `r` m of world (x, z). */
     canopy?: {
@@ -70,8 +70,6 @@ export interface BlockStyle {
     at?: number[];
     width?: number;
   };
-  /** Full-height strips of lighter brick (no windows behind them) at `at` (0..1 of each face wider than 12 m). */
-  pilasters?: { at: number[]; width: number; color: string };
   /** Stone base over the ground floor (walls standing on the ground). */
   plinth?: string;
   /** Flat roof colour (tar / white coating). */
@@ -116,7 +114,8 @@ export interface BlockStyle {
     /** Columns every so many m standing on the layer, and blind round-headed arches between them. */
     columns?: { every: number; width: number; color: string; arch?: boolean };
   }[];
-  /** Glass fins on the roof edge: a quarter arch, `top` m high at world `from`, down to the roof line (`base` m) at `to`. */
+  /** Glass fins on the roof edge: a quarter arch, `top` m high at world `from`, down to 0.38 of it at `to`, on legs from
+   *  the roof line (`base` m). */
   fins?: {
     from: [number, number];
     to: [number, number];
@@ -367,8 +366,8 @@ export const KEW_STYLES: Record<number, KewStyle> = {
     stripe: { h: 0.14, color: '#cfc4ae' },
     balconies: { ...TOWER.balconies!, rail: '#4a4441' },
   },
-  // 80-02 Kew Gardens Rd (80-02 Queens Blvd): dark blue glass office tower of 1989, a stepped band of pale blue
-  // glass in steps down its east corner (frames t0-36 .. t0-47)
+  // 80-02 Kew Gardens Rd (80-02 Queens Blvd): dark blue glass office tower of 1989, a band of pale blue glass
+  // stepping down its east corner (frames t0-36 .. t0-47)
   4312089: {
     type: 'block',
     wall: 'glass',
@@ -380,17 +379,10 @@ export const KEW_STYLES: Record<number, KewStyle> = {
       stripe: '#8d9899',
       steps: [
         // the entrance corner (photo)
-        [2710, -1745.5, 37],
         [2708.5, -1746.6, 37],
-        [2698, -1758.7, 37],
         [2699, -1757.4, 37],
         [2706.5, -1748.8, 25],
         [2699.6, -1756.1, 25],
-        // the opposite corner, where the survey has the same steps (guessed)
-        [2669.5, -1731.7, 35.5],
-        [2677, -1721.7, 35.5],
-        [2670, -1728.7, 24.5],
-        [2675.2, -1722.7, 24.5],
       ],
       lobby: 5.3,
       canopy: [
@@ -399,8 +391,8 @@ export const KEW_STYLES: Record<number, KewStyle> = {
       ],
     },
     fins: [
-      { from: [2710.6, -1744.4], to: [2712.7, -1736.5], base: 51, top: 57.6 },
-      { from: [2696.2, -1759.4], to: [2688.6, -1762.5], base: 51, top: 57.6 },
+      { from: [2709.4, -1744.5], to: [2711.2, -1736.9], base: 51, top: 57.6 },
+      { from: [2696, -1758.9], to: [2688.4, -1762.1], base: 51, top: 57.6 },
     ],
     // the low white annexe on the parkway side
     parts: [
@@ -426,7 +418,7 @@ export const KEW_STYLES: Record<number, KewStyle> = {
     tint: '#82706b',
     cornice: undefined,
     coping: '#8f857b',
-    bands: { at: [3.3, 17.6], color: '#a99d8d' },
+    bands: { at: [3.3, 21.8], color: '#a99d8d' },
     fire: [{ face: 140, at: [0.3, 0.75] }],
   },
   // 117-14 Union Tpke (1923): colours and openings guessed
@@ -489,8 +481,8 @@ export const KEW_STYLES: Record<number, KewStyle> = {
       { from: 7.5, of: 'band', color: '#918b7e', out: 0.3 },
     ],
     antennas: [
-      { from: [2632.6, -1808.3], to: [2629.6, -1806.2], n: 4 },
-      { from: [2624, -1802.2], to: [2618.8, -1798.6], n: 5 },
+      { from: [2629.6, -1806.2], to: [2632.6, -1808.3], n: 4 },
+      { from: [2618.8, -1798.6], to: [2624, -1802.2], n: 5 },
     ],
     parts: [
       // the blank bay at the north-east corner
