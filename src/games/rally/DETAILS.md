@@ -1191,7 +1191,7 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - A `discard` goes in its own material variant, used only where it is needed: the near terrain's culvert holes
   (`getTerrainMaterial(far, holes)`) draw on the tiles a culvert stands on; warm-up meshes (`TerrainRenderer.warmUp`) compile it and the far variant at load (far tiles come from the terrain worker once it is ready).
 - At most 16 samplers in a shader program (D3D11 / most GPUs; SwiftShader in CI allows more). The stage road, batched, is
-  at 16 at night (the headlights' shadow map): a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does. three counts vertex textures in too: `RallyGame` raises `capabilities.maxTextures` for the sky grid's.
+  at 16 at night (the headlights' shadow map): a new road texture goes into an array layer or reuses a world uniform (`wsMacro`), as `junctionLayers` does. On WebGPU the surveyed holes are a storage buffer, and a card with 16 mirrors nothing in them (`room`, shared/gpu/renderer.ts). three counts vertex textures in too: `RallyGame` raises `capabilities.maxTextures` for the sky grid's.
 - Many materials = many draws: use a texture array (`engine/texture-array.ts`). A custom shader scales
   `envMapIntensity`, never replaces it.
 - The car's lamps are compiled into every lit shader at night: `wsLowBeam` returns first where a beam cannot reach, and a spot

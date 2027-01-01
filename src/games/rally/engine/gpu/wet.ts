@@ -42,6 +42,7 @@ import { PUDDLES } from '../../puddles';
 import { rainHits, worldUniforms } from '../world-shading';
 import { camDistance, shared, type Assignable } from './ground';
 import { after, hooked } from '../../../../shared/gpu/hooks';
+import { room } from '../../../../shared/gpu/renderer';
 import { definesOf, lampBack, lightEnd } from './lights';
 import { mirrored, mirrors } from './wet-mirror';
 import { CROWN_DRY } from '../../weather';
@@ -553,7 +554,9 @@ export function wetPhysical(node: NodeMaterial): void {
           .mul(clear),
       );
     });
-    if (!mirrors() || stands.wide) return;
+    // (a road with surveyed holes has no texture left for it on a card that offers 16)
+    if (!mirrors() || stands.wide || (stands.level && room.textures < 17))
+      return;
     // What stands round the water, mirrored in it (wet-mirror.ts): sharp in a puddle, smeared in the film on the road.
     const show = (n: V3, share: F, blur: number, soft: boolean, much: number) =>
       If(share.greaterThan(0.04), () => {
