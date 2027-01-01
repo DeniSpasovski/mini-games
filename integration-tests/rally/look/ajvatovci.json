@@ -2,7 +2,7 @@
   "node": 24,
   "length": 4458.44,
   "road": {
-    "Mesh": "70 meshes 71424 tris 5b2b861882b8872a",
+    "Mesh": "70 meshes 71424 tris 778d489d51e669b8",
     "barriers": "56 meshes 481816 tris 0853eceec8791126",
     "bridges": "87 meshes 50242 tris 200705246b3f9d4f",
     "ditch-pipes": "8 meshes 4416 tris 85c540ec645bfca6",
@@ -20,10 +20,10 @@
     "start-row": "72 meshes 548233 tris cdf57c1057b26a46",
     "station": "6 meshes 3036 tris e223cc769226c928",
     "turnTracks": "132 meshes 437733 tris 2ab8572dd887323c",
-    "village-farms": "10 meshes 20028 tris 523515f2f58e1138",
+    "village-farms": "14 meshes 66812 tris ba4aad4a08b5a70b",
     "water": "17 meshes 68501 tris 3db006ff08b1f94b"
   },
   "ground": "fb1d27569c974d59",
-  "tiles": "72fcb00b163d45ea",
+  "tiles": "e44f531e9be7ba21",
   "scatter": "786bc13276ab0a79"
 }

@@ -2,7 +2,11 @@ import { describe, expect, test } from '@rstest/core';
 import { Vector3 } from 'three';
 import { ALL_CARS } from '../../src/games/rally/cars';
 import { ajvatovciMap } from '../../src/games/rally/maps/ajvatovci/map';
-import { fitOf } from '../../src/games/rally/maps/ajvatovci/farms';
+import {
+  fitOf,
+  villageFarmsLandmark,
+} from '../../src/games/rally/maps/ajvatovci/farms';
+import { BARN } from '../../src/games/rally/maps/ajvatovci/village';
 import { FARMS } from '../../src/games/rally/maps/ajvatovci/farms/models';
 import {
   ORCHARD_POLY,
@@ -162,8 +166,9 @@ describe('ajvatovci', () => {
         >[number]),
         `${id} has a model`,
       ).toBe(true);
+    // (one box each; the open barn is four walls and four posts)
     expect(farms.colliders(world.analytic).length).toBe(
-      VILLAGE_FIX.added.length,
+      VILLAGE_FIX.added.length + 7,
     );
     // Each stands on its terrace: never buried, the plinth down to the ground all round and never tall.
     for (const { b } of FARMS) {
@@ -204,6 +209,36 @@ describe('ajvatovci', () => {
     const covers = new Set(village.map((b) => lc.coverAt(b.x, b.z)));
     expect(covers.has('garden')).toBe(true);
     expect(lc.coverAt(5000, 5000)).not.toBe('garden');
+  });
+});
+
+describe('the roadside barn', () => {
+  const boxes = villageFarmsLandmark.colliders!(world.analytic);
+  /** Whether something solid stands at local x (from the west end), z (towards the yard), m. */
+  const solid = (along: number, z: number) => {
+    const [c, s] = [Math.cos(BARN.angle), Math.sin(BARN.angle)];
+    const x = along - BARN.w / 2;
+    const [wx, wz] = [BARN.x + x * c - z * s, BARN.z + x * s + z * c];
+    return boxes.some((b) => {
+      if (b.kind !== 'box') return false;
+      const [dx, dz] = [wx - b.x, wz - b.z];
+      const [k, t] = [Math.cos(-b.rot!), Math.sin(-b.rot!)];
+      return (
+        Math.abs(dx * k + dz * t) <= b.hx! &&
+        Math.abs(-dx * t + dz * k) <= b.hz!
+      );
+    });
+  };
+
+  test('its bays are open from the yard; walls, posts and the closed block are solid', () => {
+    const front = BARN.d / 2 - 0.08;
+    for (const bay of [6, 11, 16.5, 22.5, 28])
+      for (let z = -BARN.d / 2 + 0.4; z < front + 2; z += 0.5)
+        expect(solid(bay, z), `bay ${bay}, z ${z}`).toBe(false);
+    expect(solid(13.5, front), 'post').toBe(true);
+    expect(solid(2, front), 'west bit').toBe(true);
+    expect(solid(16.5, -BARN.d / 2 + 0.1), 'back wall').toBe(true);
+    expect(solid(35, 0), 'closed block').toBe(true);
   });
 });
 
