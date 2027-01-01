@@ -466,11 +466,9 @@ export function getVariantSet(id: string, lod: number): BuiltAsset | null {
     // Stop building variants once the cap is passed (a slow builder would stall the load for nothing).
     for (let v = 0; v < meta.variants && tris <= cap; v++)
       for (const part of getAsset(id, v, lod).parts) {
-        const g = part.geometry.index
-          ? part.geometry.toNonIndexed()
-          : part.geometry.clone();
+        const g = part.geometry.clone();
         const n = g.getAttribute('position').count;
-        tris += n / 3;
+        tris += (g.index?.count ?? n) / 3;
         g.setAttribute(
           'variantId',
           new BufferAttribute(new Float32Array(n).fill(v), 1),
@@ -487,7 +485,12 @@ export function getVariantSet(id: string, lod: number): BuiltAsset | null {
     if (tris <= cap && sameAttributes) {
       set = {
         parts: [...groups].map(([material, list]) => {
-          const geometry = mergeGeometries(list, false)!;
+          // (corners stay shared: each is worked out once an instance, not once a triangle)
+          const shared = list.every((g) => g.index);
+          const geometry = mergeGeometries(
+            shared ? list : list.map((g) => (g.index ? g.toNonIndexed() : g)),
+            false,
+          )!;
           geometry.computeBoundingSphere();
           return { geometry, material: variantMaterial(material) };
         }),
