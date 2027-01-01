@@ -1,4 +1,16 @@
-import { Color, Vector4, type Texture } from 'three';
+import {
+  Box2,
+  Color,
+  DataArrayTexture,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  SRGBColorSpace,
+  Vector2,
+  Vector3,
+  Vector4,
+  type Texture,
+  type WebGLRenderer,
+} from 'three';
 import type { Node } from 'three/webgpu';
 import {
   abs,
@@ -48,6 +60,7 @@ import {
   cardColor,
   cellRect,
   plantSheet,
+  plantSheetsReady,
 } from '../grass';
 import type { Footing } from './ground';
 import { mapOf, uniformOf, type F, type V2, type V3, type V4 } from './world';
@@ -241,20 +254,73 @@ const WIDE = 1.75;
 /** Share of a card its blades cover. */
 const FILL = 0.5;
 
-const sheetOf = (kind: 'dry' | 'green' | 'spring') => {
+type Kind = 'dry' | 'green' | 'spring';
+const sheetOf = (kind: Kind) => {
   const id = GRASS_SHEET[kind];
   const c = new Color(...cardColor(id));
-  const s = PLANT_SHEETS[id];
   return {
-    map: texture(plantSheet(id)),
     tint: vec3(c.r, c.g, c.b),
-    /** Texels across a cell of the sheet. */
-    texels: s.w / s.cols,
     rects: (kind === 'dry' ? CELLS.dryTufts : CELLS.tufts).map(
       (i) => new Vector4(...cellRect(id, i)),
     ),
   };
 };
+
+/** The layers of `sheetPair`. */
+const DRY = 0;
+const GREEN = 1;
+const { w: SHEET_W, h: SHEET_H, cols: SHEET_COLS } = PLANT_SHEETS['grass-dry'];
+/** Texels across a cell of a grass sheet (all three are the same size). */
+const TEXELS = SHEET_W / SHEET_COLS;
+const pairs = new Map<Kind, DataArrayTexture>();
+/**
+ * The sheets of the dry and the green plants as one texture: the ground's shader reads 16 at night, and some graphics
+ * cards offer no more. Empty until `laySheets`.
+ */
+export function sheetPair(green: Kind): DataArrayTexture {
+  let t = pairs.get(green);
+  if (!t) {
+    const data = new Uint8Array(SHEET_W * SHEET_H * 4 * 2);
+    t = new DataArrayTexture(data, SHEET_W, SHEET_H, 2);
+    t.colorSpace = SRGBColorSpace;
+    t.magFilter = LinearFilter;
+    t.minFilter = LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    // (room for the levels, never made: a copy into level 0 would make them anew, over the sheets' own)
+    t.mipmapsAutoUpdate = false;
+    t.name = `plants:dry+${green}`;
+    t.needsUpdate = true;
+    pairs.set(green, t);
+  }
+  return t;
+}
+
+/** Copies both sheets into their pair, every level as it is, once they have decoded (before `plantSheetsReady` ends). */
+export async function laySheets(
+  renderer: WebGLRenderer,
+  spring: boolean,
+): Promise<void> {
+  const green = spring ? 'spring' : 'green';
+  if (pairs.has(green)) return;
+  const pair = sheetPair(green);
+  const sheets = [plantSheet(GRASS_SHEET.dry), plantSheet(GRASS_SHEET[green])];
+  await plantSheetsReady([]);
+  sheets.forEach((sheet, layer) =>
+    sheet.mipmaps!.forEach((m, level) => {
+      const { width, height } = m as { width: number; height: number };
+      renderer.copyTextureToTexture(
+        sheet,
+        pair,
+        new Box2(new Vector2(), new Vector2(width, height)),
+        new Vector3(0, 0, layer),
+        level,
+        level,
+      );
+    }),
+  );
+  // (only the size of it was needed)
+  (pair.image as { data: Uint8Array | null }).data = null;
+}
 
 /** The grass on the ground at `p`, `away` m from the camera: its colour, and in a how much of the ground it hides. */
 export function sward(p: V2, g: Footing, away: F): V4 {
@@ -268,6 +334,14 @@ export function sward(p: V2, g: Footing, away: F): V4 {
     for (let i = 0; i < TUFTS; i++)
       tableList[256 + k * TUFTS + i].copy(rects[i % rects.length]);
   });
+  const sheets = texture(
+    sheetPair(swardLook.spring ? 'spring' : 'green') as unknown as Texture,
+  );
+  const sheetAt = (at: V2, layer: unknown, level: unknown) =>
+    sheets
+      .sample(at)
+      .depth(layer as never)
+      .level(level as never) as unknown as V4;
   const density = uniformOf(u.density, 'vec4').x;
   const cover = mapOf(u.cover) as unknown as {
     sample(p: unknown): { level(n: unknown): V4 };
@@ -344,8 +418,10 @@ export function sward(p: V2, g: Footing, away: F): V4 {
           )
           .toVar();
         const whole = (k: 'dry' | 'green') =>
-          (
-            kinds[k].map.sample(vec2(0.5)).level(float(20)) as unknown as V4
+          sheetAt(
+            vec2(0.5) as unknown as V2,
+            int(k === 'dry' ? DRY : GREEN),
+            float(20),
           ).xyz.mul(kinds[k].tint) as unknown as V3;
         const flat = mix(whole('green'), whole('dry'), straw)
           .mul(average((k) => looks[k].xyz as unknown as V3))
@@ -443,17 +519,17 @@ export function sward(p: V2, g: Footing, away: F): V4 {
                         ),
                       ) as unknown as V4;
                       const at = mix(rect.xy, rect.zw, vec2(x, y)).toVar();
-                      const s = vec4(0).toVar();
-                      const show = (k: 'dry' | 'green') => () => {
-                        const { map, tint, texels } = kinds[k];
-                        const level = max(
-                          0,
-                          log2(pixel.mul(texels / WIDE)).sub(0.4),
-                        );
-                        const t = map.sample(at).level(level) as unknown as V4;
-                        s.assign(vec4(t.xyz.mul(tint).mul(own.xyz), t.w));
-                      };
-                      If(dry, show('dry')).Else(show('green'));
+                      const level = max(
+                        0,
+                        log2(pixel.mul(TEXELS / WIDE)).sub(0.4),
+                      );
+                      const t = sheetAt(
+                        at as unknown as V2,
+                        dry.select(int(DRY), int(GREEN)),
+                        level,
+                      ).toVar();
+                      const tint = dry.select(kinds.dry.tint, kinds.green.tint);
+                      const s = vec4(t.xyz.mul(tint).mul(own.xyz), t.w).toVar();
                       const a = smoothstep(0.15, 0.5, s.w).mul(
                         float(1).sub(got.w),
                       );
