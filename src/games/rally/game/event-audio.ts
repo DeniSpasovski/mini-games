@@ -7,6 +7,14 @@ import type { Loop, SampleName, Samples } from './samples';
 /** What a knocked-over prop sounds like: a thin plastic / wood post, a sign board, a drum full of sand. */
 export type KnockKind = 'post' | 'board' | 'drum';
 
+/** The start clock (short beeps, a long high one for GO) and the timing lines: tone (Hz), length (s), how many. */
+const BEEPS = {
+  count: [880, 0.13, 1],
+  go: [1760, 0.7, 1],
+  split: [1320, 0.16, 1],
+  finish: [1320, 0.22, 2],
+} as const;
+
 /** Things that happened since the last frame (`CarSoundFrame.events`). */
 export interface SoundEvents {
   /** The body is against an obstacle and slides along it this fast (m/s); undefined = it touches none. */
@@ -16,7 +24,7 @@ export interface SoundEvents {
   splash?: number;
   /** A wiper stroke starts and takes this long (s). */
   wipe?: number;
-  beep?: 'count' | 'go';
+  beep?: keyof typeof BEEPS;
 }
 
 const EVENT_SAMPLES: SampleName[] = [
@@ -75,7 +83,7 @@ export class EventAudio {
         gain: WIPER_GAIN[inside ? 0 : 1],
         rate: WIPER_LENGTH / e.wipe,
       });
-    if (e.beep) this.beep(e.beep === 'go');
+    if (e.beep) this.beep(e.beep);
   }
 
   private crash(strength: number, t: number): void {
@@ -105,14 +113,18 @@ export class EventAudio {
     if (k > 0) src.playbackRate.setTargetAtTime(0.75 + 0.4 * k, t, 0.1);
   }
 
-  /** The start clock: short beeps, a long high one for GO. */
-  private beep(go: boolean): void {
+  private beep(kind: keyof typeof BEEPS): void {
     const { ctx } = this.samples;
-    const t = ctx.currentTime;
-    const len = go ? 0.7 : 0.13;
+    const [hz, len, times] = BEEPS[kind];
+    for (let i = 0; i < times; i++)
+      this.tone(hz, len, ctx.currentTime + i * (len + 0.09));
+  }
+
+  private tone(hz: number, len: number, t: number): void {
+    const { ctx } = this.samples;
     const o = ctx.createOscillator();
     o.type = 'triangle';
-    o.frequency.value = go ? 1760 : 880;
+    o.frequency.value = hz;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(0.22, t + 0.005);

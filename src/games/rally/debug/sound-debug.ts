@@ -220,6 +220,8 @@ export class SoundDebug {
     section.buttons([
       ['Beep', event({ beep: 'count' })],
       ['GO', event({ beep: 'go' })],
+      ['Split', event({ beep: 'split' })],
+      ['Finish', event({ beep: 'finish' })],
       ['Splash', event({ splash: 1 })],
       ['Wiper', event({ wipe: 1.1 })],
     ]);

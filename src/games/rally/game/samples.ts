@@ -27,15 +27,19 @@ import wiper from '../assets/sounds/wiper.mp3';
 
 /** Seconds a looped file is padded by on both sides (`PAD` in sounds.py). */
 const PAD = 0.2;
+const HALF_RATE = 22050;
 
-/** `loop` = the seamless length (s) inside the padded file, 0 for a one-shot. Lengths as in sounds.py. */
+/**
+ * `loop` = the seamless length (s) inside the padded file, 0 for a one-shot. Lengths as in sounds.py. `half` = kept in
+ * memory at half the sample rate: the long loops with next to nothing above 11 kHz (the goat bells have).
+ */
 const FILES = {
-  birds: { url: birds, loop: 25 },
-  summer: { url: summer, loop: 36 },
+  birds: { url: birds, loop: 25, half: true },
+  summer: { url: summer, loop: 36, half: true },
   pasture: { url: pasture, loop: 40 },
-  crickets: { url: crickets, loop: 25 },
-  city: { url: city, loop: 30 },
-  murmur: { url: murmur, loop: 30 },
+  crickets: { url: crickets, loop: 25, half: true },
+  city: { url: city, loop: 30, half: true },
+  murmur: { url: murmur, loop: 30, half: true },
   gravel: { url: gravel, loop: 10 },
   squeal: { url: squeal, loop: 5 },
   slide: { url: slide, loop: 4 },
@@ -68,7 +72,11 @@ export class Samples {
         .then(async (res) => {
           if (!res.ok) return;
           const data = await res.arrayBuffer();
-          this.buffers.set(name, await this.ctx.decodeAudioData(data));
+          const ctx =
+            'half' in FILES[name]
+              ? new OfflineAudioContext(1, 1, HALF_RATE)
+              : this.ctx;
+          this.buffers.set(name, await ctx.decodeAudioData(data));
         })
         .catch(() => {});
       this.loading.set(name, p);

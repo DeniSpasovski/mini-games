@@ -1907,6 +1907,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         'small bad',
       );
     }
+    if (e.type === 'go' || e.type === 'split' || e.type === 'finish')
+      this.soundEvents.beep = e.type;
     if (e.type === 'split' && e.missed) {
       this.hud.message(
         `MISSED SPLIT ${e.index! + 1}\n+${PENALTY_MISSED_GATE}s at the finish`,
@@ -2794,7 +2796,6 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
           this.finishStop(v);
         v.step(STEP);
         this.impact = Math.max(this.impact, v.impact);
-        const waiting = this.stage.phase === 'countdown';
         this.stage.update(
           STEP,
           v.position.x,
@@ -2803,8 +2804,6 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
           v.forward.z,
           v.speed,
         );
-        if (waiting && this.stage.phase === 'running')
-          this.soundEvents.beep = 'go';
         this.recorder.step(v, this.stage);
         this.acc -= STEP;
         steps++;

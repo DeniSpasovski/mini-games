@@ -251,6 +251,9 @@ const SLIDE_SOUND: Record<
   },
 };
 
+/** The turbo whistle heard from outside: a rally car recorded from the roadside has next to none of it. */
+const WHISTLE_OUTSIDE = 0.25;
+
 /** Surfaces of loose stones: the gravel recordings play here (not on snow, mud or grass, which crunch too). */
 const STONY: SurfaceId[] = [
   'gravel',
@@ -1467,7 +1470,7 @@ export class CarAudio {
       this.whistleBand!.frequency.setTargetAtTime(pitch, t, 0.05);
       // A road car's airbox and intake silencer muffle the compressor; a rally car's open intake does not.
       const airbox = snd.cabin === 'road' ? 0.4 : 1;
-      const outside = lis.cabin > 0 ? 1 : (snd.turbo.whistle ?? 1);
+      const outside = lis.cabin > 0 ? 1 : WHISTLE_OUTSIDE;
       const whistle =
         outside *
         sh *
