@@ -10,7 +10,8 @@
  *   node scripts/rally/screenshots.mjs --list             ids and files
  *
  * `--manifest <file>` takes another list (scripts/rally/verify.mjs uses it), `--report <file.json>` writes per picture the console errors, draw calls and
- * triangles of one frame and the stage load time.
+ * triangles of one frame, the megabytes on the graphics card (gpu-memory.mjs) and the stage load time.
+ * `--phone`: as a phone draws it (its screen, touch, WebGL on Low), in place of `--size`, `--quality` and `--renderer`.
  * Options: `--settle <s>` (seconds the car viewer gets before a car's pictures, default 60), `--base <url>` (dev server), `--out <dir>` (write the pictures there under their names instead of over the
  * repo's files, for a trial), `--quality high|medium|low` (for the repo's pictures an entry's own `quality` wins: night ones are `medium`, the software
  * GPU cannot draw the ground at night on high), `--renderer webgl|webgpu` (default `webgpu`, what players get), `--size <w>x<h>`
@@ -37,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 import {
   chromium,
   openBrowser,
+  PHONE,
   remember,
   stagePage,
   stageView,
@@ -58,6 +60,8 @@ const quality = opt('quality', 'high');
 // (what players get)
 // (`--draft`: the old WebGL renderer, about half the wait after an edit; things stand the same, grass and shade do not)
 const renderer = args.includes('--draft') ? 'webgl' : opt('renderer', 'webgpu');
+/** `--phone`: the page sees a phone and picks its own renderer and quality. */
+const phone = args.includes('--phone');
 // Seconds of real time the car viewer gets before a car's pictures (a stage loads what a view needs at once).
 const settleSeconds = Number(opt('settle', '60'));
 const only = opt('only')?.split(',');
@@ -74,7 +78,9 @@ if (args.includes('--list')) {
   for (const e of entries) console.log(`${e.id.padEnd(24)} ${e.file}`);
   process.exit(0);
 }
-const [width, height] = opt('size', '1536x864').split('x').map(Number);
+const [width, height] = phone
+  ? [PHONE.width, PHONE.height]
+  : opt('size', '1536x864').split('x').map(Number);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const target = (file) =>
   outDir
@@ -110,11 +116,16 @@ const playUrl = (e) => {
     stage: e.stage,
     car: e.car ?? 'skoda_rally',
     mute: '1',
-    // (a comparison draws at the quality asked for)
-    quality: args.includes('--manifest') ? quality : (e.quality ?? quality),
-    // Always named: the software GPU is a "fallback adapter", which the game takes only when the address asks.
-    renderer,
   });
+  if (!phone) {
+    // (a comparison draws at the quality asked for)
+    p.set(
+      'quality',
+      args.includes('--manifest') ? quality : (e.quality ?? quality),
+    );
+    // Always named: the software GPU is a "fallback adapter", which the game takes only when the address asks.
+    p.set('renderer', renderer);
+  }
   if (e.livery != null) p.set('livery', e.livery);
   if (e.season) p.set('season', e.season);
   if (e.tod != null) p.set('tod', e.tod);
@@ -133,9 +144,11 @@ async function playGroup(group) {
     key: groupKey(group[0]),
     width,
     height,
+    phone,
     fresh: args.includes('--fresh'),
   });
   if (
+    !phone &&
     renderer === 'webgpu' &&
     !(await page.evaluate(() => window.__rally.renderer.isWebGPURenderer))
   )
@@ -168,6 +181,7 @@ async function playGroup(group) {
           // (WebGPU counts `calls` since the page's start, a picture's in `drawCalls`)
           calls: info.render?.drawCalls ?? info.render?.calls ?? null,
           triangles: info.render?.triangles ?? null,
+          ...window.__gpuMemory(),
         };
         info.autoReset = true;
         // (where this picture was taken from, for pins put on it; and what it draws, by asset)

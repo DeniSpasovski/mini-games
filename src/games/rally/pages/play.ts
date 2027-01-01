@@ -160,7 +160,15 @@ async function playReplayLink(id: string): Promise<void> {
 }
 
 const replayLink = REPLAYS_ENABLED ? search.get('replay') : null;
-if (replayLink) void playReplayLink(replayLink);
+/** The speed test (`?bench=1`, game/bench.ts), fetched only for its address. */
+let speedTest: typeof import('../game/bench') | undefined;
+if (search.has('bench'))
+  void import('../game/bench').then((b) => {
+    speedTest = b;
+    if (b.beginBench()) void play(readUrlState(DEFAULTS));
+    else b.showBench(root, openPage);
+  });
+else if (replayLink) void playReplayLink(replayLink);
 else if (deepLink) void play(readUrlState(DEFAULTS));
 else menuThenPlay();
 
@@ -697,7 +705,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
         else game.hud.message('REPLAY NOT FOUND', 2.5, 'small bad');
       }
       loading.remove();
-      if (touch)
+      if (touch && !speedTest)
         touchControls = new TouchControls(
           root,
           game.input,
@@ -706,6 +714,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
           loadSettings().touchSteering,
         );
       game.start();
+      void speedTest?.runBench(game, root, openPage);
       // `?perf=1`: open the perf panel (the ` key in game, game/perf-panel.ts).
       if (new URLSearchParams(location.search).get('perf') === '1')
         game.togglePerfPanel();
