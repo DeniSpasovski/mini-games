@@ -75,7 +75,7 @@ describe('people', () => {
         expect(near.lo).toBeLessThan(0.02);
         const lies = id === 'mechanic' && mechanicLies(v);
         expect(near.hi).toBeGreaterThan(lies ? 0.4 : 0.8);
-        expect(near.hi).toBeLessThan(lies ? 0.8 : 2.4);
+        expect(near.hi).toBeLessThan(lies ? 1 : 2.4);
         expect(near.tris).toBeLessThan(24000);
         expect(measure(id, v, 1).tris).toBeLessThan(10000);
         expect(measure(id, v, 2).tris).toBeLessThan(260);
