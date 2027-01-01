@@ -17,12 +17,12 @@ import {
 import { toWorld, type Area, type Site } from './sites';
 
 /**
- * The hotel on the empty lot at the first crossroad of the climb, where the side street leaves the road on the left: a
- * three-storey reinforced-concrete frame filled with terracotta brick (the left bays: a glazed box cantilevered over the
- * shop windows, a terrace on its roof, the entrance under a slab canopy; the right bays: grey render with pairs of
- * tall windows), a flat roof behind a brick parapet with a concrete coping. In front: a gravel forecourt with a paved
- * strip, a low concrete wall along the road with two sign boards behind it, a no-stopping sign, a street lamp, two yellow
- * waste bins, a dark saloon and a white van. Generic shapes only: no lettering, no logos.
+ * The hotel on the empty lot at the first crossroad of the climb, where the side street leaves the road on the left,
+ * as the street pictures show it: a four-storey concrete frame filled with terracotta brick, still unplastered. Tall
+ * dark-framed openings; four narrow ones between concrete columns in the middle; slabs standing out as balconies at
+ * the ends; a flat roof slab with its joists showing under the edge. In front: a gravel forecourt with a paved strip,
+ * a low concrete wall along the road with two sign boards behind it, a no-stopping sign, lamps, waste bins, a site
+ * toilet, a dark saloon and a white van. Generic shapes only: no lettering, no logos.
  *
  * `HOTEL` is the FRONT-CENTRE of the forecourt, on the road: local x runs up the climb (along the road), +z towards
  * the road, y up from the forecourt; the forecourt, the road wall, the boards, the lamp, the bins and the cars are
@@ -40,24 +40,19 @@ export const BUILDING: Site = (() => {
 
 const HX = 8;
 const DEPTH = 10;
-/** Tops of the floor slabs (ground floor, first floor, roof slab) and the parapet over the roof. */
+/** Tops of the floor slabs: three floors over the ground floor, then the roof slab. */
 const S1 = 3.3;
-const S2 = 6.5;
-const S3 = 9.7;
-const PARAPET = 0.85;
+const S2 = 6.6;
+const S3 = 9.8;
+const S4 = 13;
 /** Depth of the window reveals (the glass sits this far behind the wall face). */
 const RECESS = 0.2;
 const BAY = (2 * HX) / 6;
-/** The cantilevered box over the shop windows: x range and how far it reaches out. */
-const BOX_X: [number, number] = [-7.7, -2.95];
-const BOX_Z = 1.4;
-
 const CONC = '#c4bfb3';
 const CONC_DARK = '#a39f94';
 const SILL = '#cdcac2';
 const RENDER = '#bfb9ad';
-const FRAME = '#e6e4de';
-const STEEL = '#7d8286';
+const FRAME = '#2e3748';
 
 type Face = 'front' | 'back' | 'left' | 'right';
 type Rect = [number, number, number, number];
@@ -160,135 +155,86 @@ const row = (cs: number[], w: number, y0: number, y1: number): Rect[] =>
 
 const bayCentre = (i: number): number => -HX + BAY * (i + 0.5);
 
-/** A steel railing (three rails, posts) on a run from a to b, `h` high above `y`. */
-function rail(l: Local, a: V2, b: V2, y: number, h = 1.05): void {
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  const n = Math.max(2, Math.round(len / 1.2));
-  const box = (p: V2, q: V2, y0: number, y1: number): void =>
-    l.box(
-      'metal',
-      [Math.min(p[0], q[0]) - 0.022, y0, Math.min(p[1], q[1]) - 0.022],
-      [Math.max(p[0], q[0]) + 0.022, y1, Math.max(p[1], q[1]) + 0.022],
-      STEEL,
-    );
-  for (const k of [h, h * 0.67, h * 0.34]) box(a, b, y + k, y + k + 0.04);
-  for (let i = 0; i <= n; i++) {
-    const p: V2 = [
-      a[0] + ((b[0] - a[0]) * i) / n,
-      a[1] + ((b[1] - a[1]) * i) / n,
-    ];
-    box(p, p, y, y + h + 0.04);
-  }
-}
-
 /** The building, in a frame at `HOTEL`. */
 export function buildHotel(l: Local): void {
-  const TOP = S3;
-  const [BX0, BX1] = BOX_X;
-  // --- the walls: brick on the left of the front, grey render on the right, brick all round the rest.
-  const floors = (cs: number[], w: number, a: number, b: number): Rect[] => [
-    ...row(cs, w, S1 + a, S1 + b),
-    ...row(cs, w, S2 + a, S2 + b),
-  ];
-  const pair = (i: number): number[] => [
-    bayCentre(i) - 0.62,
-    bayCentre(i) + 0.62,
-  ];
-  // Front, brick part (x -8 .. 0): shop windows and the entrance under the box and the canopy, windows and a French door
-  // onto the terrace above.
+  const TOP = S4;
+  const BRICK = '#ffffff';
+  /** An opening from x0 to x1 on the floor whose slab top is `base`: `sill` to `head` over it. */
+  const at = (
+    base: number,
+    x0: number,
+    x1: number,
+    sill = 0.18,
+    head = 2.7,
+  ): Rect => [x0, base + sill, x1, base + head];
+  /** The four narrow windows between the middle's columns. */
+  const middle = (base: number): Rect[] =>
+    [-1.3, 0.08, 1.45, 2.82].map((c) => at(base, c - 0.4, c + 0.4));
+  // The front: brick bays either side of the middle's bare concrete.
   wallPanel(
     l,
     'front',
     'brick',
-    '#ffffff',
-    [-HX, FOOT, 0, TOP],
+    BRICK,
+    [-HX, FOOT, -1.9, TOP],
     [
-      [-7.75, 0.55, -5.6, 2.65],
-      [-5.05, 0.55, -2.9, 2.65],
-      [-2.18, S1 + 0.9, -0.48, S1 + 2.4],
-      [-7.45, S2 + 0.9, -5.9, S2 + 2.4],
-      [-2.18, S2 + 0.9, -0.48, S2 + 2.4],
-    ],
-    [
-      [-1.95, 0.16, -0.75, 2.4],
-      [-4.6, S2 + 0.12, -3.4, S2 + 2.4],
+      [-7.3, 0.5, -6.1, 2.5],
+      [-5.6, 0.2, -2.3, 2.8],
+      at(S1, -7.2, -6.2, 0.8),
+      at(S1, -3.9, -2.0),
+      at(S2, -5.5, -3.0),
+      at(S3, -7.2, -6.2, 0.8),
+      at(S3, -4.0, -3.15),
     ],
   );
-  // Front, grey part (x 0 .. 8): a window per bay below, pairs of tall windows above.
   wallPanel(
     l,
     'front',
     'render',
     RENDER,
-    [0, FOOT, HX, TOP],
-    [
-      ...row([bayCentre(3), bayCentre(4), bayCentre(5)], 1.8, 0.85, 2.3),
-      ...floors([3, 4, 5].flatMap(pair), 0.86, 0.8, 2.35),
-    ],
+    [-1.9, FOOT, 3.5, TOP],
+    [[-1.6, 0.2, 0.9, 2.8], ...middle(S1), ...middle(S2), ...middle(S3)],
+    [[1.6, 0.16, 3.0, 2.5]],
   );
-  // The glazed box over the shop windows: brick cheeks, a big window in its front, a slab above and below.
-  for (const x of [BX0, BX1 - 0.26])
-    l.box('brick', [x, S1, 0], [x + 0.26, S2 - 0.34, BOX_Z], '#ffffff');
   wallPanel(
     l,
     'front',
     'brick',
-    '#ffffff',
-    [BX0, S1, BX1, S2 - 0.34],
-    [[BX0 + 0.45, S1 + 0.8, BX1 - 0.45, S2 - 0.75]],
-    [],
-    { o: [0, 0, BOX_Z], n: [0, 0, 1] },
+    BRICK,
+    [3.5, FOOT, HX, TOP],
+    [
+      [4.4, 0.2, 6.6, 2.8],
+      at(S1, 3.7, 5.7),
+      at(S2, 4.4, 6.5),
+      at(S3, 4.0, 5.3, 1.2, 2.5),
+    ],
   );
-  l.box(
-    'wall',
-    [BX0 - 0.14, S1 - 0.34, 0],
-    [BX1 + 0.14, S1, BOX_Z + 0.14],
-    CONC,
-  );
-  l.box(
-    'wall',
-    [BX0 - 0.14, S2 - 0.34, 0],
-    [BX1 + 0.14, S2, BOX_Z + 0.14],
-    CONC,
-  );
-  // Its roof is the terrace of the first-floor rooms: a steel railing round it.
-  const rz = BOX_Z + 0.08;
-  rail(l, [BX0 - 0.06, rz], [BX1 + 0.06, rz], S2);
-  rail(l, [BX0 - 0.06, 0.1], [BX0 - 0.06, rz], S2, 0.95);
-  rail(l, [BX1 + 0.06, 0.1], [BX1 + 0.06, rz], S2, 0.95);
-  // Sides: three windows a floor (a door on the left), the back: one per bay.
-  const run = [-8, -5, -2];
+  // Sides and back: a window a bay on every floor, a door on the left.
+  const floors = (cs: number[], w: number): Rect[] =>
+    [S1, S2, S3].flatMap((y) => row(cs, w, y + 0.9, y + 2.4));
   wallPanel(
     l,
     'left',
     'brick',
-    '#ffffff',
+    BRICK,
     [-DEPTH, FOOT, 0, TOP],
-    [...row([-5, -8], 1.4, 0.85, 2.2), ...floors([-2, -5, -8], 1.3, 0.9, 2.3)],
+    [...row([-5, -8], 1.4, 0.85, 2.2), ...floors([-2, -5, -8], 1.3)],
     [[-2.6, 0.16, -1.4, 2.3]],
   );
   wallPanel(
     l,
     'right',
     'brick',
-    '#ffffff',
+    BRICK,
     [0, FOOT, DEPTH, TOP],
-    [
-      ...row([2, 5, 8], 1.4, 0.85, 2.2),
-      ...floors(
-        run.map((z) => -z),
-        1.3,
-        0.9,
-        2.3,
-      ),
-    ],
+    [...row([2, 5, 8], 1.4, 0.85, 2.2), ...floors([2, 5, 8], 1.3)],
   );
   const back = [0, 1, 2, 3, 4, 5].map((i) => -bayCentre(i));
   wallPanel(
     l,
     'back',
     'brick',
-    '#ffffff',
+    BRICK,
     [-HX, FOOT, HX, TOP],
     [
       ...row(
@@ -297,11 +243,11 @@ export function buildHotel(l: Local): void {
         0.85,
         2.2,
       ),
-      ...floors(back, 1.6, 0.9, 2.3),
+      ...floors(back, 1.6),
     ],
     [[-bayCentre(3) - 0.6, 0.16, -bayCentre(3) + 0.6, 2.3]],
   );
-  // --- the concrete frame: corner columns, columns between the front bays, a plinth, the slab edges.
+  // --- the concrete frame: corner columns, the middle's columns, a plinth, the slab edges.
   for (const [cx, cz] of [
     [-HX, 0],
     [HX, 0],
@@ -314,10 +260,8 @@ export function buildHotel(l: Local): void {
       [cx + 0.24, TOP, cz + 0.24],
       CONC_DARK,
     );
-  for (let i = 1; i < 6; i++) {
-    const x = -HX + BAY * i;
-    l.box('wall', [x - 0.19, 0, -0.04], [x + 0.19, TOP, 0.1], CONC_DARK);
-  }
+  for (const x of [-1.95, -0.61, 0.76, 2.14, 3.5])
+    l.box('wall', [x - 0.17, 0, -0.04], [x + 0.17, TOP, 0.12], CONC);
   const ring = (y0: number, y1: number, d: number, color: string): void => {
     l.box('wall', [-HX - d, y0, 0], [HX + d, y1, d], color);
     l.box('wall', [-HX - d, y0, -DEPTH - d], [HX + d, y1, -DEPTH], color);
@@ -325,49 +269,45 @@ export function buildHotel(l: Local): void {
     l.box('wall', [HX, y0, -DEPTH], [HX + d, y1, 0], color);
   };
   ring(FOOT, 0.42, 0.07, CONC_DARK);
-  for (const s of [S1, S2]) ring(s - 0.3, s + 0.02, 0.1, CONC);
-  // --- the entrance: a landing and a step, the slab canopy over the door.
-  l.box('wall', [-2.35, FOOT, 0], [-0.35, 0.16, 1.05], CONC);
-  l.box('wall', [-2.35, FOOT, 1.05], [-0.35, 0.07, 1.5], CONC);
-  l.box('wall', [-2.55, 2.74, 0], [-0.15, 2.96, 1.9], CONC);
-  l.box('paint', [-2.55, 2.74, 1.86], [-0.15, 2.96, 1.9], STEEL);
-  // --- the roof: slab with an overhang, a brick parapet with a coping, the membrane, a stair box.
-  const OV = 0.28;
-  l.box('wall', [-HX - OV, TOP - 0.34, -DEPTH - OV], [HX + OV, TOP, 0.5], CONC);
-  const P = 0.24;
-  const pa = (x0: number, x1: number, z0: number, z1: number): void => {
-    l.box('brick', [x0, TOP, z0], [x1, TOP + PARAPET, z1], '#ffffff');
+  for (const s of [S1, S2, S3]) ring(s - 0.34, s + 0.02, 0.2, CONC);
+  // --- the balcony slabs at both ends of the second and third floors' slabs, no rails yet.
+  for (const s of [S2, S3])
+    for (const [x0, x1] of [
+      [-6.4, -2.1],
+      [4.1, HX + 0.2],
+    ])
+      l.box('wall', [x0, s - 0.34, 0], [x1, s + 0.02, 1.4], CONC);
+  // --- the roof: a slab standing out all round, the joist ends under its front and sides, the membrane.
+  const OV = 0.6;
+  l.box('wall', [-HX - OV, TOP - 0.24, -DEPTH - OV], [HX + OV, TOP, OV], CONC);
+  for (let x = -HX; x <= HX + 1e-6; x += 1) {
+    l.box('wall', [x - 0.07, TOP - 0.44, 0], [x + 0.07, TOP - 0.24, OV], CONC);
     l.box(
       'wall',
-      [x0 - 0.04, TOP + PARAPET, z0 - 0.04],
-      [x1 + 0.04, TOP + PARAPET + 0.07, z1 + 0.04],
+      [x - 0.07, TOP - 0.44, -DEPTH - OV],
+      [x + 0.07, TOP - 0.24, -DEPTH],
       CONC,
     );
-  };
-  pa(-HX - OV, HX + OV, 0.5 - P, 0.5);
-  pa(-HX - OV, HX + OV, -DEPTH - OV, -DEPTH - OV + P);
-  pa(-HX - OV, -HX - OV + P, -DEPTH - OV + P, 0.5 - P);
-  pa(HX + OV - P, HX + OV, -DEPTH - OV + P, 0.5 - P);
+  }
+  for (let z = -DEPTH; z <= 1e-6; z += 1)
+    for (const x of [-HX - OV, HX])
+      l.box(
+        'wall',
+        [x, TOP - 0.44, z - 0.07],
+        [x + OV, TOP - 0.24, z + 0.07],
+        CONC,
+      );
   l.fan(
     'roofing',
     [
-      [-HX - OV + P, TOP + 0.02, -DEPTH - OV + P],
-      [HX + OV - P, TOP + 0.02, -DEPTH - OV + P],
-      [HX + OV - P, TOP + 0.02, 0.5 - P],
-      [-HX - OV + P, TOP + 0.02, 0.5 - P],
+      [-HX - OV + 0.2, TOP + 0.02, -DEPTH - OV + 0.2],
+      [HX + OV - 0.2, TOP + 0.02, -DEPTH - OV + 0.2],
+      [HX + OV - 0.2, TOP + 0.02, OV - 0.2],
+      [-HX - OV + 0.2, TOP + 0.02, OV - 0.2],
     ],
     '#8d8f90',
     [0, 1, 0],
     (p) => [p[0], p[2]],
-  );
-  l.box('render', [3.2, TOP, -7.6], [6.6, TOP + 2.7, -4.2], '#aeaba5');
-  l.box('wall', [3.1, TOP + 2.7, -7.7], [6.7, TOP + 2.88, -4.1], CONC);
-  l.panel(
-    'paint',
-    { o: [0, 0, -4.2], n: [0, 0, 1] },
-    rectOutline(4.4, TOP, 5.4, TOP + 2.0),
-    '#5d6266',
-    { off: 0.02 },
   );
 }
 
@@ -801,12 +741,12 @@ export function buildLamp(l: Local): void {
   );
 }
 
-/** A yellow wheeled waste bin: body, a darker lid, a rim and four wheels. */
+/** A cream wheeled waste bin: body, a darker lid, a rim and four wheels. */
 export function buildBin(l: Local): void {
-  l.box('paint', [-0.62, 0.12, -0.5], [0.62, 1.05, 0.5], '#e8bd28');
-  l.box('paint', [-0.66, 1.05, -0.54], [0.66, 1.13, 0.54], '#d1a61f');
-  l.box('paint', [-0.4, 1.13, -0.3], [0.4, 1.18, 0.3], '#b88f1a');
-  l.box('paint', [-0.6, 0.62, 0.5], [0.6, 0.7, 0.53], '#d1a61f');
+  l.box('paint', [-0.62, 0.12, -0.5], [0.62, 1.05, 0.5], '#d8d2bd');
+  l.box('paint', [-0.66, 1.05, -0.54], [0.66, 1.13, 0.54], '#bfb8a0');
+  l.box('paint', [-0.4, 1.13, -0.3], [0.4, 1.18, 0.3], '#a9a28c');
+  l.box('paint', [-0.6, 0.62, 0.5], [0.6, 0.7, 0.53], '#bfb8a0');
   for (const sx of [-0.5, 0.5])
     for (const sz of [-0.38, 0.38])
       l.box(
@@ -816,6 +756,21 @@ export function buildBin(l: Local): void {
         '#2b2d30',
       );
 }
+
+/** The builders' toilet cabin in front of the hotel: blue walls, a white door and roof. */
+function buildToilet(l: Local): void {
+  l.box('paint', [-0.6, FOOT, -0.6], [0.6, 2.15, 0.6], '#2f6fb0');
+  l.box('paint', [-0.66, 2.15, -0.66], [0.66, 2.3, 0.66], '#e8e9e4');
+  l.box('paint', [-0.4, 0.12, 0.6], [0.4, 2.0, 0.63], '#dfe3e4');
+}
+
+/** A site `x` along and `z` in front of the building's face. */
+const front = (x: number, z: number): Site => {
+  const [wx, wz] = toWorld(BUILDING, x, z);
+  return { x: wx, z: wz, yaw: BUILDING.yaw };
+};
+const TOILET = front(1.4, 2.4);
+const DOOR_LAMPS = [front(-3.4, 2.8), front(7.2, 2.8)];
 
 /** The cars parked on the forecourt (variants 11 and 12 of `street_car`: a dark saloon, a white van), local x, z, heading. */
 export const HOTEL_CARS: {
@@ -870,9 +825,11 @@ export function buildHotelSite(
   buildLamp(at(LAMP, 'hotel'));
   buildBin(at(BIN_A, 'hotel'));
   buildBin(at(BIN_B, 'hotel'));
+  buildToilet(at(TOILET, 'hotel'));
+  for (const s of DOOR_LAMPS) buildLamp(at(s, 'hotel'));
 }
 
-/** Colliders: the building, the wall, the posts of the boards and the sign, the lamp, the bins. */
+/** Colliders: the building, the wall, the posts of the boards and the sign, the lamps, the bins, the toilet. */
 export function hotelColliders(g: TerrainSampler): StaticCollider[] {
   const low = (s: Site): number => g.height(s.x, s.z) - 0.8;
   const post = (s: Site, hx: number): StaticCollider =>
@@ -882,7 +839,7 @@ export function hotelColliders(g: TerrainSampler): StaticCollider[] {
       BUILDING,
       [-HX - 0.3, HX + 0.3, -DEPTH - 0.3, 0.12],
       low(BUILDING),
-      S3 + PARAPET + 1,
+      S4 + 0.5,
     ),
     ...wallColliders(g),
     post(SIGN_WHITE, 1.2),
@@ -891,5 +848,7 @@ export function hotelColliders(g: TerrainSampler): StaticCollider[] {
     cylinderCollider(LAMP, 0, 0, low(LAMP), 0.18, 4.8),
     boxCollider(BIN_A, [-0.62, 0.62, -0.5, 0.5], low(BIN_A), 2),
     boxCollider(BIN_B, [-0.62, 0.62, -0.5, 0.5], low(BIN_B), 2),
+    cylinderCollider(TOILET, 0, 0, low(TOILET), 0.7, 3),
+    ...DOOR_LAMPS.map((s) => cylinderCollider(s, 0, 0, low(s), 0.18, 4.8)),
   ];
 }
