@@ -8,8 +8,16 @@ import { Local } from '../hilltop/build/shapes';
 import { Bucket, tileKey } from '../start-row/build/kit';
 import { meshFence } from '../start-row/build/props';
 import { buildFarm } from './build';
+import {
+  buildFrontages,
+  frontageColliders,
+  frontagePlants,
+  onFrontage,
+} from './frontage';
+import { openBarnSolids } from './open-barn';
 import { FARMS, roofOf, roofRise } from './models';
-import { inPool } from '../village';
+import { barnTrees, buildBarnYard } from './roadside-yard';
+import { BARN_GATE, BARN_PAD, inPool } from '../village';
 
 /**
  * The village farms and houses the footprint data missed (../village.ts `ADD`): each its own model (models.ts,
@@ -54,6 +62,8 @@ function rimOf(b: BuildingDef): [number, number][] {
  */
 const LEVEL: { at: [number, number]; road: boolean }[] = FARMS.map(
   ({ b, m }) => {
+    // (the roadside barn: level with the road where its drive leaves it, not with the hillside under its middle)
+    if (m.kind === 'openbarn') return { at: BARN_GATE[1], road: true };
     const yard = m.yard ? FARMS.filter((f) => f.m.yard === m.yard) : [{ b, m }];
     const st = yard.find((f) => f.m.street);
     if (st) return { at: [st.b.x, st.b.z], road: true };
@@ -90,11 +100,13 @@ export function fitOf(
  * up downhill, as the real farms are. Firm: a neighbour's bank never runs into it.
  */
 export function villageFarmPads(): PadDef[] {
-  return FARMS.map(({ b }, i) => {
+  return FARMS.map(({ b, m }, i) => {
     const pad = {
       name: `farm_${b.id}`,
-      polygon: cornersOf(b, 1.5).flat(),
-      blend: 6,
+      polygon: m.kind === 'openbarn' ? BARN_PAD : cornersOf(b, 1.5).flat(),
+      // (the roadside barn's bank stays off the stage road's verge, and grassy)
+      blend: m.pad ?? 6,
+      bank: m.pad ? 3 : undefined,
       firm: true,
     };
     const { at, road } = LEVEL[i];
@@ -157,34 +169,61 @@ export function inside(
   );
 }
 
+/** Open ground the pictures show in front of a house (x, z, radius): no tree of the canopy data hides it. */
+const CLEAR: [number, number, number][] = [
+  [1507, -170, 5],
+  [594, -178, 6.5],
+  [590, -170, 6],
+];
+
 export const villageFarmsLandmark: Landmark = {
   id: 'ajvatovci-village-farms',
 
   // (and the garden pools: no tree or bush growing out of one)
   occupies: (x, z, m) =>
     FARMS.some(({ b, m: model }) => inside(b, x, z, m + roofOf(model).over)) ||
+    onFrontage(x, z, m) ||
+    CLEAR.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + m) ||
     inPool(x, z, m),
+
+  // No bench, bin or table of the street dressing against a wall or fence.
+  // (nor on the wild verge before the tall gable house)
+  keepsClear: (x, z) => onFrontage(x, z, 2) || Math.hypot(x - 724, z + 141) < 7,
 
   replaces: (b) => IDS.has(b.id),
 
-  colliders: (ground) =>
-    FARMS.map(({ b, m }): StaticCollider => {
-      const hx = b.w / 2;
-      const hz = b.d / 2;
-      return {
-        kind: 'box',
-        x: b.x,
-        z: b.z,
-        y: fitOf(b, ground).base - 0.5,
-        h: b.h + roofRise(b, m) + 0.5,
-        hx,
-        hz,
-        rot: -b.angle,
-        r: Math.hypot(hx, hz),
-      };
+  colliders: (ground) => [
+    ...frontageColliders(ground),
+    ...FARMS.flatMap(({ b, m }) => {
+      const y = fitOf(b, ground).base - 0.5;
+      const h = b.h + roofRise(b, m) + 0.5;
+      const c = Math.cos(b.angle);
+      const s = Math.sin(b.angle);
+      const solids =
+        m.kind === 'openbarn'
+          ? openBarnSolids(b)
+          : [[-b.w / 2, b.w / 2, -b.d / 2, b.d / 2]];
+      return solids.map(([x0, x1, z0, z1]): StaticCollider => {
+        const x = (x0 + x1) / 2;
+        const z = (z0 + z1) / 2;
+        const hx = (x1 - x0) / 2;
+        const hz = (z1 - z0) / 2;
+        return {
+          kind: 'box',
+          x: b.x + x * c - z * s,
+          z: b.z + x * s + z * c,
+          y,
+          h,
+          hx,
+          hz,
+          rot: -b.angle,
+          r: Math.hypot(hx, hz),
+        };
+      });
     }),
+  ],
 
-  instances: () => [],
+  instances: (ground) => [...barnTrees(ground), ...frontagePlants(ground)],
 
   *build(world) {
     const bucket = new Bucket();
@@ -227,6 +266,8 @@ export const villageFarmsLandmark: Landmark = {
         );
       yield;
     }
+    yield* buildBarnYard(bucket, world.road, world.analytic);
+    yield* buildFrontages(bucket, world.analytic);
     return bucket.build('village-farms');
   },
 };

@@ -174,7 +174,7 @@ function menuPad(): Gamepad | undefined {
 // --- focus helpers (shared by gamepad and keyboard menu navigation) ---------------------
 
 const FOCUSABLE =
-  'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled])';
+  'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), summary';
 
 /** Visible focusable controls inside `container`. */
 export function focusables(container: HTMLElement): HTMLElement[] {
