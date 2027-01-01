@@ -304,8 +304,6 @@ export const valleyLandmark: Landmark = {
         };
         for (let i = 0; i < n; i++) {
           const [a, b] = [at(i), at(i + 1)];
-          // (open where a path runs out through the gate)
-          if (onPaved((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, 0)) continue;
           const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
           const long = Math.hypot(dx, dz);
           put(

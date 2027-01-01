@@ -85,7 +85,6 @@ const DRIVES: [number, number, number][] = [
   [358.3, 360.7, 12.5],
   [521.3, 523.2, 15.5],
   [575, 579, 12],
-  [459.5, 461, 16.2],
 ];
 
 /** The path round a house's foot (m). */
