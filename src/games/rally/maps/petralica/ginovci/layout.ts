@@ -3,6 +3,7 @@ import type { FarmModel } from '../../ajvatovci/farms/models';
 import { STREET_FENCE } from '../../../assets/builders/yard-fences';
 import data from '../data.json';
 import { VILLAGE_ID } from '../village';
+import { DETAILS, type HouseDetail } from './house-details';
 
 /**
  * Ginovci round the start: the old main road behind it and the first 230 m of the village street (its power poles run on
@@ -52,9 +53,7 @@ const CLAY = '#aeffff';
 const NEW = '#b4f1fc';
 const WHITE = '#efece4';
 const CREAM = '#e9dcbd';
-const PEACH = '#e8cdb0';
 const SAGE = '#d9dfcf';
-const PINK = '#dfb8a2';
 const RED_GUTTER = '#8a2f28';
 
 export interface House {
@@ -62,10 +61,12 @@ export interface House {
   m: FarmModel;
   /** The long wall with the door: +1 = local +z. */
   front: 1 | -1;
-  /** Outside stairs up to the first floor along the front wall, from this end of it. */
+  /** Outside stairs up to the first floor along the front wall, from this end of it, split logs under them. */
   stairs?: 1 | -1;
   /** One of the buildings of shops.ts instead of a farm house. */
   as?: 'market' | 'postOffice' | 'porchHouse' | 'kiosk';
+  /** Built close up as the valley's houses are (valley/houses.ts). */
+  detail?: HouseDetail;
 }
 
 /** x, z, roof length and depth, angle, floors. */
@@ -75,7 +76,12 @@ function house(
   [x, z, w, d, angle, floors]: Plan,
   m: Partial<FarmModel>,
   front: 1 | -1,
-  o: { stairs?: 1 | -1; as?: House['as']; h?: number } = {},
+  o: {
+    stairs?: 1 | -1;
+    as?: House['as'];
+    h?: number;
+    detail?: HouseDetail;
+  } = {},
 ): House {
   const kind = m.kind ?? 'house';
   const eaves = kind === 'house' ? 1.2 : 0.8;
@@ -97,6 +103,7 @@ function house(
     front,
     stairs: o.stairs,
     as: o.as,
+    detail: o.detail,
   };
 }
 
@@ -192,41 +199,71 @@ export const HOUSES: House[] = [
     [-1311, 3824.6, 18, 13, E + Math.PI / 2, 2],
     { roof: CLAY, gutter: RED_GUTTER },
     -1,
-    { stairs: 1 },
+    { stairs: 1, detail: DETAILS.canopy },
   ),
   house([-1293.4, 3815.6, 11.6, 6.2, E, 1], { kind: 'barn', roof: CLAY }, 1, {
     h: 2.9,
+    detail: DETAILS.outbuilding,
   }),
-  house([-1287, 3787, 9.4, 9, E, 1], { roof: OLD, walls: CREAM }, 1),
-  house([-1290.5, 3770, 27, 12, E, 2], { roof: CLAY, walls: PEACH }, 1),
-  house([-1280, 3747, 12, 9.6, 0.1, 2], { roof: CLAY, walls: CREAM }, 1),
-  house([-1279, 3733.5, 10, 7, 0, 1], { kind: 'barn', roof: '#97968f' }, 1, {
-    h: 2.8,
+  house([-1287, 3787, 9.4, 9, E, 2], { roof: OLD }, 1, {
+    detail: DETAILS.walnut,
   }),
-  house([-1270, 3712, 14, 12.4, E, 2], { roof: NEW, gutter: RED_GUTTER }, 1, {
+  house([-1290.5, 3770, 27, 12, E, 2], { roof: CLAY }, 1, {
+    detail: DETAILS.yard,
+  }),
+  house([-1280, 3747, 12, 9.6, 0.1, 1], { roof: CLAY }, 1, {
+    h: 4.4,
+    detail: DETAILS.gable,
+  }),
+  house([-1277.5, 3733.5, 6, 5, 0, 1], { kind: 'barn', roof: '#97968f' }, 1, {
+    h: 2.4,
+    detail: DETAILS.hut,
+  }),
+  house([-1270, 3712, 14, 12.4, E, 2], { roof: NEW }, 1, {
     stairs: 1,
+    detail: DETAILS.grey,
   }),
-  house([-1277, 3690, 12.4, 11, E, 2], { roof: OLD, walls: SAGE }, 1),
-  house([-1274, 3672.6, 14.4, 12.4, 0.1, 2], { roof: CLAY, walls: PEACH }, 1),
+  house([-1277, 3690, 12.4, 11, E, 2], { roof: OLD }, 1, {
+    detail: DETAILS.brick,
+  }),
+  house([-1274, 3672.6, 14.4, 12.4, 0.1, 2], { roof: CLAY }, 1, {
+    detail: DETAILS.ochre,
+  }),
   // East side.
-  house([-1284.2, 3851.6, 15.2, 12, 0.2, 2], { roof: CLAY }, 1, { stairs: 1 }),
-  house([-1278.6, 3842.2, 15.5, 7.6, E, 1], { roof: OLD, walls: CREAM }, -1),
+  house([-1284.2, 3851.6, 15.2, 12, 0.2, 2], { roof: CLAY }, 1, {
+    stairs: 1,
+    detail: DETAILS.market,
+  }),
+  house([-1278.6, 3842.2, 15.5, 7.6, E, 2], { roof: OLD }, -1, {
+    h: 5.8,
+    detail: DETAILS.loggia,
+  }),
   house([-1273.7, 3822.5, 7, 6.6, E, 1], { kind: 'barn', roof: OLD }, -1, {
     h: 2.7,
+    detail: DETAILS.mud,
   }),
   house([-1262.5, 3828.5, 15, 12, 0.17, 2], { roof: CLAY, walls: SAGE }, 1),
   house(
     [-1265.6, 3808.2, 18.5, 7.6, -1.02, 1],
     { roof: CLAY, walls: CREAM },
     -1,
-    { h: 3.3 },
+    { h: 3.3, detail: DETAILS.blue },
   ),
   house([-1259, 3787, 6.4, 5.4, 0.17, 1], { kind: 'barn', roof: OLD }, 1, {
     h: 2.6,
+    detail: DETAILS.planks,
   }),
-  house([-1249.6, 3790.5, 15.5, 10.4, 0.17, 2], { roof: OLD, walls: PINK }, 1),
-  house([-1245, 3769.3, 23.5, 7.6, 0.27, 1], { roof: OLD }, 1, { h: 3.2 }),
-  house([-1229.8, 3670.2, 14.6, 9, 0.12, 2], { roof: CLAY }, 1),
+  house([-1249.6, 3790.5, 15.5, 10.4, 0.17, 2], { roof: OLD }, 1, {
+    detail: DETAILS.pink,
+  }),
+  house([-1245, 3769.3, 23.5, 7.6, 0.27, 1], { roof: OLD }, 1, {
+    h: 3.2,
+    detail: DETAILS.long,
+  }),
+  house([-1229.8, 3670.2, 14.6, 9, 0.12, 1], { roof: CLAY }, 1, {
+    h: 3.2,
+    detail: DETAILS.steep,
+  }),
   // The kiosk on the main road with a shed behind it, the long store behind the tunnels.
   house([-1286, 3868.7, 6.2, 4.4, -MAIN_YAW, 1], { kind: 'barn' }, 1, {
     as: 'kiosk',
@@ -313,6 +350,8 @@ export interface FenceRun {
    * concrete pillar at its end; its turned sides are wire.
    */
   timber?: boolean;
+  /** Mesh only: no mesh but upright steel bars between two rails, chest-high. */
+  bars?: boolean;
   /**
    * Where it turns the corner at its start / its end and runs on back from the street, to here: metres along from the
    * corner, metres back.
@@ -390,7 +429,7 @@ export const DARK_GREEN = '#234236';
 export const STEEL = '#8b9196';
 export const BLACK = '#1f2123';
 export const OLD_WOOD = '#7d6e58';
-const BLUE = '#2f5a88';
+const BLUE = '#54788f';
 const OLIVE = '#77764f';
 
 export const FENCES: FenceRun[] = [
@@ -485,25 +524,10 @@ export const FENCES: FenceRun[] = [
     kind: 'mesh',
     gate: true,
     paint: BLUE,
+    bars: true,
     turn: [[-0.8, 3], null],
   },
-  // (open at the long house's steps)
-  {
-    side: -1,
-    from: 78,
-    to: 85.2,
-    kind: 'mesh',
-    paint: BLUE,
-    turn: [null, [0, 1.3]],
-  },
-  {
-    side: -1,
-    from: 88.4,
-    to: 95,
-    kind: 'mesh',
-    paint: BLUE,
-    turn: [[0, 1.3], null],
-  },
+  { side: -1, from: 78, to: 95, kind: 'mesh', paint: BLUE, bars: true },
   { side: -1, from: 95, to: 107, kind: 'mesh', paint: RED_BROWN },
   {
     side: -1,
@@ -911,15 +935,36 @@ export function canopyPosts(): P[] {
   );
 }
 
-/** Plastic tunnels (variant 0 = 18 m, 1 = 12 m), yaw in degrees. */
-export const TUNNELS: { x: number; z: number; yaw: number; variant: 0 | 1 }[] =
+/** The plot behind the green fence, dug over: from, to (m along), near, far (m left of the middle line). */
+export const PLOT = { from: 152, to: 172, near: 5.3, far: 13 };
+export const PLOT_EDGE: P[] = (
   [
-    { x: -1267.5, z: 3859.6, yaw: 0, variant: 0 },
-    { x: -1249.4, z: 3859.4, yaw: 0, variant: 0 },
-    { x: -1336, z: 3816, yaw: -4, variant: 1 },
-    { x: -1301, z: 3694, yaw: 0, variant: 1 },
-    { x: -1225, z: 3738, yaw: 8, variant: 1 },
-  ];
+    [PLOT.from, PLOT.near],
+    [PLOT.to, PLOT.near],
+    [PLOT.to, PLOT.far],
+    [PLOT.from, PLOT.far],
+  ] as P[]
+).map(([s, t]) => {
+  const { x, z } = streetAt(s, t);
+  return [x, z];
+});
+
+/** Plastic tunnels (variant 0 = 18 m, 1 = 12 m), yaw in degrees. */
+export const TUNNELS: {
+  x: number;
+  z: number;
+  yaw: number;
+  variant: 0 | 1;
+  scale?: number;
+}[] = [
+  { x: -1267.5, z: 3859.6, yaw: 0, variant: 0 },
+  { x: -1249.4, z: 3859.4, yaw: 0, variant: 0 },
+  { x: -1336, z: 3816, yaw: -4, variant: 1 },
+  { x: -1301, z: 3694, yaw: 0, variant: 1 },
+  { x: -1225, z: 3738, yaw: 8, variant: 1 },
+  // (beside the brick hut)
+  { x: -1275.5, z: 3725.8, yaw: 0, variant: 1, scale: 0.8 },
+];
 
 // ----- Trees -----
 
@@ -955,6 +1000,8 @@ export const OLD_TREES: { at: P; asset: string; scale: number }[] = [
   { at: [-1249, 3752.4], asset: 'walnut_tree', scale: 1 },
   { at: [-1306, 3841.4], asset: 'fruit_tree', scale: 1.1 },
   { at: [-1268, 3698.6], asset: 'fruit_tree', scale: 1 },
+  // (the spruce at the dug plot's end)
+  { at: [-1266.6, 3739.4], asset: 'black_pine', scale: 0.5 },
   { at: [-1240.5, 3716.6], asset: 'fruit_tree', scale: 1.1 },
   // Grown wild along the field on the right.
   ...(

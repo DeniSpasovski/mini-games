@@ -11,7 +11,10 @@ import {
   PLANTS,
   onPaved,
 } from '../../src/games/rally/maps/petralica/valley/gardens';
-import { STREET_HOUSES } from '../../src/games/rally/maps/petralica/valley/house-plans';
+import {
+  HOUSE_PLANS,
+  STREET_HOUSES,
+} from '../../src/games/rally/maps/petralica/valley/house-plans';
 import {
   buildHouses,
   inHouse,
@@ -63,7 +66,10 @@ test('no house stands in another, but for those joined on the map', () => {
     );
   };
   const plan = (row: number) => {
-    const b = villageRow(row);
+    const b =
+      row < 20000
+        ? villageRow(row)
+        : HOUSE_PLANS.find((o) => o.h.row === row)!.b;
     return { ...b, hx: b.w / 2 + 0.8, hz: b.d / 2 + 0.8 };
   };
   const joined = (a: number, b: number) =>

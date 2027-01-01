@@ -20,71 +20,54 @@ import { halfOf, onFace } from '../../ajvatovci/farms/build';
 
 /** Concrete beside a house: its side, from, to (m from the middle, + = right as seen from outside), how far out. */
 const YARDS: Record<number, [Face, number, number, number][]> = {
-  281: [['F', -6.5, 6.5, 3.4]],
-  282: [['R', -4, 4.5, 4]],
+  281: [['L', -5, 4.6, 3.3]],
   236: [
-    ['F', -8.8, 8.8, 3.2],
-    ['L', -6.3, 8, 4.4],
+    ['F', -8.4, 8.4, 3.2],
+    ['L', -6.3, 6.3, 4.4],
   ],
-  239: [['F', -5.2, 5.2, 4.2]],
-  240: [
-    ['F', -4.6, 4.6, 2.6],
-    ['R', -7, 1, 3.6],
-  ],
-  187: [['F', -5, 6.4, 4]],
+  239: [['F', -4, 4, 4.2]],
+  608: [['L', -3.8, 6.6, 2]],
+  187: [['F', -5, 5, 3]],
   186: [
-    ['F', -6.8, 5.2, 2.6],
-    ['L', -10, 10, 2.4],
+    ['F', -6.6, 5.2, 2.6],
+    ['L', -9, 9, 2.4],
   ],
-  188: [['F', -5, 5, 2.6]],
+  188: [['F', -5, 5, 2]],
   189: [
-    ['F', -3.6, 3.6, 4.4],
+    ['F', -3.6, 3.6, 3],
     ['L', -6, 6, 1.9],
   ],
-  144: [['F', -2.6, 7.5, 5]],
-  146: [['F', -6.2, 4.6, 4.4]],
-  148: [['F', -6.6, 6.6, 3]],
-  129: [['F', -7.5, 7.5, 3]],
-  284: [
-    ['R', -5.6, 5.6, 2.4],
-    ['B', -5.4, 5.4, 3.6],
-  ],
-  287: [['R', -5, 4.6, 2.2]],
-  288: [['B', -6.6, 6.6, 3.4]],
-  241: [
-    ['R', -6.4, 6.4, 2],
-    ['B', -5.8, 5.8, 3.4],
-  ],
-  242: [
-    ['R', -7, 7, 2],
-    ['B', -5.6, 5.6, 3.6],
-  ],
-  243: [
-    ['R', -6.4, 6.4, 2.6],
-    ['B', -5.4, 5.4, 4.2],
-  ],
-  245: [
-    ['R', -7, 7, 2],
-    ['B', -6, 6, 3.8],
-  ],
-  246: [['B', -5, 5, 3]],
-  285: [['F', -3, 4, 2.4]],
-  286: [['F', -7, 7, 3]],
-  134: [['F', -4, 3, 2.4]],
-  118: [['F', -3.6, 3.6, 2.6]],
-  119: [['F', -2, 4.4, 2.4]],
+  144: [['L', -5, 5, 2.4]],
+  609: [['F', -4.9, 4.9, 3.4]],
+  148: [['F', -6.4, 6, 2.4]],
+  611: [['L', -5.4, 5.2, 2.2]],
+  129: [['F', -5.4, 5.4, 2.6]],
+  284: [['R', -1, 5.6, 6]],
+  287: [['R', -4.2, 4.2, 2]],
+  288: [['R', -6, 6, 3.2]],
+  241: [['R', -6.2, 6.2, 2.4]],
+  242: [['R', -5.6, 5.6, 2]],
+  243: [['R', -5, 5, 3]],
+  245: [['R', -7, 7, 2.4]],
+  246: [['R', -5.4, 5.4, 1.4]],
+  285: [['R', -5.4, 5.4, 3]],
+  149: [['F', -4, 4, 2]],
+  130: [['B', -6, 6, 1.6]],
+  134: [['F', -4, 3, 2]],
   125: [['F', -4, 4, 3.4]],
   127: [['R', -4, 4, 2.4]],
 };
 /** Out from the gates: from, to (m along), from the fence back to here (m left of the middle line, - = right). */
 const DRIVES: [number, number, number][] = [
-  [380.2, 384.4, -23],
-  [394.6, 397.8, -11.5],
-  [412, 414.2, -11],
-  [431, 434.6, -17],
-  [358.3, 360.7, 12.5],
+  [307.2, 312.2, -12],
+  [385, 389.2, -17],
+  [393.4, 396.5, -10],
+  [413, 416, -11],
+  [433, 438, -17],
+  [358.3, 360.7, 12],
   [521.3, 523.2, 15.5],
-  [575, 579, 12],
+  [562.4, 566.2, 13],
+  [611.4, 613.6, 10.6],
 ];
 
 /** The path round a house's foot (m). */
@@ -198,6 +181,11 @@ const CROWNS: [number, number, string, number][] = [
   [786, 30, 'walnut_tree', 1],
   [794, 25, 'locust_tree', 0.8],
   [797, 14, 'fruit_tree', 1.2],
+  // (box clipped into balls, before the grey house)
+  [608.5, 6.7, 'pack_bush', 0.75],
+  [610, 8.4, 'pack_bush', 0.7],
+  [616.4, 6.5, 'pack_bush', 0.7],
+  [618.4, 6.9, 'pack_bush', 0.75],
   // Right
   [375.7, -7, 'walnut_tree', 0.75],
   [404, -12, 'fruit_tree', 1.3],
@@ -239,6 +227,9 @@ const ENDS: P[] = [
   [-1278.9, 3777.7],
 ];
 
+/** Sides of houses right at a lane: nothing grows before them. */
+const NO_SHRUBS = new Set(['281R', '146R', '608L', '610L']);
+
 const r = (i: number, k: number) => (hash3(i, k, 11, 2213) % 1000) / 1000;
 
 /** Room for a trunk: off the road, walls, fences, beds and concrete. */
@@ -259,7 +250,7 @@ export const PLANTS: Plant[] = (() => {
     kind,
     k,
   ]);
-  for (const [x, z] of ENDS)
+  for (const [x, z] of ENDS.filter(([x, z]) => !inHouse(x, z, 1.4)))
     for (const [dx, dz, kind, k] of [
       [0, 0, 'thicket_shrub', 1],
       [-0.9, -0.7, 'pack_bush', 1.2],
@@ -281,6 +272,7 @@ export const PLANTS: Plant[] = (() => {
   HOUSE_PLANS.slice(0, STREET_HOUSES.length).forEach((p, h) => {
     const sides = sidesOf(p.b);
     FACES.forEach((f, j) => {
+      if (NO_SHRUBS.has(`${p.h.row}${f}`)) return;
       const half = halfOf(p.b, sides[f]);
       for (let u = -half, i = 0; u < half; i++) {
         const k = h * 97 + j * 31 + i;
@@ -329,6 +321,8 @@ export const PLANTS: Plant[] = (() => {
   return out.filter(
     ([x, z, kind], i) =>
       nearestRoad(x, z).d > 4 &&
+      !inHouse(x, z, 0) &&
+      !onPaved(x, z, 0) &&
       (i >= CROWNS.length || clear(x, z, kind.endsWith('_tree') ? 0.8 : 0.1)),
   );
 })();

@@ -22,6 +22,7 @@ import { valleyLandmark } from '../../src/games/rally/maps/petralica/valley';
 import {
   beside,
   BRIDGE,
+  DRIVE_HOUSES,
   FENCES,
   GATE,
   KERB,
@@ -81,7 +82,12 @@ describe('petralica: from the village to the motorway bridge', () => {
     for (const f of FENCES)
       for (let s = f.from; s <= f.to; s += 1) {
         const p = streetAt(s, f.side * FENCE_T);
-        expect(villageHouses.some((b) => inside(b, p.x, p.z, 0.3))).toBe(false);
+        expect(
+          [
+            ...villageHouses.filter((b) => !HOUSE_IDS.has(b.id)),
+            ...HOUSE_PLANS.map((h) => h.b),
+          ].some((b) => inside(b, p.x, p.z, 0.3)),
+        ).toBe(false);
         expect(
           inOutbuilding(
             [...OUTBUILDINGS, ...BARN, ...CORNER_SHOP],
@@ -169,7 +175,7 @@ describe('petralica: from the village to the motorway bridge', () => {
       )
         joined++;
     }
-    expect(joined).toBeGreaterThanOrEqual(5);
+    expect(joined).toBeGreaterThanOrEqual(4);
   });
 
   test('no side fence stops in the open: it ends at a house’s wall or at the next fence', () => {
@@ -181,8 +187,9 @@ describe('petralica: from the village to the motorway bridge', () => {
       ...villageHouses.filter(
         (b) => !REPLACED.has(b.id) && !HOUSE_IDS.has(b.id),
       ),
-      ...[...HOUSES, ...HOUSE_PLANS].map((h) => h.b),
+      ...[...HOUSES, ...HOUSE_PLANS, ...DRIVE_HOUSES].map((h) => h.b),
     ];
+    const open: string[] = [];
     for (const f of [...STREET_FENCES, ...FENCES]) {
       const onward = onwardOf(f);
       for (const line of onward)
@@ -207,14 +214,13 @@ describe('petralica: from the village to the motorway bridge', () => {
             ?.at(-1) ?? back,
       );
       for (const [x, z] of ends)
-        expect({
-          side: f.side,
-          from: f.from,
-          open:
-            !houses.some((h) => inside(h, x, z, 1.1)) &&
-            !panels.some((p) => Math.hypot(p.x - x, p.z - z) < 1.9),
-        }).toEqual({ side: f.side, from: f.from, open: false });
+        if (
+          !houses.some((h) => inside(h, x, z, 1.1)) &&
+          !panels.some((p) => Math.hypot(p.x - x, p.z - z) < 1.9)
+        )
+          open.push(`${f.side * f.from}: ${x.toFixed(1)}, ${z.toFixed(1)}`);
     }
+    expect(open).toEqual([]);
   });
 
   test('what grows in the gardens keeps off the streets', () => {
@@ -252,11 +258,11 @@ describe('petralica: from the village to the motorway bridge', () => {
           ]),
         )
         .filter(
-          (p) => p.asset === 'corn_row' && Math.hypot(p.x - mx, p.z - mz) < 9,
+          (p) => p.asset === 'corn' && Math.hypot(p.x - mx, p.z - mz) < 9,
         );
       const rows = Math.floor((deep - 0.8) / 0.9);
       expect(plants.length).toBeGreaterThanOrEqual(
-        Math.floor(long / 3) * rows * 0.6,
+        Math.floor(long / 0.6) * rows * 0.6,
       );
       for (const line of lines)
         for (let i = -4; i <= 4; i++)

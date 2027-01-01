@@ -83,9 +83,10 @@ export const villageLawns = (data.lawns as number[][]).map((pts) => ({
 
 /** What a house's roof looks like from above (by row): `r` clay, `d` dark clay, else a colour of `ROOF_COLOR`. */
 export const villageRoof = (i: number): string => (data.rows as Row[])[i][6];
-/** Rows of the two hamlets that are built house by house (hamlets/). */
+/** Rows of the two hamlets that are built house by house (hamlets/), and three that are part of the house beside them. */
 const REBUILT = new Set([
-  63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 85,
+  150, 286, 289, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78,
+  85,
 ]);
 
 /** The house of one row. */

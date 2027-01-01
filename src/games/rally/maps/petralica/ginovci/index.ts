@@ -5,6 +5,7 @@ import type { TerrainSampler } from '../../../world/heightfield';
 import { standing } from '../parked';
 import { fitOf, inside } from '../../ajvatovci/farms';
 import { roofOf, roofRise } from '../../ajvatovci/farms/models';
+import { collidersOf, inPart, solidsOf } from '../valley/houses';
 import { buildGinovci } from './build';
 import { fencePanels, meshColliders } from './fences';
 import {
@@ -60,6 +61,7 @@ import {
   TRACTOR,
   turnTest,
   TUNNELS,
+  PLOT_EDGE,
   YARD,
   type P,
   type House,
@@ -149,6 +151,11 @@ function inCarport(x: number, z: number, m: number): boolean {
   );
 }
 
+/** What is built on to the houses: lean-tos, balconies on posts. */
+const PARTS = HOUSES.flatMap(({ b, detail }) =>
+  detail ? solidsOf({ h: detail, b }) : [],
+);
+
 export const ginovciLandmark: Landmark = {
   id: 'petralica-ginovci',
 
@@ -158,6 +165,7 @@ export const ginovciLandmark: Landmark = {
       HOUSES.some(({ b, m: model }) =>
         inside(b, x, z, m + roofOf(model).over),
       ) ||
+      PARTS.some((o) => inPart(o, x, z, m + 0.3)) ||
       (m > 0.3 && inside(POST_OFFICE.b, x, z, m + 2.9)) ||
       PAVED.some((p) => nearPolygon(p, x, z, m)) ||
       (m > 0.5 && nearPolygon(GREEN, x, z, 0)) ||
@@ -165,6 +173,7 @@ export const ginovciLandmark: Landmark = {
       Math.hypot(x - HEAP[0], z - HEAP[1]) < 1.1 + Math.min(m, 0.3) ||
       (nearPolygon(DRIVE, x, z, m) &&
         Math.hypot(x - TENT[0], z - TENT[1]) > 0.3) ||
+      nearPolygon(PLOT_EDGE, x, z, Math.min(m, 1)) ||
       TUNNELS.some((t) => Math.hypot(x - t.x, (z - t.z) * 2.2) < 8 + m) ||
       (m > 0.5 &&
         OLD_TREES.some(
@@ -227,18 +236,20 @@ export const ginovciLandmark: Landmark = {
         h: h + 0.3,
         r,
       });
-    for (const { b, m } of HOUSES)
-      out.push({
-        kind: 'box',
-        x: b.x,
-        z: b.z,
-        y: fitOf(b, ground).base - 0.5,
-        h: b.h + roofRise(b, m) + 0.5,
-        hx: b.w / 2,
-        hz: b.d / 2,
-        rot: -b.angle,
-        r: Math.hypot(b.w / 2, b.d / 2),
-      });
+    out.push(...collidersOf(PARTS, ground));
+    for (const { b, m, detail } of HOUSES)
+      if (!detail)
+        out.push({
+          kind: 'box',
+          x: b.x,
+          z: b.z,
+          y: fitOf(b, ground).base - 0.5,
+          h: b.h + roofRise(b, m) + 0.5,
+          hx: b.w / 2,
+          hz: b.d / 2,
+          rot: -b.angle,
+          r: Math.hypot(b.w / 2, b.d / 2),
+        });
     for (const p of POLES)
       if (p.kind === 'concrete') post(p.x, p.z, poleFoot(p === CORNER_POLE), 9);
     const { x, z, tx, tz } = CORNER_POLE;
@@ -433,7 +444,10 @@ export const ginovciLandmark: Landmark = {
       });
 
     for (const t of TUNNELS)
-      put('greenhouse_tunnel', t.x, t.z, t.yaw * deg, { variant: t.variant });
+      put('greenhouse_tunnel', t.x, t.z, t.yaw * deg, {
+        variant: t.variant,
+        scale: t.scale ?? 1,
+      });
 
     // Trees (placement.ts turns and shapes them).
     const tree = (asset: string, x: number, z: number, scale: number) =>

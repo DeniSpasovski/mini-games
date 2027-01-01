@@ -5,13 +5,15 @@ import type { StaticCollider } from '../../../physics/types';
 import type { TerrainSampler } from '../../../world/heightfield';
 import type { Landmark } from '../../../world/landmarks';
 import type { ScatterInstance } from '../../../world/scatter';
-import { inside } from '../../ajvatovci/farms';
+import { fitOf, inside } from '../../ajvatovci/farms';
 import { roofRise } from '../../ajvatovci/farms/models';
 import { fencePanels, meshColliders } from '../ginovci/fences';
+import type { HouseDetail } from '../ginovci/house-details';
 import { BARN, CORNER_SHOP } from '../ginovci/outbuilding-plans';
 import { outbuildingColliders } from '../ginovci/outbuildings';
 import {
   FENCE_T,
+  HOUSES as START_HOUSES,
   nearPolygon,
   offLine,
   streetAt,
@@ -22,7 +24,8 @@ import { villageHouses } from '../village';
 import { buildValley, driveHouseFit } from './build';
 import { FRUIT_ROWS, onPaved, PLANTS } from './gardens';
 import { HOUSE_IDS, HOUSE_PLANS } from './house-plans';
-import { houseColliders, inHouse } from './houses';
+import { vines } from './house-extras';
+import { houseColliders, inHouse, sidesOf } from './houses';
 import {
   APRON,
   BEDS,
@@ -44,8 +47,10 @@ import {
   NEW_APRON,
   NEW_ROAD,
   onTurn,
+  OPEN_YARD,
   PALLETS,
   SHED,
+  SHED_YARD,
   STACKS,
   stageOf,
   TRUCKS,
@@ -82,7 +87,7 @@ function underLoose(x: number, z: number): boolean {
   if (t > 0 && nearPolygon(YARD, x, z, 0) && wellInside(YARD, x, z))
     return true;
   if (inBed(s, t, -0.8)) return true;
-  for (const p of [DRIVE, LANE])
+  for (const p of [DRIVE, LANE, SHED_YARD, OPEN_YARD])
     if (nearPolygon(p, x, z, 0) && wellInside(p, x, z)) return true;
   return (
     off < 4.4 &&
@@ -421,10 +426,14 @@ export const valleyLandmark: Landmark = {
       [292, 9.5, 3, 1.5],
       [493.5, 6.9, 5, 0.12],
       [589.5, -6.6, 7, 0.05],
+      // (in the yards: under the terrace, by the gate, before the brick house)
+      [310.6, -13.4, 0, 1.5],
+      [357.3, 9.4, 10, 1.45],
+      [596.4, 6.6, 6, 0.2],
       [641.5, -8.6, 8, 1.5],
       // (on the drive, their backs to the street)
-      [682.2, -16.6, 4, -2.04],
-      [679.2, -18, 10, -2.1],
+      [680.6, -15.8, 4, -2.04],
+      [677.4, -17.6, 10, -2.1],
     ]) {
       const p = streetAt(s, t);
       const yaw = turn - Math.atan2(p.tz, p.tx);
@@ -433,6 +442,8 @@ export const valleyLandmark: Landmark = {
         ...standing(ground, p.x, p.z, yaw),
       });
     }
+    const tent = streetAt(365.5, 8.4);
+    put('gazebo', tent.x, tent.z, 0.2, { variant: 12 });
     // Trunks waiting to be sawn, before the brick house.
     const logs = streetAt(583.6, 7);
     put('log_stack', logs.x, logs.z, 0.1 - Math.atan2(logs.tz, logs.tx), {
@@ -446,6 +457,34 @@ export const valleyLandmark: Landmark = {
       put('greenhouse_tunnel', p.x, p.z, turn - Math.atan2(p.tz, p.tx), {
         variant: 1,
       });
+    }
+    // The vines over the pergolas, here and along the first houses.
+    for (const { h, b } of [
+      ...HOUSE_PLANS.map(({ h, b }) => ({ h, b })),
+      ...START_HOUSES.flatMap(({ detail, b }) =>
+        detail ? [{ h: detail as HouseDetail, b }] : [],
+      ),
+    ]) {
+      if (!h.pergola) continue;
+      const [face, ...size] = h.pergola;
+      const { base } = fitOf(b, ground);
+      const [c, n] = [Math.cos(b.angle), Math.sin(b.angle)];
+      for (const v of vines(b, sidesOf(b)[face], size, b.id)) {
+        const [x, y, z] = v.at;
+        put(
+          v.asset,
+          b.x + x * c - z * n,
+          b.z + x * n + z * c,
+          v.turn - b.angle,
+          {
+            variant: v.variant,
+            y: base + y,
+            sx: v.size[0],
+            sy: v.size[1],
+            sz: v.size[2],
+          },
+        );
+      }
     }
     // Weeds along the foot of the sheet fence and the shed.
     for (let s = 885; s < 916; s += 1.7) {

@@ -23,6 +23,12 @@ export interface Roof {
   sheet?: boolean;
   /** Share of lichen and dust on it (0..1, default 0.5). */
   worn?: number;
+  /** Colour of the boards along its edges. */
+  edge?: string;
+  /** Gables only: the ridge stands this far off the middle (m, + = local +z), so one slope is longer and flatter. */
+  off?: number;
+  /** Gables only: it runs on over the yard at this end (+1 = local +x), so far (m). */
+  reach?: [1 | -1, number];
 }
 
 /** Roof over the walls (m). */
@@ -43,6 +49,8 @@ function tint(to: string, [r, g, b]: [number, number, number]): Color {
 const TILES: [number, number, number] = [176, 79, 51];
 /** Hollow blocks, duller than the texture's facing brick (its grey joints stay grey). */
 export const BARE = new Color().setRGB(0.66, 1.2, 1.4);
+/** Bare brick in its own colour (`paleBrick`, a near-white texture to tint): fired red, and new and still orange. */
+export const BRICKS = { red: '#b6826c', orange: '#c9987c' } as const;
 export const STACK = new Color().setRGB(0.5, 0.62, 0.66);
 export const clay = (to: string): Color => tint(to, TILES);
 
@@ -116,7 +124,7 @@ function repaint(
 
 /** The soups of a house's weathered surfaces as long as they are now: weather what is written after this. */
 export function weatherFrom(bucket: Bucket, tile: string) {
-  const KEYS = ['tiles', 'render', 'brick'] as const;
+  const KEYS = ['tiles', 'render', 'brick', 'paleBrick'] as const;
   const from = KEYS.map((k) => bucket.soup(tile, k).pos.length);
   /** `floor`: height of its floor; `top`: of its walls; `gain`: over the roof's own colour (a hex one can't go past white). */
   return (floor: number, top: number, worn = 0.5, gain = 1): void => {
@@ -135,6 +143,7 @@ export function weatherFrom(bucket: Bucket, tile: string) {
     for (const [i, key] of [
       [1, 'render'],
       [2, 'brick'],
+      [3, 'paleBrick'],
     ] as const)
       repaint(bucket, tile, key, from[i], 2.6, (c, x, y, z) => {
         const n = big.noise2((x + z) * 0.3, y * 0.15);
@@ -339,29 +348,37 @@ export function roof(
   const P = (x: number, y: number, z: number): V3 =>
     r.cross ? [z, y, x] : [x, y, z];
   const [W, D] = [w + over, d + over];
-  const yE = b.h - over * t;
+  const off = r.off ?? 0;
   const yR = b.h + d * t;
+  /** Slope of the side `s`, its eaves' height, its overhang at the end `e`. */
+  const tOf = (s: number) => (yR - b.h) / (d - s * off);
+  const eave = (s: number) => b.h - over * tOf(s);
+  const endOf = (e: number) => W + (r.reach?.[0] === e ? r.reach[1] : 0);
+  const yE = b.h - over * t;
   const cut = clip * (yR - yE);
   const yC = yR - cut;
   const zC = cut / t;
   const rx = Math.max(0, W - cut / t);
   const color = r.sheet ? r.clay : clay(r.clay);
+  const edge = r.edge ?? '#6e5b4e';
   const plane = (pts: V3[], trim: number[]) => {
     if (!r.sheet)
-      return l.roof(pts, { color, trim, soffit: SOFFIT, fascia: '#6e5b4e' });
+      return l.roof(pts, { color, trim, soffit: SOFFIT, fascia: edge });
     const up: V3 = [0, 1, 0];
     const uv = (p: V3): [number, number] =>
       r.cross ? [p[2], p[0]] : [p[0], p[2]];
     l.fan('sheet', pts, color, up, uv);
-    l.slab(pts, up, uv, { trim, soffit: SOFFIT });
+    l.slab(pts, up, uv, { trim, soffit: SOFFIT, fascia: r.edge });
   };
   for (const s of [1, -1]) {
-    const pts = [P(-W * s, yE, D * s), P(W * s, yE, D * s)];
-    if (clip < 1) pts.push(P(W * s, yC, zC * s));
-    pts.push(P(rx * s, yR, 0));
-    if (rx > 0) pts.push(P(-rx * s, yR, 0));
+    const [a, c] = [endOf(-s), endOf(s)];
+    const low = clip ? yE : eave(s);
+    const pts = [P(-a * s, low, D * s), P(c * s, low, D * s)];
+    if (clip > 0 && clip < 1) pts.push(P(W * s, yC, zC * s));
+    pts.push(P(clip ? rx * s : c * s, yR, off));
+    if (rx > 0) pts.push(P(clip ? -rx * s : -a * s, yR, off));
     if (clip < 1 && clip > 0) pts.push(P(-W * s, yC, zC * s));
-    plane(pts, clip === 0 ? [0, 1, 4] : clip < 1 ? [0, 1, 5] : [0]);
+    plane(pts, clip === 0 ? [0, 1, 3] : clip < 1 ? [0, 1, 5] : [0]);
     if (clip > 0)
       plane([P(W * s, yC, zC), P(W * s, yC, -zC), P(rx * s, yR, 0)], [0]);
     // The gable's wall, up to the roof.
@@ -373,8 +390,8 @@ export function roof(
         [
           P(s * w, b.h - 0.01, -d),
           P(s * w, b.h - 0.01, d),
-          P(s * w, yW, zW),
-          P(s * w, yW, -zW),
+          P(s * w, yW, off + zW),
+          P(s * w, yW, off - zW),
         ],
         wall.color,
         P(s, 0, 0),
@@ -401,18 +418,24 @@ export function roof(
         '#8b8a86',
       );
     };
-    g(yE - 0.13, yE - 0.01, D, D + 0.12, -W, W);
+    g(low - 0.13, low - 0.01, D, D + 0.12, -endOf(-1), endOf(1));
     g(0.05, b.h - 0.35, d + 0.02, d + 0.1, w - 0.3, w - 0.2);
     g(b.h - 0.42, b.h - 0.3, d + 0.02, D + 0.1, w - 0.3, w - 0.2);
   }
   if (!r.sheet)
     caps(
       l,
-      P(-Math.max(rx, 0.2), yR, 0),
-      P(Math.max(rx, 0.2), yR, 0),
+      P(clip ? -Math.max(rx, 0.2) : -endOf(-1), yR, off),
+      P(clip ? Math.max(rx, 0.2) : endOf(1), yR, off),
       color as Color,
     );
-  else l.box('sheet', P(-rx, yR - 0.03, -0.15), P(rx, yR + 0.05, 0.15), color);
+  else
+    l.box(
+      'sheet',
+      P(clip ? -rx : -endOf(-1), yR - 0.03, off - 0.15),
+      P(clip ? rx : endOf(1), yR + 0.05, off + 0.15),
+      color,
+    );
   return yR;
 }
 
