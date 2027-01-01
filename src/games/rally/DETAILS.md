@@ -73,6 +73,11 @@ queries; "Wait for GPU" measures it by a readback where they are missing), draw 
 costly feature (world layers, each tree part, shadows, clouds, fog, IBL, effects) and sliders (resolution, object /
 tree distance, shadow map, tree impostor threshold, near leaf edge smoothing). Remembered in localStorage, applied only while the panel exists.
 
+Speed test (`?bench=1`, with `stage=` and `spawn=` one stretch only; `game/bench.ts`; for a phone: one tap, about 8 minutes): the autopilot drives a stretch of Rattler, Vodno and The Jackie
+as the device is set up, then shorter ones with one costly part off at a time, and ends on a table to copy (`bench-table.ts`): average and slowest 1 %
+frame, page time, graphics time (a timer where the browser has one, else frames drawn alone), the scale Auto chose, what each part costs. One page load a stage; a stage whose
+page the browser closed twice is left out, with a note.
+
 Console: `__rally.benchmark(240)` (avg / worst ms per frame, works with the tab hidden), `__rally.loadTimings`,
 `__rally.vehicle`, `__rallyProbe()` (what the camera draws; `passes`, WebGL only: draw calls and triangles of a frame by pass, sun shadow included), `__worldShading`, `__mapViewer`, `__carViewer`.
 
@@ -1353,8 +1358,8 @@ the road at `?spawn=<m>` (`start` = the stage start) in free drive, chase camera
 own season and hour unless the row says otherwise. The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
 
-`scripts/rally/verify.mjs` (`npm run verify:rally`) takes the same views as evidence for a change: `--spot <id>` (any id of `screenshots.json` or `verify-spots.json`, `--list`) on the running dev server, and with `--vs <url>` also on a second one (a checkout of `main`), then prints per spot the console errors, draw calls and triangles of one frame (compare counts on road spots: at a `start` they vary by load) and writes a before | after sheet to `.verify/` (git-ignored; attach it to the PR thread). Exit code 1 on a console error.
-While working, `--view "<play link or its query>&at=3,1.6,-7&look=0,0.5,4"` takes any view (`at` / `look` = right, up, forward of the car in metres; none = chase camera; repeat it for more views in one go). Give several views to one call, `--size 960x540` for a quick look.
+`scripts/rally/verify.mjs` (`npm run verify:rally`) takes the same views as evidence for a change: `--spot <id>` (any id of `screenshots.json` or `verify-spots.json`, `--list`) on the running dev server, and with `--vs <url>` also on a second one (a checkout of `main`), then prints per spot the console errors, draw calls and triangles of one frame (compare counts on road spots: at a `start` they vary by load), the megabytes of geometry and textures on the graphics card (`gpu-memory.mjs`; whole on WebGL, on WebGPU what the pictures so far needed) and writes a before | after sheet to `.verify/` (git-ignored; attach it to the PR thread). Exit code 1 on a console error.
+While working, `--view "<play link or its query>&at=3,1.6,-7&look=0,0.5,4"` takes any view (`at` / `look` = right, up, forward of the car in metres; none = chase camera; repeat it for more views in one go). Give several views to one call, `--size 960x540` for a quick look, `--phone` for what a phone gets (touch screen, WebGL, Low).
 
 Both scripts share a headless browser that stays open (`scripts/rally/browser.mjs`): a stage loads once, further pictures of it (same car, season, hour) skip the load, and it loads again by itself after a source file changed here (another checkout's server moved, main's `--vs` too: `--fresh`). A second run waits for the first. It closes after 20 idle minutes, or with `node scripts/rally/browser.mjs close`.
 
