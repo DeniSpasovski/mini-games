@@ -1284,7 +1284,9 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - **What stands on the chunks is placed by a worker** (`world/placed-chunks.ts`; not on touch devices): one of its own while the
   stage loads. What it has not placed the page does, in slices (`Scatter.chunkSteps`).
 - Baked meshes are binary: a `*.data.ts` holds the numbers, its `*.data.bin` the packed meshes (`shared/data-bin.ts`,
-  `scripts/data/data-bin.mjs`), fetched at the module's top level; a decoder reads a mesh through `dataView`.
+  `scripts/data/data-bin.mjs`), fetched at the module's top level; a decoder reads a mesh through `dataView`. A vehicle that only some maps have is a group of
+  `assets/builders/vehicle-data.ts`, named in those maps' entries (`maps/index.ts`): only they download it. A worker that builds no models is
+  given empty files (`giveBin`).
 - Background work runs in module workers (`shared/worker-pool.ts`): tree variants, leaf atlases, people, procedural
   textures. `play.ts` starts the tree and terrain workers while the map data loads. `__rally.loadTimings` splits the load by phase.
 - **A landmark with `inWorker` is built in the terrain worker** (`world/landmark-parts.ts`; Petralica's), or on the page without one.

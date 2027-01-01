@@ -1,8 +1,8 @@
 import { MeshStandardMaterial, SRGBColorSpace, TextureLoader } from 'three';
 import type { AssetBuilder } from '../types';
-import { OLD_TRACTOR_DATA } from './old-tractor.data';
 import atlasUrl from './old-tractor.jpg';
 import { vehicleModel } from './street-car-models';
+import { vehicleData } from './vehicle-data';
 
 /**
  * The old farm tractor (credit: THIRD-PARTY.md): red sheet metal, grey castings and rims, no name plate. Faces +X, origin on
@@ -27,7 +27,11 @@ function tractorMaterial(): MeshStandardMaterial {
 }
 
 export const oldTractor: AssetBuilder = ({ lod }) => {
-  const geometry = vehicleModel(OLD_TRACTOR_DATA, 0, lod).geometry('#ffffff');
+  const geometry = vehicleModel(
+    vehicleData('tractor').OLD_TRACTOR_DATA,
+    0,
+    lod,
+  ).geometry('#ffffff');
   geometry.deleteAttribute('color');
   return { parts: [{ geometry, material: tractorMaterial() }] };
 };
