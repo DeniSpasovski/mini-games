@@ -12,6 +12,7 @@ export class Screen {
   /** Pixels a metre wide at 1 m off. */
   focal = 1;
   private readonly clip = new Float64Array(12);
+  private readonly cam = new Float64Array(9);
 
   constructor(
     readonly w: number,
@@ -50,25 +51,40 @@ export class Screen {
 
   /** The triangle at `i` of `t` (nine numbers, world metres). */
   triangle(t: ArrayLike<number>, i: number, id: number): void {
-    const c = this.clip;
+    const { clip: c, cam: p, eye, right, up, ahead } = this;
     const near = 0.3;
     let n = 0;
-    const p: number[][] = [];
-    for (let k = 0; k < 9; k += 3)
-      p.push(this.seen(t[i + k], t[i + k + 1], t[i + k + 2]));
+    for (let k = 0; k < 9; k += 3) {
+      const x = t[i + k] - eye[0];
+      const y = t[i + k + 1] - eye[1];
+      const z = t[i + k + 2] - eye[2];
+      p[k] = x * right[0] + y * right[1] + z * right[2];
+      p[k + 1] = x * up[0] + y * up[1] + z * up[2];
+      p[k + 2] = x * ahead[0] + y * ahead[1] + z * ahead[2];
+    }
+    if (p[2] < near && p[5] < near && p[8] < near) return;
+    // (beside the picture)
+    const wide = this.w / 2 / this.focal;
+    const tall = this.h / 2 / this.focal;
+    if (
+      (p[0] > p[2] * wide && p[3] > p[5] * wide && p[6] > p[8] * wide) ||
+      (p[0] < -p[2] * wide && p[3] < -p[5] * wide && p[6] < -p[8] * wide) ||
+      (p[1] > p[2] * tall && p[4] > p[5] * tall && p[7] > p[8] * tall) ||
+      (p[1] < -p[2] * tall && p[4] < -p[5] * tall && p[7] < -p[8] * tall)
+    )
+      return;
     // (cut at the near plane: up to four corners)
-    for (let k = 0; k < 3; k++) {
-      const a = p[k];
-      const b = p[(k + 1) % 3];
-      if (a[2] >= near) {
-        c[n++] = a[0];
-        c[n++] = a[1];
-        c[n++] = a[2];
+    for (let k = 0; k < 9; k += 3) {
+      const m = (k + 3) % 9;
+      if (p[k + 2] >= near) {
+        c[n++] = p[k];
+        c[n++] = p[k + 1];
+        c[n++] = p[k + 2];
       }
-      if (a[2] >= near !== b[2] >= near) {
-        const f = (near - a[2]) / (b[2] - a[2]);
-        c[n++] = a[0] + (b[0] - a[0]) * f;
-        c[n++] = a[1] + (b[1] - a[1]) * f;
+      if (p[k + 2] >= near !== p[m + 2] >= near) {
+        const f = (near - p[k + 2]) / (p[m + 2] - p[k + 2]);
+        c[n++] = p[k] + (p[m] - p[k]) * f;
+        c[n++] = p[k + 1] + (p[m + 1] - p[k + 1]) * f;
         c[n++] = near;
       }
     }
@@ -83,9 +99,15 @@ export class Screen {
 
   private fill(a: number, b: number, e: number, id: number): void {
     const c = this.clip;
-    const [x0, y0, w0] = [c[a], c[a + 1], c[a + 2]];
-    const [x1, y1, w1] = [c[b], c[b + 1], c[b + 2]];
-    const [x2, y2, w2] = [c[e], c[e + 1], c[e + 2]];
+    const x0 = c[a];
+    const y0 = c[a + 1];
+    const w0 = c[a + 2];
+    const x1 = c[b];
+    const y1 = c[b + 1];
+    const w1 = c[b + 2];
+    const x2 = c[e];
+    const y2 = c[e + 1];
+    const w2 = c[e + 2];
     const area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
     if (Math.abs(area) < 1e-9) return;
     const left = Math.max(0, Math.ceil(Math.min(x0, x1, x2) - 0.5));

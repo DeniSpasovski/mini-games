@@ -78,7 +78,8 @@ async function worldOf(id: string, shown?: string): Promise<World> {
     opt('season') ?? shown ?? null,
     stageSeason({ season: def.season, environment: map.environment }),
   );
-  trace();
+  // (who made each thing: not asked for when counting pixels, and it slows every list down)
+  if (command !== 'rank' && command !== 'outline') trace();
   return new World(mapInSeason(map, season), id);
 }
 
@@ -91,7 +92,7 @@ const HELP = `node scripts/rally/map.mjs <command>
   pin   --stage <id> --ray ox,oy,oz,dx,dy,dz                          what a map viewer note points at
   rank  --stage <id>[,<id>] [--from m] [--to m] [--every m] [--max n]  buildings by how much of the driver's screen they fill
   outline --stage <id> --ids 12,40 | --from m --to m [--out file.png]  a building's outline against the laser scan's
-        (scan: python scripts/realmap/nyc_buildings.py tops; picture: both grey, scan only red, game only blue)
+        (scan: python scripts/realmap/nyc_buildings.py tops; picture: outline over roof from above; both grey, scan more red, game more blue)
   --season spring|summer|autumn                                       default: the stage's own
   (views, photos: what tour.mjs and photo.mjs ask for, as JSON)`;
 
@@ -328,6 +329,8 @@ async function rankCommand(stages: string[]): Promise<void> {
     );
 }
 
+const signed = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}`;
+
 /** Each asked building from the road beside it: game outline against the scan's, and a picture of both. */
 async function outlineCommand(world: World, from: number, to: number) {
   const file = path.resolve(
@@ -354,10 +357,10 @@ async function outlineCommand(world: World, from: number, to: number) {
     const o = outline(town, id, Math.max(0, along - 25), top, scan.cell);
     if (o) done.push(o);
   }
-  done.sort((a, b) => a.overlap - b.overlap);
+  done.sort((a, b) => a.roof - b.roof);
   for (const o of done)
     console.log(
-      `#${o.id} from ${o.along.toFixed(0)} m, ${o.off.toFixed(0)} m off${town.byHand.has(o.id) ? ', hand-built' : ''}: overlap ${o.overlap.toFixed(0)}%, roof line ${o.high >= 0 ? '+' : ''}${o.high.toFixed(1)} m (90% within ${o.rough.toFixed(1)}), width ${o.wide >= 0 ? '+' : ''}${o.wide.toFixed(1)} m${o.seen < 70 ? `, scan saw only ${o.seen.toFixed(0)}%` : ''}`,
+      `#${o.id} from ${o.along.toFixed(0)} m, ${o.off.toFixed(0)} m off${town.byHand.has(o.id) ? ', hand-built' : ''}: overlap ${o.overlap.toFixed(0)}%, roof line ${signed(o.high)} m (90% within ${o.rough.toFixed(1)}), width ${signed(o.wide)} m; from above ${o.roof.toFixed(0)}% of the roof fits, middle ${signed(o.above)} m${o.seen < 70 ? `, scan saw only ${o.seen.toFixed(0)}%` : ''}`,
     );
   const out = opt('out');
   if (!out || !done.length) return;
@@ -365,7 +368,8 @@ async function outlineCommand(world: World, from: number, to: number) {
   const { w, h } = shown[0].mask;
   const across = Math.min(8, shown.length);
   const wide = across * w;
-  const high = Math.ceil(shown.length / across) * h;
+  // (the outline from the road, and the roof from above under it)
+  const high = Math.ceil(shown.length / across) * h * 2;
   const rgb = new Uint8Array(wide * high * 3);
   const ink = [
     [245, 245, 245],
@@ -374,13 +378,26 @@ async function outlineCommand(world: World, from: number, to: number) {
     [120, 120, 120],
   ];
   shown.forEach((o, n) => {
-    const [ox, oy] = [(n % across) * w, Math.floor(n / across) * h];
+    const [ox, oy] = [(n % across) * w, Math.floor(n / across) * h * 2];
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++)
         rgb.set(
           x === 0 || y === 0 ? [180, 180, 180] : ink[o.mask.px[y * w + x]],
           ((oy + y) * wide + ox + x) * 3,
         );
+    const k = Math.max(o.diff.length, o.diff[0].length) / (w - 8);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const d =
+          o.diff[Math.floor((y - 4) * k)]?.[Math.floor((x - 4) * k)] ?? NaN;
+        // (grey = the same roof, redder = the scan is higher, bluer = the game is; full colour at 4 m)
+        const t = Math.min(1, Math.max(0, (Math.abs(d) - 0.5) / 3.5));
+        const to = ink[d < 0 ? 1 : 2];
+        rgb.set(
+          Number.isNaN(d) ? ink[0] : to.map((c) => 150 + (c - 150) * t),
+          ((oy + h + y) * wide + ox + x) * 3,
+        );
+      }
   });
   writeFileSync(
     given(out),

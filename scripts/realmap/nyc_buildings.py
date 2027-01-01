@@ -6,8 +6,9 @@ roof height, one roof colour from a public-domain aerial photo, and the city's 3
     python scripts/realmap/nyc_buildings.py shapes scripts/realmap/jackie.json   # -> maps/jackie/shapes3d.json
     python scripts/realmap/nyc_buildings.py roofs scripts/realmap/jackie.json    # -> maps/jackie/roofs.json (nyc_roofs.py)
     python scripts/realmap/nyc_buildings.py tops scripts/realmap/jackie.json     # -> sources/, for the outline check (nyc_tops.py)
+    python scripts/realmap/nyc_buildings.py tudor scripts/realmap/jackie.json    # -> landmarks/tudor-roofs.json (nyc_tudor.py)
 
-Run `lots` first (`shapes` reads its footprint download, `roofs` / `tops` its lots.json; those two also need laspy, lazrs,
+Run `lots` first (`shapes` reads its footprint download, the others its lots.json; those also need laspy, lazrs,
 shapely). Re-runnable; downloads are kept in sources/maps/<id>/nyc-buildings/
 (git-ignored). The 3-D model is a 0.9 GB download and three of its files hold the route.
 
@@ -321,5 +322,9 @@ if __name__ == '__main__':
         from nyc_tops import tops
 
         tops(Map(cfg))
+    elif step == 'tudor':
+        from nyc_tudor import tudor
+
+        tudor(Map(cfg))
     else:
         raise SystemExit(__doc__)

@@ -560,7 +560,7 @@ export const KEW_STYLES: Record<number, KewStyle> = {
   4079189: TUDOR,
   4079186: { ...TUDOR, tiles: '#84483a' },
   4079183: { ...TUDOR, brick: '#866254' },
-  4079182: { ...TUDOR, tiles: '#84483a', front: 225 },
+  4079182: { ...TUDOR, tiles: '#84483a' },
   4079190: { ...TUDOR, upper: 'brick' },
   4079070: { ...TUDOR, brick: '#866254' },
   4079188: { ...TUDOR, tiles: '#9a5d46' },

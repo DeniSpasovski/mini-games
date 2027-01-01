@@ -352,9 +352,69 @@ export interface Outline {
   rough: number;
   /** Width of the outline, game less scan (m). */
   wide: number;
+  /** Seen from above: the share of its roof within ROOF_FIT of the scan (%), and the middle of game less scan (m). */
+  roof: number;
+  above: number;
+  /** Game less scan (m) by scan cell, from above (NaN = no roof in one of them). */
+  diff: number[][];
   seen: number;
   /** The two outlines: 1 = scan only, 2 = game only, 3 = both. */
   mask: { w: number; h: number; px: Uint8Array };
+}
+
+/** The game's roof this near the scan's is the same roof (m). */
+const ROOF_FIT = 1;
+
+/** The game's roof over the scan's, cell by cell from above. */
+function roofFit(own: number[], top: Top, cell: number) {
+  const wide = top.rows[0].length;
+  const high = new Float32Array(wide * top.rows.length).fill(-Infinity);
+  for (let t = 0; t < own.length; t += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = own.slice(t, t + 9);
+    const area = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+    if (Math.abs(area) < 1e-4) continue;
+    const col = (x: number) => (x - top.x) / cell - 0.5;
+    const row = (z: number) => (z - top.z) / cell - 0.5;
+    const i1 = Math.min(wide - 1, Math.floor(col(Math.max(ax, bx, cx))));
+    const j1 = Math.min(
+      top.rows.length - 1,
+      Math.floor(row(Math.max(az, bz, cz))),
+    );
+    for (
+      let j = Math.max(0, Math.ceil(row(Math.min(az, bz, cz))));
+      j <= j1;
+      j++
+    )
+      for (
+        let i = Math.max(0, Math.ceil(col(Math.min(ax, bx, cx))));
+        i <= i1;
+        i++
+      ) {
+        const x = top.x + (i + 0.5) * cell;
+        const z = top.z + (j + 0.5) * cell;
+        const u = ((x - ax) * (cz - az) - (z - az) * (cx - ax)) / area;
+        const v = ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / area;
+        if (u < 0 || v < 0 || u + v > 1) continue;
+        const y = ay + u * (by - ay) + v * (cy - ay);
+        if (y > high[j * wide + i]) high[j * wide + i] = y;
+      }
+  }
+  const diff = top.rows.map((r, j) =>
+    r.map((y, i) => {
+      const g = high[j * wide + i];
+      return y !== null && g > -Infinity ? g - y / 100 : NaN;
+    }),
+  );
+  const off = diff
+    .flat()
+    .filter((d) => !Number.isNaN(d))
+    .sort((a, b) => a - b);
+  return {
+    roof:
+      (off.filter((d) => Math.abs(d) <= ROOF_FIT).length / off.length) * 100,
+    above: off[off.length >> 1],
+    diff,
+  };
 }
 
 /** The game's outline of a building over the scan's, from the road at `along`. */
@@ -437,10 +497,14 @@ export function outline(
     [...v].sort((a, c) => a - c)[
       Math.min(v.length - 1, Math.floor(v.length * k))
     ];
+  const { roof, above, diff } = roofFit(own, top, cell);
   return {
     id,
     along,
     off,
+    roof,
+    above,
+    diff,
     overlap: (both / any) * 100,
     high: mid(lines, 0.5),
     rough: mid(lines.map(Math.abs), 0.9),
