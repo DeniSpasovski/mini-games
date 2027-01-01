@@ -803,6 +803,24 @@ body {
 html.touch .hud-hints {
   display: none;
 }
+/* Once under way the stage plate is the sector bar and the metres: the name has been read. */
+html.touch .hud.driven .hud-title,
+html.touch .hud.driven .hud-test {
+  display: none;
+}
+html.touch .hud.driven .hud-top-left {
+  width: 150px;
+  padding: 6px 12px 7px 13px;
+}
+html.touch .hud.driven .hud-progress {
+  margin-top: 0;
+}
+html.touch .hud.driven.free .hud-top-left {
+  width: auto;
+}
+html.touch .hud.driven.free .hud-dist {
+  margin-top: 0;
+}
 html.touch .hud-dash {
   top: calc(max(12px, env(safe-area-inset-top)) + 54px);
   right: max(14px, env(safe-area-inset-right));

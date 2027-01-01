@@ -456,6 +456,50 @@ describe('vodno landmarks (churches, platform, stations, towers)', () => {
       }
   });
 
+  test('low growth creeps to the asphalt in patches, everything else keeps its metre', () => {
+    const q = newRoadQuery();
+    const near = { creeps: 0, other: 0 };
+    const seen = new Set<string>();
+    const { scatter, stageRoad } = world;
+    const cs = scatter.chunkSize;
+    for (let a = 2560; a < 2700; a += 6) {
+      const { x, z } = stageRoad.at(a);
+      const [cx, cz] = [Math.floor(x / cs), Math.floor(z / cs)];
+      if (seen.has(`${cx},${cz}`)) continue;
+      seen.add(`${cx},${cz}`);
+      for (const i of [
+        ...scatter.detail(cx, cz),
+        ...scatter.nearDetail(cx, cz),
+      ]) {
+        stageRoad.query(i.x, i.z, q);
+        const edge = q.distance - q.halfWidth;
+        // (never on the road or its shoulder)
+        expect(edge).toBeGreaterThan(0.3);
+        if (edge < 1.3)
+          near[/^(dry_grass|grass_tuft)$/.test(i.asset) ? 'creeps' : 'other']++;
+      }
+    }
+    expect(near.creeps).toBeGreaterThan(20);
+    expect(near.other).toBe(0);
+  });
+
+  test('the long grass of the verge has gaps past the start streets', () => {
+    const { scatter, stageRoad } = world;
+    const out = new Float32Array(4);
+    let bare = 0;
+    let grown = 0;
+    for (let a = 1000; a < 3900; a += 3)
+      for (const side of [-1, 1]) {
+        const p = stageRoad.at(a);
+        const off = side * (p.halfWidth + 2);
+        scatter.plantAt(p.x - p.tz * off, p.z + p.tx * off, out);
+        if (out[0] > 0.3) grown++;
+        else bare++;
+      }
+    expect(grown).toBeGreaterThan(100);
+    expect(bare / (bare + grown)).toBeGreaterThan(0.3);
+  });
+
   test('scatter stays off them and the plants are finite', () => {
     for (const l of world.landmarks) {
       expect(l.occupies(PLATFORM.x, PLATFORM.z, 0)).toBe(

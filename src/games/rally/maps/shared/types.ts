@@ -1822,6 +1822,8 @@ export interface ScatterRule {
   fieldEdge?: [number, number];
   /** Keep away from `paths` (other roads / canals) edges (m). Default 1.5 for solid assets, 0.4 otherwise. */
   minPathDist?: number;
+  /** Road-network maps: how far it keeps from a road's section, shoulder included (m, default 1). */
+  roadGap?: number;
   /** May stand in the water of canals / drains (reeds, cattails); roads and paths still keep it off. */
   inChannel?: boolean;
   /** Only this far from the EDGE of a canal / drain / river [min, max] (m, max <= 10): willows, reeds. */

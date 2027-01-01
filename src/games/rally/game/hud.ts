@@ -42,11 +42,15 @@ export type HudStage = Pick<
   | 'wrongWay'
 >;
 
+/** Seconds of driving after which a phone's stage plate drops the name (hud.css `.driven`). */
+const NAME_SHOWN = 4;
+
 export class Hud {
   readonly el: HTMLDivElement;
   private refs: Record<string, HTMLElement> = {};
   private cache: Record<string, string> = {};
   private messageTimer = 0;
+  private driven = 0;
   private rpmBars: HTMLElement[] = [];
   private sectors: { el: HTMLElement; fill: HTMLElement }[] = [];
   private gauge = new TyreGauge();
@@ -111,6 +115,13 @@ export class Hud {
   }
 
   update(dt: number, s: HudState, stage: HudStage): void {
+    if (stage.phase === 'countdown') this.driven = 0;
+    else if (Math.abs(s.speedKmh) > 20) this.driven += dt;
+    const driven = this.driven > NAME_SHOWN ? 'driven' : '';
+    if (this.cache.driven !== driven) {
+      this.cache.driven = driven;
+      this.el.classList.toggle('driven', !!driven);
+    }
     this.set('speed', String(Math.round(Math.abs(s.speedKmh))));
     this.set(
       'gear',
