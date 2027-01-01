@@ -43,7 +43,7 @@ const GARAGE_WALL = '#dcbb58';
 const ROUND = 3.2;
 
 /** The garage in the yard, local x0, x1, z0, z1. */
-const GARAGE = [15, 20.2, -0.8, 3.6] as const;
+export const GARAGE = [15, 20.2, -0.8, 3.6] as const;
 /** The yard's outline (world x, z): along the street's verge, then back past the block's north end. */
 const yardOutline = (): [number, number][] => [
   [1510.6, -1047.4],

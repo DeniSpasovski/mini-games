@@ -169,6 +169,7 @@ import {
   CORNER,
   CORNER_SITE,
   CORNER_TOP,
+  GARAGE,
   YARD_CARS,
   BANK_BUSHES,
   YARD_TREES,
@@ -1537,9 +1538,9 @@ export const cornerHouseLandmark = landmark({
       scale,
     })),
   ],
-  // (in 3 m pieces, the road-side half apart: the house stands close to the road at its middle)
-  colliders: (g) =>
-    Array.from(
+  // (in 3 m pieces, the road-side half apart: the house stands close to the road at its middle), and the yard's garage
+  colliders: (g) => [
+    ...Array.from(
       { length: 8 },
       (_, i) => -CORNER.hw + 1.5 + i * ((2 * CORNER.hw - 3) / 7),
     ).flatMap((x) =>
@@ -1555,6 +1556,8 @@ export const cornerHouseLandmark = landmark({
         ),
       ),
     ),
+    boxCollider(CORNER_SITE, GARAGE, base(g, CORNER_SITE) - 3, 8),
+  ],
   build: (at, ground) =>
     buildCornerHouse(at(CORNER_SITE, 'corner-house'), ground),
 });
