@@ -453,7 +453,7 @@ export class World implements GroundProvider {
       ),
       (x, z) =>
         x > b.minX - m && x < b.maxX + m && z > b.minZ - m && z < b.maxZ + m,
-      (x, z) =>
+      (x, z, roadGap = 1) =>
         map.terrain.flatAreas.some(
           (f) => Math.hypot(x - f.x, z - f.z) < f.radius + 4,
         ) ||
@@ -462,7 +462,7 @@ export class World implements GroundProvider {
         // No trees hanging into an underpass trench.
         this.gen.inUnderpassTrench(x, z) ||
         // v2: nothing on a road section, junction or sidewalk corner (+ a metre).
-        !!this.gen.netField?.occupied(x, z, 1, true) ||
+        !!this.gen.netField?.occupied(x, z, roadGap, true) ||
         // A surveyed stage's low spots: the deep middle stays open water (grass only at the shallow edge).
         (this.gen.netField?.holeWater(x, z, 1) ?? 0) > 0.015 ||
         // v2: nor on a retaining wall's top

@@ -1,4 +1,11 @@
-import { DoubleSide, Mesh, MeshBasicMaterial, type Object3D } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DoubleSide,
+  Mesh,
+  MeshBasicMaterial,
+  type Object3D,
+} from 'three';
 import { SHADOW_ONLY_LAYER } from '../../engine/layers';
 import { worldUniforms } from '../../engine/world-shading';
 import { fixedMeshes, joinGeometry } from './join-parts';
@@ -39,10 +46,56 @@ class GlassShadow extends Mesh {
 }
 
 /**
- * Makes `body` cast as one solid: its panels with both their faces (three casts with the far one only), and its windows.
- * What stands still on it casts as one mesh of its own (one draw per shadow map instead of one per material).
+ * `g` (positions and index) with the corners closer together than `cell` (m) made one: the same solid to a shadow map whose
+ * texels are larger, at a fraction of the triangles. Each corner stays one of the model's own, so an outline does not shrink.
  */
-export function castSolid(body: Object3D): void {
+export function coarse(g: BufferGeometry, cell: number): BufferGeometry {
+  const pos = g.getAttribute('position');
+  const index = g.index!;
+  const first = new Map<number, number>();
+  const now = new Int32Array(pos.count);
+  const place: number[] = [];
+  // (a car is under 20 m: 11 bits an axis at 1 cm)
+  const at = (v: number) => (Math.round(v / cell) + 1024) & 2047;
+  for (let i = 0; i < pos.count; i++) {
+    const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const key = at(x) + 2048 * (at(y) + 2048 * at(z));
+    let k = first.get(key);
+    if (k === undefined) {
+      first.set(key, (k = place.length / 3));
+      place.push(x, y, z);
+    }
+    now[i] = k;
+  }
+  const n = place.length / 3;
+  const seen = new Set<number>();
+  const out: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const t = [0, 1, 2].map((k) => now[index.getX(i + k)]);
+    if (t[0] === t[1] || t[1] === t[2] || t[2] === t[0]) continue;
+    // (both faces cast: a panel's inner skin on its outer one is the same triangle)
+    const [a, b, c] = [...t].sort((p, q) => p - q);
+    const key = a + n * (b + n * c);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(...t);
+  }
+  const small = new BufferGeometry();
+  small.userData = { ...g.userData };
+  small.setAttribute(
+    'position',
+    new BufferAttribute(new Float32Array(place), 3),
+  );
+  small.setIndex(out);
+  return small;
+}
+
+/**
+ * Makes `body` cast as one solid: its panels with both their faces (three casts with the far one only), and its windows.
+ * What stands still on it casts as one mesh of its own (one draw per shadow map instead of one per material), no finer than
+ * `cell` (m; 0 = as modelled).
+ */
+export function castSolid(body: Object3D, cell = 0): void {
   const windows: Mesh[] = [];
   body.traverse((o) => {
     const mesh = o as Mesh;
@@ -62,7 +115,9 @@ export function castSolid(body: Object3D): void {
     (m) => m.castShadow && m.layers.mask === 1,
   );
   if (casters.length < 2) return;
-  const solid = new Mesh(joinGeometry(body, casters), shadowOnly);
+  let geometry = joinGeometry(body, casters);
+  if (cell) geometry = coarse(geometry, cell);
+  const solid = new Mesh(geometry, shadowOnly);
   solid.name = 'body shadow';
   solid.castShadow = true;
   solid.layers.set(SHADOW_ONLY_LAYER);

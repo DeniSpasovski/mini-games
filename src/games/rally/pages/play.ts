@@ -10,7 +10,7 @@ import { readUrlState, writeUrlState } from '../../../shared/url-state';
 import { DEFAULT_CAR, getCar } from '../cars';
 import { preloadCarModel } from '../cars/shared/car-gltf';
 import { preloadRoadSurfaces } from '../engine/road-surface';
-import { loadQuality, onPhone } from '../engine/quality';
+import { lightenQuality, loadQuality, onPhone } from '../engine/quality';
 import { limitWorkers } from '../../../shared/worker-pool';
 import {
   ASKED_RENDERER,
@@ -33,6 +33,7 @@ import {
 } from '../../../shared/pad-nav';
 import { RallyGame } from '../game/rally-game';
 import { loadSettings } from '../game/settings';
+import { deathsOf, markVisit, noteDeath } from '../game/crash-guard';
 import {
   forceLandscape,
   isTouchDevice,
@@ -160,7 +161,15 @@ async function playReplayLink(id: string): Promise<void> {
 }
 
 const replayLink = REPLAYS_ENABLED ? search.get('replay') : null;
-if (replayLink) void playReplayLink(replayLink);
+/** The speed test (`?bench=1`, game/bench.ts), fetched only for its address. */
+let speedTest: typeof import('../game/bench') | undefined;
+if (search.has('bench'))
+  void import('../game/bench').then((b) => {
+    speedTest = b;
+    if (b.beginBench()) void play(readUrlState(DEFAULTS));
+    else b.showBench(root, openPage);
+  });
+else if (replayLink) void playReplayLink(replayLink);
 else if (deepLink) void play(readUrlState(DEFAULTS));
 else menuThenPlay();
 
@@ -228,6 +237,40 @@ function toPortal(): void {
   if (url) leaveTo(url, 'Loading…');
 }
 
+/** A stage whose page died on this phone starts lighter; one that died on the lightest asks first. */
+async function guard(stage: string, loading: HTMLElement): Promise<void> {
+  const deaths = deathsOf(stage);
+  const most = loadQuality().name === 'low' ? 1 : 2;
+  lightenQuality(Math.min(deaths, most));
+  if (deaths > most) {
+    const ask = overlay(
+      `<div class="box">
+        <h2>Too heavy for this phone?</h2>
+        <div class="status">This stage closed the game here before, on the lightest graphics too. Another stage may run.</div>
+        <div class="menu">
+          <button class="menu-btn primary" data-a="menu">Choose another</button>
+          <button class="menu-btn" data-a="go">Try again</button>
+        </div>
+      </div>`,
+      'loading',
+    );
+    await new Promise<void>((go) =>
+      ask.addEventListener('click', (e) => {
+        const a = (e.target as HTMLElement).dataset.a;
+        if (a === 'menu') mainMenu();
+        if (a === 'go') go();
+      }),
+    );
+    ask.remove();
+  } else if (deaths) {
+    const note = document.createElement('div');
+    note.className = 'status';
+    note.textContent = 'Lighter graphics: this stage closed the game last time';
+    loading.querySelector('.box')!.append(note);
+  }
+  markVisit(stage);
+}
+
 async function play(raw: typeof DEFAULTS): Promise<void> {
   // Only real values go on: known stage / car ids (unknown -> default), a whole livery number, a spawn that is metres or a short name.
   const params = {
@@ -258,6 +301,8 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
   ).then((url) => {
     if (url) loading.style.setProperty('--card', `url("${url}")`);
   });
+  if (onPhone() && !urlParam('quality') && !search.has('bench'))
+    await guard(params.stage, loading);
   // In the wet the stage's tyre is its wet one, and no near-slicks start in the rain (an old link / saved pick).
   const weather = weatherParam(urlParam('weather'));
   const recTyre = wetTyre(info.tyre, weatherLook(weather, info.weather).wet);
@@ -315,6 +360,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
   game.onContextLoss = (phase) => {
     if (phase === 'lost') {
       game.trackQuit('graphics');
+      if (onPhone()) noteDeath(params.stage);
       lostNotice = overlay(
         `<div class="box"><h2>Graphics reset</h2><div class="status">Reloading the stage…</div></div>`,
         'loading',
@@ -697,7 +743,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
         else game.hud.message('REPLAY NOT FOUND', 2.5, 'small bad');
       }
       loading.remove();
-      if (touch)
+      if (touch && !speedTest)
         touchControls = new TouchControls(
           root,
           game.input,
@@ -706,6 +752,7 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
           loadSettings().touchSteering,
         );
       game.start();
+      void speedTest?.runBench(game, root, openPage);
       // `?perf=1`: open the perf panel (the ` key in game, game/perf-panel.ts).
       if (new URLSearchParams(location.search).get('perf') === '1')
         game.togglePerfPanel();

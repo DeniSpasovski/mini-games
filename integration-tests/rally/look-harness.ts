@@ -9,6 +9,10 @@ import type {
   Mesh,
   Object3D,
 } from 'three';
+import {
+  loadVehicles,
+  VEHICLE_GROUPS,
+} from '../../src/games/rally/assets/builders/vehicle-data';
 import type { MapDef } from '../../src/games/rally/maps/shared/types';
 import { buildRoadMesh } from '../../src/games/rally/world/road-mesh';
 import { TerrainGrid } from '../../src/games/rally/world/terrain-renderer';
@@ -301,7 +305,8 @@ export function lookPrint(
 
 /** One map's look test: its pieces equal the stored fingerprint (`LOOK_UPDATE=1` rewrites it). */
 export function describeLook(map: MapDef): void {
-  test(`${map.id}: drawn pieces equal the stored fingerprint`, () => {
+  test(`${map.id}: drawn pieces equal the stored fingerprint`, async () => {
+    await loadVehicles(...VEHICLE_GROUPS);
     rs.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
       noCtx as never,
     );

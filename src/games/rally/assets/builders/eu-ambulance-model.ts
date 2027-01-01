@@ -6,9 +6,9 @@ import {
   type BufferGeometry,
 } from 'three';
 import { loadPicture } from '../../engine/small-pictures';
-import { EU_AMBULANCE_DATA } from './eu-ambulance.data';
 import atlasUrl from './eu-ambulance.jpg';
 import { vehicleModel, type StreetCarShape } from './street-car-models';
+import { vehicleData } from './vehicle-data';
 
 /**
  * The European ambulance (credits: THIRD-PARTY.md): the model's own shape and textures with generic lettering, one mesh
@@ -16,7 +16,11 @@ import { vehicleModel, type StreetCarShape } from './street-car-models';
  * `scripts/car-model/bake-eu-ambulance.mjs` into `eu-ambulance.data.ts`.
  */
 export function euAmbulanceModel(lod: number): StreetCarShape {
-  const shape = vehicleModel(EU_AMBULANCE_DATA, 0, lod);
+  const shape = vehicleModel(
+    vehicleData('ambulance').EU_AMBULANCE_DATA,
+    0,
+    lod,
+  );
   return {
     ...shape,
     geometry: (paintHex) => {

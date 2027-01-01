@@ -17,6 +17,7 @@ import type { TextureId } from '../../../../engine/textures';
 import { ORIGIN } from '../frame';
 import { fitPlane, type Plane } from '../yard-surfaces';
 import {
+  castsFar,
   castsShadow,
   groupCastsShadow,
   groupMaterial,
@@ -28,6 +29,7 @@ import {
   type MatGroup,
   type MatKey,
 } from './materials';
+import { farShadowCaster } from '../../../../engine/layers';
 
 /**
  * Geometry toolkit of the start row: pieces (boxes, quads, flat polygons, sweeps, any three.js
@@ -135,10 +137,12 @@ export class Bucket {
       g: BufferGeometry,
       mat: Material,
       shadow: boolean,
+      far = shadow,
     ) => {
       const mesh = new Mesh(shareCorners(g), mat);
       mesh.name = `${tile} ${label}`;
       mesh.castShadow = shadow;
+      if (far) farShadowCaster(mesh);
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
@@ -154,7 +158,14 @@ export class Bucket {
           list.push([key, soup]);
           grouped.set(gr, list);
         } else
-          add(tile, key, soup.geometry(), lotMaterial(key), castsShadow(key));
+          add(
+            tile,
+            key,
+            soup.geometry(),
+            lotMaterial(key),
+            castsShadow(key),
+            castsFar(key),
+          );
       }
       for (const [gr, list] of grouped)
         add(

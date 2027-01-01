@@ -106,13 +106,13 @@ export const QUALITY: Record<QualityName, QualitySettings> = {
     name: 'high',
     maxPixelRatio: 2,
     antialias: true,
-    shadowMapSize: 4096,
-    shadowExtent: 75,
+    shadowMapSize: 5120,
+    shadowExtent: 110,
     shadowRadius: 3,
-    treeShadowDistance: 100,
+    treeShadowDistance: 165,
     fineTrees: true,
-    farShadowSize: 2048,
-    farShadowExtent: 280,
+    farShadowSize: 3072,
+    farShadowExtent: 300,
     viewDistance: 2400,
     lodScale: 1.3,
     treeLodScale: 1.3,
@@ -201,6 +201,35 @@ export function saveAutoQuality(name: QualityName): void {
   }
 }
 
+/** What is left of Low for a phone whose page died on it (game/crash-guard.ts): memory first, whatever it looks like. */
+const LEAST: Partial<QualitySettings> = {
+  maxPixelRatio: 1,
+  farShadowSize: 0,
+  viewDistance: 600,
+  lodScale: 0.35,
+  treePictureLayers: 128,
+  treePictureSkip: 2,
+  roadsWithin: 150,
+  forestDistance: 300,
+  detailDensity: 0.2,
+};
+
+/** `q`, `steps` lighter: Low first, then less than Low. */
+export function lighterQuality(
+  q: QualitySettings,
+  steps: number,
+): QualitySettings {
+  if (steps <= 0) return q;
+  const low = q.name === 'low' ? steps : steps - 1;
+  return low > 0 ? { ...QUALITY.low, ...LEAST } : QUALITY.low;
+}
+
+let lighter = 0;
+/** Every `loadQuality` of this page that the address does not overrule is this many steps lighter. */
+export function lightenQuality(steps: number): void {
+  lighter = steps;
+}
+
 export function loadQuality(): QualitySettings {
   const fromUrl = new URLSearchParams(location.search).get('quality');
   const phone = onPhone();
@@ -210,12 +239,13 @@ export function loadQuality(): QualitySettings {
   if (!name || !Object.prototype.hasOwnProperty.call(QUALITY, name))
     name = phone ? 'low' : 'medium';
   if (!phone) return QUALITY[name];
+  const q = lighterQuality(QUALITY[name], fromUrl ? 0 : lighter);
   const maxPixelRatio = Math.max(
-    QUALITY[name].maxPixelRatio,
-    PHONE_PIXEL_RATIO,
+    q.maxPixelRatio,
+    q.farShadowSize ? PHONE_PIXEL_RATIO : 1,
   );
   return {
-    ...QUALITY[name],
+    ...q,
     maxPixelRatio,
     minAutoScale: Math.min(1, 1 / Math.min(devicePixelRatio, maxPixelRatio)),
   };

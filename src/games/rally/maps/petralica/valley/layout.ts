@@ -730,6 +730,7 @@ export const EDGING: BarrierRule[] = [
 export const BEDS: [1 | -1, number, number, number, number][] = [
   [1, 238, 252.4, 6, 13],
   [-1, 284.5, 304, 6.2, 9.6],
+  [1, 801.5, 811, 6, 9],
 ];
 /** Between their rows (m). */
 export const BED_ROW = 0.65;

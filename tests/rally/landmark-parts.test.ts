@@ -1,5 +1,6 @@
 import { expect, test } from '@rstest/core';
 import { Mesh } from 'three';
+import { FAR_SHADOW_LAYER } from '../../src/games/rally/world/far-shadow';
 import { loadMapDef } from '../../src/games/rally/maps';
 import {
   landmarkBuffers,
@@ -36,6 +37,13 @@ test('the landmarks a worker builds survive the way to the page', async () => {
   expect(Object.keys(parts)).toEqual(inWorker.map((l) => l.id));
   const buffers = landmarkBuffers(parts);
   expect(new Set(buffers).size).toBe(buffers.length);
+  // (houses, poles and walls throw a shadow in the distance too: world/far-shadow.ts)
+  const solid = Object.values(parts)
+    .flatMap((l) => l.meshes)
+    .filter((m) => m.casts && m.name.endsWith(' solid'));
+  expect(solid.length).toBeGreaterThan(0);
+  for (const m of solid)
+    expect(m.layers & (1 << FAR_SHADOW_LAYER)).toBeTruthy();
   const names = Object.values(parts).flatMap((l) =>
     l.meshes.map((m) => m.material),
   );
