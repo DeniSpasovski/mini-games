@@ -1037,10 +1037,11 @@ uniform float wsPlantLight;
 uniform vec4 wsHazeSun;
 uniform vec3 wsHazeLobe;
 uniform vec4 wsAerial;
-#ifdef RALLY_CAR_DIRT
-uniform vec4 wsCarDirt;
+// (every wet material asks whether it is the car: \`wsWetRuns\`)
 uniform mat4 wsCarInv;
 uniform vec3 wsCarBox;
+#ifdef RALLY_CAR_DIRT
+uniform vec4 wsCarDirt;
 uniform vec4 wsCarWheel;
 #ifdef RALLY_CAR_GLASS
 uniform mat4 wsCarWipe[ 3 ];
