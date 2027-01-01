@@ -28,6 +28,7 @@ import {
   type QualitySettings,
 } from '../engine/quality';
 import { glOf } from '../engine/gpu/switch';
+import { forgetDeaths } from './crash-guard';
 import { ALL_STAGES, DEFAULT_STAGE, MAPS, STAGES, stagesOf } from '../maps';
 import { MONTH_NAMES, seasonMonth, stageSeason } from '../maps/shared/climate';
 import {
@@ -2056,6 +2057,7 @@ export function buildOptions(opts: {
       quality,
       (q) => {
         saveQuality(q);
+        forgetDeaths();
         // High comes with Far object distance and HDR display (both stay changeable below).
         if (q === 'high') {
           set({ objectDistance: 'far' });

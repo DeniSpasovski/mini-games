@@ -22,6 +22,7 @@ import {
   streetCarModel,
   type StreetCarShape,
 } from '../../../../assets/builders/street-car-models';
+import { shareCorners } from '../../../../engine/geo';
 import { ORIGIN } from '../frame';
 import {
   getLayout,
@@ -38,6 +39,7 @@ import {
   type TruckModel,
 } from './truck-models';
 import { buildRigidBack, type Rigid } from './truck-backs';
+import { farShadowCaster } from '../../../../engine/layers';
 
 /**
  * The parked vehicles of the lots. Cars and vans are the background models with their own textures
@@ -866,19 +868,29 @@ export function buildFleet(b: Build): Group {
 
 /** The batch of a lot, its instances in the order of the lot's copies. */
 function batchOf({ material, castShadow, copies }: Lot): BatchedMesh {
-  const shapes = [...new Set(copies.map((c) => c.geometry))];
-  const vertices = shapes.reduce(
-    (n, g) => n + g.getAttribute('position').count,
-    0,
+  const shapes = new Map(
+    [...new Set(copies.map((c) => c.geometry))].map((g) => [
+      g,
+      shareCorners(g),
+    ]),
   );
-  const mesh = new BatchedMesh(copies.length, vertices, 0, material);
+  let vertices = 0;
+  let indices = 0;
+  for (const g of shapes.values()) {
+    vertices += g.getAttribute('position').count;
+    indices += g.index!.count;
+  }
+  const mesh = new BatchedMesh(copies.length, vertices, indices, material);
   mesh.name = 'fleet batch';
   mesh.castShadow = castShadow;
+  if (castShadow) farShadowCaster(mesh);
   mesh.receiveShadow = true;
   // (each vehicle is culled on its own; opaque, so not sorted)
   mesh.frustumCulled = false;
   mesh.sortObjects = false;
-  const ids = new Map(shapes.map((g) => [g, mesh.addGeometry(g)]));
+  const ids = new Map(
+    [...shapes].map(([g, shared]) => [g, mesh.addGeometry(shared)]),
+  );
   for (const c of copies) mesh.addInstance(ids.get(c.geometry)!);
   return mesh;
 }

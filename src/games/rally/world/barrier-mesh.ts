@@ -178,13 +178,14 @@ function cap(
   prof: [number, number][],
   dir: 1 | -1,
   color: [number, number, number],
+  uvOf = (dy: number, o: number): [number, number] => [0.5 + o, dy / JERSEY_H],
 ): void {
   const v0 = acc.pos.length / 3;
   for (const [o, dy] of prof) {
     acc.pos.push(row.x + row.ox * o, row.y + dy, row.z + row.oz * o);
     acc.nor.push(row.tx * dir, 0, row.tz * dir);
     acc.col.push(...color);
-    acc.uv.push(0.5 + o, dy / JERSEY_H);
+    acc.uv.push(...uvOf(dy, o));
   }
   const P = (i: number) => [
     acc.pos[(v0 + i) * 3],
@@ -614,7 +615,8 @@ function edgeKerb(
     r.d / KERB_TS,
     (dy - o) / KERB_TS,
   ];
-  const edge = edgeProfile(run.rule.width ?? 0.5);
+  const width = run.rule.width ?? 0.5;
+  const edge = edgeProfile(width);
   for (let i = 0; i < rows.length - 1; i++) {
     const seg = [rows[i], rows[i + 1]];
     // the slab this row pair lies on: its own tone (the change of tone reads as the joint)
@@ -625,8 +627,13 @@ function edgeKerb(
       strip(acc, seg, edge[k], edge[k + 1], convexNormal(edge, k), col, uvOf);
   }
   const end: [number, number, number] = [0.7, 0.69, 0.66];
-  if (first) cap(acc, rows[0], edge, -1, end);
-  if (last) cap(acc, rows[rows.length - 1], edge, 1, end);
+  // (a cut end is bare concrete: v past the earth on the outer edge, which smeared into brown streaks down it)
+  const endUv = (dy: number, o: number): [number, number] => [
+    o / KERB_TS,
+    (width + 0.5 + dy) / KERB_TS,
+  ];
+  if (first) cap(acc, rows[0], edge, -1, end, endUv);
+  if (last) cap(acc, rows[rows.length - 1], edge, 1, end, endUv);
 }
 
 /** A ditch's lining (kind 'gutter'), o = metres out from its middle, dy = height over the ditch floor: a shallow dish. */
@@ -827,6 +834,22 @@ export function* barrierMeshJob(
         for (let d = from; d < to; d += step)
           fine.push(rowsOf(ctx, world.analytic, run, d, d + 0.01)[0]);
         fine.push(rows[rows.length - 1]);
+        // A free end (no strip or lined ditch carries on from it) sinks into the verge: no cut face stands over the
+        // lower ground past it.
+        if (run.rule.kind === 'edge') {
+          const free = (d: number): boolean =>
+            !runs.some(
+              (r) =>
+                r !== run &&
+                (r.rule.kind === 'edge' || r.rule.kind === 'gutter') &&
+                r.side === run.side &&
+                r.path === run.path &&
+                r.from < d + 0.5 &&
+                r.to > d - 0.5,
+            );
+          if (from === run.from && free(from)) fine[0].y -= 0.09;
+          if (to === run.to && free(to)) fine[fine.length - 1].y -= 0.09;
+        }
         const w = run.rule.width ?? 0.5;
         const acc =
           run.rule.kind === 'edge'

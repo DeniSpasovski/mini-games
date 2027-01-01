@@ -3,7 +3,13 @@ import { Noise2D, smoothstep } from '../../../../../shared/noise';
 import type { World } from '../../../world/world';
 import type { Frame } from '../../ajvatovci/start-row/build/kit';
 import { tileOf } from '../../ajvatovci/start-row/build/materials';
-import { nearPolygon, offLine, type P } from '../ginovci/layout';
+import {
+  nearPolygon,
+  offLine,
+  PLOT,
+  streetAt,
+  type P,
+} from '../ginovci/layout';
 import type { Lift } from '../ginovci/runs';
 import {
   APRON,
@@ -17,6 +23,8 @@ import {
   LANE,
   HALF,
   NEW_ROAD,
+  OPEN_YARD,
+  SHED_YARD,
   stageOf,
   YARD,
 } from './layout';
@@ -239,16 +247,18 @@ export function* looseGround(
   );
   yield;
   // The drive by the lane, thinner towards its edges; the field lane, grass down its middle and out over its far end.
-  for (const [line, from, to] of [
-    [DRIVE, 671, 690],
-    [LANE, 526.5, 537.5],
+  for (const [line, from, to, side] of [
+    [DRIVE, 671, 690, -1],
+    [LANE, 526.5, 537.5, -1],
+    [SHED_YARD, 273, 282.5, -1],
+    [OPEN_YARD, 581, 603.5, 1],
   ] as const) {
     const lane = line === LANE;
     layer(
-      frame(...beside((from + to) / 2, -12)),
+      frame(...beside((from + to) / 2, side * 12)),
       beside,
       [from, to, 0.5],
-      range(-26, -2.5, 0.5),
+      side > 0 ? range(2.5, 11, 0.5) : range(-26, -2.5, 0.5),
       lift,
       (x, z) => {
         const edge = offLine([...line, line[0]], x, z);
@@ -261,7 +271,7 @@ export function* looseGround(
             (1 - 0.6 * smoothstep(1.1, 1.6, d) * smoothstep(5, 9, t))
           : 1;
         return [
-          tone(lane ? EARTHY : PALE, x, z, 0.1),
+          tone(lane || side > 0 ? EARTHY : PALE, x, z, 0.1),
           0.95 * offRoad(x, z) * smoothstep(-0.35, 0.35, d) * worn,
         ];
       },
@@ -288,6 +298,31 @@ export function* looseGround(
     );
     yield;
   }
+  // The dug plot of the first houses, before the valley's own stretch begins.
+  {
+    const at = (u: number, v: number): P => {
+      const { x, z } = streetAt(u, v);
+      return [x, z];
+    };
+    const { from, to, near, far } = PLOT;
+    layer(
+      frame(...at((from + to) / 2, near)),
+      at,
+      [from - 0.6, to + 0.6, 0.6],
+      range(near - 0.3, far + 0.6, 0.3),
+      lift,
+      (x, z, u, v) => {
+        const n = 0.5 * fine.noise2(x, z) + 0.4 * big.noise2(x * 0.3, z * 0.3);
+        const d = Math.min(u - from, to - u, v - near + 0.3, far - v) + n;
+        const clod = 0.12 * fine.noise2(x * 2.3, z * 2.3);
+        return [
+          tone(SOIL, x, z, 0.16).multiplyScalar(1.05 + clod),
+          0.95 * smoothstep(-0.3, 0.5, d),
+        ];
+      },
+    );
+  }
+  yield;
   // The works yard.
   layer(
     frame(-930, 3065),

@@ -1,7 +1,11 @@
-import { describe, expect, rs, test } from '@rstest/core';
+import { beforeAll, describe, expect, rs, test } from '@rstest/core';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BufferAttribute, Mesh } from 'three';
+import {
+  loadVehicles,
+  VEHICLE_GROUPS,
+} from '../../src/games/rally/assets/builders/vehicle-data';
 import { ALL_MAPS } from '../../src/games/rally/maps/all';
 import type { MapDef } from '../../src/games/rally/maps/shared/types';
 import { buildRoadMesh } from '../../src/games/rally/world/road-mesh';
@@ -212,6 +216,7 @@ function pavementPoints(world: World): [number, number, string][] {
 const networkMaps = ALL_MAPS.filter((m: MapDef) => m.network);
 
 describe('road geometry (network maps)', () => {
+  beforeAll(() => loadVehicles(...VEHICLE_GROUPS));
   for (const map of networkMaps)
     test(`${map.id}: the drawn road is whole`, () => {
       rs.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(

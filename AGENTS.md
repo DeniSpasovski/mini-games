@@ -16,7 +16,7 @@
 - `node scripts/rally/car-closeups.mjs --car <id>` - 26 close-ups round a car, both sides: before a picture of a new or changed body goes out
 - `node scripts/rally/lamp-sheet.mjs --car <id>` - every lamp state of a car, off / lit / braking / reversing, each with a close-up of the lamp (no `--car` = all cars): after any change to a car's model or lamps
 - `npm run check` - type check (`src`, `tests/`, `integration-tests/`; the build does not), lint and Prettier check: what the CI `shared` job gates on (side by side, a repeat run is cached; `-- types` = one part)
-- `npm run verify:rally -- --spot <id> [--vs <url of main's dev server>]` - evidence for a visual rally change: the spot's picture, console errors and frame cost, before | after (`--list` shows the spots; rally `DETAILS.md` -> Screenshots).
+- `npm run verify:rally -- --spot <id> [--vs <url of main's dev server>]` - evidence for a visual rally change: the spot's picture, console errors, frame cost and graphics memory, before | after (`--phone` = as a phone draws it; `--list` shows the spots; rally `DETAILS.md` -> Screenshots).
   Any view while working: `-- --view "stage=vodno&spawn=1100"` (a play link works too). The stage stays loaded between calls: use this, not a
   script of your own; `node scripts/rally/browser.mjs close` when done
 - `node scripts/rally/map.mjs check|plan|near|pin --stage <id>` - placed things, from the data alone (seconds): badly placed ones, a

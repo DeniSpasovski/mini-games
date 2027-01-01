@@ -78,6 +78,7 @@ import { GroundOcclusion } from './ground-ao';
 import { isScreen, outputKey, shareScreen } from './output';
 import { PlantBlades } from './blades';
 import { GpuDepthOfField, GpuPostFx } from './post';
+import { useCarMap } from './car-shadow';
 import { turningShadow } from './sun-shadow';
 import { gpuRecipe } from './switch';
 import {
@@ -326,13 +327,14 @@ export function newCube(size: number, options?: object): WebGLCubeRenderTarget {
 
 let casting: NodeMaterial | null = null;
 let crowns: NodeMaterial | null = null;
-/** One light's shadow map of the objects on `layer`, now (world/far-shadow.ts). */
+/** One light's shadow map of the objects on `layer`, now; `clear` = false: on top of what is in it (world/far-shadow.ts). */
 export function renderShadow(
   renderer: WebGLRenderer,
   light: DirectionalLight,
   target: WebGLRenderTarget,
   scene: Scene,
   layer: number,
+  clear = true,
 ): void {
   const r = renderer as unknown as RallyRenderer;
   if (!casting) {
@@ -374,8 +376,11 @@ export function renderShadow(
     },
   );
   r.setRenderTarget(target as never);
+  const clears = r.autoClear;
+  r.autoClear = clear;
   // (drawn once and kept: nothing may be missing because its shader is still compiling)
   compileNow(() => r.render(scene, cam));
+  r.autoClear = clears;
   r.setRenderObjectFunction(null);
   r.setRenderTarget(was);
   Object.assign(scene, { background, environment, fog });
@@ -384,6 +389,7 @@ export function renderShadow(
 
 /** How the sun's near shadow map is read. */
 export const sunFilter = turningShadow;
+export { useCarMap };
 
 export function newPmrem(renderer: WebGLRenderer): PMREMGenerator {
   return new PMREMGenerator(renderer as never);

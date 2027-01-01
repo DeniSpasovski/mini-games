@@ -1,16 +1,21 @@
+import {
+  hang,
+  onWall as slimWall,
+  opening,
+  roof,
+  type Look,
+} from '../house-kit';
 import { CylinderGeometry, IcosahedronGeometry } from 'three';
 import {
   gableRoof,
   gutter,
-  hipRoof,
   onWall,
-  pane,
   shell,
   windowOn,
   type Side,
   type Site,
 } from '../../ajvatovci/farms/build';
-import type { Local, V3 } from '../../ajvatovci/hilltop/build/shapes';
+import { Local, type V3 } from '../../ajvatovci/hilltop/build/shapes';
 import { BAYS, POST_PORCH, POST_WALL, TERRACE, type House } from './layout';
 
 /**
@@ -630,73 +635,168 @@ export function postOffice(l: Local, { b, m }: House, site: Site): void {
   );
 }
 
-/** The long building behind the green: one floor under a big tiled roof, a porch on posts along the front. */
+/**
+ * The long building behind the green: one floor, white, a tiled gable roof with a small gable of its own over the porch
+ * before the door, brown posts under it; lower rooms under older tiles at its left end.
+ */
 export function porchHouse(l: Local, { b, m, front }: House, site: Site): void {
-  const h = b.h;
   const s: Side = { axis: 'z', sign: front };
-  const D = b.d / 2;
+  const [W, D] = [b.w / 2, b.d / 2];
   const y0 = 0.35;
-  shell(l, b, 'render', m.walls, y0, h, site.foot);
-  const free = site.free;
-  const frame = '#f1f0ec';
-  for (const u of [-6.4, -2.6, 5.2])
-    windowOn(l, b, s, u, 1.75, 2, 1.4, { frame, free });
-  onWall(l, b, s, 'paint', [0.55, 2.65], [y0, 2.6], [0, 0.07], '#e9e8e4');
-  for (const u of [1.1, 2.1])
-    pane(l, b, s, [u - 0.42, u + 0.42], [y0 + 0.35, 2.4], 0.085);
-  for (const [axis, sign, us] of [
-    ['z', -front, [-7, -2.5, 2.5, 7]],
-    ['x', 1, [-3, 2.5]],
-    ['x', -1, [-3, 2.5]],
-  ] as const)
-    for (const u of us)
-      windowOn(l, b, { axis, sign }, u, 2.2, 1.2, 1.1, { frame, free });
-  const yE = hipRoof(l, b, h, 0.36, 0.7, m.roof, 'tiles');
-  for (const k of [1, -1]) gutter(l, b, k * (D + 0.7), yE, free);
-  // The porch: a slab, a lean-to of the same tiles on white posts.
-  const [x0, x1] = [-8.6, 8];
-  const deep = 2.6;
-  const z = (o: number) => front * (D + o);
+  const brown = '#5b3f31';
+  const look: Look = {
+    far: false,
+    frame: '#efeeea',
+    shutter: '#e2e0d8',
+    seed: 5,
+    up: true,
+  };
+  const [x0, x1] = [-W + 5.6, W];
+  /** A part of it from x = `a` to `c`, in a frame of its own. */
+  const part = (a: number, c: number, d: number, h: number) => {
+    const x = (a + c) / 2;
+    const [co, si] = [Math.cos(l.site.yaw), Math.sin(l.site.yaw)];
+    return {
+      b: { ...b, w: c - a, d, h },
+      l: new Local(
+        l.frame.bucket,
+        l.frame.tile,
+        { x: l.site.x + x * co, z: l.site.z + x * si, yaw: l.site.yaw },
+        l.baseY,
+      ),
+    };
+  };
+  const wall = { key: 'render', color: m.walls } as const;
+  const main = part(x0, x1, b.d, b.h);
+  shell(main.l, main.b, 'render', m.walls, y0, b.h, site.foot);
+  roof(main.l, main.b, { clay: '#b56d4b', clip: 0, pitch: 0.44 }, wall);
+  const low = part(-W, x0, b.d - 3, 2.7);
+  shell(low.l, low.b, 'render', m.walls, y0, 2.7, site.foot);
+  roof(low.l, low.b, { clay: '#80604f', clip: 0, pitch: 0.36 }, wall);
+  // Its front, left to right: windows with their bars, the door and the wide panes under the porch, one barred window.
+  const face = { ...b, w: b.w };
+  for (const [u, w] of [
+    [-3.1, 1.25],
+    [-1.5, 1.25],
+  ])
+    opening(l, face, s, u, [1.05, 2.65], w, look, { leaves: 3 });
+  opening(
+    l,
+    face,
+    s,
+    1.5,
+    [0.5, 2.6],
+    1.9,
+    { ...look, frame: brown },
+    { box: false },
+  );
+  opening(
+    l,
+    face,
+    s,
+    3.35,
+    [y0, 2.6],
+    1.15,
+    { ...look, frame: brown },
+    { box: false },
+  );
+  opening(
+    l,
+    face,
+    s,
+    5,
+    [0.5, 2.6],
+    1.5,
+    { ...look, frame: brown },
+    { box: false },
+  );
+  const end: Side = { axis: 'x', sign: 1 };
+  const bars = (side: Side, u: number) => {
+    opening(l, face, side, u, [1.3, 2.45], 1, look, { box: false });
+    for (let k = -0.4; k < 0.45; k += 0.16)
+      slimWall(
+        l,
+        face,
+        side,
+        'metal',
+        [u + k - 0.01, u + k + 0.01],
+        [1.25, 2.5],
+        [0.1, 0.12],
+        '#2f3235',
+      );
+  };
+  bars(s, 7.9);
+  for (const u of [-3, 2.6]) bars(end, u);
+  hang(l, face, s, 'ac', 6.75, 2.35);
+  for (const u of [-6.5, -2, 3, 7])
+    opening(l, face, { axis: 'z', sign: -front }, u, [1.4, 2.4], 1, look);
+  for (const u of [-W + 1.5, -W + 3.9])
+    opening(low.l, low.b, s, u + W - 2.8, [1, 2.3], 1.15, look);
+
+  // The porch: a tiled gable out over two steps, on brown posts.
+  const deep = 2.4;
+  const [p0, p1] = [0.1, 6];
   onWall(
     l,
     b,
     s,
     'wall',
-    [x0, x1],
+    [p0 - 0.2, p1 + 0.2],
     [site.foot, y0 - 0.04],
     [0, deep],
     '#b8b4aa',
   );
-  l.roof(
-    [
-      [x0 - 0.3, 2.62, z(deep + 0.3)],
-      [x1 + 0.3, 2.62, z(deep + 0.3)],
-      [x1 + 0.3, 3.18, z(0)],
-      [x0 - 0.3, 3.18, z(0)],
-    ],
-    { color: m.roof, trim: [0, 1, 3], soffit: '#cfcac0' },
+  onWall(
+    l,
+    b,
+    s,
+    'wall',
+    [p0 - 0.2, p1 + 0.2],
+    [site.foot, 0.14],
+    [0, deep + 0.35],
+    '#b0aca2',
+  );
+  const ph = 2.75;
+  const mid = part(p0, p1, D + deep, ph);
+  // (its ridge runs back into the main roof)
+  const [co, si] = [Math.cos(l.site.yaw), Math.sin(l.site.yaw)];
+  const back = (front * (D + deep)) / 2;
+  const gl = new Local(
+    l.frame.bucket,
+    l.frame.tile,
+    {
+      x: mid.l.site.x - back * si,
+      z: mid.l.site.z + back * co,
+      yaw: l.site.yaw,
+    },
+    l.baseY,
+  );
+  roof(
+    gl,
+    mid.b,
+    { clay: '#b56d4b', clip: 0, pitch: 0.44, cross: true },
+    wall,
+    0.35,
   );
   onWall(
     l,
     b,
     s,
     'paint',
-    [x0, x1],
-    [2.36, 2.54],
-    [deep - 0.2, deep - 0.04],
-    '#e4e0d6',
+    [p0, p1],
+    [ph - 0.24, ph - 0.02],
+    [deep - 0.18, deep],
+    brown,
   );
-  for (let i = 0; i < 6; i++) {
-    const u = x0 + 0.1 + ((x1 - x0 - 0.2) * i) / 5;
+  for (const u of [p0 + 0.1, p0 + 2, p1 - 2, p1 - 0.1])
     onWall(
       l,
       b,
       s,
       'paint',
-      [u - 0.09, u + 0.09],
-      [y0 - 0.04, 2.36],
-      [deep - 0.21, deep - 0.03],
-      '#ece9e1',
+      [u - 0.08, u + 0.08],
+      [y0 - 0.04, ph - 0.2],
+      [deep - 0.18, deep - 0.02],
+      brown,
     );
-  }
 }

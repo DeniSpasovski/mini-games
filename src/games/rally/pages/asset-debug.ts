@@ -29,6 +29,7 @@ import {
 } from '../assets/catalog';
 import { buildAsset, variantSeed } from '../assets/library';
 import { loadSimready } from '../assets/builders/simready';
+import { loadVehicles, VEHICLE_GROUPS } from '../assets/builders/vehicle-data';
 import {
   SPECTATOR_ALL_POSES,
   SPECTATOR_PEOPLE,
@@ -1035,11 +1036,13 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// The park, yard, village and forest props' models are chunks of their own (`loadSimready`), as are most pack trees'.
+// The park, yard, village and forest props' models are chunks of their own (`loadSimready`), as are most pack trees' and the
+// vehicles only some maps have (`loadVehicles`).
 const propsLoaded = loadingPlate('asset models');
 void Promise.all([
   loadSimready('park', 'yard', 'village', 'forest'),
   loadTreePacks(...LAZY_PACK_KINDS),
+  loadVehicles(...VEHICLE_GROUPS),
 ]).then(() => {
   propsLoaded();
   rebuild(true);

@@ -13,6 +13,7 @@ import {
   turnsOf,
   YARD,
 } from './ginovci/layout';
+import { HOUSE_IDS, HOUSE_PLANS } from './valley/house-plans';
 import { BEDS, beside, FENCES, MAIZE, MAIZE_SOIL } from './valley/layout';
 
 /**
@@ -35,9 +36,9 @@ const WALLS = 1.6;
 const STAGE = 7.5;
 const PATHS = 2.8;
 const FENCE = 0.6;
-/** The maize's lattice (m): a clump is 3 m of a row, its middle this far inside the bed, along the rows and across. */
-export const CLUMPS: P = [3, 0.9];
-const INSET: P = [1.4, 0.4];
+/** The maize's lattice (m), plant by plant: this far inside the bed, along the rows and across. */
+export const CLUMPS: P = [0.6, 0.9];
+const INSET: P = [0.3, 0.4];
 
 const at = (x: number, z: number, u: number, v: number): P => [
   x + u * C - v * S,
@@ -66,8 +67,14 @@ export function gardenBeds(
   garden: (x: number, z: number) => boolean,
 ): { soil: number[][]; maize: number[][] } {
   const houses = [
-    ...buildings.filter((b) => !REPLACED.has(b.id)),
+    ...buildings.filter((b) => !REPLACED.has(b.id) && !HOUSE_IDS.has(b.id)),
     ...HOUSES.map((h) => h.b),
+    // (with what is built on to them and the concrete round them)
+    ...HOUSE_PLANS.map(({ h, b }) => {
+      const out = [0, ...(h.wings ?? []).map((o) => o.out)];
+      const more = 2 * (Math.max(...out) + (h.far ? 0 : 2));
+      return { ...b, w: b.w + more, d: b.d + more };
+    }),
   ];
   const lines = [
     { line: route, clear: STAGE },
@@ -87,6 +94,8 @@ export function gardenBeds(
   ];
   const beds: P[][] = [
     MAIZE_SOIL,
+    // (the field lane and its end)
+    [beside(525, -3), beside(539, -3), beside(539, -26), beside(525, -26)],
     YARD,
     LOT,
     GREEN,

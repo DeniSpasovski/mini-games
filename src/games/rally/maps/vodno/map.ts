@@ -248,6 +248,8 @@ const VIDEO_RAILS: BarrierRule[] = [
   rail('right', 3805, 3840, { offset: 0.7, rusty: true }),
   rail('right', 3890, 3940, { rusty: true }),
 ];
+/** Where the start street's sidewalk ends (m along): before the bank past the garden wall rises over it. */
+const START_WALK_TO = 105;
 /**
  * The flush pale concrete strip along the asphalt edge (the references, m along): both sides from the start street to the big
  * hairpin (not over the crossroad, its own kerbs and paint, nor along the start street's sidewalks), wider
@@ -1528,7 +1530,17 @@ export const vodnoBase: MapDef = {
       verge: 420,
       fallow: 180,
       fallowCover: ['grass', 'shrub', 'bare'],
-    }),
+    }).map((r): ScatterRule =>
+      // (past the start streets the verge's stands in clumps of every height, with gaps: not a planted row)
+      r.density === 420
+        ? {
+            ...r,
+            mask: { scale: 5, threshold: -0.25 },
+            scale: [0.45, 1.25],
+            along: [[WIDE_TO, ROAD_LENGTH]],
+          }
+        : r,
+    ),
     // The coppice floor near the road: dead limbs and old coppice stools (no big logs: thin wood, gathered for firewood)
     ...forestFloor({
       woods: [...WOODS, 'trees'],
@@ -1551,7 +1563,7 @@ export const vodnoBase: MapDef = {
           ],
           2.8,
           7,
-          55,
+          28,
           [0.9, 1.4],
         ],
         [
@@ -1582,9 +1594,9 @@ export const vodnoBase: MapDef = {
     ...(
       [
         ['young_tree', 398, 446, 1, 5, 14, 120],
-        ['bush', 398, 454, 1, 4.5, 12, 200],
+        ['bush', 398, 454, 1, 4.5, 12, 80],
         ['young_tree', 604, 644, -1, 13, 24, 100],
-        ['bush', 604, 660, -1, 12.5, 22, 260],
+        ['bush', 604, 660, -1, 12.5, 22, 120],
       ] as const
     ).map(([asset, from, to, side, min, max, density]): ScatterRule => ({
       asset,
@@ -1596,6 +1608,36 @@ export const vodnoBase: MapDef = {
       scale: [0.9, 1.4],
       sink: 0.15,
     })),
+    // The start streets' long grass (here: a rule's place in the list seeds it).
+    ...seedingGrass({ cover: [...WOODS, 'trees', ...DRY], verge: 420 }).map(
+      (r): ScatterRule => ({ ...r, along: [[0, WIDE_TO]] }),
+    ),
+    // Low growth creeping over the bare strip to the asphalt in patches (not in the start streets).
+    ...greenInSpring({
+      asset: 'dry_grass',
+      cover: [...WOODS, ...DRY, 'trees'],
+      density: 600,
+      detail: true,
+      minRoadDist: 0.15,
+      roadGap: 0,
+      maxRoadDist: 1.5,
+      mask: { scale: 6, threshold: 0 },
+      along: [[WIDE_TO, ROAD_LENGTH]],
+      scale: [0.35, 0.75],
+    }),
+    {
+      asset: 'grass_tuft',
+      cover: [...WOODS, ...DRY, 'trees'],
+      density: 350,
+      detail: true,
+      minRoadDist: 0.15,
+      roadGap: 0,
+      maxRoadDist: 1.8,
+      mask: { scale: 9, threshold: 0.05 },
+      along: [[WIDE_TO, ROAD_LENGTH]],
+      scale: [0.5, 1.1],
+      tint: [0.9, 0.78, 0.6],
+    },
   ],
   roadside: [
     // The finish junction (both references): mature broadleaf standing in the grass triangle between the regional road's
@@ -1919,7 +1961,7 @@ vodnoBase.terrain.pads!.push(...laybyPads(vodnoBase.road));
 // The kerbed sidewalk of the start street: on the left in front of the garden walls (road-lines.ts).
 vodnoBase.cityStreets!.links = [
   ...START_SIDEWALKS,
-  roadSidewalk(vodnoBase.road, 4, 108, 1),
+  roadSidewalk(vodnoBase.road, 4, START_WALK_TO, 1),
 ];
 
 /** The stage width per station (m along the stage line, m): the v1 road's own. */
@@ -2156,7 +2198,7 @@ export const vodnoMap: MapDef = {
   // road, in front of the garden walls)
   cityStreets: {
     ...vodnoBase.cityStreets!,
-    links: [roadSidewalk(stageRoad, 4, 108, 1)],
+    links: [roadSidewalk(stageRoad, 4, START_WALK_TO, 1)],
   }, // (the big hairpin's islands stand between the network's lanes)
   landmarks: vodnoBase.landmarks!.flatMap((id) =>
     id === 'vodno-osm-features' ? ['vodno-hairpin-islands', id] : [id],

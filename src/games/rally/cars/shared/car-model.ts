@@ -126,6 +126,8 @@ export interface CarModelOptions {
   tyre?: TyreId | null;
   /** Skip the GLB and show the fallback body (car viewer `fallback=1`). */
   fallback?: boolean;
+  /** The body's shadow is cast no finer than this (m, car-shadow.ts `coarse`). */
+  shadowCell?: number;
 }
 
 /** A brake disc mesh whose rim set has no disc any more (shared, never disposed: draws nothing). */
@@ -808,7 +810,7 @@ export class CarModel {
       this.wiperSweeps = def.model.wipers.arms.map(wiperSweep);
     }
     if (willImport) for (const m of procedural) m.visible = false;
-    else castSolid(this.body);
+    else castSolid(this.body, opts.shadowCell);
     this.imported = willImport
       ? loadImportedCar(def)
           .then((obj) => {
@@ -929,7 +931,7 @@ export class CarModel {
               geometry: m.geometry,
               matrix: m.matrixWorld.clone(),
             }));
-            castSolid(obj);
+            castSolid(obj, opts.shadowCell);
             this.body.add(obj);
             this.brakeLamps = undefined;
             this.setBrake(Math.max(0, this.brakeLevel), this.reversing); // keep the lamp state set before the import landed

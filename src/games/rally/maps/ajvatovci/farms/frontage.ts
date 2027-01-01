@@ -251,7 +251,11 @@ interface Draw {
   local: (p: Vector2) => Vector2;
 }
 
-/** A wall `t` thick from `y0` to `y1` over the ground: both faces and the top. */
+/** What stands on the ground goes this far into it (m): the ground dips between the points the walls follow. */
+const FOOT = 0.4;
+const footOf = (y0: number): number => (y0 === 0 ? -FOOT : y0);
+
+/** A wall `t` thick from `y0` to `y1` over the ground: both faces, the top and the two ends. */
 function wall(
   d: Draw,
   key: MatKey,
@@ -261,6 +265,7 @@ function wall(
   color: string,
 ): void {
   const pts = line.map(d.local);
+  y0 = footOf(y0);
   const face: [number, number][] = [
     [t / 2, y0],
     [t / 2, y1],
@@ -273,6 +278,48 @@ function wall(
     [
       [t / 2, y1],
       [-t / 2, y1],
+    ],
+    color,
+    { lift: d.lift },
+  );
+  const last = pts.length - 1;
+  for (const [p, q] of [
+    [pts[0], pts[1]],
+    [pts[last], pts[last - 1]],
+  ]) {
+    const out = p.clone().sub(q).normalize();
+    const g = d.lift(p.x, p.y);
+    const at = (off: number, y: number): V3 => [
+      p.x - out.y * off,
+      g + y,
+      p.y + out.x * off,
+    ];
+    d.l.fan(
+      key,
+      [at(-t / 2, y0), at(t / 2, y0), at(t / 2, y1), at(-t / 2, y1)],
+      color,
+      [out.x, 0, out.y],
+      (v) => [v[0] + v[2], v[1] - g],
+    );
+  }
+}
+
+/** The road's side of a band `y0` to `y1` over the ground, `off` m out from the wall's middle. */
+function band(
+  d: Draw,
+  line: Vector2[],
+  [y0, y1]: [number, number],
+  off: number,
+  road: 1 | -1,
+  color: string,
+): void {
+  const pts = line.map(d.local);
+  d.f.sweep(
+    'paint',
+    road > 0 ? pts : pts.reverse(),
+    [
+      [off, y0],
+      [off, y1],
     ],
     color,
     { lift: d.lift },
@@ -291,6 +338,7 @@ function post(
   key: MatKey = 'paint',
 ): void {
   const q = d.local(p);
+  y0 = footOf(y0);
   d.l.add(
     key,
     new BoxGeometry(len, y1 - y0, t),
@@ -301,7 +349,10 @@ function post(
   );
 }
 
-/** Both faces of a thin upright piece `len` along `dir`, its foot and top (over the ground at `p`) given at each end. */
+/**
+ * Both faces (or only the `road`'s) of a thin upright piece `len` along `dir`, its foot and top (over the ground at `p`)
+ * given at each end.
+ */
 function plate(
   d: Draw,
   p: Vector2,
@@ -310,10 +361,11 @@ function plate(
   [a, b]: number[][],
   t: number,
   color: string,
+  road?: 1 | -1,
 ): void {
   const q = d.local(p);
   const g = d.lift(q.x, q.y);
-  for (const s of [1, -1]) {
+  for (const s of road ? [-road] : [1, -1]) {
     const n: V3 = [-dir.y * s, 0, dir.x * s];
     const at = (u: number, y: number): V3 => [
       q.x + dir.x * u + (n[0] * t) / 2,
@@ -374,8 +426,9 @@ const DRAW: Record<
   (d: Draw, line: Vector2[], run?: FrontRun) => void
 > = {
   // White cast panels on a concrete base: a wall moulded as bricks, over it a panel open on balusters in its middle, a
-  // rolled coping in waves, piers with balls.
-  precast(d, line) {
+  // rolled coping in waves, piers with balls. The moulded joints are on the road's side only.
+  precast(d, line, run) {
+    const road = run?.road ?? 1;
     const white = '#e9e7e0';
     const joint = '#bfbab0';
     const base = 0.3;
@@ -384,19 +437,19 @@ const DRAW: Record<
     wall(d, 'paint', line, [base, top], 0.1, white);
     const course = 0.18;
     for (let i = 1; i < 9; i++)
-      wall(
+      band(
         d,
-        'paint',
         line,
         [base + i * course, base + i * course + 0.018],
-        0.112,
+        0.056,
+        road,
         joint,
       );
     // The upright joints of the moulded bricks, every other course set over.
     for (const [i, [p, dir]] of along(line, 0.24).entries())
       for (let c = i % 2; c < 9; c += 2) {
         const ys = [base + c * course, base + (c + 1) * course];
-        plate(d, p, dir, 0.016, [ys, ys], 0.112, joint);
+        plate(d, p, dir, 0.016, [ys, ys], 0.112, joint, road);
       }
     // The wave of the coping over a 2.2 m panel, and the round of the opening under it.
     const wave = (u: number) => top + 0.52 - 0.24 * Math.cos(2 * Math.PI * u);
@@ -453,7 +506,7 @@ const DRAW: Record<
       post(d, p, dir, [0, cap], 0.22, 0.22, white);
       post(d, p, dir, [cap, cap + 0.07], 0.28, 0.28, '#d8d5cc');
       const q = d.local(p);
-      d.f.add('paint', new SphereGeometry(0.15, 10, 8), white, {
+      d.f.add('paint', new SphereGeometry(0.15, 8, 6), white, {
         matrix: new Matrix4().makeTranslation(
           q.x,
           d.lift(q.x, q.y) + cap + 0.2,
@@ -580,6 +633,16 @@ export function* buildFrontages(
       lift: (x, z) => ground.height(x + x0, z + z0),
     };
     const { walls, gate } = split(run);
+    // Where a side fence turns back, the front runs on over its thickness: a closed corner.
+    const side = SIDE[run.style] ?? run.style;
+    const over = Math.max(BODY[run.style][1], BODY[side][1]) / 2 + 0.02;
+    const runOn = (end: Vector2, before: Vector2): void => {
+      end.addScaledVector(end.clone().sub(before).normalize(), over);
+    };
+    const [first, final] = [walls[0], walls[walls.length - 1]];
+    if (run.back[0] > 0) runOn(first[0], first[1]);
+    if (run.back[1] > 0)
+      runOn(final[final.length - 1], final[final.length - 2]);
     for (const line of walls) DRAW[run.style](d, line, run);
     for (const side of sides(run)) DRAW[side.style](d, fine(side.line));
     if (!gate) continue;

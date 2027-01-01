@@ -33,6 +33,7 @@ import {
 } from '../engine/post-fx';
 import { SunGlare } from '../engine/sun-glare';
 import type { QualitySettings } from '../engine/quality';
+import { realFx } from '../engine/real-fx';
 import { glOf, gpuBackend, isGpu, maxAnisotropy } from '../engine/gpu/switch';
 import {
   bakeCropCards,
@@ -75,6 +76,7 @@ import {
   setFreeArrays,
   uploadShapes,
 } from '../engine/free-arrays';
+import { shrinkVertices } from '../engine/small-vertices';
 import { setSmallPictures } from '../engine/small-pictures';
 import { FrameLimit } from '../engine/frame-limit';
 import {
@@ -171,12 +173,7 @@ import { TyreMarks } from './tyre-marks';
 import { Hud } from './hud';
 import { InputController, type InputAction } from './input';
 import { PAD_STEER_LABELS } from './pad-steering';
-import {
-  AutoScale,
-  keepAutoScale,
-  lastAutoScale,
-  msFromGap,
-} from './auto-scale';
+import { AutoScale, keepAuto, lastAuto, msFromGap, RELIEF } from './auto-scale';
 import {
   BLOOM_MIX,
   MOTION_SHUTTER,
@@ -642,7 +639,7 @@ export class RallyGame {
     setGenCacheEnabled(opts.settings.stageCache);
     // (WebGL's grass cards are part of the scattered chunks; nothing grows on the roads there are)
     this.genCache = new GenCache(
-      `${opts.map.id}|${this.world.stageDef.id}|${this.season}${shaderGrass() ? '' : '|cards'}${this.world.map.network?.within ? '|near' : ''}`,
+      `${opts.map.id}|${this.world.stageDef.id}|${this.season}${shaderGrass() ? '' : '|cards'}${this.world.map.network?.within ? `|near${opts.quality.roadsWithin}` : ''}`,
     );
     this.world.heightfield.cache = this.genCache;
     if (!(this.freeDrive && this.world.scatter.marksDeep))
@@ -688,6 +685,12 @@ export class RallyGame {
     this.env = new Environment(this.scene, this.renderer, map.environment, q, {
       weather: this.world.stageDef.weather,
     });
+    gpuBackend()?.useCarMap(
+      this.renderer,
+      q.name === 'high' &&
+        !this.env.night &&
+        realFx(location.search).carshadow > 0,
+    );
     await frame();
 
     // Tree variants: generated in a worker (or read from the disk cache) and their impostors baked before any
@@ -755,6 +758,7 @@ export class RallyGame {
     // material instead of a draw per tile (world/static-batch.ts). Not the gantries / signs / cable cars (own
     // textures or moving parts).
     batchRoad(road);
+    shrinkVertices(road);
     if (freeArrays) {
       releaseStaticRoad(road);
       uploadShapes(this.renderer, road);
@@ -990,6 +994,8 @@ export class RallyGame {
     this.model = new CarModel(this.car, {
       livery: this.opts.livery,
       tyre: this.opts.tyre,
+      // (half a texel of Low's shadow map)
+      shadowCell: q.name === 'low' ? q.shadowExtent / q.shadowMapSize : 0,
     });
     this.scene.add(this.model.root);
     const w = this.env.weatherLook;
@@ -1294,15 +1300,6 @@ export class RallyGame {
     this.vehicle.abs = s.abs;
     this.rig.mode = s.camera;
     this.input.pad.set(s.padSteering);
-    // Object draw distance (options): the streamer re-buckets on its next update.
-    const lodScale =
-      this.opts.quality.lodScale * OBJECT_DISTANCE[s.objectDistance];
-    if (this.streamer.lodScale !== lodScale)
-      this.streamer.setOptions({ lodScale });
-    const treeLodScale =
-      this.opts.quality.treeLodScale * OBJECT_DISTANCE[s.objectDistance];
-    if (this.trees.lodScale !== treeLodScale)
-      this.trees.setOptions({ lodScale: treeLodScale });
     this.frameLimit.fps = FRAME_LIMIT[s.frameLimit];
     // Render scale: fewer pixels on a sharp screen. Auto keeps its current step (`adaptScale`).
     this.autoScale = s.renderScale === 'auto';
@@ -1310,12 +1307,17 @@ export class RallyGame {
       this.auto = null;
       this.setRenderScale(RENDER_SCALE[s.renderScale]);
     } else if (!this.auto) {
+      const was = lastAuto(this.fullPixels());
+      const { name, minAutoScale } = this.opts.quality;
       this.auto = new AutoScale(
-        lastAutoScale(this.fullPixels()),
-        this.opts.quality.minAutoScale,
+        was.scale,
+        minAutoScale,
+        was.relief,
+        name === 'low' ? RELIEF.length - 1 : 0,
       );
       this.setRenderScale(this.auto.scale);
     }
+    this.applyDistances();
     // Bloom / AO / motion blur (High only): only a change in the options, so a test link's `?bloom=` / `?ao=` keeps its pick.
     if (old.bloom !== s.bloom) this.post?.set({ day: BLOOM_MIX[s.bloom] });
     if (old.ambientOcclusion !== s.ambientOcclusion)
@@ -1327,6 +1329,20 @@ export class RallyGame {
       rally: rallyName(this.world.stageDef.name),
     });
   }
+
+  /** Draw distance of objects and trees: the option, times what Auto took off it (`RELIEF`). Both re-bucket on their next update. */
+  private applyDistances(): void {
+    const { quality: q, settings } = this.opts;
+    this.relief = this.auto?.relief ?? 0;
+    const share =
+      OBJECT_DISTANCE[settings.objectDistance] * RELIEF[this.relief];
+    if (this.streamer.lodScale !== q.lodScale * share)
+      this.streamer.setOptions({ lodScale: q.lodScale * share });
+    if (this.trees.lodScale !== q.treeLodScale * share)
+      this.trees.setOptions({ lodScale: q.treeLodScale * share });
+    if (this.far) this.far.enabled = this.relief < RELIEF.length - 1;
+  }
+  private relief = 0;
 
   private frameLimit = new FrameLimit();
   /** Render scale applied to the pixel ratio (`applySettings`, `adaptScale`). */
@@ -1350,6 +1366,23 @@ export class RallyGame {
     NonNullable<ReturnType<typeof gpuBackend>>['gpuClock']
   >;
   private gpuWaiting = 0;
+  /** The speed test (game/bench.ts) is told of every frame: when it began, the page's ms; and the graphics ms as they come in. */
+  meter?: {
+    frame(start: number, page: number): void;
+    graphics(ms: number): void;
+  };
+
+  /** The render scale drawn at now. */
+  get drawnScale(): number {
+    return this.renderScale;
+  }
+
+  /** Render scale Auto lets go and `scale` stays (the speed test). */
+  holdScale(scale: number): void {
+    this.autoScale = false;
+    this.auto = null;
+    this.setRenderScale(scale);
+  }
 
   /** Fewer pixels (the post effects and particles follow the 'resized' event). */
   private setRenderScale(scale: number): void {
@@ -1383,7 +1416,8 @@ export class RallyGame {
 
   /** GPU time of the frame's render (`adaptScale`); not while the perf panel or tree timer use the queries. */
   private gpuTimed(): boolean {
-    if (!this.autoScale || this.paused || this.perf || this.photo) return false;
+    if (!this.autoScale && !this.meter) return false;
+    if (this.paused || this.perf || this.photo) return false;
     if (this.trees.debug || this.trees.measure) return false;
     const gpu = gpuBackend();
     if (gpu) {
@@ -1421,10 +1455,21 @@ export class RallyGame {
     // (a frame's time comes in some frames later: photo mode may have begun since)
     if (!this.gpuNew || !this.auto || this.photo || this.paused) return;
     this.gpuNew = false;
-    const scale = this.auto.next(now, this.gpuMs);
-    if (scale === this.renderScale) return;
+    this.takeAuto(now, this.gpuMs);
+  }
+
+  /** Auto's answer to a frame of `ms`. */
+  private takeAuto(now: number, ms: number, keep = true): void {
+    const auto = this.auto!;
+    const scale = auto.next(now, ms, !keep);
+    const eased = auto.relief !== this.relief;
+    if (eased) this.applyDistances();
+    else if (scale === this.renderScale) return;
+    // (sharper again with room to spare: the next stage starts with a step of relief less)
+    const spare =
+      scale > this.renderScale && auto.roomy && auto.relief > 0 ? 1 : 0;
     this.setRenderScale(scale);
-    keepAutoScale(scale, this.fullPixels());
+    if (keep) keepAuto(scale, auto.relief - spare, this.fullPixels());
   }
 
   /** `adaptScale` from how often frames come (Safari): each stage starts sharp again, as this only goes down. */
@@ -1439,7 +1484,7 @@ export class RallyGame {
       ? gap
       : this.gapMs + (gap - this.gapMs) * 0.1;
     const wanted = 1000 / Math.min(60, this.frameLimit.fps || 60);
-    this.setRenderScale(this.auto.next(now, msFromGap(this.gapMs, wanted)));
+    this.takeAuto(now, msFromGap(this.gapMs, wanted), false);
   }
 
   /** The canvas's pixels at full render scale. */
@@ -1455,6 +1500,7 @@ export class RallyGame {
   private gpuTook(ms: number): void {
     this.gpuMs += (ms - this.gpuMs) * 0.1;
     this.gpuNew = true;
+    this.meter?.graphics(ms);
   }
 
   private updateParticleScale(): void {
@@ -2534,6 +2580,14 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     };
   }
 
+  /** One frame from start to finish with nothing else under way (ms): page and graphics card, not held to the screen's rate. */
+  async frameAlone(): Promise<number> {
+    const t0 = performance.now();
+    this.frame(1 / 60);
+    await this.gpuDone();
+    return performance.now() - t0;
+  }
+
   /** Until the graphics card is through with every frame so far (game/tree-bench.ts `waitForGpu`). */
   private async gpuDone(): Promise<void> {
     waitForGpu(glOf(this.renderer));
@@ -3117,7 +3171,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     );
 
     const tFx = performance.now();
-    if (this.autoScale) this.adaptScale(performance.now());
+    if (this.autoScale || this.meter) this.adaptScale(performance.now());
     this.perf?.gpuBegin();
     const timed = this.gpuTimed();
     const gl = glOf(this.renderer);
@@ -3203,6 +3257,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     }
     this.perf?.gpuEnd();
     const tRender = performance.now();
+    this.meter?.frame(t0, tRender - t0);
     // The frame's own work, its background work left out (that fills the time left over: frameSlack).
     this.frameWork +=
       (tRender -
