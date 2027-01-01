@@ -381,7 +381,9 @@ export function wetPhysical(node: NodeMaterial): void {
     If(amount.greaterThan(0), () => {
       const up = smoothstep(0.1, 0.85, face.world.y).toVar();
       // Rain soaks what it falls on within minutes: a road or a wall is as dark in light rain as in a downpour (plants are not).
-      const soaked = min(amount.mul(1.35), 1).toVar();
+      // (a fog only dampens)
+      const rained = smoothstep(0.25, 0.45, amount).toVar();
+      const soaked = min(amount.mul(rained.mul(0.35).add(1)), 1).toVar();
       const w = (paved ? soaked : amount).mul(mix(0.3, 1, up)).toVar();
       const porous = smoothstep(0.35, 0.9, roughness)
         .mul(float(1).sub(metalness))
@@ -393,7 +395,9 @@ export function wetPhysical(node: NodeMaterial): void {
             face.world.y as unknown as F,
             camDistance() as unknown as F,
           );
-          w.assign(max(w, mix(porous.mul(soaked).mul(runs), w, up)));
+          w.assign(
+            max(w, mix(porous.mul(soaked).mul(rained).mul(runs), w, up)),
+          );
         });
       const soaks = porous.mul(0.55).toVar();
       const held = w

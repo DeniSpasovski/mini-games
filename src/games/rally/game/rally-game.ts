@@ -2942,12 +2942,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       );
     }
     if (this.env.weatherLook.wet > 0) {
-      // Flying water smears as in a photo at 1/60 s, as the moving camera sees it. (A respawn or a cut is not motion.)
-      if (dt > 0)
-        this.camSpeed
-          .subVectors(camPos, this.camWas)
-          .divideScalar(dt)
-          .clampLength(0, 80);
+      // Flying water smears as in a photo at 1/60 s, as the moving camera sees it, in the drops' own time (a slow or
+      // frozen replay, photo mode). A respawn or a cut is not motion.
+      const run = dt * playback;
+      const way = camPos.distanceTo(this.camWas);
+      if (run > 0 && way < 80 * run)
+        this.camSpeed.subVectors(camPos, this.camWas).divideScalar(run);
       this.camWas.copy(camPos);
       this.splash.setShutter(1 / 60, this.camSpeed);
     }
@@ -3284,7 +3284,9 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     // Daylight: the exposure opens up under trees (a no-op for the per-map look).
     const above = p.y - this.world.heightAt(p.x, p.z);
     const among = 1 - MathUtils.smoothstep(above, ...UNDER_TREES_HEIGHT);
-    this.env.adapt(this.canopy.coverAt(p.x, p.z) * among, sunGapAt(p.x, p.z));
+    const cover = this.canopy.coverAt(p.x, p.z) * among;
+    // (a gap's sun hardly gets through the crowns)
+    this.env.adapt(cover, sunGapAt(p.x, p.z) * (1 - cover));
     this.farForest?.update(p);
     this.skyGrid?.update(p);
     const tl = this.terrainLight;

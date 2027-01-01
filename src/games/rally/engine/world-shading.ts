@@ -2272,7 +2272,9 @@ const WET_PHYSICAL = /* glsl */ `
 		#endif
 		float wsUp = smoothstep( 0.1, 0.85, dot( wsFaceN, wsUpV ) );
 		// Rain soaks what it falls on within minutes: a road or a wall is as dark in light rain as in a downpour (plants are not).
-		float wsSoaked = min( wsWetAmt * 1.35, 1.0 );
+		// (a fog only dampens)
+		float wsRained = smoothstep( 0.25, 0.45, wsWetAmt );
+		float wsSoaked = min( wsWetAmt * ( 1.0 + 0.35 * wsRained ), 1.0 );
 		#ifdef RALLY_WET
 			float wsW = wsSoaked * mix( 0.3, 1.0, wsUp );
 		#else
@@ -2281,7 +2283,7 @@ const WET_PHYSICAL = /* glsl */ `
 		float wsPorous = smoothstep( 0.35, 0.9, roughnessFactor ) * ( 1.0 - metalnessFactor );
 		#ifndef RALLY_FOLIAGE
 			// Rain runs down a wall, a barrier or a trunk (\`wetRuns\` in engine/gpu/wet.ts).
-			if ( wsPorous > 0.0 && wsUp < 1.0 ) wsW = max( wsW, mix( wsPorous * wsSoaked * wsWetRuns( wsPw, ( vec4( wsFaceN, 0.0 ) * viewMatrix ).y, length( vViewPosition ) ), wsW, wsUp ) );
+			if ( wsPorous > 0.0 && wsUp < 1.0 ) wsW = max( wsW, mix( wsPorous * wsSoaked * wsRained * wsWetRuns( wsPw, ( vec4( wsFaceN, 0.0 ) * viewMatrix ).y, length( vViewPosition ) ), wsW, wsUp ) );
 		#endif
 		#if defined( RALLY_FOLIAGE ) && ! defined( WS_PLANTS )
 			#define WS_PLANTS 1.0
