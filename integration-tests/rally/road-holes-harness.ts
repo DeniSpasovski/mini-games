@@ -1,4 +1,8 @@
 import { beforeAll, describe, expect, rs, test } from '@rstest/core';
+import {
+  loadVehicles,
+  VEHICLE_GROUPS,
+} from '../../src/games/rally/assets/builders/vehicle-data';
 import type { MapDef } from '../../src/games/rally/maps/shared/types';
 import {
   clipPieces,
@@ -59,7 +63,8 @@ export function describeRoadHoles(map: MapDef, o: RoadHoles = {}): void {
     let pieces: RoadPiece[];
     let groundAt: (x: number, z: number) => number;
 
-    beforeAll(() => {
+    beforeAll(async () => {
+      await loadVehicles(...VEHICLE_GROUPS);
       // (textures are drawn on a canvas; here only the shapes count)
       const ctx: unknown = new Proxy(
         {},

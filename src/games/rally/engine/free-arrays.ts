@@ -4,6 +4,8 @@ import {
   type DataArrayTexture,
   type DataTexture,
   InstancedBufferAttribute,
+  type InterleavedBuffer,
+  InterleavedBufferAttribute,
   MeshBasicMaterial,
   type Object3D,
   OrthographicCamera,
@@ -41,7 +43,10 @@ export function freeOnUpload(g: BufferGeometry, own = false): void {
   if (!g.boundingBox) g.computeBoundingBox();
   if (!g.boundingSphere) g.computeBoundingSphere();
   for (const a of [...Object.values(g.attributes), g.index])
-    if (
+    if (a instanceof InterleavedBufferAttribute)
+      // (the packed ones, small-vertices.ts: each has its buffer to itself)
+      a.data.onUpload(own ? freeNow : free);
+    else if (
       a instanceof BufferAttribute &&
       !(a instanceof InstancedBufferAttribute) &&
       a.usage === StaticDrawUsage
@@ -49,7 +54,7 @@ export function freeOnUpload(g: BufferGeometry, own = false): void {
       a.onUpload(own ? freeNow : free);
 }
 
-function freeNow(this: BufferAttribute): void {
+function freeNow(this: BufferAttribute | InterleavedBuffer): void {
   const { array } = this;
   free.call(this);
   dropArray(array);
@@ -62,7 +67,7 @@ export function dropArray(array: ArrayLike<number>): void {
 }
 
 /** An empty array of the same kind (three still asks a freed one for its element size). */
-function free(this: BufferAttribute): void {
+function free(this: BufferAttribute | InterleavedBuffer): void {
   this.array = new (this.array.constructor as Float32ArrayConstructor)(0);
 }
 

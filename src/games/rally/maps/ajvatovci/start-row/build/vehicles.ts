@@ -39,6 +39,7 @@ import {
   type TruckModel,
 } from './truck-models';
 import { buildRigidBack, type Rigid } from './truck-backs';
+import { farShadowCaster } from '../../../../engine/layers';
 
 /**
  * The parked vehicles of the lots. Cars and vans are the background models with their own textures
@@ -882,6 +883,7 @@ function batchOf({ material, castShadow, copies }: Lot): BatchedMesh {
   const mesh = new BatchedMesh(copies.length, vertices, indices, material);
   mesh.name = 'fleet batch';
   mesh.castShadow = castShadow;
+  if (castShadow) farShadowCaster(mesh);
   mesh.receiveShadow = true;
   // (each vehicle is culled on its own; opaque, so not sorted)
   mesh.frustumCulled = false;

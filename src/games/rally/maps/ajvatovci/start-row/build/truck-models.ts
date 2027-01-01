@@ -8,12 +8,8 @@ import {
 } from 'three';
 import { loadPicture } from '../../../../engine/small-pictures';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {
-  TRUCK_DATA,
-  TRUCK_TEXTURES,
-  type TruckData,
-  type TruckRole,
-} from './truck-models.data';
+import { vehicleData } from '../../../../assets/builders/vehicle-data';
+import type { TRUCK_DATA, TruckData, TruckRole } from './truck-models.data';
 import { dataView } from '../../../../../../shared/data-bin';
 
 /**
@@ -76,12 +72,13 @@ function decode(bytes: Uint8Array, color?: string): BufferGeometry {
   return out;
 }
 
-export const truckData = (model: TruckModel): TruckData => TRUCK_DATA[model];
+export const truckData = (model: TruckModel): TruckData =>
+  vehicleData('lorries').TRUCK_DATA[model];
 
 /** Fresh geometries of every part of a model. */
 export function truckPieces(model: TruckModel): TruckPiece[] {
-  return TRUCK_DATA[model].parts
-    .filter((p) => p.data)
+  return truckData(model)
+    .parts.filter((p) => p.data)
     .map((p) => ({
       id: p.id,
       role: p.role,
@@ -112,7 +109,7 @@ export function truckMaps(key: string): TruckMaps | undefined {
       if (srgb) t.colorSpace = SRGBColorSpace;
       return t;
     };
-    const src = TRUCK_TEXTURES[key];
+    const src = vehicleData('lorries').TRUCK_TEXTURES[key];
     made = {
       map: load(src.map, true),
       mask: src.mask ? load(src.mask, false) : undefined,

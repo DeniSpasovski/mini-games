@@ -5,6 +5,7 @@
  * an upload) and stays.
  */
 import { Group } from 'three';
+import { shrinkVertices } from '../engine/small-vertices';
 import type { DistanceCull } from './distance-cull';
 import { batchStatic } from './static-batch';
 import type { TerrainJobs } from './terrain-jobs';
@@ -104,6 +105,7 @@ export class FarRoads {
     g.add(chunkMesh(mesh));
     // (as the roads built at load, batched: no shader is compiled for it on the way)
     for (const b of batchStatic(g, { transparent: true, single: true })) {
+      shrinkVertices(b);
       this.chunk.add(b);
       this.cull.add(b);
     }

@@ -5,10 +5,10 @@ import {
   type BufferGeometry,
 } from 'three';
 import { loadPicture } from '../../engine/small-pictures';
-import { FIRE_TRUCK_DATA } from './fire-trucks.data';
 import usUrl from './fire-truck-us.jpg';
 import mkUrl from './fire-truck-mk.jpg';
 import { vehicleModel, type StreetCarShape } from './street-car-models';
+import { vehicleData } from './vehicle-data';
 
 /**
  * The two fire engines (credits: THIRD-PARTY.md): `fire_truck`, the US engine of Jackie, and `fire_truck_mk`, the
@@ -25,6 +25,7 @@ const ATLAS: Record<FireTruckId, string> = {
 
 /** The engine `id` at `lod` (0 near); `geometry()` has position, normal and uv only. */
 export function fireTruckModel(id: FireTruckId, lod: number): StreetCarShape {
+  const { FIRE_TRUCK_DATA } = vehicleData('fire');
   const index = FIRE_TRUCK_DATA.findIndex((d) => d.id === id);
   // Only the US engine's wheels are rounded: the Macedonian one's have 32 sides as they are.
   const shape = vehicleModel(FIRE_TRUCK_DATA, index, lod, id === 'fire_truck');

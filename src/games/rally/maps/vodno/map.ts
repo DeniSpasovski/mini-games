@@ -1528,7 +1528,17 @@ export const vodnoBase: MapDef = {
       verge: 420,
       fallow: 180,
       fallowCover: ['grass', 'shrub', 'bare'],
-    }),
+    }).map((r): ScatterRule =>
+      // (past the start streets the verge's stands in clumps of every height, with gaps: not a planted row)
+      r.density === 420
+        ? {
+            ...r,
+            mask: { scale: 5, threshold: -0.25 },
+            scale: [0.45, 1.25],
+            along: [[WIDE_TO, ROAD_LENGTH]],
+          }
+        : r,
+    ),
     // The coppice floor near the road: dead limbs and old coppice stools (no big logs: thin wood, gathered for firewood)
     ...forestFloor({
       woods: [...WOODS, 'trees'],
@@ -1596,6 +1606,36 @@ export const vodnoBase: MapDef = {
       scale: [0.9, 1.4],
       sink: 0.15,
     })),
+    // The start streets' long grass (here: a rule's place in the list seeds it).
+    ...seedingGrass({ cover: [...WOODS, 'trees', ...DRY], verge: 420 }).map(
+      (r): ScatterRule => ({ ...r, along: [[0, WIDE_TO]] }),
+    ),
+    // Low growth creeping over the bare strip to the asphalt in patches (not in the start streets).
+    ...greenInSpring({
+      asset: 'dry_grass',
+      cover: [...WOODS, ...DRY, 'trees'],
+      density: 600,
+      detail: true,
+      minRoadDist: 0.15,
+      roadGap: 0,
+      maxRoadDist: 1.5,
+      mask: { scale: 6, threshold: 0 },
+      along: [[WIDE_TO, ROAD_LENGTH]],
+      scale: [0.35, 0.75],
+    }),
+    {
+      asset: 'grass_tuft',
+      cover: [...WOODS, ...DRY, 'trees'],
+      density: 350,
+      detail: true,
+      minRoadDist: 0.15,
+      roadGap: 0,
+      maxRoadDist: 1.8,
+      mask: { scale: 9, threshold: 0.05 },
+      along: [[WIDE_TO, ROAD_LENGTH]],
+      scale: [0.5, 1.1],
+      tint: [0.9, 0.78, 0.6],
+    },
   ],
   roadside: [
     // The finish junction (both references): mature broadleaf standing in the grass triangle between the regional road's

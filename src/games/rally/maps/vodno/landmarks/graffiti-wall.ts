@@ -22,6 +22,7 @@ import {
   ROW_PX,
 } from './graffiti-art';
 import type { Site } from './sites';
+import { farShadowCaster } from '../../../engine/layers';
 
 /**
  * The concrete retaining wall on the right of the road at 296-386 m, from the drive videos: about 3 m of grey cast
@@ -244,6 +245,7 @@ export function wallMesh(ground: (x: number, z: number) => number): Mesh {
   const m = new Mesh(g, weatheredConcrete());
   m.name = 'vodno graffiti wall';
   m.castShadow = true;
+  farShadowCaster(m);
   m.receiveShadow = true;
   m.matrixAutoUpdate = false;
   return m;

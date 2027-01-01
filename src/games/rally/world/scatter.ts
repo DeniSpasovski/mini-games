@@ -356,6 +356,17 @@ const GPU_GRASS_ASSETS = new Set([
   'tall_grass',
 ]);
 
+/** Is the road point `q` on one of the stretches the rule keeps to (`along`; a rule without: yes)? */
+const besideRoad = (rule: ScatterRule, q: RoadQuery): boolean =>
+  !rule.along ||
+  (q.found &&
+    rule.along.some(
+      ([a, b, side]) =>
+        q.along >= a &&
+        q.along <= b &&
+        (side === undefined || side === (q.lateral >= 0 ? 1 : -1)),
+    ));
+
 /** The GPU grass: short straw, knee-high seeding straw, green tufts. */
 type GrassSort = 'dry' | 'tall' | 'green';
 const sortOf = (asset: string): GrassSort =>
@@ -495,19 +506,7 @@ export class ScatterField {
         if (e === undefined || e < r.fieldEdge[0] || e > r.fieldEdge[1])
           continue;
       }
-      if (
-        r.along &&
-        !(
-          q.found &&
-          r.along.some(
-            ([a, b, sd]) =>
-              q.along >= a &&
-              q.along <= b &&
-              (sd === undefined || sd === (q.lateral >= 0 ? 1 : -1)),
-          )
-        )
-      )
-        continue;
+      if (!besideRoad(r, q)) continue;
       if (clear > (r.maxRoadDist ?? Infinity)) continue;
       if (clear < (r.minRoadDist ?? 0)) continue;
       // (patchy rules: the scatter's noise, its offset a rule's place among its kind)
@@ -559,6 +558,11 @@ export class ScatterField {
     const clear = q.found ? q.distance - q.halfWidth - road : CROP_FAR;
     return Math.max(out, Math.min(edge - CROP_MARGIN, clear, CROP_FAR));
   }
+  /** A spot nothing else grows on, open to `r`: its own gap to the road is smaller. */
+  private nearer(r: ScatterRule, x: number, z: number): boolean {
+    return r.roadGap !== undefined && !this.excluded(x, z, r.roadGap);
+  }
+
   private placeOf(r: ScatterRule): number {
     const at = this.detailRules.indexOf(r);
     return at < 0 ? this.nearRules.indexOf(r) : at;
@@ -581,7 +585,7 @@ export class ScatterField {
     private seed: number,
     scatter: ScatterRule[],
     private inBounds: (x: number, z: number) => boolean,
-    private excluded: (x: number, z: number) => boolean,
+    private excluded: (x: number, z: number, roadGap?: number) => boolean,
     /** Sampler for the dense detail layer (near the camera): the cached heightfield. */
     private near: TerrainSampler = hf,
     private ctx: ScatterContext = {},
@@ -590,9 +594,14 @@ export class ScatterField {
     this.rules = scatter.filter((r) => !r.detail);
     // Grass with a `nearBoost` is placed that much denser within NEAR_BOOST_ROAD of the roads (fixed, so nothing
     // thins or fills in as the car drives on); the streamer keeps the quality preset's share of the extra.
-    // (channel rules stay scattered: the ditches' own growth)
+    // (channel rules stay scattered: the ditches' own growth; so does what creeps over a road's edge, a strip far narrower
+    // than the GPU's map of what grows)
     const onGpu = (r: ScatterRule) =>
-      gpuGrass && !!r.detail && GPU_GRASS_ASSETS.has(r.asset) && !r.channelDist;
+      gpuGrass &&
+      !!r.detail &&
+      GPU_GRASS_ASSETS.has(r.asset) &&
+      !r.channelDist &&
+      r.roadGap === undefined;
     this.grassRules = scatter.filter(onGpu);
     this.cropRules = scatter.filter((r) => r.crop && plantKind(r) === 'crop');
     const detail = scatter
@@ -623,8 +632,13 @@ export class ScatterField {
     // (they keep their place among the rules: the others' plants and every patch stand where they do without a GPU)
     for (const r of this.grassRules) this.notHere.add(r);
     // (shader grass: the ground draws the turf, world/shader-plants.ts the tall plants, no cards)
+    // (but for what creeps over a road's edge: a strip narrower than either knows)
     for (const r of [...this.detailRules, ...this.nearRules])
-      if (shaded ? CARPET_GRASS.has(r.asset) || plantKind(r) : r.stand)
+      if (
+        shaded && r.roadGap === undefined
+          ? CARPET_GRASS.has(r.asset) || plantKind(r)
+          : r.stand
+      )
         this.notHere.add(r);
     if (ctx.landcover)
       for (const r of [...scatter, ...detail, ...this.grassRules])
@@ -675,6 +689,7 @@ export class ScatterField {
       }
       if (rd < (rule.minRoadDist ?? 0) || rd > (rule.maxRoadDist ?? Infinity))
         continue;
+      if (!besideRoad(rule, this.q)) continue;
       if (rule.mask) {
         const g = rule.mask.group;
         const m = this.maskNoise.fbm(
@@ -1556,22 +1571,10 @@ export class ScatterField {
             }
           }
         }
-        if (
-          rule.along &&
-          !(
-            q.found &&
-            rule.along.some(
-              ([a, b, sd]) =>
-                q.along >= a &&
-                q.along <= b &&
-                (sd === undefined || sd === (q.lateral >= 0 ? 1 : -1)),
-            )
-          )
-        )
-          continue;
+        if (!besideRoad(rule, q)) continue;
         // Flats, buildings, landmarks ... (the costliest test, after the cheap road-distance ones: most boosted grass
         // candidates are too far from the road)
-        if (this.excluded(x, z)) continue;
+        if (this.excluded(x, z) && !this.nearer(rule, x, z)) continue;
         if (minPath > -Infinity && this.nearPath(x, z, minPath, rule.inChannel))
           continue;
         if (tree && q.found && rd < 6 && this.ctx.railAt) {

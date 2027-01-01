@@ -14,6 +14,7 @@ import {
   Vector3,
 } from 'three';
 import { jackStand, loadSimready } from '../assets/builders/simready';
+import { loadVehicles, VEHICLE_ASSETS } from '../assets/builders/vehicle-data';
 import { getAssetMeta } from '../assets/catalog';
 import { getAsset, hasAsset, requestAsset } from '../assets/library';
 import { canRequestPerson } from '../assets/people-pool';
@@ -78,9 +79,13 @@ export class SetupPark {
   }
 
   private async build(items: ParkItem[]): Promise<void> {
-    await loadSimready(
-      ...(items.length ? (['park', 'yard'] as const) : (['park'] as const)),
-    );
+    await Promise.all([
+      loadSimready(
+        ...(items.length ? (['park', 'yard'] as const) : (['park'] as const)),
+      ),
+      // (no stage is loaded here: its lorries come from no map)
+      loadVehicles(...items.flatMap((it) => VEHICLE_ASSETS[it.asset] ?? [])),
+    ]);
     if (this.disposed) return;
     this.buildStands();
     const groups = new Map<string, ParkItem[]>();
