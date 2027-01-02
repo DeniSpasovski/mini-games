@@ -203,13 +203,8 @@ export const subie22b: CarDef = {
       { name: 'Light silver', base: '#8f9396', finish: 'metallic' },
       { name: 'Black mica', base: '#15171b', finish: 'metallic' },
     ],
-    rim: {
-      color: '#d8b24a',
-      spokes: 6,
-      style: 'spoke',
-      caliper: '#c8102e',
-      finish: 'satin',
-    },
+    // A deep metallic gold: pale and satin, this dished wheel reads as one flat yellow disc.
+    rim: { color: '#b8913f', spokes: 6, style: 'spoke', caliper: '#c8102e' },
     // The model's own gold alloy (subie_22b_wheel.glb), centred on the hub, scaled to each compound's tyre.
     wheelModel: 'subie_22b_wheel.glb',
     // Our own two-seat race cabin (scripts/car-model/bimmer-gt2/cabin.mjs): see-through glass shows it, and the crew.
