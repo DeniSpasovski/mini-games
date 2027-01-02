@@ -1101,14 +1101,14 @@ open it.
   draws the height profile and splits from the card's route, plus climb, air / road temperature and sky).
 - ↑↓ / D-pad pick the option, ←→ switch tabs, Y reaches the buttons, Esc / B back. Choices are not saved (they reset with the
   stage or car); the URL and the leaderboard carry them.
-- The car stands in a service park (`setup-park.ts`, placed by `setup-park-layout.ts`: stage assets, team colour nearest the
-  car's paint) on a worn mat (`service-mat.ts`, one flat textured quad). Low graphics: mat and axle stands only.
+- The car stands in a service park (`setup-park.ts`, `setup-park-layout.ts`: stage assets, team colour nearest the car's
+  paint) on a worn mat (`service-mat.ts`, one flat quad). Low graphics: mat and axle stands only. The spares are the
+  car's own wheels (`spare-wheels.ts`) on the recommended tyre and the closest one; only the carried one follows the pick.
 - The camera starts wide, then moves to what the open tab changes (`setupShot`). Tyres and gearing put the car on stands
   (`CarModel.setStands`), higher for gearing: a mechanic lies under the gearbox end. Side and gearing shots clear the near
   crew (`ParkItem.near`); kneeling mechanics stand back by each car's own shape (`setup-clearance.ts`).
-- A mouse drag or the right stick turns the menu's car (`Showroom.turn`; touch is left to the screens) and ends its own
-  turning. Here the camera drops back to the whole park until a pick. The park and its people stay where they are; only a
-  truck or van between camera and car, or what stands at the lens, is left out (`inTheWay`).
+- A mouse drag or the right stick turns the menu's car (`Showroom.turn`; not touch); here the camera drops back to the whole
+  park until a pick. Nothing in the park moves; only a truck in the way or a thing at the lens is left out (`inTheWay`).
 - In game: no set-up HUD; a "hold on!" line at GO for a poor tyre pick; the dash shows the four tyre temperatures
   and a disc mark per wheel (PHYSICS.md "Tyre temperature" / "Brakes"); `F2` shows tyre, set-up, per-wheel grip, tyre and disc temperature.
 

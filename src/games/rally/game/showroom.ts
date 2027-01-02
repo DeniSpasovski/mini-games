@@ -30,6 +30,7 @@ import { Environment } from '../engine/environment';
 import type { TyreId } from '../physics/tyres';
 import { MAT_THICKNESS } from './service-mat';
 import { SetupPark } from './setup-park';
+import { SpareWheels } from './spare-wheels';
 import {
   carSize,
   setupShot,
@@ -461,7 +462,10 @@ export class Showroom {
     this.tyre = tyre;
     // Up on the stands the wheels come off, and go back on with the new rubber (`setupFrame`).
     if (s && change && s.lift > STAND_LIFT / 2) s.swap = 0;
-    else this.model?.setTyre(tyre);
+    else {
+      this.model?.setTyre(tyre);
+      s?.park.carry(tyre);
+    }
   }
 
   /** Ride height offset (m) of the chosen suspension preset: the shown car's body eases up / down over its wheels. */
@@ -480,9 +484,15 @@ export class Showroom {
 
   /**
    * Setup screen: the car (`setCar` first) in its service park (crew, kit and trucks above Low graphics), the camera on
-   * `shot` and the car up on axle stands when `stands`. Call again after every change.
+   * `shot` and the car up on axle stands when `stands`. `spares`: the tyres of the spare wheels. Call again after every
+   * change.
    */
-  showSetup(carId: string, shot: SetupShot, stands: boolean): void {
+  showSetup(
+    carId: string,
+    shot: SetupShot,
+    stands: boolean,
+    spares: Record<'recommended' | 'nearby', TyreId>,
+  ): void {
     this.renderer.domElement.style.cursor = 'grab';
     this.wanted = undefined;
     this.display(undefined);
@@ -490,7 +500,7 @@ export class Showroom {
     this.fixedShift = null;
     const def = getCar(carId);
     const team = teamForPaint(liveryInfo(def, this.livery).base);
-    const key = `${carId}#${team}`;
+    const key = [carId, this.livery, spares.recommended, spares.nearby].join();
     let s = this.setup;
     if (s?.key !== key) {
       s?.park.dispose();
@@ -500,7 +510,10 @@ export class Showroom {
         team,
         this.quality.name !== 'low',
         Math.min(8, maxAnisotropy(this.renderer)),
+        new SpareWheels(def, this.livery),
+        spares,
       );
+      if (this.tyre) park.carry(this.tyre);
       this.pad.add(park.group);
       // The mat lies where the tyres stand: the gravel round it sinks by its thickness, not the tyres into it.
       this.ground.position.y = -MAT_THICKNESS;
@@ -792,7 +805,10 @@ export class Showroom {
     if (s.swap >= 0) {
       s.swap += dt;
       out = Math.sin(Math.PI * Math.min(1, s.swap / SWAP_TIME)) * SWAP_OUT;
-      if (s.swap >= SWAP_TIME / 2 && this.tyre) model.setTyre(this.tyre);
+      if (s.swap >= SWAP_TIME / 2 && this.tyre) {
+        model.setTyre(this.tyre);
+        s.park.carry(this.tyre);
+      }
       if (s.swap >= SWAP_TIME) s.swap = -1;
     }
     model.setStands(s.lift, out);

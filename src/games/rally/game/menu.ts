@@ -45,6 +45,7 @@ import { GEARING_NAMES, isGearingId, hasGearings } from '../physics/gearing';
 import { loadStageCardData, loadStageRise } from '../tools/stage-card';
 import {
   isTyreId,
+  nearbyTyre,
   tyreChoices,
   TYRES,
   wetTyre,
@@ -1678,6 +1679,10 @@ class MainMenu {
       car.id,
       this.setupTouched ? tabs[open].shot : 'park',
       tabs[open].shot === 'tyres' || tabs[open].shot === 'gear',
+      {
+        recommended: this.recTyre,
+        nearby: nearbyTyre(this.recTyre, this.tyreChoices),
+      },
     );
   }
 

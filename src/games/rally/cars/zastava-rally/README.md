@@ -2,7 +2,7 @@
 
 The [Zastava 101](../zastava-101/) as a two-door historic rally car. It is the road car's own
 hand-built shell, panel gaps included, 10 cm shorter and without the rear doors, with the rally kit added **in code**:
-wide riveted arches with open mesh vents behind the rear wheels, air dam and splitter, canards, side skirts, a
+wide riveted arches, air dam and splitter, canards, side skirts, a
 fibreglass rear bumper, a big rear wing, a diffuser with twin pipes, the round-lamp nose with four glass driving
 lamps, bonnet louvres, scoops, a roll cage and bucket seats. Pearl white with blue, yellow and red stripes, dark blue
 with white ones, or white with blue and teal shards. A Fiat 1.6 16V on
