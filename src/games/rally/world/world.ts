@@ -710,7 +710,9 @@ export class World implements GroundProvider {
           this.gen.netField,
           yards,
           map.seed,
-          (x, z, r) => this.buildings.contains(x, z, r),
+          (x, z, r) =>
+            this.buildings.contains(x, z, r) ||
+            this.landmarks.some((l) => l.homeNear?.(x, z, r)),
           (x, z, r) => {
             // (the v1 lanes, ditches and the railway beside the network's streets)
             paths?.query(x, z, pq);

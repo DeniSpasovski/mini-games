@@ -773,6 +773,7 @@ export class GpuPostFx implements PostEffects {
 
   private drawScene(autoClear: boolean): void {
     const { r } = this;
+    this.real?.cast(r);
     r.autoClear = autoClear;
     r.setRenderTarget(this.scene as never);
     r.render(this.world, this.camera);

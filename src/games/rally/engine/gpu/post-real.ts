@@ -56,6 +56,7 @@ import type { RealFx } from '../real-fx';
 import { own, ScreenPass } from './pass';
 import type { DepthView } from './post-ao';
 import { mapFor } from './post-motion';
+import { CarShadow, carMapUsed } from './car-shadow';
 import {
   nearSun,
   setDustLight,
@@ -232,6 +233,7 @@ export class RealPasses {
   private readonly kept = new Matrix4();
   private readonly keptInverse = new Matrix4();
   private rigid: Object3D | null = null;
+  private carShadow: CarShadow | null = null;
   private readonly box = new Box3();
   private wheels: readonly Vector3[] = [];
   /** From the wheels' middles down to their feet. */
@@ -270,6 +272,7 @@ export class RealPasses {
     dt: own(0),
     restart: own(1),
     exposing: own(0),
+    meter: own(0),
   };
   private readonly exposure = new StorageBufferAttribute(2, 1);
   private readonly from = mapFor(this.history[0].texture);
@@ -324,6 +327,21 @@ export class RealPasses {
     this.wheels = spin?.wheels.map((w) => w.centre) ?? [];
     this.boxed = false;
     this.reset();
+  }
+
+  /** Before the scene's draw: the car into its own shadow map. */
+  cast(renderer: unknown): void {
+    const { sun, rigid } = this;
+    const on =
+      carMapUsed() &&
+      this.fx.carshadow > 0 &&
+      !this.input.night &&
+      !!sun?.castShadow &&
+      !!rigid;
+    if (on) this.carBox();
+    if (!on || this.box.isEmpty()) this.carShadow?.off();
+    else
+      (this.carShadow ??= new CarShadow()).draw(renderer, sun, rigid, this.box);
   }
 
   /** Forget the frames before (a camera cut, a new size). */
@@ -1106,13 +1124,15 @@ export class RealPasses {
   /** The picture's log mean, on a grid weighted to the middle, and the exposure eased towards what it asks for. */
   private meterPass() {
     const { u } = this;
-    const { estimate } = this.input;
+    const { estimate, view } = this.input;
     const src = this.measured;
     const store = storage(this.exposure, 'float');
     const [across, down] = [32, 18];
     return Fn(() => {
       const sum = float(0).toVar();
       const all = float(0).toVar();
+      const carSum = float(0).toVar();
+      const carAll = float(0).toVar();
       Loop(across * down, ({ i }) => {
         const n = int(i);
         const uv = vec2(
@@ -1133,10 +1153,30 @@ export class RealPasses {
         const w = float(1.2)
           .sub(length(uv.sub(vec2(0.5, 0.55))))
           .toVar();
-        sum.addAssign(log2(max(dot(shown, LUMA), 0.004)).mul(w));
+        const bright = log2(max(dot(shown, LUMA), 0.004)).toVar();
+        // (the car's own paint says nothing about the light: a white one would darken the road)
+        If(u.meter.greaterThan(0), () => {
+          const z = view.distance(
+            view.raw(view.texel(uv as unknown as V2)),
+          ) as unknown as F;
+          If(this.onCar(view.place(uv as unknown as V2, z)), () => {
+            carSum.addAssign(bright.mul(w));
+            carAll.addAssign(w);
+            w.assign(0);
+          });
+        });
+        sum.addAssign(bright.mul(w));
         all.addAssign(w);
       });
-      const mean = exp2(sum.div(all));
+      // (the car nearly all over the picture: the little left says less than the whole)
+      const whole = all.add(carAll).toVar();
+      const mean = exp2(
+        mix(
+          sum.add(carSum).div(whole),
+          sum.div(max(all, 1e-3)),
+          smoothstep(0.03, 0.15, all.div(whole)),
+        ),
+      ).toVar();
       const want = clamp(
         pow(float(KEY).div(mean), u.exposing.mul(FOLLOW)),
         DARKEST,
@@ -1162,6 +1202,7 @@ export class RealPasses {
   expose(renderer: unknown, src: Texture, dt: number): void {
     const { u } = this;
     u.exposing.value = this.exposing ? this.fx.autoexp : 0;
+    u.meter.value = this.fx.meter;
     if (!this.exposing) return;
     this.measured.value = src;
     u.dt.value = dt;
@@ -1193,5 +1234,6 @@ export class RealPasses {
     (this.meter as unknown as { dispose(): void }).dispose();
     updateSunShadow(null);
     setDustLight(0);
+    this.carShadow?.dispose();
   }
 }

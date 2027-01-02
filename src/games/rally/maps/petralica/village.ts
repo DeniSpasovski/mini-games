@@ -31,35 +31,11 @@ const ROOF_COLOR: Record<string, string> = {
 
 type Row = [number, number, number, number, number, number, string, number];
 
-/** The walls of the houses at the street's edge as they are (by row). */
-const WALLS: Record<number, BuildingDef['walls']> = {
-  144: 3,
-  146: 0,
-  129: 0,
-  148: 0,
-  239: 3,
-  240: 3,
-  241: 2,
-  242: 0,
-  243: 0,
-  245: 0,
-  281: 0,
-  285: 0,
-  246: 0,
-  284: 0,
-  287: 0,
-};
-
-/** Bungalows, though their plan is as big as a house's (by row). */
-const LOW = new Set([240, 281]);
-/** Houses of two floors, though their roofs look grey from above (by row). */
-const TILED = new Set([129]);
-
 function placed(row: Row, i: number): BuildingDef {
   const [x, z, rw, rd, angle, storeys, roof, along] = row;
   const w = rw - EAVES;
   const d = rd - EAVES;
-  const floors = w * d < SMALL || LOW.has(i) ? 1 : TILED.has(i) ? 2 : storeys;
+  const floors = w * d < SMALL ? 1 : storeys;
   const b: BuildingDef = {
     id: VILLAGE_ID + i,
     x,
@@ -73,8 +49,7 @@ function placed(row: Row, i: number): BuildingDef {
     source: 'manual',
     along,
   };
-  if (WALLS[i] !== undefined) b.walls = WALLS[i];
-  const color = TILED.has(i) ? undefined : ROOF_COLOR[roof];
+  const color = ROOF_COLOR[roof];
   if (!color) {
     if (z > VALLEY_Z) b.stone = false;
     return b;
@@ -106,9 +81,12 @@ export const villageLawns = (data.lawns as number[][]).map((pts) => ({
   wet: 0.55,
 }));
 
-/** Rows of the two hamlets that are built house by house (hamlets/). */
+/** What a house's roof looks like from above (by row): `r` clay, `d` dark clay, else a colour of `ROOF_COLOR`. */
+export const villageRoof = (i: number): string => (data.rows as Row[])[i][6];
+/** Rows of the two hamlets that are built house by house (hamlets/), and three that are part of the house beside them. */
 const REBUILT = new Set([
-  63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 85,
+  150, 286, 289, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78,
+  85,
 ]);
 
 /** The house of one row. */

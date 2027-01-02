@@ -34,6 +34,8 @@ export interface Landmark {
   occupies(x: number, z: number, margin: number): boolean;
   /** Placeholder buildings (MapDef.buildings) this landmark stands in for: they are not placed. */
   replaces(b: BuildingDef): boolean;
+  /** A house of its own within `r` m: the side streets' plots (`NetworkDef.yards`) are fenced before it as well. */
+  homeNear?(x: number, z: number, r: number): boolean;
   /** Solid parts (building boxes), added to the scatter chunks. */
   colliders(ground: TerrainSampler): StaticCollider[];
   /**

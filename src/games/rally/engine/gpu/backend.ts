@@ -78,6 +78,7 @@ import { GroundOcclusion } from './ground-ao';
 import { isScreen, outputKey, shareScreen } from './output';
 import { PlantBlades } from './blades';
 import { GpuDepthOfField, GpuPostFx } from './post';
+import { useCarMap } from './car-shadow';
 import { turningShadow } from './sun-shadow';
 import { gpuRecipe } from './switch';
 import {
@@ -388,6 +389,7 @@ export function renderShadow(
 
 /** How the sun's near shadow map is read. */
 export const sunFilter = turningShadow;
+export { useCarMap };
 
 export function newPmrem(renderer: WebGLRenderer): PMREMGenerator {
   return new PMREMGenerator(renderer as never);

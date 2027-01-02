@@ -204,11 +204,15 @@ function fine(line: number[], step = 2): Vector2[] {
   return out;
 }
 
-/** Points every `pitch` m along a line, each with the line's direction there. */
-function along(line: Vector2[], pitch: number): [Vector2, Vector2][] {
+/** Points every `pitch` m along a line from `start` m on, each with the line's direction there. */
+function along(
+  line: Vector2[],
+  pitch: number,
+  start = 0,
+): [Vector2, Vector2][] {
   const out: [Vector2, Vector2][] = [];
   let walked = 0;
-  let next = 0;
+  let next = start;
   for (let i = 1; i < line.length; i++) {
     const a = line[i - 1];
     const d = line[i].clone().sub(a);
@@ -251,7 +255,11 @@ interface Draw {
   local: (p: Vector2) => Vector2;
 }
 
-/** A wall `t` thick from `y0` to `y1` over the ground: both faces and the top. */
+/** What stands on the ground goes this far into it (m): the ground dips between the points the walls follow. */
+const FOOT = 0.4;
+const footOf = (y0: number): number => (y0 === 0 ? -FOOT : y0);
+
+/** A wall `t` thick from `y0` to `y1` over the ground: both faces, the top and the two ends. */
 function wall(
   d: Draw,
   key: MatKey,
@@ -261,6 +269,7 @@ function wall(
   color: string,
 ): void {
   const pts = line.map(d.local);
+  y0 = footOf(y0);
   const face: [number, number][] = [
     [t / 2, y0],
     [t / 2, y1],
@@ -273,6 +282,48 @@ function wall(
     [
       [t / 2, y1],
       [-t / 2, y1],
+    ],
+    color,
+    { lift: d.lift },
+  );
+  const last = pts.length - 1;
+  for (const [p, q] of [
+    [pts[0], pts[1]],
+    [pts[last], pts[last - 1]],
+  ]) {
+    const out = p.clone().sub(q).normalize();
+    const g = d.lift(p.x, p.y);
+    const at = (off: number, y: number): V3 => [
+      p.x - out.y * off,
+      g + y,
+      p.y + out.x * off,
+    ];
+    d.l.fan(
+      key,
+      [at(-t / 2, y0), at(t / 2, y0), at(t / 2, y1), at(-t / 2, y1)],
+      color,
+      [out.x, 0, out.y],
+      (v) => [v[0] + v[2], v[1] - g],
+    );
+  }
+}
+
+/** The road's side of a band `y0` to `y1` over the ground, `off` m out from the wall's middle. */
+function band(
+  d: Draw,
+  line: Vector2[],
+  [y0, y1]: [number, number],
+  off: number,
+  road: 1 | -1,
+  color: string,
+): void {
+  const pts = line.map(d.local);
+  d.f.sweep(
+    'paint',
+    road > 0 ? pts : pts.reverse(),
+    [
+      [off, y0],
+      [off, y1],
     ],
     color,
     { lift: d.lift },
@@ -291,6 +342,7 @@ function post(
   key: MatKey = 'paint',
 ): void {
   const q = d.local(p);
+  y0 = footOf(y0);
   d.l.add(
     key,
     new BoxGeometry(len, y1 - y0, t),
@@ -301,7 +353,10 @@ function post(
   );
 }
 
-/** Both faces of a thin upright piece `len` along `dir`, its foot and top (over the ground at `p`) given at each end. */
+/**
+ * Both faces (or only the `road`'s) of a thin upright piece `len` along `dir`, its foot and top (over the ground at `p`)
+ * given at each end.
+ */
 function plate(
   d: Draw,
   p: Vector2,
@@ -310,10 +365,11 @@ function plate(
   [a, b]: number[][],
   t: number,
   color: string,
+  road?: 1 | -1,
 ): void {
   const q = d.local(p);
   const g = d.lift(q.x, q.y);
-  for (const s of [1, -1]) {
+  for (const s of road ? [-road] : [1, -1]) {
     const n: V3 = [-dir.y * s, 0, dir.x * s];
     const at = (u: number, y: number): V3 => [
       q.x + dir.x * u + (n[0] * t) / 2,
@@ -361,11 +417,42 @@ function sheetGate(d: Draw, [a, b]: Vector2[], h: number, color: string): void {
   const dir = b.clone().sub(a).normalize();
   const mid = a.clone().add(b).multiplyScalar(0.5);
   const len = a.distanceTo(b);
-  post(d, mid, dir, [0.08, h], len - 0.16, 0.06, color);
+  // (into the ground: it stands level where the way in slopes)
+  post(d, mid, dir, [0, h], len - 0.16, 0.06, color);
   for (const y of [0.45, h / 2, h - 0.3])
     post(d, mid, dir, [y, y + 0.05], len - 0.2, 0.09, '#6e5a30');
   for (const p of [a, mid, b])
     post(d, p, dir, [0, h + 0.1], 0.1, 0.12, '#6e5a30');
+}
+
+/** The brick front's concrete strip reaches this far from the wall, to the road's edge (m). */
+const APRON = 3.9;
+
+/** The pale concrete strip before the brick wall, past its gate too: laid over the verge as the car drives on it. */
+function apron(d: Draw, line: Vector2[], road: 1 | -1): void {
+  // (the drawn ground runs straight from metre to metre: in a hollow that is above its own height)
+  const lift = (x: number, z: number): number => {
+    const mid = (u: number, v: number) =>
+      (d.lift(x + u, z + v) + d.lift(x - u, z - v)) / 2;
+    return Math.max(
+      d.lift(x, z),
+      mid(0.5, 0),
+      mid(0, 0.5),
+      mid(0.5, 0.5),
+      mid(0.5, -0.5),
+    );
+  };
+  // (from the road's edge to under the wall and the gate; the section is offset to the left of travel = north, the
+  // road's side for `road` +1)
+  const n = 10;
+  const section = Array.from({ length: n + 1 }, (_, i): [number, number] => [
+    road * APRON * (1 - i / n),
+    0.05,
+  ]);
+  d.f.sweep('concrete', line.map(d.local), section, '#d9d5c9', {
+    lift,
+    drape: true,
+  });
 }
 
 const DRAW: Record<
@@ -374,8 +461,9 @@ const DRAW: Record<
   (d: Draw, line: Vector2[], run?: FrontRun) => void
 > = {
   // White cast panels on a concrete base: a wall moulded as bricks, over it a panel open on balusters in its middle, a
-  // rolled coping in waves, piers with balls.
-  precast(d, line) {
+  // rolled coping in waves, piers with balls. The moulded joints are on the road's side only.
+  precast(d, line, run) {
+    const road = run?.road ?? 1;
     const white = '#e9e7e0';
     const joint = '#bfbab0';
     const base = 0.3;
@@ -384,19 +472,19 @@ const DRAW: Record<
     wall(d, 'paint', line, [base, top], 0.1, white);
     const course = 0.18;
     for (let i = 1; i < 9; i++)
-      wall(
+      band(
         d,
-        'paint',
         line,
         [base + i * course, base + i * course + 0.018],
-        0.112,
+        0.056,
+        road,
         joint,
       );
     // The upright joints of the moulded bricks, every other course set over.
     for (const [i, [p, dir]] of along(line, 0.24).entries())
       for (let c = i % 2; c < 9; c += 2) {
         const ys = [base + c * course, base + (c + 1) * course];
-        plate(d, p, dir, 0.016, [ys, ys], 0.112, joint);
+        plate(d, p, dir, 0.016, [ys, ys], 0.112, joint, road);
       }
     // The wave of the coping over a 2.2 m panel, and the round of the opening under it.
     const wave = (u: number) => top + 0.52 - 0.24 * Math.cos(2 * Math.PI * u);
@@ -453,7 +541,7 @@ const DRAW: Record<
       post(d, p, dir, [0, cap], 0.22, 0.22, white);
       post(d, p, dir, [cap, cap + 0.07], 0.28, 0.28, '#d8d5cc');
       const q = d.local(p);
-      d.f.add('paint', new SphereGeometry(0.15, 10, 8), white, {
+      d.f.add('paint', new SphereGeometry(0.15, 8, 6), white, {
         matrix: new Matrix4().makeTranslation(
           q.x,
           d.lift(q.x, q.y) + cap + 0.2,
@@ -462,25 +550,12 @@ const DRAW: Record<
       });
     }
   },
-  // Tan brick with two red bands and a cap, a pale concrete strip before it.
-  brick(d, line, run) {
+  // Tan brick with two red bands and a cap (the concrete before it and its gate: `apron`).
+  brick(d, line) {
     wall(d, 'paleBrick', line, [0, 1.82], 0.26, '#b98a66');
     for (const y of [0.62, 1.34])
       wall(d, 'paint', line, [y, y + 0.07], 0.275, '#9d5138');
     wall(d, 'paint', line, [1.82, 1.9], 0.34, '#c9b08a');
-    if (!run) return;
-    const pts = line.map(d.local);
-    // (the section is offset to the left of travel = north, the road's side for `road` +1)
-    d.f.sweep(
-      'concrete',
-      pts,
-      [
-        [run.road * 3.9, 0.05],
-        [run.road * 0.2, 0.05],
-      ],
-      '#d9d5c9',
-      { lift: d.lift, drape: true },
-    );
   },
   // A low rendered wall, pillars and iron bars between them.
   pink(d, line) {
@@ -499,11 +574,13 @@ const DRAW: Record<
     for (const [p, dir] of along(line, 2.4))
       post(d, p, dir, [0, 2.05], 0.08, 0.14, '#6f7477', 'metal');
   },
-  // Concrete wall with the stubs of round posts on it.
-  retaining(d, line) {
+  // Concrete wall with the stubs of round posts on it, clear of its ends (a side starts past the corner's own).
+  retaining(d, line, run) {
     wall(d, 'concrete', line, [0, 2.1], 0.32, '#d8d0bd');
-    for (const [p] of along(line, 3.4)) {
-      const q = d.local(p);
+    for (const [p, dir] of along(line, 3.4, run ? 0.5 : 3.4)) {
+      // (wider than the wall: flush with its face to the road)
+      const back = run ? run.road * 0.08 : 0;
+      const q = d.local(p).add(new Vector2(-dir.y * back, dir.x * back));
       d.f.add('paint', new CylinderGeometry(0.24, 0.24, 0.75, 12), '#bab6aa', {
         matrix: new Matrix4().makeTranslation(q.x, d.lift(q.x, q.y) + 2.4, q.y),
       });
@@ -580,7 +657,23 @@ export function* buildFrontages(
       lift: (x, z) => ground.height(x + x0, z + z0),
     };
     const { walls, gate } = split(run);
+    // Where a side fence turns back, the front runs on over its thickness: a closed corner.
+    const side = SIDE[run.style] ?? run.style;
+    const over = Math.max(BODY[run.style][1], BODY[side][1]) / 2 + 0.02;
+    const runOn = (end: Vector2, before: Vector2): void => {
+      end.addScaledVector(end.clone().sub(before).normalize(), over);
+    };
+    const [first, final] = [walls[0], walls[walls.length - 1]];
+    if (run.back[0] > 0) runOn(first[0], first[1]);
+    if (run.back[1] > 0)
+      runOn(final[final.length - 1], final[final.length - 2]);
     for (const line of walls) DRAW[run.style](d, line, run);
+    if (run.style === 'brick')
+      apron(
+        d,
+        [first[0], ...fine(run.line, 1).slice(1, -1), final[final.length - 1]],
+        run.road,
+      );
     for (const side of sides(run)) DRAW[side.style](d, fine(side.line));
     if (!gate) continue;
     if (run.style === 'brick') sheetGate(d, gate, 1.85, '#a5883f');
@@ -656,6 +749,26 @@ export function onFrontage(x: number, z: number, m: number): boolean {
     );
     return Math.hypot(x - ax - ex * t, z - az - ez * t) < reach;
   });
+}
+
+const aprons = FRONTS.filter((run) => run.style === 'brick').map((run) => ({
+  k: pointsOf(run.line),
+  road: run.road,
+}));
+
+/** Within `m` m of the concrete strip before the brick wall (on the road's side of it only). */
+export function onApron(x: number, z: number, m: number): boolean {
+  return aprons.some(({ k, road }) =>
+    k.slice(1).some((b, i) => {
+      const a = k[i];
+      const d = b.clone().sub(a);
+      const len = d.length();
+      d.divideScalar(len);
+      const t = (x - a.x) * d.x + (z - a.y) * d.y;
+      const out = road * ((x - a.x) * d.y - (z - a.y) * d.x);
+      return t > -m && t < len + m && out > -m && out < APRON + m;
+    }),
+  );
 }
 
 /** Trees between the road and a house the fronts leave open: x, z, asset, variant, scale. */
