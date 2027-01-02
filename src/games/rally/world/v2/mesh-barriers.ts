@@ -13,6 +13,7 @@ import {
   BARRIER_OFF,
   barrierOff,
   inRoadMouth,
+  jerseyDrop,
   jerseyFoot,
   type Network,
   ST_DECK,
@@ -748,6 +749,11 @@ export function barrierPointInfo(
 /** A precast Jersey section's model (m along) and a W-beam panel's (two post spacings). */
 const JERSEY_PIECE = JERSEY_SEG + JERSEY_LAP;
 const RAIL_PIECE = 4;
+/** A Jersey's base runs down to the lower carriageway from this much under it (m), this far into the paving. */
+const PLINTH_MIN = 0.03;
+const PLINTH_SINK = 0.05;
+/** Metres of a barrier strip per unit of its uv (`Parts` `jersey`). */
+const BARRIER_TILE = 4;
 /** A W-beam panel's middle row off its chord by more than this (m): two short panels there. */
 const RAIL_BEND = 0.02;
 const pieceRow = (d: number, u: number): Row => ({
@@ -1244,6 +1250,34 @@ export function barriers(
             }
             const n = Math.round(a / JERSEY_SEG);
             const weathered = net.weatheredAt(w, sampleAt(w.al, a));
+            // (between two carriageways at different levels: the base carried down to the lower one's paving)
+            const drops = seg.map((r) => {
+              const fr = frameAt(w, r.d);
+              return jerseyDrop(net, w, side, fr.i, fr.f);
+            });
+            const plinth = (at: number, drop: number) => {
+              if (drop < PLINTH_MIN) return;
+              const deep = drop + PLINTH_SINK;
+              const [top, foot]: [number, number, number][] = [
+                [t + at, 0, 0],
+                [t + at, -deep, 0],
+              ];
+              const v0 = p.jersey.uv.length;
+              p.jersey.strip(
+                seg,
+                at < 0 ? foot : top,
+                at < 0 ? top : foot,
+                jerseyColor(w, side, n, 0, weathered),
+                true,
+                true,
+              );
+              // (the picture starts at the foot: the plinth wears its lowest band again, not one row of it drawn out)
+              const uv = p.jersey.uv;
+              for (let k = v0 + 1; k < uv.length; k += 2)
+                uv[k] += deep / BARRIER_TILE;
+            };
+            plinth(JERSEY[0][0], Math.max(...drops));
+            plinth(JERSEY[JERSEY.length - 1][0], -Math.min(...drops));
             // (a straight section: a copy of the precast model, end to end along its chord; a turned-down end swept)
             if (!sloped) {
               const look = jerseyLook(w, side, n, weathered);
