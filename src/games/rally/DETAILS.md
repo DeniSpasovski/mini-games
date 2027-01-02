@@ -54,19 +54,19 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
 
 **URL parameters** (any of the play ones skips the menu):
 
-| Parameter                  | Pages | Effect                                                                                                                                                                                                                                            |
-| -------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stage`, `car`, `livery`   | play  | stage id, car, livery number (Liveries below); an old `map=<id>` link is rewritten in place to `stage=` (`stageLinkParams`; a map with several stages opens its first)                                                                            |
-| `tyre`, `susp`, `gear`     | play  | `tarmac / tarmac_hard / mixed / gravel_hard / gravel`, `soft / medium / stiff`, `short / medium / long` (default: the stage's pick)                                                                                                               |
-| `spawn`                    | play  | `start`, a flat-area name (`pad`) or metres along the stage road = free drive (no clock, never ranked)                                                                                                                                            |
-| `quality`                  | play  | `low / medium / high`                                                                                                                                                                                                                             |
-| `mute=1`                   | play  | silent (bots and tests)                                                                                                                                                                                                                           |
-| `display=auto / sdr / hdr` | all   | lower exposure on HDR monitors (white paint glare)                                                                                                                                                                                                |
-| `tod=<hours>`, `tonemap=`  | all   | time of day (maps with `environment.timeOfDay`; 20-4:30 = night, see Look; the stage menu sets it), `aces / agx / neutral`                                                                                                                        |
-| `air=<°C>`                 | play  | air temperature for the tyre temperatures (default: the stage's `temps` for the season and hour)                                                                                                                                                  |
-| `season=`                  | play  | `spring / summer / autumn`: tree leaf colours, ground colour and the stage's `temps` for it (default: `StageDef.season`, else `environment.season`, summer); the map viewer takes it too                                                          |
-| `weather=`                 | all   | `dry / overcast / pre_rain / rain_light / rain_heavy / post_rain / fog` (`weather.ts`; the stage menu sets it; dev / test only): sky, temperatures, wet look and grip, puddles, rain, spray, valley fog (`StageDef.weather` retunes it per stage) |
-| `perf=1`                   | play  | open the perf panel (below)                                                                                                                                                                                                                       |
+| Parameter                  | Pages | Effect                                                                                                                                                                                                                           |
+| -------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stage`, `car`, `livery`   | play  | stage id, car, livery number (Liveries below); an old `map=<id>` link is rewritten in place to `stage=` (`stageLinkParams`; a map with several stages opens its first)                                                           |
+| `tyre`, `susp`, `gear`     | play  | `tarmac / tarmac_hard / mixed / gravel_hard / gravel`, `soft / medium / stiff`, `short / medium / long` (default: the stage's pick)                                                                                              |
+| `spawn`                    | play  | `start`, a flat-area name (`pad`) or metres along the stage road = free drive (no clock, never ranked)                                                                                                                           |
+| `quality`                  | play  | `low / medium / high`                                                                                                                                                                                                            |
+| `mute=1`                   | play  | silent (bots and tests)                                                                                                                                                                                                          |
+| `display=auto / sdr / hdr` | all   | lower exposure on HDR monitors (white paint glare)                                                                                                                                                                               |
+| `tod=<hours>`, `tonemap=`  | all   | time of day (maps with `environment.timeOfDay`; 20-4:30 = night, see Look; the stage menu sets it), `aces / agx / neutral`                                                                                                       |
+| `air=<°C>`                 | play  | air temperature for the tyre temperatures (default: the stage's `temps` for the season and hour)                                                                                                                                 |
+| `season=`                  | play  | `spring / summer / autumn`: tree leaf colours, ground colour and the stage's `temps` for it (default: `StageDef.season`, else `environment.season`, summer); the map viewer takes it too                                         |
+| `weather=`                 | all   | `dry / overcast / pre_rain / rain_light / rain_heavy / post_rain / fog` (`weather.ts`; the stage menu sets it): sky, temperatures, wet look and grip, puddles, rain, spray, valley fog (`StageDef.weather` retunes it per stage) |
+| `perf=1`                   | play  | open the perf panel (below)                                                                                                                                                                                                      |
 
 Perf panel (`` ` `` key in game or `perf=1`, `game/perf-panel.ts`): FPS, frame ms, CPU ms per frame step, GPU ms (timer
 queries; "Wait for GPU" measures it by a readback where they are missing), draw calls, triangles; switches for every
@@ -1004,18 +1004,18 @@ between carriageways, colliders off other pavements), the generic world / stage 
 | `subie_22b`       | Subaru WRX STI 22B | AWD   | 1998 22B coupe from a CC BY Sketchfab model, side swoosh                              |
 | `zastava_101`     | Zastava 101        | FWD   | stock "Stojadin", body hand-built from dimensions and a blueprint                     |
 | `zastava_rally`   | Zastava 101 Rally  | FWD   | two-door 101, 10 cm shorter, rally kit built in code, 1.6 16V                         |
-| `abarth_500`      | Abarth 500         | FWD   | R3T-style: CC BY shell, rally kit built by script, 180 hp turbo, test car             |
+| `abarth_500`      | Abarth 500         | FWD   | R3T-style: CC BY shell, rally kit built by script, 180 hp turbo                       |
 | `yugo_rally`      | Zastava Yugo Rally | FWD   | wide-arch Yugo: CC BY shell, rally kit built by script, 143 hp                        |
-| `renault_clio`    | Renault Clio       | FWD   | 1990s 2.0 kit car: road-car shell, own Maxi kit, race cabin, 255 hp, test car         |
+| `renault_clio`    | Renault Clio       | FWD   | 1990s 2.0 kit car: road-car shell, own Maxi kit, race cabin, 255 hp                   |
 | `fiesta`          | Fiesta WRC         | AWD   | World Rally Car from a CC BY model with its cockpit, own rim and livery               |
 | `citroen_c4`      | Citroen C4 WRC     | AWD   | 2007 World Rally Car from a CC BY model with its cockpit, own rim and livery          |
-| `citroen_saxo`    | Citroen Saxo       | FWD   | 1.6 kit car with its cockpit, rim from the Fiesta, own liveries (test car)            |
+| `citroen_saxo`    | Citroen Saxo       | FWD   | 1.6 kit car with its cockpit, rim from the Fiesta, own liveries                       |
 | `lancer_evo_6`    | Lancer EVO VI      | AWD   | 1999-style Lancer from a CC BY model with its cockpit, our rim and livery             |
 | `ford_gt3`        | Ford Mustang GT3   | RWD   | 2024 GT3 racer from a CC BY model (own cockpit, lamps, rim), flat dark blue paint     |
 | `merc_190`        | Mercedes 190E      | RWD   | 2.5-16 Evolution from a CC BY model (own cockpit, lamps, rim), no badges, dark grey   |
 | `peugeot_206`     | Peugeot 206        | FWD   | tuned widebody 206 from a CC BY model (own cockpit, lamps, rim), flat paint           |
 | `audi_rs6`        | Audi RS6           | AWD   | C8 RS6 Avant from a CC BY model (own cockpit, lamps, rim), flat grey paint            |
-| `rimac_nevera`    | Rimac Nevera       | AWD   | electric hypercar, 1,914 hp, from a CC BY model (own cockpit, lamps, rim), test car   |
+| `rimac_nevera`    | Rimac Nevera       | AWD   | electric hypercar, 1,914 hp, from a CC BY model (own cockpit, lamps, rim)             |
 | `porsche_911_930` | Porsche 911 (930)  | RWD   | 1975 911 Turbo from a CC BY model (own lamps, rim), cabin from a second one, cut gaps |
 | `subie_wrx_sti`   | Subaru WRX STI     | AWD   | 2019 STI saloon from a CC BY model (own cockpit, lamps, rim), flat blue paint         |
 | `pezetka`         | Fiat 126p          | RWD   | 1970s rear-engined city car from a CC BY model (own cockpit, lamps, rim), blue-grey   |

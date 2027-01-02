@@ -22,6 +22,16 @@ Released (no `hideInProd` in `CARS_LIST`).
 npm run dev     # /games/rally/car-viewer.html?car=bimmer_gt2
 ```
 
+## Stats (game engine configuration)
+
+| Stat       | Value                                                                 |
+| ---------- | --------------------------------------------------------------------- |
+| Drivetrain | RWD, 6-speed, final drive 4.52, limited-slip differential             |
+| Engine     | V8, ~485 hp at 7600 rpm, 525 Nm at 5000 rpm, redline 8300 rpm         |
+| Mass       | 1150 kg                                                               |
+| Wheels     | 300/34 + 310/41 R18 slicks; 245/42 + 265/48 R18 mixed; 235 R17 gravel |
+| Brakes     | ducted 380 mm front discs, 332 mm rear discs, racing pads             |
+
 ## Files
 
 | File                | What                                                                         |

@@ -19,9 +19,9 @@ export const CARS_LIST: readonly ReleaseEntry[] = [
   { id: 'zastava_101' },
   { id: 'zastava_rally' },
   { id: 'yugo_rally' },
-  { id: 'renault_clio', hideInProd: true },
-  { id: 'citroen_saxo', hideInProd: true },
-  { id: 'abarth_500', hideInProd: true },
+  { id: 'renault_clio' },
+  { id: 'citroen_saxo' },
+  { id: 'abarth_500' },
   { id: 'bimmer_m3' },
   { id: 'bimmer_gt2' },
   { id: 'fiesta' },
@@ -37,7 +37,7 @@ export const CARS_LIST: readonly ReleaseEntry[] = [
   { id: 'subie_wrx_sti' },
   { id: 'pezetka' },
   { id: 'norma_m20_fc' },
-  { id: 'rimac_nevera', hideInProd: true },
+  { id: 'rimac_nevera' },
 ];
 
 export const STAGES_LIST: readonly ReleaseEntry[] = [
@@ -57,12 +57,12 @@ export const STAGES_LIST: readonly ReleaseEntry[] = [
 /** Weathers of the stage screen (`weather.ts`): dry always; a hidden one is offered (and read from `?weather=`) only on the dev server and test builds. */
 export const WEATHERS_LIST: readonly ReleaseEntry[] = [
   { id: 'dry' },
-  { id: 'overcast', hideInProd: true },
-  { id: 'pre_rain', hideInProd: true },
-  { id: 'rain_light', hideInProd: true },
-  { id: 'rain_heavy', hideInProd: true },
-  { id: 'post_rain', hideInProd: true },
-  { id: 'fog', hideInProd: true },
+  { id: 'overcast' },
+  { id: 'pre_rain' },
+  { id: 'rain_light' },
+  { id: 'rain_heavy' },
+  { id: 'post_rain' },
+  { id: 'fog' },
 ];
 
 /** Not released (`hideInProd`, or by mistake not listed) - shown with a TEST badge on the dev server. */

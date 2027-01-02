@@ -1,6 +1,6 @@
 # Renault Clio (`renault_clio`)
 
-The 1990s two-litre front-wheel-drive kit car, a test car for now. The shell and glass come from a Sketchfab model
+The 1990s two-litre front-wheel-drive kit car. The shell and glass come from a Sketchfab model
 of the road car, the stripped cabin and dark grey cage from a second one, and the Maxi kit is
 **built by a script** on top: wide arches, a deep front bumper with an intercooler, brake ducts and splitter, a full-width rear bumper, a roof scoop,
 a bonnet louvre, a roof wing, a wide steel exhaust, white 16-spoke wheels, and lamps with their reflectors modelled behind ribbed glass. It comes in silver with a blue and yellow flash, and five plain
