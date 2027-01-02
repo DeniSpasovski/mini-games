@@ -56,6 +56,8 @@ import { forestFloor } from '../shared/forest-floor';
 /** Start of the village (m along) and of the hill track above it. */
 const VILLAGE = 4300;
 const CLIMB = 5350;
+/** Maize stands as single plants this near the road (m). */
+const MAIZE_PLANTS = 50;
 
 /** Road width by distance along the route (m): valley road, Petralica, hill track. */
 function widthAt(along: number): number {
@@ -536,7 +538,7 @@ export const petralicaMap: MapDef = {
       rows: { spacing: CLUMPS[0], rowSpacing: CLUMPS[1] },
       scale: [0.9, 1.05],
     },
-    // The maize strips of the fields, within sight of the road.
+    // The maize strips of the fields, within sight of the road (single plants near it: last in this list).
     {
       asset: 'corn_row',
       cover: ['crop'],
@@ -544,7 +546,7 @@ export const petralicaMap: MapDef = {
       season: ['summer'],
       density: 0,
       rows: { spacing: 3, rowSpacing: 1.1, face: true },
-      minRoadDist: 5,
+      minRoadDist: MAIZE_PLANTS,
       maxRoadDist: 140,
       minPathDist: 2.5,
       scale: [0.9, 1.05],
@@ -671,6 +673,19 @@ export const petralicaMap: MapDef = {
       trunkGap: 4,
       logs: 0.5,
     }),
+    // The maize near the road (a row's flat card reads as a hedge from there). Last: a rule's place in the list seeds it.
+    {
+      asset: 'corn',
+      cover: ['crop'],
+      crop: 'maize',
+      season: ['summer'],
+      density: 0,
+      rows: { spacing: 0.6, rowSpacing: 1.1 },
+      minRoadDist: 5,
+      maxRoadDist: MAIZE_PLANTS,
+      minPathDist: 2.5,
+      scale: [0.9, 1.05],
+    },
   ],
   // Every crown of the canopy height model outside the woods (hedgerows, terrace bands, gardens, pasture trees) and
   // the lone ones in them, where it stands (scripts/realmap/canopy.py): bushes under 6 m, trees from there up.
@@ -752,8 +767,6 @@ export const petralicaMap: MapDef = {
   // Steel guard rails over the E-871 bridge and along the banks before and after it (on the deck the offset keeps the posts
   // on its 0.45 m edge strip: the rail's outer face is offset + 0.18 m); a strip of slabs along the village street.
   barriers: [...RAILS, ...EDGING],
-  // Benches, dustbins and utility cabinets along the street through Petralica.
-  streetDressing: { village: [{ from: VILLAGE, to: CLIMB }] },
   // Start / finish gantries, lines and split boards come from `stage` (world/stage-signs.ts).
   props: [
     // White hatchback in the yard of house 665 (stage-road side, parallel to the house): variant 10 = `STREET_CAR_FIXED`.
