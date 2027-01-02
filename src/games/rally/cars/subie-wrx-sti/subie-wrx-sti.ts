@@ -217,6 +217,13 @@ export const subieWrxSti: CarDef = {
         design: 'fade',
         finish: 'satin',
       },
+      // The gold BBS wheels of the 2019 EJ20 Final Edition. (Added at the end: a livery is stored as its index.)
+      {
+        name: 'Rally blue, gold wheels',
+        base: '#2f67c9',
+        finish: 'metallic',
+        rim: '#b8913f',
+      },
     ],
     // The model's own rim (subie_wrx_sti_wheel.glb), de-cambered and centred on the hub.
     rim: { color: '#2a2c30', spokes: 10, style: 'spoke', caliper: '#c1121f' },

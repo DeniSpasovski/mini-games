@@ -7,7 +7,7 @@ flat-four, 6-speed. Released.
 - **Kept from the model:** the body kit, the cockpit (flat colours, simplified to its seats, wheel, dash and door cards) behind
   see-through glass, the head / tail lamps with the model's own lamp texture and the multi-spoke rim (de-cambered, centred on the hub).
 - **Dropped:** tyres, brake discs, calipers and the engine bay, the badges, the lettering and the plates.
-- **Paint (ours):** one flat colour (factory colours in `model.paints`), the yellow swoosh it shares with the 22B, or a light blue to purple fade with torn charcoal panels (`fade.ts`; own shapes, no logos); window frames in brushed aluminium (`satin` part).
+- **Paint (ours):** one flat colour (factory colours in `model.paints`), the yellow swoosh it shares with the 22B, or a light blue to purple fade with torn charcoal panels (`fade.ts`; own shapes, no logos), or rally blue with gold wheels (the 2019 EJ20 Final Edition's); window frames in brushed aluminium (`satin` part).
 
 ![Front three-quarter](screenshots/front-34.jpg)
 
