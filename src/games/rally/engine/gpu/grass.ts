@@ -19,7 +19,7 @@ import {
   WIDE_WINDOW,
 } from '../../world/gpu-grass-field';
 import type { TerrainJobs } from '../../world/terrain-jobs';
-import { swardLook, swardUniforms } from './sward';
+import { laySheets, swardLook, swardUniforms } from './sward';
 import { copyPart } from './transfer';
 import { TURF } from './turf';
 
@@ -161,6 +161,7 @@ export class GpuGrass {
     u.range.value.set(TURF.from, TURF.to, far * 0.75, far);
     u.density.value.x = quality.detailDensity * cell ** 2;
     Object.assign(swardLook, { on: true, steps, spring, crop: field.hasCrop });
+    void laySheets(renderer, spring);
   }
 
   /** The tile being filled on this thread, kept across frames. */
