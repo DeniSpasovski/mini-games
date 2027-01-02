@@ -25,7 +25,7 @@ import { axleRadius, carSurfaces, drivenRadius, WET } from './car-tyres';
 import { staticComHeight } from './car-setup';
 import { autoHull } from './hull';
 import { TYRES, type TyreId } from './tyres';
-import { PUDDLE_DEPTH, puddleDepth } from '../puddles';
+import { PAVED_PUDDLE_DEPTH, PUDDLE_DEPTH, puddleDepth } from '../puddles';
 import type {
   AxleDef,
   CarPhysicsDef,
@@ -64,7 +64,7 @@ const AQUAPLANE_SPEED = 25;
 /** Share of the grip a Mixed tread loses on the muddy bottom of a full puddle on ground that goes soft (`WET` `soft`). */
 const PUDDLE_MUD = 0.2;
 /** Water (m) that drains into the ground's own roughness under a tyre: asphalt, gravel and dirt. */
-const DRAIN_HARD = 0.002;
+const DRAIN_HARD = 0.003;
 const DRAIN_LOOSE = 0.01;
 /** Surfaces puddles stand on: the road (grass soaks it up; mud and snow are their own). */
 const PUDDLE_SURFACES: ReadonlySet<SurfaceId> = new Set<SurfaceId>([
@@ -77,6 +77,9 @@ const PUDDLE_SURFACES: ReadonlySet<SurfaceId> = new Set<SurfaceId>([
   'gravel_loose',
   'dirt',
 ]);
+/** Deepest puddle (m) a surface holds: soft ground has holes, paving shallow dips. */
+const deepestPuddle = (id: SurfaceId): number =>
+  WET[id].soft ? PUDDLE_DEPTH : PAVED_PUDDLE_DEPTH;
 const BODY_WATER_CD = 1.05;
 /** Traction control stability term: combined slip (1 = peak) above which a driven wheel trims throttle. */
 const TC_REAR_SLIP = 1.15;
@@ -386,7 +389,8 @@ export class Vehicle {
   private planing(w: WheelState, speed: number): number {
     const drain = WET[w.surface.id].soft ? DRAIN_LOOSE : DRAIN_HARD;
     if (!(w.puddle > drain)) return 0;
-    const film = Math.min(1, (w.puddle - drain) / (0.7 * PUDDLE_DEPTH - drain));
+    const full = 0.7 * deepestPuddle(w.surface.id);
+    const film = Math.min(1, (w.puddle - drain) / (full - drain));
     const onset =
       AQUAPLANE_SPEED / Math.sqrt(this.tyre ? TYRES[this.tyre].wetLoss : 1);
     return film * smooth01((speed - onset * (1.25 - 0.25 * film)) / 12);
@@ -1063,7 +1067,29 @@ export class Vehicle {
     if (!w.contact || !(this.wet > 0) || !PUDDLE_SURFACES.has(w.surface.id))
       return 0;
     const { x, z } = w.contactPoint;
-    return this.ground.puddle?.(x, z, this.wet) ?? puddleDepth(x, z, this.wet);
+    const n = w.contactNormal;
+    const paved = WET[w.surface.id].soft
+      ? undefined
+      : Math.hypot(n.x, n.z) / Math.max(n.y, 0.1);
+    return (
+      this.ground.puddle?.(x, z, this.wet, paved) ??
+      puddleDepth(x, z, this.wet, paved)
+    );
+  }
+
+  /**
+   * Share of a puddle `depth` m deep the wheel has to push aside, 0..1. A front wheel meets all of it; a rear one runs in
+   * the track the front one cleared, as far as the water has not flowed back (from both sides, at the speed of a wave that
+   * deep) and the car does not slide beside its own tracks.
+   */
+  private uncleared(w: WheelState, depth: number): number {
+    if (w.mount.z > 0) return 1;
+    const along = Math.abs(this.velocity.dot(this.forward));
+    const base = this.wheels[0].mount.z - w.mount.z;
+    const back = 2 * Math.sqrt(GRAVITY * depth) * (base / Math.max(along, 1));
+    const beside =
+      (base * Math.abs(this.velocity.dot(this.right))) / Math.max(along, 1);
+    return Math.min(1, (back + beside) / this.def.wheelWidth);
   }
 
   /**
@@ -1097,7 +1123,9 @@ export class Vehicle {
       // A tyre afloat pushes less of the puddle aside.
       const cd = wading
         ? WHEEL_WATER_CD
-        : PUDDLE_CD * (1 - 0.5 * this.planing(w, v.length()));
+        : PUDDLE_CD *
+          this.uncleared(w, depth) *
+          (1 - 0.5 * this.planing(w, v.length()));
       const k = -0.5 * WATER_DENSITY * cd * d.wheelWidth * depth * v.length();
       const app = _w2.copy(w.contactPoint);
       app.y += depth / 2;

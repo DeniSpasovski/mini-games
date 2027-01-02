@@ -92,11 +92,14 @@ const vnoise = Fn(([p]: [V2]) => {
 });
 
 /** The standing water at x / z: x cover, y how deep, z the damp rim (each 0..1). */
-const puddle = Fn(([xz, wet]: [V2, F]) => {
+const puddle = Fn(([xz, wet, slope]: [V2, F, F]) => {
   const out = vec3(0).toVar();
   const k = PUDDLES;
   If(wet.greaterThan(0.3), () => {
-    const e = mix(k.dryEdge, k.wetEdge, min(1, wet.sub(0.5).div(0.5))).toVar();
+    const run = smoothstep(k.runFrom, k.runTo, slope).toVar();
+    const e = mix(k.dryEdge, k.wetEdge, min(1, wet.sub(0.5).div(0.5)))
+      .add(run.mul(k.runLevel))
+      .toVar();
     const q = xz.div(k.warpCell);
     const w = xz
       .add(
@@ -117,7 +120,9 @@ const puddle = Fn(([xz, wet]: [V2, F]) => {
     out.assign(
       vec3(
         smoothstep(e.sub(0.006), e.add(0.02), n),
-        smoothstep(e.add(0.015), e.add(0.1), n),
+        smoothstep(e.add(0.015), e.add(0.1), n).mul(
+          float(1).sub(run.mul(k.runDepth)),
+        ),
         smoothstep(e.sub(0.14), e, n),
       ),
     );
@@ -129,6 +134,7 @@ const puddle = Fn(([xz, wet]: [V2, F]) => {
   inputs: [
     { name: 'xz', type: 'vec2' },
     { name: 'wet', type: 'float' },
+    { name: 'slope', type: 'float' },
   ],
 });
 
@@ -220,7 +226,7 @@ export const dye = (f: (c: V3) => unknown): void => {
 const faceWorld = negateOnBackSide(
   normalWorldGeometry as never,
 ) as unknown as V3;
-export const faceView = negateOnBackSide(
+const faceView = negateOnBackSide(
   normalize(normalViewGeometry) as never,
 ) as unknown as V3;
 /** A window's face, whichever way its model has it: the side towards the eye holds the drops. */
@@ -358,7 +364,15 @@ export function wetPhysical(node: NodeMaterial): void {
   const water = (): Water | undefined =>
     waterOf.get(node) ??
     ('RALLY_PUDDLES' in defs
-      ? { at: (p, w) => puddle(p.xz, w) as unknown as V3 }
+      ? {
+          // (a paved road's slope: water runs off it; gravel holds it in its holes)
+          at: (p, w) => {
+            const n = face.world;
+            const slope =
+              gloss < 0.3 ? length(n.xz).div(max(n.y, 0.1)) : float(0);
+            return puddle(p.xz, w, slope as unknown as F) as unknown as V3;
+          },
+        }
       : undefined);
 
   /** Roads and paths: rain hits them hard, and their film throws a lamp's light on, away from the driver. */

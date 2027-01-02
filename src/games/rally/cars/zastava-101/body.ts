@@ -1055,7 +1055,7 @@ export function buildZastavaBody(rally = false): {
     y0: number[],
     y1: number[],
   ) => {
-    skinLens(refl, s, at, y0, y1, 0.0026, 0.0045, 2, 0);
+    skinLens(refl, s, at, y0, y1, 0.0026, 0.0045, 2, 0, true);
     // Fluted: horizontal ridges that catch the light in lines.
     skinLens(glass, s, at, y0, y1, 0.0045, 0.0155, 4, 0.0018);
   };
@@ -1137,7 +1137,21 @@ export function buildZastavaBody(rally = false): {
       0.0085,
       0.003,
     );
-    slab(amberRefl, rb, ca - 0.047, ca + 0.047, -0.011, 0.011, 0.002, 0.0045);
+    // Its reflector's UVs run 0..1 across it, like the clusters' sections.
+    const fitted = plane(rb.o, rb.a, rb.b, rb.n, ([x, y]) => [
+      (x - ca + 0.047) / 0.094,
+      (y - rb.o[1] + 0.011) / 0.022,
+    ]);
+    slab(
+      amberRefl,
+      fitted,
+      ca - 0.047,
+      ca + 0.047,
+      -0.011,
+      0.011,
+      0.002,
+      0.0045,
+    );
     slab(amberLens, rb, ca - 0.047, ca + 0.047, -0.011, 0.011, 0.0045, 0.008);
   }
   amber.push(amberSoup.geometry(30));

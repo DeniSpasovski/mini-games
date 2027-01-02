@@ -212,17 +212,24 @@ describe('puddles', () => {
   test('none on dry ground, more the wetter it is', () => {
     let light = 0;
     let heavy = 0;
+    let steep = 0;
     for (let i = 0; i < 4000; i++) {
       const x = (i % 63) * 3.1 - 90;
       const z = Math.floor(i / 63) * 2.7 - 80;
       expect(puddleDepth(x, z, 0)).toBe(0);
       if (puddleDepth(x, z, 0.6) > 0) light++;
       if (puddleDepth(x, z, 1) > 0) heavy++;
+      // (paving: what stands on the level runs off a climb)
+      const [level, climb] = [0, 0.09].map((s) => puddleDepth(x, z, 1, s));
+      expect(climb).toBeLessThanOrEqual(level * 0.4);
+      if (climb > 0) steep++;
     }
     expect(heavy).toBeGreaterThan(light);
     // A soaked road has puddles here and there, not a lake.
     expect(heavy / 4000).toBeGreaterThan(0.02);
     expect(heavy / 4000).toBeLessThan(0.3);
+    expect(steep).toBeGreaterThan(0);
+    expect(steep).toBeLessThan(heavy / 2);
   });
 
   test('the field is seeded: the same water in the same place, negative coordinates too', () => {
