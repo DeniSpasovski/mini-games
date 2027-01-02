@@ -371,6 +371,10 @@ async function play(raw: typeof DEFAULTS): Promise<void> {
     }
   };
   (window as unknown as { __rally: RallyGame }).__rally = game;
+  // Dev tool: what a stage's scape is baked from (scripts/rally/scapes.mjs).
+  if (import.meta.env.DEV)
+    (window as unknown as { __scape: () => Promise<unknown> }).__scape = () =>
+      import('../tools/scape-bake');
   // Dev tool: what the camera draws, by group / asset (`__rallyProbe()` in the console, engine/perf-probe.ts).
   // (`all`: every asset, and no extra frame for the passes - scripts/rally/tour.mjs)
   (

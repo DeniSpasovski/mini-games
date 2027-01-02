@@ -102,7 +102,8 @@ import {
   weatherParam,
   type Weather,
 } from '../weather';
-import { Showroom } from './showroom';
+import { isNightHour } from '../engine/night';
+import { Showroom, type Place } from './showroom';
 import {
   setupInfo,
   setupList,
@@ -732,7 +733,10 @@ class MainMenu {
     // Stage select shows the map from the air, everything else the car.
     // The setup screen drives the showroom itself (see setupSelect).
     if (screen === 'map') this.showMap(this.map);
-    else if (screen !== 'setup' && screen !== 'times') this.showroom.showCar();
+    else if (screen !== 'setup' && screen !== 'times')
+      this.showroom.showCar(
+        screen === 'car' ? this.placeOf(this.map) : undefined,
+      );
     if (this.oneAtATime()) this.pickerScreen();
     // While the player is on the start menu, get the stage screen's map view ready.
     if (screen === 'welcome') this.showroom.warmMap(this.map.id);
@@ -1248,6 +1252,7 @@ class MainMenu {
       this.season = (e.target as HTMLSelectElement).value as Season;
       saveSettings({ season: this.season });
       this.showroom.setSeason(this.season);
+      this.showroom.prepareScape(this.placeOf(m));
       showMonth();
     };
     if (hour === undefined) {
@@ -1304,10 +1309,24 @@ class MainMenu {
     return card;
   }
 
+  /** Where the car select stands: on the picked stage, when it will run (by night in its last light: the car shows). */
+  private placeOf(m: StageInfo): Place {
+    const hour = this.hourFor(m);
+    return {
+      stage: m.id,
+      season: this.seasonFor(m),
+      hour:
+        hour !== undefined && isNightHour(hour)
+          ? this.slotHour(m, timeOfDay('evening'))
+          : hour,
+    };
+  }
+
   /** The stage from the air (its card) in the season it will run in. */
   private showMap(m: StageInfo): void {
     this.showroom.setSeason(this.seasonFor(m));
     this.showroom.showMap(m.id);
+    this.showroom.prepareScape(this.placeOf(m));
   }
 
   /** Season the stage runs in: the picked one, else its own. */

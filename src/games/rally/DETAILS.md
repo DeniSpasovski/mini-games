@@ -116,9 +116,15 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   turns it along the route, 4096 px long, faded out past the map's bounds) and re-baked with `?bakecard=<stage id>&season=all` /
   `?bakecards=1&season=all` only when asked, one picture per season, each with a small copy in the JSON that shows until the full picture has loaded;
   `stageCardHash` covers only what the card draws, so text edits need no re-bake) -> **select car** ->
-  **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands on the stages' gravel in a 3D showroom (`game/showroom.ts`, `groundFirst`): car
-  screens add studio strip lights to the env map (`Environment` `studio`) and a shallow depth of field
-  (`engine/depth-of-field.ts`, off on low quality); the stage view keeps the map's sky env, no blur. Console (dev): `__showroom`.
+  **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands in a 3D showroom (`game/showroom.ts`): on select car
+  in the picked stage's **scape** (below), else on the stages' gravel (`groundFirst`) with studio strip lights in the env map (`Environment`
+  `studio`). Both get a shallow depth of field (`engine/depth-of-field.ts`, off on low quality); the stage view has none. Console (dev): `__showroom`.
+- **Stage scape** (`game/stage-scape.ts`, `maps/<map>/scape/`): the start of the picked stage round the car, two draw calls. A strip of the land
+  all round on a mesh at the distance each thing stood at, and the road from above on the ground's own heights. The pictures hold no light, only how
+  much of the sky's (per season) and of the sun's (per time of day) each point sends back: the menu's sun, sky and fog light them as they light the car, so a
+  new grade or light model needs no re-bake. By night the car stands in the evening light. Fetched once the stage screen has shown a stage for 0.6 s
+  (`prepareScape`); without one (or until it is here) the car is on the gravel. It is a picture: **bake again when a stage's start changes**:
+  `node scripts/rally/scapes.mjs --stage <id>` (each season; WebGPU, dev server running), then `scripts/rally/scape-pack.py`.
 - **One at a time** (`MainMenu.oneAtATime`, `.menu-root.one`): Select stage and Select car on any landscape screen, Stage
   times too on phones (under 560 px high: `PHONE_SCREEN`, `.phone`). ‹ ›, left / right or a swipe step; **All stages** /
   **All cars** opens the list as a grid, a pick closes it (`pickerScreen`; the cars' silhouettes are baked, `game/car-silhouettes.ts`); down goes into the card, up to the top bar
@@ -382,7 +388,7 @@ Maps and stages: a **map** is the world (terrain, roads, land cover, scatter, bu
 `stages`, `maps/<id>/stages.ts`) is the event on it: name, tyre / gearing, `reverse` (driven against the road's direction), `timing` (start / finish /
 splits), `closures` (barrier rows at side-road mouths, `stageMargin` = only along the stage), `cornerFans`, event `props`. Players only see stages; times
 (`rally.times.<stage>`), release flags (`STAGES_LIST`), URLs (`?stage=<id>`; an old `?map=<id>` link is rewritten) and cards
-(`maps/<map>/preview/<stage>.json` + one `<stage>-<season>.jpg` per season) are keyed by stage id; every map from before the split has one stage with the old
+(`maps/<map>/preview/<stage>.json` + one `<stage>-<season>.jpg` per season) and scapes are keyed by stage id; every map from before the split has one stage with the old
 map id, so stored times kept their keys. The world never depends on the stage: `World(map, stage)` keeps `road` (geometry) and adds `stageRoad` (the road, or
 its `reversed()` view) for timing, spawn, signs, fans, closures and the autopilot.
 

@@ -910,3 +910,43 @@ export function suit(node: NodeMaterial, d: { paint: Texture }): void {
       colour.rgb.mulAssign(texture(d.paint).sample(uv()).rgb);
   });
 }
+
+interface ScapeData {
+  uniforms: {
+    uTile: Value;
+    uSun?: Value;
+    uSky?: Value;
+    uSunMap: Value<Texture>;
+  };
+  range: number;
+}
+/** The sun's share of a point of a stage scape at the hour shown (game/stage-scape.ts). */
+const scapeSun = (d: ScapeData): F => {
+  const tile = uniformOf(d.uniforms.uTile, 'vec4');
+  const t = texture(d.uniforms.uSunMap.value).sample(uv().mul(0.5).add(tile.xy))
+    .r as unknown as F;
+  return t.mul(t).mul(d.range) as unknown as F;
+};
+/** The land round the car select: the sky's and the sun's light on its picture. */
+export function scapeLand(node: NodeMaterial, d: ScapeData): void {
+  after(node, 'setupDiffuseColor', () => {
+    colour.rgb.mulAssign(
+      uniformOf(d.uniforms.uSky!, 'vec3').add(
+        uniformOf(d.uniforms.uSun!, 'vec3').mul(scapeSun(d)),
+      ) as unknown as V3,
+    );
+  });
+}
+/** The ground under the car there: the stage's own shadows on it. */
+export function scapeGround(node: NodeMaterial, d: ScapeData): void {
+  after(node, 'setupDiffuseColor', () => {
+    diffuseColor.a.assign(attribute('scapeEdge', 'float'));
+  });
+  const end = lightEnd.get(node) ?? [];
+  end.push((light) => {
+    const s = scapeSun(d).mul(uniformOf(d.uniforms.uTile, 'vec4').z).toVar();
+    for (const l of [light.directDiffuse, light.directSpecular])
+      (l as unknown as Assignable<V3>).mulAssign(s);
+  });
+  lightEnd.set(node, end);
+}
