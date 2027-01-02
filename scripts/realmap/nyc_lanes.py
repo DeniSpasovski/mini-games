@@ -1,7 +1,7 @@
 """Street markings of a v2 map from NYC open data: protected bike lanes (NYC DOT Bike Routes, `NetworkDef.bikeLanes`)
 and painted medians (NYC Planimetric median sub_code 360010, `NetworkDef.paintedMedians`).
 
-    python scripts/realmap/nyc_lanes.py scripts/realmap/jackie.json sources/maps/jackie-2/nyc/kew-bike-routes.geojson \
+    python scripts/realmap/nyc_lanes.py scripts/realmap/jackie.json sources/maps/jackie/v2/nyc/kew-bike-routes.geojson \
         sources/maps/jackie/nyc-planimetrics/endbox-median.geojson --out src/games/rally/maps/jackie/markings.json
 
 - lanes: each on-street segment with a `Protected` facility in a direction (`ft_facilit` = along the line, `tf_facilit`
