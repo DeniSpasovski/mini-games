@@ -2,25 +2,25 @@
   "node": 24,
   "length": 9639.92,
   "road": {
-    "Mesh": "152 meshes 154240 tris a4d4396e16043b92",
+    "Mesh": "152 meshes 154240 tris edeeb74a4a446b42",
     "barriers": "5 meshes 15572 tris 729236c613ce230f",
     "bridges": "35 meshes 28314 tris 2cf6fcf61957a1db",
     "buildings": "20 meshes 1050 tris 5e2b41eb5d518ffa",
     "ginovci": "55 meshes 144647 tris 60b809d4ac2494b8",
-    "mudTracks": "45 meshes 23764 tris eeac381708bedaae",
-    "net": "1218 meshes 882799 tris d8dae06f94b9c16c",
-    "paths": "45 meshes 2326 tris 7b389dddc1116fb7",
+    "mudTracks": "45 meshes 23764 tris 72e9984fb55dfb3a",
+    "net": "1222 meshes 911049 tris 2bb5e8132a4051b3",
+    "paths": "45 meshes 2086 tris e8ce97d520ab0917",
     "petralica brook crossing": "2 meshes 176940 tris 179ef70fdee1d025",
     "petralica hamlets": "23 meshes 131414 tris 8f18ac6fbf1a028a",
-    "petralica valley": "122 meshes 289264 tris af8402a738f3943d",
+    "petralica valley": "122 meshes 289264 tris f0f9f36d29d039ff",
     "properties": "2 meshes 7296 tris 929af5f1602d7387",
     "stage-signs": "11 meshes 25656 tris 775377ec384d68c6",
     "stage:wear": "5 meshes 2214 tris 2c36ae1bd4f77bd8",
     "surfaceFade": "1 meshes 648 tris df0a5b41d7b472c5",
-    "turnTracks": "22 meshes 48867 tris a0a94da27148ddae",
+    "turnTracks": "29 meshes 63576 tris 8fcbf992f4604b06",
     "water": "6 meshes 48964 tris c8c350e5dd589e18"
   },
   "ground": "15a71b88b095831f",
-  "tiles": "3b03ebca6d2dd778",
-  "scatter": "e9c5ea240c2d19bf"
+  "tiles": "f31c8da8aa8bd588",
+  "scatter": "0a18ea848d818d0e"
 }
