@@ -353,6 +353,8 @@ export interface GroundLook {
   alpha?: F;
   /** Share of the sky's and the sun's sheen kept. */
   sheen?: F;
+  /** How many times stronger the sun's own sheen is (not the sky's). */
+  shine?: F;
   /** Share of the sky's soft light kept. */
   sky?: F;
 }
@@ -369,6 +371,7 @@ export function groundMaterial(
   const normal = shared('vec3', 'groundNormal');
   const rough = shared('float', 'groundRough');
   const sheen = shared('float', 'groundSheen');
+  const shine = shared('float', 'groundShine');
   const sky = shared('float', 'groundSky');
   let look: GroundLook;
   after(node, 'setupDiffuseColor', (b) => {
@@ -420,6 +423,7 @@ export function groundMaterial(
       m.roughnessNode = rough;
     }
     if (look.sheen) sheen.assign(look.sheen);
+    if (look.shine) shine.assign(look.shine);
     if (look.sky) sky.assign(look.sky);
     diffuseColor.rgb.mulAssign(colour);
   });
@@ -430,6 +434,7 @@ export function groundMaterial(
       scale(light.directSpecular, sheen);
       scale(light.indirectSpecular, sheen);
     }
+    if (look.shine) scale(light.directSpecular, shine);
     if (look.sky) scale(light.indirectDiffuse, sky);
   });
   lightEnd.set(node, end);
