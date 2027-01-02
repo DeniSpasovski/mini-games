@@ -8,6 +8,7 @@ import {
 import { getTexture } from '../engine/textures';
 import { CROSS_LEN, KERB_H, KERB_W } from './street-detail';
 import { hasMarkings } from './street-markings';
+import { upNormals } from './surface-normals';
 import type { World } from './world';
 import { GroundTerrain } from './heightfield';
 import { inArea, wayInArea, type MeshArea } from './mesh-area';
@@ -165,11 +166,22 @@ export function* streetDetailMeshJob(
       [0, 1],
       [1, 0],
     ];
+    // (the tops lean back as the street climbs: `upNormals`)
+    const tops = rows.map((_, i) => {
+      const a = rows[Math.max(0, i - 1)];
+      const b = rows[Math.min(rows.length - 1, i + 1)];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const climb =
+        (b.y + b.top - a.y - a.top) / Math.max(1e-6, dx * dx + dz * dz);
+      const l = Math.hypot(dx * climb, 1, dz * climb);
+      return [(-dx * climb) / l, 1 / l, (-dz * climb) / l];
+    });
     for (let s = 0; s < prof.length - 1; s++) {
       const v0 = acc.pos.length / 3;
       const [o0, y0] = prof[s];
       const [o1, y1] = prof[s + 1];
-      for (const r of rows) {
+      for (const [i, r] of rows.entries()) {
         // left = (tz, -tx); outward for the left side is +left.
         const ox = r.tz * side;
         const oz = -r.tx * side;
@@ -184,7 +196,8 @@ export function* streetDetailMeshJob(
           );
           // The kerb face looks at the street (-outward), the tops up, the buried face outward.
           const [no, ny] = nors[s];
-          acc.nor.push(ox * no, ny, oz * no);
+          if (ny) acc.nor.push(...tops[i]);
+          else acc.nor.push(ox * no, 0, oz * no);
           acc.col.push(...cols[s]);
           acc.uv.push(r.d / 3, o / 3);
         }
@@ -364,7 +377,6 @@ export function* streetDetailMeshJob(
     }
     for (const [x, z] of pts) {
       acc.pos.push(x, hf.height(x, z) + 0.03, z);
-      acc.nor.push(0, 1, 0);
       acc.col.push(1, 1, 1);
       acc.uv.push(x / 8, z / 8);
     }
@@ -499,7 +511,7 @@ export function* streetDetailMeshJob(
       );
       g.setAttribute(
         'normal',
-        new BufferAttribute(new Float32Array(acc.nor), 3),
+        new BufferAttribute(upNormals(acc.pos, acc.idx), 3),
       );
       g.setAttribute('uv', new BufferAttribute(new Float32Array(acc.uv), 2));
       g.setIndex(acc.idx);
@@ -535,7 +547,6 @@ export function* streetDetailMeshJob(
       const x = pt.x + tz * hw * dl + tx * (CROSS_LEN / 2) * dla;
       const z = pt.z - tx * hw * dl + tz * (CROSS_LEN / 2) * dla;
       cw.pos.push(x, surfaceY(c.path, c.at, x, z) + 0.02, z);
-      cw.nor.push(0, 1, 0);
       cw.col.push(1, 1, 1);
       cw.uv.push((dl * hw + hw) / 4, dla > 0 ? 1 : 0);
     }
@@ -558,7 +569,6 @@ export function* streetDetailMeshJob(
         const x = pt.x + tz * dl * half + tx * dla * out;
         const z = pt.z - tx * dl * half + tz * dla * out;
         sl.pos.push(x, surfaceY(c.path, c.at, x, z) + 0.02, z);
-        sl.nor.push(0, 1, 0);
         sl.col.push(0.92, 0.92, 0.88);
         sl.uv.push(0, 0);
       }
@@ -571,7 +581,7 @@ export function* streetDetailMeshJob(
       'position',
       new BufferAttribute(new Float32Array(sl.pos), 3),
     );
-    g.setAttribute('normal', new BufferAttribute(new Float32Array(sl.nor), 3));
+    g.setAttribute('normal', new BufferAttribute(upNormals(sl.pos, sl.idx), 3));
     g.setAttribute('color', new BufferAttribute(new Float32Array(sl.col), 3));
     g.setIndex(sl.idx);
     g.computeBoundingSphere();
@@ -596,7 +606,7 @@ export function* streetDetailMeshJob(
       'position',
       new BufferAttribute(new Float32Array(cw.pos), 3),
     );
-    g.setAttribute('normal', new BufferAttribute(new Float32Array(cw.nor), 3));
+    g.setAttribute('normal', new BufferAttribute(upNormals(cw.pos, cw.idx), 3));
     g.setAttribute('color', new BufferAttribute(new Float32Array(cw.col), 3));
     g.setAttribute('uv', new BufferAttribute(new Float32Array(cw.uv), 2));
     g.setIndex(cw.idx);
