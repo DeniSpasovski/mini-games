@@ -37,7 +37,12 @@ import {
   tag,
   tube,
 } from './people-parts';
-import { packNormals, type BodyModel, type BodyPose } from './people-body';
+import {
+  BONE,
+  packNormals,
+  type BodyModel,
+  type BodyPose,
+} from './people-body';
 import {
   type ArmRest,
   CAST_SIZE,
@@ -95,7 +100,6 @@ type Prop =
   | 'camera'
   | 'phone'
   | 'phoneUp'
-  | 'helmet'
   | 'bottle'
   | 'lens'
   | 'lensLow'
@@ -263,12 +267,11 @@ const POSES = {
     armR: limb(1.45, 0.2, 0.1),
     turn: 0.25,
   },
-  helmet: {
+  ready: {
     legL: limb(0, 0.06, 0),
     legR: limb(0.1, 0.06, 0.05),
     armL: limb(0.05, 0.12, 0.15),
-    armR: limb(0.05, 0.36, 0.2),
-    prop: 'helmet',
+    armR: limb(0.05, 0.14, 0.2),
   },
   laptop: {
     legL: limb(0, 0.08, 0),
@@ -467,7 +470,7 @@ export interface Outfit {
   model: BodyModel;
   /** Hand-flag cloth for the plain `wave` pose: [main, lower band] (never a national flag). */
   flag?: [string, string];
-  /** Paint of the helmet held in the hand: the crew helmet of the cars, in the team's colours. */
+  /** Paint of the helmet on the head: the crew helmet of the cars, in the team's colours. */
   helmet?: CrewLivery;
   shoes: string;
   legs: string;
@@ -1052,33 +1055,48 @@ function camera(
   return out;
 }
 
-/** The helmet's chin bar (its own space), and how far it tips over when it hangs by that: its weight comes under it. */
-const CHIN = new Vector3(0, -0.08, 0.175);
-const HANG = -2.1;
-
 /**
- * The crew's full-face helmet (crew-helmet.ts, as in the cars) as drivers carry it: hung by the chin bar from the
- * fingers at `hand`, the visor up and away from the leg. Far off, a ball in the shell's colour.
+ * The crew's full-face helmet (crew-helmet.ts, as in the cars) on the head of `body`, whose eyes are at `eye` and whose
+ * head turns with `turn`. What of the head and hair is inside or beside it goes.
  */
-function heldHelmet(
-  hand: Vector3,
+function wornHelmet(
   livery: CrewLivery,
-  hi: boolean,
-  near: boolean,
+  body: BufferGeometry,
+  eye: Vector3,
+  turn: Matrix4,
 ): BufferGeometry[] {
-  const hang = new Matrix4()
-    .makeTranslation(hand.x, hand.y, hand.z)
-    .multiply(new Matrix4().makeRotationY(Math.PI / 2))
-    .multiply(new Matrix4().makeRotationX(HANG))
-    .multiply(new Matrix4().makeTranslation(-CHIN.x, -CHIN.y, -CHIN.z));
-  if (!hi && !near) {
-    const ball = new SphereGeometry(0.14, 8, 5).applyMatrix4(hang);
-    return [tag(paint(ball, livery.second), SKIN)];
-  }
-  // (the lighter mesh, also close up: nobody is inside it, and every team's driver carries one)
+  const at = new Matrix4()
+    .extractRotation(turn)
+    .setPosition(eye)
+    .multiply(
+      new Matrix4().makeTranslation(0, -HELMET_EYES[0], -HELMET_EYES[1]),
+    );
+  const own = at.clone().invert();
+  const pos = body.getAttribute('position');
+  const p = new Vector3();
+  const hidden = Array.from({ length: pos.count }, (_, i) => {
+    p.fromBufferAttribute(pos, i).applyMatrix4(own);
+    return p.y > HELMET_RIM && p.length() < 0.35;
+  });
+  const index = Array.from(body.index!.array);
+  body.setIndex(
+    index.filter((_, i) => {
+      const t = i - (i % 3);
+      return !(
+        hidden[index[t]] &&
+        hidden[index[t + 1]] &&
+        hidden[index[t + 2]]
+      );
+    }),
+  );
+  // (the lighter mesh, also close up: every team has a driver)
   const { shell, trim } = helmet(livery, false);
-  return [shell, trim].map((g) => propPart(g.applyMatrix4(hang)));
+  return [shell, trim].map((g) => propPart(g.applyMatrix4(at)));
 }
+
+/** Where the eyes are from the helmet's middle (up, ahead), and its bottom edge (its own space, m). */
+const HELMET_EYES = [-0.015, 0.11] as const;
+const HELMET_RIM = -0.11;
 
 /** The rally wheel the crew carries: a car's rim (its own mesh) in a gravel tyre, 15 in. */
 const WHEEL = { radius: 0.324, width: 0.205, aspect: 65, rim: 15 };
@@ -1088,7 +1106,7 @@ let rimMesh: BufferGeometry | undefined;
 const rim = (): BufferGeometry =>
   (rimMesh ??= wheelRim(WHEEL.width, WHEEL.radius));
 
-/** Plain cell and the colour of a part of something held (a wheel, a helmet), and no uv of its own. */
+/** Plain cell and the colour of a wheel's or a helmet's part, and no uv of its own. */
 function propPart(g: BufferGeometry, color?: string): BufferGeometry {
   const part = g.index ? g.toNonIndexed() : g;
   part.setAttribute(
@@ -1304,7 +1322,6 @@ function propParts(
   /** The mid and near figures, and where their soles stand. */
   near = false,
   foot = -0.93,
-  paintOfHelmet = plainCrew('#c8321e'),
 ): BufferGeometry[] {
   const out: BufferGeometry[] = [];
   const rot = (x: number, y: number, z: number): Vector3 =>
@@ -1372,10 +1389,6 @@ function propParts(
           REFLECT,
         ),
       );
-  } else if (prop === 'helmet') {
-    out.push(
-      ...heldHelmet(hr.clone().add(v(0, 0, 0.02)), paintOfHelmet, hi, near),
-    );
   } else if (prop === 'video') {
     const at = videoAt(S, R);
     out.push(tag(block(0.13, 0.17, 0.34, at, '#2c2e34', R), SKIN));
@@ -1814,9 +1827,10 @@ function castFigure(
         o.flag,
         true,
         body.boundingBox!.min.y,
-        o.helmet,
       )
     : [];
+  if (o.helmet)
+    props.push(...wornHelmet(o.helmet, body, bp.eye, bp.bones[BONE.head]));
   const built = finishBody(props, posed, o.scale, body);
   packNormals(built.scan!);
   // Sitting and squatting: the body stays put, the head follows the car.
@@ -2015,7 +2029,12 @@ function teamFigure(
   cast: number,
   lod: number,
   rng: Rng,
-  wear: { overall?: boolean; collar?: string; shortSleeves?: boolean },
+  wear: {
+    overall?: boolean;
+    collar?: string;
+    shortSleeves?: boolean;
+    helmet?: boolean;
+  },
 ) {
   const t = TEAMS[team % TEAMS.length];
   const cap = cloth(t.accent === '#f2f2f2' ? t.accent2 : t.accent);
@@ -2027,7 +2046,11 @@ function teamFigure(
     legs,
     hatColor: cap,
     shortSleeves: wear.shortSleeves,
-    helmet: plainCrew(t.base),
+    ...(wear.helmet && {
+      hat: 'helmet',
+      hatColor: plainCrew(t.base).second,
+      helmet: plainCrew(t.base),
+    }),
   };
   const trim = cloth(t.accent2);
   const paint = [base, legs, trim, cloth(wear.collar ?? cap)].join();
@@ -2070,9 +2093,9 @@ export const crew: AssetBuilder = ({ seed, variant, lod }) => {
   });
 };
 
-const DRIVER_POSES: PoseName[] = ['helmet', 'crossed'];
+const DRIVER_POSES: PoseName[] = ['ready', 'crossed'];
 
-/** Driver / co-driver in a race suit (team colour, white yoke, stripes), helmet in hand or arms crossed. */
+/** Driver / co-driver in a race suit (team colour, white yoke, stripes): helmet on, ready to go, or arms crossed. */
 export const driver: AssetBuilder = ({ seed, variant, lod }) => {
   const team = variant % TEAMS.length;
   const p = Math.floor(variant / TEAMS.length) % 2;
@@ -2082,7 +2105,7 @@ export const driver: AssetBuilder = ({ seed, variant, lod }) => {
     BARE_SUITS[(team + p) % 2],
     lod,
     new Rng(seed),
-    { overall: true, collar: '#f2f2f2' },
+    { overall: true, collar: '#f2f2f2', helmet: p === 0 },
   );
 };
 
