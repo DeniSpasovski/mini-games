@@ -1,8 +1,9 @@
-import type { NodeMaterial } from 'three/webgpu';
+import type { NodeBuilder, NodeMaterial } from 'three/webgpu';
 import {
   abs,
   asin,
   atan,
+  attribute,
   cameraViewMatrix,
   clamp,
   cos,
@@ -47,6 +48,7 @@ import { after, hooked } from '../../../../shared/gpu/hooks';
 import { definesOf, lampBack, lightEnd } from './lights';
 import { mirrored, mirrors } from './wet-mirror';
 import { CROWN_DRY } from '../../weather';
+import { DRY_BREAK, DRY_EDGE_WANDER, DRY_TRACK } from '../../world/drying-line';
 import {
   canopyCoverByVertex,
   dryAt,
@@ -202,6 +204,39 @@ export interface Water {
   wide?: boolean;
 }
 export const waterOf = new WeakMap<object, Water>();
+/** How dry the cars have driven their line here, 0..1 (`dryTrack` in world/drying-line.ts). */
+const dryTrack = (b: NodeBuilder): F => {
+  // (a patch on a side road has no driven line)
+  if (!b.geometry?.hasAttribute('rwA')) return float(0) as unknown as F;
+  const a = attribute('rwA', 'vec3').toVarying('vRwA');
+  const wp = positionWorld as unknown as V3;
+  const { at, half, soft } = DRY_TRACK;
+  const { by, size, fray, fine } = DRY_EDGE_WANDER;
+  const d = abs(abs(a.x.sub(a.z)).sub(at))
+    .add(
+      vnoise(wp.xz.div(size).add(vec2(5.3, 1.9)) as unknown as V2)
+        .sub(0.5)
+        .mul(by),
+    )
+    .add(
+      vnoise(wp.xz.div(fine) as unknown as V2)
+        .sub(0.5)
+        .mul(fray),
+    );
+  return float(1)
+    .sub(smoothstep(half, half + soft, d))
+    .mul(
+      mix(
+        DRY_BREAK.least,
+        1,
+        smoothstep(
+          0.25,
+          0.55,
+          vnoise(wp.xz.div(DRY_BREAK.size) as unknown as V2),
+        ),
+      ),
+    ) as unknown as F;
+};
 /** More of the wet look a material adds (beads on a car): gets the film here, how far the face looks up and how wet the place is. */
 export const wetMore = new WeakMap<object, (w: F, up: F, rain: F) => void>();
 
@@ -445,11 +480,21 @@ export function wetPhysical(node: NodeMaterial): void {
           .mul(float(1).sub(pool.mul(0.7))) as unknown as F,
     );
 
-  after(node, 'setupVariants', () => {
+  after(node, 'setupVariants', (b) => {
     film.assign(0);
     pool.assign(0);
     if (splashes) hit.assign(0);
-    const amount = wetAt();
+    const amount = (wetAt() as unknown as V3).toVar() as unknown as F & {
+      mulAssign(v: unknown): void;
+    };
+    // (the film goes first: a half dry edge is dark and matt)
+    const filmLeft = float(1).toVar();
+    if ('RALLY_DRIVEN' in defs)
+      If(ws.drying.greaterThan(0), () => {
+        const track = dryTrack(b).mul(ws.drying).toVar();
+        amount.mulAssign(float(1).sub(track));
+        filmLeft.assign(float(1).sub(smoothstep(0.03, 0.3, track)));
+      });
     If(amount.greaterThan(0), () => {
       const up = smoothstep(0.1, 0.85, face.world.y).toVar();
       // Rain soaks what it falls on within minutes: a road or a wall is as dark in light rain as in a downpour (plants are not).
@@ -475,8 +520,9 @@ export function wetPhysical(node: NodeMaterial): void {
       const held = w
         .mul(up)
         .mul((1 - gloss) * 0.8)
+        .mul(filmLeft)
         .toVar();
-      const shine = w.toVar();
+      const shine = w.mul(filmLeft).toVar();
       if (leaf || plantsOn.has(node)) {
         // (blades stand every way: no film lies over them)
         const plants = (leaf ? float(1) : clamp(plantShare, 0, 1)).toVar();

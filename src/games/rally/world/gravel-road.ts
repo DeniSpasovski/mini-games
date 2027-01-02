@@ -296,7 +296,7 @@ export function gravelShader(
         }
         #ifdef GR_TRACKS
         if ( foot < 0.5 ) {
-          // Wheel tracks, in metres from the line cars drive (vGrX.x, + left; road-mesh.ts drivenLine): ~1.55 m apart. No
+          // Wheel tracks, in metres from the line cars drive (vGrX.x, + left; drying-line.ts drivenLine): ~1.55 m apart. No
           // two drivers hold the same line, so each track is many passes of 0.2 m tyres spread ~0.6 - 0.9 m wide, and the
           // line wanders, more in bends. Fainter tracks of wider vehicles (vans, course cars) ~1.9 m apart.
           float along = vMapUv.y * GR_TEXLEN;

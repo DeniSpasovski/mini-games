@@ -52,6 +52,8 @@ export interface WeatherLook {
   visibility: number | null;
   /** How wet the surfaces and the grip are, 0..1 (darker porous ground, a water film on the road, less grip). */
   wet: number;
+  /** How dry the cars have driven their line on tarmac, 0..1 (world/drying-line.ts; unset = not at all: it rains). */
+  drying?: number;
   /** Rain rate (mm/h; 0 = none falling): drop count, streak length, spray, splashes, rain audio. */
   rain: number;
   /** Foliage sway and dust drift (x the map's wind). */
@@ -161,6 +163,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     camera: 1.09,
     visibility: 4000,
     wet: 0.6,
+    drying: 0.88,
     rain: 0,
     wind: 1.2,
     air: -2,

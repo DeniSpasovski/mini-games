@@ -230,6 +230,8 @@ export interface Ribbon {
   lats: (row: number) => number[];
   /** Position of vertex (row, column). */
   at: (row: number, col: number) => [number, number, number];
+  /** The driven line at a road distance (m, + left; drying-line.ts). */
+  line: (s: number) => number;
 }
 
 /** The point at lateral `t` on row `r` of the ribbon. */
@@ -283,6 +285,7 @@ export function ribbonWear(
   const pos: number[] = [];
   const uvs: number[] = [];
   const col: number[] = [];
+  const drive: number[] = [];
   const idx: number[] = [];
   const rows = b.dist.length;
   const first = b.dist[0];
@@ -337,6 +340,7 @@ export function ribbonWear(
         const fv = (s - d.s0) / (d.s1 - d.s0);
         uvs.push(u[0] + (u[1] - u[0]) * fu, v[0] + (v[1] - v[0]) * fv);
         col.push(d.tone, d.tone, d.tone);
+        drive.push(t, 0, b.line(s));
       }
     const n = columns.length;
     for (let i = 0; i < count - 1; i++)
@@ -352,6 +356,7 @@ export function ribbonWear(
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2));
   g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  g.setAttribute('rwA', new BufferAttribute(new Float32Array(drive), 3));
   g.setIndex(idx);
   g.computeVertexNormals();
   g.computeBoundingSphere();

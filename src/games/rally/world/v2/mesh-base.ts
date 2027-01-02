@@ -823,7 +823,12 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
   // The lines lie under the same water as the road they are painted on.
   for (const m of [mats.paint, mats.paintFresh])
     m.defines = { ...m.defines, RALLY_WET: 0.15, RALLY_PUDDLES: 1 };
-  mats.wear.defines = mats.asphalt.defines;
+  // (a patch on the stage road dries with it where the cars run, world/drying-line.ts)
+  mats.wear.defines = {
+    ...mats.asphalt.defines,
+    RALLY_DRIVEN: 1,
+    RALLY_DRIVEN_MESH: 1,
+  };
   // (not a city's: its atlas has iron covers, which have no stones)
   if (countryWear()) gpuMaterial(mats.wear, 'wear');
   mats.sidewalk.color.setRGB(0.92, 0.91, 0.88);

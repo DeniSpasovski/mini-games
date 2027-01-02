@@ -159,6 +159,7 @@ export const ws = {
   headDir: v3('wsHeadDir'),
   carUp: v3('wsCarUp'),
   wet: v4('wsWet'),
+  drying: uniformOf(worldUniforms.wsDrying, 'float'),
   dryN: uniform(0, 'int')
     .setGroup(renderGroup)
     .onRenderUpdate(() => worldUniforms.wsDryN.value) as unknown as Node<'int'>,

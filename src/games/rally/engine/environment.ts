@@ -949,7 +949,13 @@ export class Environment {
         );
     const fog = this.weatherLook.fog;
     if (fog) setWet(fog.damp, 0, this.stageBase + fog.top);
-    else setWet(this.weatherLook.wet, this.weatherLook.rain);
+    else
+      setWet(
+        this.weatherLook.wet,
+        this.weatherLook.rain,
+        undefined,
+        this.weatherLook.drying,
+      );
     this.sunAzimuth = azimuth;
     // No stars or moon through a cloud deck, rain or fog.
     const wl = this.weatherLook;

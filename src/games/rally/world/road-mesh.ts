@@ -42,6 +42,7 @@ import { powerLineMeshJob } from './power-line-mesh';
 import { railMeshJob } from './rail-mesh';
 import { streetDetailMeshJob } from './street-detail-mesh';
 import { newRoadQuery, type RoadSample } from './road';
+import { drivenLine } from './drying-line';
 import {
   KERBED_TEX,
   mudAt,
@@ -185,6 +186,8 @@ export function getRoadMaterial(
       RALLY_GROUND: 1,
       RALLY_WET: baked || texture === 'road' ? 0.15 : 0.4,
       RALLY_PUDDLES: 1,
+      // (its mesh knows the driven line: it dries there first, world/drying-line.ts)
+      ...(baked && wear ? { RALLY_DRIVEN: 1 } : {}),
       // (none on this map's roads, nor the forest floor's dark pools under the crowns: `RoadDef.noCanopyShade`)
       ...(mapRoadCanopy()
         ? {}
@@ -904,53 +907,6 @@ function besideLanes(world: World, s: RoadSample): [boolean, boolean] {
   return out;
 }
 
-/** Metres the driven line moves into a bend per 1/m of curvature (a 30 m radius bend: ~1 m towards the inside). */
-const LINE_GAIN = 32;
-
-/**
- * Lateral offset (m, + left) of the line cars drive along a gravel stage road: the middle on a straight (one lane), cut
- * towards the inside of a bend (curvature smoothed over ~30 m so the line starts turning in before the bend), kept so
- * the outer wheel stays ~0.3 m off the edge.
- */
-function drivenLine(samples: readonly RoadSample[]): Float32Array {
-  const n = samples.length;
-  const out = new Float32Array(n);
-  let lo = 0;
-  let hi = 0;
-  let sum = 0;
-  let wsum = 0;
-  const R = 16;
-  for (let i = 0; i < n; i++) {
-    const d = samples[i].dist;
-    while (hi < n && samples[hi].dist <= d + R) {
-      const w = Math.max(
-        1e-3,
-        (samples[Math.min(n - 1, hi + 1)].dist -
-          samples[Math.max(0, hi - 1)].dist) /
-          2,
-      );
-      sum += samples[hi].curvature * w;
-      wsum += w;
-      hi++;
-    }
-    while (samples[lo].dist < d - R) {
-      const w = Math.max(
-        1e-3,
-        (samples[Math.min(n - 1, lo + 1)].dist -
-          samples[Math.max(0, lo - 1)].dist) /
-          2,
-      );
-      sum -= samples[lo].curvature * w;
-      wsum -= w;
-      lo++;
-    }
-    const k = wsum > 0 ? sum / wsum : 0;
-    const lim = Math.max(0, samples[i].halfWidth - 1.1);
-    out[i] = Math.max(-lim, Math.min(lim, k * LINE_GAIN));
-  }
-  return out;
-}
-
 /** The map's own paths are drawn beside its network's roads (`NetworkDef.pathsKept`, `farPaths`). */
 const v1Ribbons = (world: World): boolean =>
   !!world.gen.net?.pathsKept || !!world.map.network?.farPaths;
@@ -1364,6 +1320,9 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
             const v = (r * cols + c) * 3;
             return [pos[v], pos[v + 1], pos[v + 2]];
           },
+          // (a road whose cars leave no line: far off, never dry)
+          line: (s) =>
+            worn ? line[Math.min(last, Math.max(0, Math.round(s)))] : 99,
         },
         here,
       );

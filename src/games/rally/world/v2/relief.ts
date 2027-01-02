@@ -77,7 +77,7 @@ export interface Pothole {
 
 /** Wheel track spacing from the driven line (m, the gravel shader's `hsp`). */
 export const TRACK = 0.775;
-/** Driven line: mean curvature over +-LINE_R m times LINE_GAIN, as the v1 gravel road (road-mesh.ts drivenLine). */
+/** Driven line: mean curvature over +-LINE_R m times LINE_GAIN, as the v1 gravel road (drying-line.ts drivenLine). */
 const LINE_R = 16;
 const LINE_GAIN = 32;
 /** A pothole's tyre-scale bowl in physics: a tyre bridges the steep rim, so it feels a softer, shallower dish. */
