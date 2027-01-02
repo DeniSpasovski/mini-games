@@ -643,6 +643,9 @@ SEAM = Curve([0.3, 0.6, 0.66, 0.7, 0.735, 0.765, 0.785, 0.8, 0.83], [0.7, 0.7, 0
 # ---- all of it ------------------------------------------------------------------------------------------------------
 
 FRONT_LIP = 0.142  # height of the front bumper's lower edge in the middle
+# The front bumper's face leans in under its upper edge: metres drawn back at the lower edge, over |x|.
+TUCK_X, TUCK = [0, 0.36, 0.5, 0.6, 0.65, 0.74, 0.85], [0.048, 0.05, 0.052, 0.068, 0.078, 0.08, 0.075]
+TUCK_TOP, TUCK_FULL = 0.47, 0.23  # heights between which the face leans
 # Behind the rear arch lengths shrink by 7 % (the last 0.64 m).
 TAIL_FROM, TAIL_SCALE = -1.663, 0.926
 WING_BACK = 0.09  # the wing moves back on the boot, its blade ends level with the bumper
@@ -653,7 +656,7 @@ def shorten(z):
 
 
 def fit_body(objects):
-    """The source's proportions where they are off the real car's: a front bumper too deep and too wide, a wing low and far forward."""
+    """The source's proportions where they are off the real car's: a front bumper too deep, too wide and swollen low down, a wing low and far forward."""
     for i in (3, 19, 20, 21, 23):
         v = objects[i][1]
         low = v[:, 1] < 0.5
@@ -667,6 +670,10 @@ def fit_body(objects):
         v = objects[i][1]
         ahead = v[:, 2] > 1.5
         v[ahead, 1] = np.maximum(v[ahead, 1], 0.2)
+    # The source's face swells forward below the upper edge, most at the corners; the real one leans in.
+    for _, v, _ in objects:
+        share = np.clip((TUCK_TOP - v[:, 1]) / (TUCK_TOP - TUCK_FULL), 0, 1) * step(v[:, 2], 1.72, 1.92)
+        v[:, 2] -= share * np.interp(abs(v[:, 0]), TUCK_X, TUCK)
     v = objects[31][1]
     v[:, 1] = np.where(v[:, 1] > 0.93, 0.93 + (v[:, 1] - 0.93) * 1.28, v[:, 1])
     v[:, 2] -= WING_BACK
