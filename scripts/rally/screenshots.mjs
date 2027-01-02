@@ -2,7 +2,7 @@
  * Retakes the rally pictures listed in `scripts/rally/screenshots.json` (README / map screenshots, the start picture, the
  * stage select, the portal cover and the link preview). Every entry names the stage, car, season, time of day, where on
  * the road (`spawn`: `start` or metres = `?spawn=<m>` of the play URL) and the camera, so a picture can be retaken the
- * same way after the look changes. `src/games/rally/DETAILS.md` -> Screenshots lists them.
+ * same way after the look changes.
  *
  *   npm run dev:noreload                                  (dev server on http://localhost:3000)
  *   node scripts/rally/screenshots.mjs                    all pictures
