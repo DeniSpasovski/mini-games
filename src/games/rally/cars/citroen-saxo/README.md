@@ -1,6 +1,6 @@
 # Citroen Saxo (`citroen_saxo`)
 
-The Saxo Kit Car, a test car for now: wide arches, a roll cage, roof vents and a rear wing on a small front-drive hatch.
+The Saxo Kit Car: wide arches, a roll cage, roof vents and a rear wing on a small front-drive hatch.
 Three liveries of our own (hill climb red, blue and orange, white and red) and four plain colours.
 
 ![Front three-quarter](screenshots/front-34.jpg)

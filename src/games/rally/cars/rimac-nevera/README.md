@@ -1,7 +1,7 @@
 # Rimac Nevera (`rimac_nevera`)
 
 The electric hypercar from Croatia and the game's first electric car, from a **CC BY Sketchfab model** used as it comes. In game
-it is **Rimac Nevera**: AWD, 2300 kg, four motors, 1,914 hp and no gears. Test car.
+it is **Rimac Nevera**: AWD, 2300 kg, four motors, 1,914 hp and no gears.
 
 - **Kept from the model:** the body with its own shut lines, the carbon parts, the cockpit behind see-through glass, the head
   lamps (three projectors under an LED strip), the tail lamps and the five-spoke rim (de-cambered, centred on the hub).

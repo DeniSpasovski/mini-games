@@ -17,6 +17,16 @@ gravel. The paint (`model.paints`: the swoosh shared with the WRX STI, or a plai
 npm run dev     # /games/rally/car-viewer.html?car=subie_22b
 ```
 
+## Stats (game engine configuration)
+
+| Stat       | Value                                                           |
+| ---------- | --------------------------------------------------------------- |
+| Drivetrain | AWD (38 % front), 5-speed, final drive 4.44                     |
+| Engine     | 2.2 turbo flat-four, ~280 hp at 6000 rpm, 363 Nm at 3200 rpm    |
+| Mass       | 1270 kg                                                         |
+| Wheels     | 235/40 R17; 215/55 R16 on gravel                                |
+| Brakes     | vented 294 mm front discs, vented 290 mm rear discs, sport pads |
+
 ## Files
 
 | File                | What                                                                                  |

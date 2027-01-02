@@ -32,6 +32,7 @@ UI look and rules: [STYLEGUIDE.md](STYLEGUIDE.md).
   and pads grip less, hot discs fade; HUD marks for both.
 - Replays of every run, saved in the browser: Broadcast, Trackside, chase, bonnet, bumper and Drone cameras, a timeline and speed
   control (video recording on the dev server only).
+- Photo mode, from the pause menu or a replay: a free camera with depth of field.
 - Stage timer with sectors, time penalties for cutting, missing a split / finish line (+10 s at the finish) and knocking over marker posts, top-10 times per stage (stored locally).
   Tool pages (map viewer, car viewer, asset debugger) on the dev server.
 
@@ -59,23 +60,23 @@ The stages run at any time of day, night included:
 | Car                                              | Drive | Notes                                                                          |
 | ------------------------------------------------ | ----- | ------------------------------------------------------------------------------ |
 | [Skoda Rally](cars/skoda-rally/)                 | AWD   | Fabia R5 from a CC BY Sketchfab model, own livery                              |
-| [Bimmer M3](cars/bimmer-m3/)                     | RWD   | E46 coupe from a CC BY print STL                                               |
+| [Bimmer M3](cars/bimmer-m3/)                     | RWD   | E46 coupe from a CC BY Sketchfab GLB                                           |
 | [Bimmer GT2](cars/bimmer-gt2/)                   | RWD   | E92 GT2 racer from a CC BY Sketchfab GLB                                       |
 | [Subaru WRX STI 22B](cars/subie-22b/)            | AWD   | 1998 22B coupe from a CC BY Sketchfab GLB, yellow side swoosh                  |
 | [Zastava 101](cars/zastava-101/)                 | FWD   | hand-built from a blueprint                                                    |
 | [Zastava 101 Rally Edition](cars/zastava-rally/) | FWD   | the Zastava as a two-door wide-arch rally car                                  |
-| [Abarth 500](cars/abarth-500/)                   | FWD   | small R3T-style rally car on the shell of a CC BY Sketchfab model (test)       |
+| [Abarth 500](cars/abarth-500/)                   | FWD   | small R3T-style rally car on the shell of a CC BY Sketchfab model              |
 | [Zastava Yugo Rally](cars/yugo-rally/)           | FWD   | wide-arch Yugo rally car on the shell of a CC BY Sketchfab model               |
-| [Renault Clio](cars/renault-clio/)               | FWD   | 1990s Maxi kit car: own wide-body kit on two Sketchfab models (test)           |
+| [Renault Clio](cars/renault-clio/)               | FWD   | 1990s Maxi kit car: own wide-body kit on two Sketchfab models                  |
 | [Fiesta WRC](cars/fiesta/)                       | AWD   | WRC Fiesta with a visible cockpit                                              |
 | [Citroen C4 WRC](cars/citroen-c4/)               | AWD   | 2007 WRC C4 with a visible cockpit                                             |
-| [Citroen Saxo](cars/citroen-saxo/)               | FWD   | 1.6 kit car, light and high-revving (test car)                                 |
+| [Citroen Saxo](cars/citroen-saxo/)               | FWD   | 1.6 kit car, light and high-revving                                            |
 | [Lancer EVO VI](cars/lancer-evo-6/)              | AWD   | 1999-style Lancer with a visible cockpit                                       |
 | [Ford Mustang GT3](cars/ford-gt3/)               | RWD   | 2024 GT3 racer from a CC BY Sketchfab GLB, kept as is                          |
 | [Mercedes 190E](cars/merc-190/)                  | RWD   | 2.5-16 Evolution saloon from a CC BY Sketchfab GLB, kept as is, badges removed |
 | [Peugeot 206](cars/peugeot-206/)                 | FWD   | tuned 206 hot hatch from a CC BY Sketchfab GLB, kept as is                     |
 | [Audi RS6](cars/audi-rs6/)                       | AWD   | C8 RS6 Avant from a CC BY Sketchfab GLB, kept as is                            |
-| [Rimac Nevera](cars/rimac-nevera/)               | AWD   | electric hypercar from a CC BY Sketchfab GLB, kept as is (test)                |
+| [Rimac Nevera](cars/rimac-nevera/)               | AWD   | electric hypercar from a CC BY Sketchfab GLB, kept as is                       |
 | [Porsche 911 (930)](cars/porsche-911-930/)       | RWD   | 1975 911 Turbo from a CC BY Sketchfab GLB, cabin from a second one             |
 | [Subaru WRX STI](cars/subie-wrx-sti/)            | AWD   | 2019 STI saloon from a CC BY Sketchfab GLB, kept as is                         |
 | [Fiat 126p](cars/pezetka/)                       | RWD   | 1970s rear-engined "Maluch" from a CC BY Sketchfab GLB, kept as is             |
