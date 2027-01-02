@@ -1,6 +1,7 @@
 import { RoadRelief } from './relief';
 import { type CityStreets, roadSurfaceAt } from '../../maps/shared/types';
 import { pathTexture } from '../junctions';
+import { segmentDistance } from '../near-lists';
 import type { PathNetwork } from '../real-data';
 import { newRoadQuery, type Road } from '../road';
 import {
@@ -649,6 +650,8 @@ const DIVIDE_MIN = 8;
 const SURVEY_GAP = 10;
 /** A cut wall's top rises from its least height at an open end by this much per metre along it. */
 const WALL_END_SLOPE = 0.35;
+/** A street's edge this near (m) a map's `sidewalkWalls` line is held by that wall. */
+const WALK_WALL_NEAR = 1.5;
 /** A fill wall ending within this of a deck end on its side (m) runs on to the deck. */
 const WALL_DECK_JOIN = 12;
 /** A deck runs on this far at most where the way's own section still reaches over a road beneath (`decksOverLanes`, m). */
@@ -1451,6 +1454,7 @@ export class Network {
   private readonly medianBeds: NonNullable<NetworkDef['medianBeds']>;
   /** The map's ground fences, solid lane stretches, gore hatching and lane bars (`NetworkDef`). */
   readonly roadFences: NonNullable<NetworkDef['roadFences']>;
+  readonly sidewalkWalls: NonNullable<NetworkDef['sidewalkWalls']>;
   readonly fenceBeside: NonNullable<NetworkDef['fenceBeside']>;
   readonly solidLanes: NonNullable<NetworkDef['solidLanes']>;
   /** `NetworkDef.rampLineDots`. */
@@ -1607,6 +1611,7 @@ export class Network {
     this.delineators = def.medianDelineators ?? [];
     this.medianBeds = def.medianBeds ?? [];
     this.roadFences = def.roadFences ?? [];
+    this.sidewalkWalls = def.sidewalkWalls ?? [];
     this.fenceBeside = def.fenceBeside ?? [];
     this.solidLanes = def.solidLanes ?? [];
     this.rampLineDots = def.rampLineDots;
@@ -2681,6 +2686,27 @@ export class Network {
     }
   }
 
+  /** A street's fill wall where the map stands its own along that sidewalk (`sidewalkWalls`): none of ours. */
+  private dropWalkWalls(): void {
+    for (const { at } of this.sidewalkWalls)
+      for (const w of this.ways) {
+        if (w.internal || w.stage || w.corr) continue;
+        for (const side of [0, 1] as const)
+          for (let i = 0; i < w.al.n; i++) {
+            if (w.wall[side][i] !== WALL_FILL) continue;
+            const foot = side === 0 ? w.sec.footL : w.sec.footR;
+            const lw = worldT(w, i, 0, side === 0 ? foot : -foot);
+            const x = w.al.x[i] + w.al.tz[i] * lw;
+            const z = w.al.z[i] - w.al.tx[i] * lw;
+            for (let k = 2; k < at.length; k += 2) {
+              const [ax, az, bx, bz] = at.slice(k - 2, k + 2);
+              const d = segmentDistance(ax, az, bx - ax, bz - az, x, z);
+              if (d < WALK_WALL_NEAR) w.wall[side][i] = WALL_NONE;
+            }
+          }
+      }
+  }
+
   /**
    * A cut wall standing a few metres in front of a higher road's fill wall (a street below the parkway's retaining
    * wall): two stone faces with a strip of land between them. The lower-ranked road's wall goes; the land between drops to the
@@ -2697,6 +2723,7 @@ export class Network {
       pad?: number,
     ) => Way | undefined,
   ): void {
+    this.dropWalkWalls();
     const near = new Map<number, Projection>();
     // fill wall samples of lower-ranked streets standing over a higher road's wall: dropped after the pass (with the
     // road and side whose carried wall replaces them)
@@ -10444,6 +10471,20 @@ export class Network {
           } else top[i] = E + 1.0;
         }
       }
+      // the taller wall beside a low stretch steps down onto it as a wing, never a sheer end
+      if (side === 1)
+        for (const [i0, i1] of runsOf(type, WALL_CUT))
+          for (const dir of [-1, 1])
+            for (
+              let i = dir > 0 ? i0 + 1 : i1 - 1;
+              i >= i0 && i <= i1;
+              i += dir
+            )
+              if (!carried[i] && this.lowWallAt(w, i) !== undefined)
+                top[i] = Math.max(
+                  top[i],
+                  top[i - dir] - WALL_END_SLOPE * Math.abs(s[i] - s[i - dir]),
+                );
       // a cut wall ending on open land steps down to its least height towards that end (a wing, not a box standing
       // proud of the land beside its end); not where it runs on into a tunnel, a fill wall or the way's own end
       for (const [i0, i1] of runsOf(type, WALL_CUT)) {

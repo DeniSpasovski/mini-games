@@ -878,7 +878,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   (`network.wallStyles`: concrete / stone wall, railing / chain-link / none on its rim, outer barrier jersey / guard rail /
   none; where the wall is the edge, `cutBarrier` none, a concrete apron runs from the pavement to its face, `wallAprons`),
   graded grass banks in place of cut walls by edge stretch (`network.banks`), no cut wall drawn where a landmark builds the front itself (`network.ownWalls`; collision and terrain stay, the landmark's `meshSink` hides the step), ground fences that run on behind an exit
-  ramp's foot (`roadFences` `ramps`), a street deck's facing by OSM way id (`network.deckStyles`: `steel` = painted plate girders, `paintedSteel`,
+  ramp's foot (`roadFences` `ramps`), a stone wall along a raised sidewalk's back (`sidewalkWalls`), a street deck's facing by OSM way id (`network.deckStyles`: `steel` = painted plate girders, `paintedSteel`,
   girders under a higher slab, masonry abutments; with `paint` / `parapet: 'concrete'` / `piers: 'bents'` a modern viaduct:
   its own paint, concrete parapets, cross frames, round columns under cap beams), stone arches under street decks
   (`network.deckArches`: per opening its two fascias, the roads under it, crown / springing depth, stone tint, clearance

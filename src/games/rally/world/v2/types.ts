@@ -654,6 +654,11 @@ export interface NetworkDef {
   /** Solid chain-link fences on the ground beside a street: `off` m out from its side (0 left), its first `to` m. */
   fenceBeside?: { edge: string; side: 0 | 1; off: number; to?: number }[];
   /**
+   * Stone walls along the back of a raised sidewalk, in the map's `stone`, closing the drop behind it: `at` = the line of
+   * their street face (x, z pairs, the land below on its left), `height` = over the pavement (m).
+   */
+  sidewalkWalls?: { at: number[]; height: number }[];
+  /**
    * Fences on the ground beside the stage road's outer (right) side, by stage station (drive videos): `chainlink` =
    * galvanised mesh behind the rail, `green` = a tall dark green mesh, `slatted` = dark teal privacy slats in a mesh on a
    * low concrete wall (the cemeteries). `offset` = from the pavement edge (m, default 2.2); none where the ground there

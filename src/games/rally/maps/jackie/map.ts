@@ -482,6 +482,18 @@ export const jackieMap: MapDef = {
       { from: 2100, to: 7280, carriageway: 'opposite', missing: 0.5 },
       { from: 7460, to: 7530, carriageway: 'opposite', missing: 0.5 },
     ],
+    // Myrtle Ave's north-east corner: the dark stone wall along the back of its sidewalk, over the wooded bank (street
+    // photos)
+    sidewalkWalls: [
+      {
+        at: [
+          435.3, -543, 438, -543.9, 441.3, -545.6, 443.6, -546.7, 446.3, -547.7,
+          449.3, -548.5, 452.6, -548.9, 455.8, -548.9, 458.4, -548.6, 462.4,
+          -548, 466.3, -547.5, 474.2, -546.3,
+        ],
+        height: 1.05,
+      },
+    ],
     // fences on the ground behind the outer rail (drive video): galvanised chain-link (1:14-1:17, 3:02-3:05, 3:30-3:32),
     // dark green mesh (2:33-2:41), teal privacy slats on a low wall along the cemeteries (1:45-2:05, 2:24-2:29)
     roadFences: [

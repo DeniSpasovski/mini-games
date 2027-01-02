@@ -23,7 +23,7 @@ export const jackieInfo: MapInfo = {
     'Row houses and shops on 82nd Avenue: Google Street View and aerial pictures - reference only, nothing copied',
     "Tudor houses and the parkway's stone walls at Kew Gardens: Google Street View and aerial pictures - reference only, nothing copied",
     'Towers, apartment blocks and the school at Kew Gardens: street photos on Wikimedia Commons and KartaView - reference only, nothing copied',
-    'Parkway walls at the cemeteries: street photos by KartaView contributors, CC BY-SA 4.0 - reference only, nothing copied',
+    'Parkway walls at the cemeteries and Myrtle Ave: street photos by KartaView contributors, CC BY-SA 4.0 - reference only, nothing copied',
   ],
   sources: [
     {
