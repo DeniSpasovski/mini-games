@@ -220,7 +220,7 @@ export const dye = (f: (c: V3) => unknown): void => {
 const faceWorld = negateOnBackSide(
   normalWorldGeometry as never,
 ) as unknown as V3;
-export const faceView = negateOnBackSide(
+const faceView = negateOnBackSide(
   normalize(normalViewGeometry) as never,
 ) as unknown as V3;
 /** A window's face, whichever way its model has it: the side towards the eye holds the drops. */

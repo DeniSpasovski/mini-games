@@ -287,6 +287,18 @@
     "note": "Zastava 101 Rally Edition (blue) at the start line of Ajvatovci Hill"
   },
   {
+    "id": "rally-rain",
+    "file": "src/games/rally/screenshots/rain.jpg",
+    "stage": "vodno",
+    "car": "yugo_rally",
+    "season": "summer",
+    "tod": 14,
+    "spawn": 1800,
+    "weather": "rain_heavy",
+    "note": "Heavy rain on Vodno: the wet road mirrors the car",
+    "cam": { "at": [0, 1.6, -7], "look": [0, 1.6, 12], "fov": 70 }
+  },
+  {
     "id": "ui-stage",
     "file": "src/games/rally/screenshots/ui-stage.jpg",
     "stage": "test",
