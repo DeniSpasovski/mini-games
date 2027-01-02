@@ -39,6 +39,7 @@ import {
   type TerrainSampler,
 } from './heightfield';
 import { RoadSlab } from './road-slab';
+import { Roofs, roofZones } from './roofs';
 import { BARE_TWINS } from '../trees/placement';
 import { isTreeType } from '../trees/species';
 import { culvertColliders, culvertStones } from './culverts';
@@ -2125,6 +2126,17 @@ export class World implements GroundProvider {
       this.gen.netField?.holeWater(x, z, wet) ??
       puddleDepth(x, z, wet, paved)
     );
+  }
+
+  /** The roofed stretches (roofs.ts), worked out when first asked for. */
+  get roofs(): Roofs {
+    return (this.roofIndex ??= new Roofs(roofZones(this)));
+  }
+  private roofIndex?: Roofs;
+
+  /** The road the rain never reaches (physics `Ground.roofed`). */
+  roofed(x: number, y: number, z: number): number {
+    return this.roofs.at(x, y, z);
   }
 
   waterLevel(x: number, z: number): number {
