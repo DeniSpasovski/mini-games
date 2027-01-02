@@ -6,6 +6,7 @@ import {
   MeshBasicMaterial,
   MeshLambertMaterial,
   MeshPhysicalMaterial,
+  type MeshPhysicalMaterialParameters,
   MeshStandardMaterial,
   MultiplyBlending,
   RepeatWrapping,
@@ -17,6 +18,13 @@ import {
   NearestFilter,
   Vector2,
 } from 'three';
+import {
+  AMBER_LENS,
+  CLEAR_LENS,
+  RED_LENS,
+  paintLens,
+  paintLensGlow,
+} from './lens-paint';
 import { Rng } from '../../../../shared/rng';
 import { gpuAlso, gpuMaterial } from '../../engine/gpu/switch';
 import { addWorldUniforms } from '../../engine/world-shading';
@@ -76,6 +84,9 @@ export type PartName =
   | 'reflector'
   | 'tailweave'
   | 'amberweave'
+  | 'koraltail'
+  | 'koralamber'
+  | 'koralreverse'
   | 'lensweave'
   | 'clearweave'
   | 'lamphousing'
@@ -960,6 +971,78 @@ function redRubberMaps(): { map: CanvasTexture; normal: CanvasTexture } {
   });
   normal.colorSpace = NoColorSpace;
   return { map: tiling(map, 0.16), normal: tiling(normal, 0.16) };
+}
+
+/**
+ * The Yugo's rear lamp sections in metres of the car's rear view (|x|, y; mirrored to the other side), as the source
+ * model cuts them: amber outboard over red, clear inboard over red, and the fog lamp under the bumper.
+ */
+const KORAL: Record<
+  'red' | 'amber' | 'clear',
+  [number, number, number, number][]
+> = {
+  red: [
+    [0.358, 0.497, 0.494, 0.589],
+    [0.494, 0.497, 0.667, 0.589],
+    [0.355, 0.284, 0.447, 0.329],
+  ],
+  amber: [[0.487, 0.589, 0.667, 0.677]],
+  clear: [[0.358, 0.589, 0.487, 0.677]],
+};
+/** The sheet's window on the rear view: x from -0.7 to 0.7 m, y from 0.2 to 0.7 m. */
+const KORAL_X = 1.4;
+const KORAL_Y = [0.2, 0.5];
+
+/** The colour and glow maps of the Yugo's `kind` sections, for the parts' metre UVs (x, y seen from behind). */
+function koralMaps(kind: keyof typeof KORAL): {
+  map: CanvasTexture;
+  glow: CanvasTexture;
+} {
+  const [W, H] = [2048, 1024];
+  const [px, py] = [W / KORAL_X, H / KORAL_Y[1]];
+  const tint = { red: RED_LENS, amber: AMBER_LENS, clear: CLEAR_LENS }[kind];
+  const sheet = (
+    base: string,
+    draw: typeof paintLens | typeof paintLensGlow,
+  ) => {
+    const t = lampSheet(W, H, (g) => {
+      g.fillStyle = base;
+      g.fillRect(0, 0, W, H);
+      for (const [x0, y0, x1, y1] of KORAL[kind])
+        for (const s of [1, -1]) {
+          const x = (Math.min(s * x0, s * x1) + KORAL_X / 2) * px;
+          const y = (y0 - KORAL_Y[0]) * py;
+          const [w, h] = [(x1 - x0) * px, (y1 - y0) * py];
+          if (draw === paintLens)
+            paintLens(g, x, y, w, h, tint, 0.008 * py, 0.004 * px);
+          else paintLensGlow(g, x, y, w, h, 0.008 * py);
+        }
+    });
+    t.repeat.set(1 / KORAL_X, 1 / KORAL_Y[1]);
+    t.offset.set(0.5, -KORAL_Y[0] / KORAL_Y[1]);
+    return t;
+  };
+  return {
+    map: sheet(tint.edge, paintLens),
+    glow: sheet('#000000', paintLensGlow),
+  };
+}
+
+/** Glossy moulded plastic over a mirror-like backing. */
+function koralLens(
+  map: CanvasTexture,
+  extra: MeshPhysicalMaterialParameters = {},
+): MeshPhysicalMaterial {
+  return new MeshPhysicalMaterial({
+    map,
+    roughness: 0.3,
+    metalness: 0.3,
+    clearcoat: 1,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 0.9,
+    emissiveIntensity: 0,
+    ...extra,
+  });
 }
 
 let weaveTiles: { map: CanvasTexture; normal: CanvasTexture } | undefined;
@@ -3354,6 +3437,22 @@ const BUILDERS: Record<PartName, () => Material> = {
       clearcoat: 1,
       clearcoatRoughness: 0.05,
     });
+  },
+  /** The Yugo's rear lamps (`gltf.lampParts`): fluted lenses painted section by section, see `koralMaps`. */
+  koraltail: () => {
+    const { map, glow } = koralMaps('red');
+    return lamp(
+      koralLens(map, { emissive: 0xff0400, emissiveMap: glow }),
+      1.1,
+      undefined,
+      { idle: 0.3, on: 0.75 },
+    );
+  },
+  /** The indicator sections: never lit, so no glow of their own. */
+  koralamber: () => koralLens(koralMaps('amber').map),
+  koralreverse: () => {
+    const { map, glow } = koralMaps('clear');
+    return reverseLens(koralLens(map), glow);
   },
   /** White weave lens (reversing section of a tail lamp). */
   lensweave: () => {
