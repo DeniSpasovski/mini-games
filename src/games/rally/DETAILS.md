@@ -119,8 +119,8 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   **Start stage** with the recommended set-up, or **Setup car** (small button under the livery picker). The car stands in a 3D showroom (`game/showroom.ts`): on select car
   in the picked stage's **scape** (below), else on the stages' gravel (`groundFirst`) with studio strip lights in the env map (`Environment`
   `studio`). Both get a shallow depth of field (`engine/depth-of-field.ts`, off on low quality); the stage view has none. Console (dev): `__showroom`.
-- **Stage scape** (`game/stage-scape.ts`, `maps/<map>/scape/`): the start of the picked stage round the car, two draw calls. A strip of the land
-  all round on a mesh at the distance each thing stood at, and the road from above on the ground's own heights. The pictures hold no light, only how
+- **Stage scape** (`game/stage-scape.ts`, `maps/<map>/scape/`): the start of the picked stage round the car, three draw calls. Two strips taken
+  all round (what stands within 20 m, shown only behind the car; the land behind it), each on a mesh at the distance its things stood at, and the road from above on the ground's own heights. The pictures hold no light, only how
   much of the sky's (per season) and of the sun's (per time of day) each point sends back: the menu's sun, sky and fog light them as they light the car, so a
   new grade or light model needs no re-bake. By night the car stands in the evening light. Fetched once the stage screen has shown a stage for 0.6 s
   (`prepareScape`); without one (or until it is here) the car is on the gravel. It is a picture: **bake again when a stage's start changes**:

@@ -16,8 +16,16 @@ import { isReleased } from '../../src/shared/release';
  * Without one the car stands on plain gravel. Bake: scripts/rally/scapes.mjs, then scripts/rally/scape-pack.py.
  */
 const mapsDir = path.resolve(__dirname, '../../src/games/rally/maps');
-/** What one look at a stage may fetch (KB): the strip, the ground, both sun pictures and the shape. */
-const MOST = 900;
+/** What one look at a stage may fetch (KB): the season's pictures, the sun's share of them and the shape. */
+const MOST = 1400;
+const SHARED = [
+  '.json',
+  '-sun.webp',
+  '-sun-near.webp',
+  '-sun-ground.webp',
+  '-detail.webp',
+];
+const SEASONAL = ['.webp', '-near.webp', '-ground.webp'];
 
 describe('stage scapes', () => {
   const released = ALL_STAGE_DEFS.filter((d) =>
@@ -31,15 +39,14 @@ describe('stage scapes', () => {
       expect(fs.existsSync(file), `${name} is missing`).toBe(true);
       return fs.statSync(file).size;
     };
-    const shared =
-      size(`${id}.json`) +
-      size(`${id}-sun.webp`) +
-      size(`${id}-sun-ground.webp`);
-    for (const s of SEASONS) {
-      const all =
-        shared + size(`${id}-${s}.webp`) + size(`${id}-${s}-ground.webp`);
-      expect(all / 1024, `${id} ${s}`).toBeLessThan(MOST);
-    }
+    const sum = (names: string[]) =>
+      names.reduce((n, name) => n + size(name), 0) / 1024;
+    const shared = sum(SHARED.map((n) => id + n));
+    for (const s of SEASONS)
+      expect(
+        shared + sum(SEASONAL.map((n) => `${id}-${s}${n}`)),
+        `${id} ${s}`,
+      ).toBeLessThan(MOST);
   });
 
   test.each(released)('%s: its shape and its hours', (id, mapId) => {
@@ -50,10 +57,9 @@ describe('stage scapes', () => {
       ),
     );
     const bytes = (s: string) => Buffer.from(s, 'base64').length;
-    expect(bytes(d.strip.depth)).toBe(d.strip.nx * (d.strip.ny + 1) * 2);
+    for (const { nx, ny, depth } of [d.strips.near, d.strips.land])
+      expect(bytes(depth)).toBe(nx * (ny + 1) * 2);
     expect(bytes(d.ground.heights)).toBe(d.ground.n ** 2 * 2);
-    // the ground picture reaches past where the strip begins
-    expect(d.ground.half).toBeGreaterThan(d.near * 1.1);
     // a sun picture for every time of day the stage screen offers by day
     const stage = getStage(id);
     const hours = TIMES_OF_DAY.map((t) => slotHour(stage, t)).filter(

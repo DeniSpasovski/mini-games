@@ -32,18 +32,41 @@ export interface ScapeShot {
   /** World x, z of the spot and the height of the eye over its ground (m). */
   at: [number, number];
   eye: number;
-  /** Nothing nearer than this is in the strip (m): it is on the ground picture, or left out. */
-  near: number;
-  /** Slices round the circle and their size (px); the strip's lowest and highest angle (deg). */
+  /** Slices round the circle and their width (px). */
   slices: number;
   width: number;
-  height: number;
-  low: number;
-  high: number;
-  /** The ground picture: half its side (m), and its size (px). */
+  /** What stands near (the verge's grass, bushes), and the land behind it. */
+  layers: Record<'near' | 'land', ScapeLayer>;
+  /** The ground picture: half its side (m), its size (px), and how many pictures a side it is put together of. */
   ground: number;
   groundSize: number;
-  samples: number;
+  tiles: number;
+  /** From how high up (m): as near as the game draws a road in full. */
+  above: number;
+  /** How much wider than its part each is taken: on a slope the edges shift. */
+  lap: number;
+  /** The close-up of the road: its side (m) and size (px). */
+  detail: number;
+  detailSize: number;
+}
+
+/** A strip: what stands between these distances (m), its lowest and highest angle (deg), its slices' height (px). */
+export interface ScapeLayer {
+  near: number;
+  far: number;
+  low: number;
+  high: number;
+  height: number;
+}
+
+/** A camera and the size of its picture. */
+interface Shot {
+  cam: Camera;
+  w: number;
+  h: number;
+  depth?: boolean;
+  /** What of the scene is not in it. */
+  without?: Object3D;
 }
 
 interface Inner {
@@ -69,37 +92,37 @@ const MAP_READ = 1;
 const COPY_DST = 8;
 const MAP_MODE_READ = 1;
 
-/** Past the last ridge of any map's horizon (m). */
-const FAR = 40000;
 const rad = Math.PI / 180;
 const game = (): Inner =>
   (window as unknown as { __rally: Inner }).__rally as Inner;
 
-/** One picture of the scene's light through `cam`: RGBA half floats (bottom row first), alpha 0 = sky. */
+/** Pictures of the scene's light, all in one frame: RGBA half floats (bottom row first), alpha 0 = sky. */
 async function shoot(
-  cam: Camera,
-  w: number,
-  h: number,
-  samples: number,
-  depth: boolean,
-): Promise<{ px: Uint16Array; z?: Float32Array }> {
+  shots: Shot[],
+): Promise<{ px: Uint16Array; z?: Float32Array }[]> {
   const g = game();
   const r = g.renderer as typeof g.renderer & {
     backend?: { device?: GPUDevice };
   };
-  const target = new WebGLRenderTarget(w, h, {
-    type: HalfFloatType,
-    samples: depth ? 0 : samples,
-    ...(depth ? { depthTexture: new DepthTexture(w, h, FloatType) } : {}),
-  });
+  const targets = shots.map(
+    ({ w, h, depth }) =>
+      new WebGLRenderTarget(w, h, {
+        type: HalfFloatType,
+        ...(depth ? { depthTexture: new DepthTexture(w, h, FloatType) } : {}),
+      }),
+  );
   const draw = r.render;
   let drawn = false;
   r.render = function (this: typeof r, scene: Object3D, c: Camera) {
     if (scene !== g.scene || c !== g.camera) return draw.call(r, scene, c);
     drawn = true;
     const was = r.getRenderTarget();
-    r.setRenderTarget(target);
-    draw.call(r, scene, cam);
+    shots.forEach(({ cam, without }, i) => {
+      if (without) without.visible = false;
+      r.setRenderTarget(targets[i]);
+      draw.call(r, scene, cam);
+      if (without) without.visible = true;
+    });
     r.setRenderTarget(was);
     return undefined;
   } as typeof r.render;
@@ -118,19 +141,18 @@ async function shoot(
     r.render = draw;
   }
   if (!drawn) throw new Error('scape: the frame drew no scene');
-  const px = await readPixels(
-    r,
-    target,
-    0,
-    0,
-    w,
-    h,
-    new Uint16Array(w * h * 4),
-  );
-  const z = depth ? await depths(target.depthTexture!, cam, w, h) : undefined;
-  target.depthTexture?.dispose();
-  target.dispose();
-  return { px, z };
+  const out: { px: Uint16Array; z?: Float32Array }[] = [];
+  for (const [i, { cam, w, h, depth }] of shots.entries()) {
+    const t = targets[i];
+    const px = await readPixels(r, t, 0, 0, w, h, new Uint16Array(w * h * 4));
+    out.push({
+      px,
+      z: depth ? await depths(t.depthTexture!, cam, w, h) : undefined,
+    });
+    t.depthTexture?.dispose();
+    t.dispose();
+  }
+  return out;
 }
 
 /** Distance along the view axis of every pixel (m), bottom row first. */
@@ -270,47 +292,59 @@ export async function setLight(
   return out;
 }
 
-/** Slice `i` of the strip: a level camera, its picture from `low` to `high` degrees. */
-export async function slice(s: ScapeShot, i: number, depth: boolean) {
+/**
+ * Slices `i` and `i` + 1 of both strips, in one frame (a frame's shadows take longer than its pictures): level cameras,
+ * their pictures from `low` to `high` degrees. Near, land, near, land.
+ */
+export async function slices(s: ScapeShot, i: number, depth: boolean) {
   const g = game();
   const half = Math.PI / s.slices;
-  const yaw = (i + 0.5) * 2 * half;
   const y = g.world.heightAt(...s.at) + s.eye;
-  const cam = new PerspectiveCamera(60, 1, s.near, FAR);
-  cam.position.set(s.at[0], y, s.at[1]);
-  cam.lookAt(s.at[0] + Math.sin(yaw), y, s.at[1] + Math.cos(yaw));
-  const t = Math.tan(half) * s.near;
-  const k = s.near / Math.cos(half);
-  const lo = Math.tan(s.low * rad) * k;
-  const hi = Math.tan(s.high * rad) * k;
-  const frustum = () =>
-    cam.projectionMatrix.makePerspective(
-      -t,
-      t,
-      hi,
-      lo,
-      s.near,
-      FAR,
-      g.camera.coordinateSystem,
-    );
-  cam.coordinateSystem = g.camera.coordinateSystem;
-  frustum();
-  cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
-  cam.updateProjectionMatrix = frustum;
-  cam.updateMatrixWorld();
-  // The game streams, culls and shades for its own camera: the same view, a little wider.
-  aim(g, cam.position, yaw, 2 * Math.atan(Math.max(hi, -lo, t) / s.near));
-  const { px, z } = await shoot(cam, s.width, s.height, s.samples, depth);
-  return { px: b64(px), z: z && b64(z), yaw, tan: [Math.tan(half), lo, hi, k] };
+  const shots = [i, i + 1].flatMap((n) => {
+    const yaw = (n + 0.5) * 2 * half;
+    return (['near', 'land'] as const).map((name): Shot => {
+      const { near, far, low, high, height } = s.layers[name];
+      const cam = new PerspectiveCamera(60, 1, near, far);
+      cam.position.set(s.at[0], y, s.at[1]);
+      cam.lookAt(s.at[0] + Math.sin(yaw), y, s.at[1] + Math.cos(yaw));
+      const t = Math.tan(half) * near;
+      const k = near / Math.cos(half);
+      const frustum = () =>
+        cam.projectionMatrix.makePerspective(
+          -t,
+          t,
+          Math.tan(high * rad) * k,
+          Math.tan(low * rad) * k,
+          near,
+          far,
+          g.camera.coordinateSystem,
+        );
+      cam.coordinateSystem = g.camera.coordinateSystem;
+      frustum();
+      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+      cam.updateProjectionMatrix = frustum;
+      cam.updateMatrixWorld();
+      // (the far hills are drawn whatever the camera's range)
+      const without =
+        name === 'near' ? g.scene.getObjectByName('horizon') : undefined;
+      return { cam, w: s.width, h: height, depth, without };
+    });
+  });
+  aim(g, shots[0].cam.position, (i + 1) * 2 * half);
+  return (await shoot(shots)).map(({ px, z }) => ({
+    px: b64(px),
+    z: z && b64(z),
+  }));
 }
 
-function aim(g: Inner, at: Vector3, yaw: number, fov: number): void {
+/** The game streams, culls and shades for its own camera: both slices wide. */
+function aim(g: Inner, at: Vector3, yaw: number): void {
   g.rig.update = () => {
     const c = g.camera;
     c.position.copy(at);
     c.up.set(0, 1, 0);
     c.lookAt(at.x + Math.sin(yaw), at.y, at.z + Math.cos(yaw));
-    c.fov = Math.min(100, (fov / rad) * 1.1);
+    c.fov = 90;
     c.near = 0.5;
     c.updateProjectionMatrix();
   };
@@ -319,25 +353,28 @@ function aim(g: Inner, at: Vector3, yaw: number, fov: number): void {
   g.trees.updateNow(g.camera, at.clone());
 }
 
-/** The ground under the car from above: image right = +X, image up = -Z. Only the land, the road and what lies on it. */
-export async function ground(s: ScapeShot) {
-  const g = game();
-  const [x, z] = s.at;
+/** A camera straight over x, z: `side` m of ground, image right = +X, image up = -Z. */
+function over(g: Inner, x: number, z: number, side: number, up: number) {
   const y = g.world.heightAt(x, z);
-  // (from high up, near enough straight down all over)
-  const cam = new PerspectiveCamera(
-    (2 * Math.atan(s.ground / 150)) / rad,
-    1,
-    100,
-    200,
-  );
+  const fov = (2 * Math.atan(side / 2 / up)) / rad;
+  const cam = new PerspectiveCamera(fov, 1, 0.3, up + 20);
   cam.coordinateSystem = g.camera.coordinateSystem;
   cam.up.set(0, 0, -1);
-  cam.position.set(x, y + 150, z);
+  cam.position.set(x, y + up, z);
   cam.lookAt(x, y, z);
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
-  aim(g, new Vector3(x, y + 3, z), 0, 1);
+  return cam;
+}
+
+/**
+ * The ground under the car from above, in `tiles` x `tiles` pictures (from -X, -Z on), then the road beside the car from
+ * close by: only the land, the road and what lies on it.
+ */
+export async function ground(s: ScapeShot, close?: [number, number][]) {
+  const g = game();
+  const [x, z] = s.at;
+  aim(g, new Vector3(x, g.world.heightAt(x, z) + 3, z), 0);
   const hidden: Object3D[] = [];
   const hide = (o?: Object3D) => {
     if (o?.visible) {
@@ -350,26 +387,48 @@ export async function ground(s: ScapeShot) {
   hide(g.streamer.group);
   // (the dark round the feet of trees that are not in the picture)
   g.groundAO?.setStrength(0);
-  const { px } = await shoot(cam, s.groundSize, s.groundSize, s.samples, false);
+  const side = (2 * s.ground) / s.tiles;
+  const w = s.groundSize / s.tiles;
+  const shots: Shot[] = [];
+  for (let j = 0; j < s.tiles; j++)
+    for (let i = 0; i < s.tiles; i++)
+      shots.push({
+        cam: over(
+          g,
+          x - s.ground + (i + 0.5) * side,
+          z - s.ground + (j + 0.5) * side,
+          side * s.lap,
+          s.above,
+        ),
+        w,
+        h: w,
+      });
+  for (const [cx, cz] of close ?? [])
+    shots.push({
+      cam: over(g, cx, cz, s.detail, 2.5),
+      w: s.detailSize,
+      h: s.detailSize,
+    });
+  const px = (await shoot(shots)).map((p) => b64(p.px));
   for (const o of hidden) o.visible = true;
   g.groundAO?.setStrength(1);
-  return b64(px);
+  return px;
 }
 
-/** Heights of the ground picture's square over the spot's own (m), `n` x `n`, rows from -Z to +Z. */
-export function heights(s: ScapeShot, n: number): number[] {
+/** Heights round the spot over its own (m): `n` x `n` over `half` m each way, rows from -Z to +Z. */
+export function heights(
+  s: Pick<ScapeShot, 'at'>,
+  half: number,
+  n: number,
+): number[] {
   const { world } = game();
   const y = world.heightAt(...s.at);
-  return Array.from({ length: n * n }, (_, k) => {
-    const u = (k % n) / (n - 1);
-    const v = Math.floor(k / n) / (n - 1);
-    return (
-      world.heightAt(
-        s.at[0] + (2 * u - 1) * s.ground,
-        s.at[1] + (2 * v - 1) * s.ground,
-      ) - y
-    );
-  });
+  const on = (k: number) => ((2 * k) / (n - 1) - 1) * half;
+  return Array.from(
+    { length: n * n },
+    (_, k) =>
+      world.heightAt(s.at[0] + on(k % n), s.at[1] + on(Math.floor(k / n))) - y,
+  );
 }
 
 /** The hours the stage screen offers by day. */

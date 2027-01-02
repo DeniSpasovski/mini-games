@@ -121,7 +121,7 @@ export const RECIPES: Record<string, Recipe> = {
   suit: applied(props.suit),
   masked: applied(props.masked),
   'pack tint': applied(props.packTint),
-  'scape land': applied(props.scapeLand),
+  'scape strip': applied(props.scapeStrip),
   'scape ground': applied(props.scapeGround),
   water: applied(water),
   'plant blades': applied<BladeData>(plantBlades),

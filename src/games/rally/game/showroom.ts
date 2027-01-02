@@ -863,7 +863,7 @@ export class Showroom {
     else {
       if (!this.held) this.angle += dt * 0.18;
       const dist = 8.2 * narrow * CAR_DIST_SCALE;
-      this.scape?.light(this.env);
+      this.scape?.light(this.env, dist);
       // (round the car as it faces: along the stage's road there)
       const at = this.angle + (this.scape?.heading ?? 0);
       // (lower in a scape: the place behind the car fills the picture, not the road)

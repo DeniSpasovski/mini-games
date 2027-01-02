@@ -1,12 +1,18 @@
 """
-Packs what scripts/rally/scapes.mjs took of a stage into the files the menu loads (game/stage-scape.ts):
+Packs what scripts/rally/scapes.mjs took of a stage into the files the car select loads (game/stage-scape.ts). Per season,
+what each point reflects of the sky's light (albedo x how open it lies):
 
-  <stage>-<season>.webp   the land all round as a strip (sky cut out) and, under it, the ground from above: what each
-                          reflects of the sky's light (albedo x how open it lies)
-  <stage>-sun.webp        grey, four by hour: how much of the sun's light each point gets (shadows, slopes)
-  <stage>.json            the strip's depth, the ground's heights, the spot
+  <stage>-<season>.webp         the land all round as a strip, the sky cut out
+  <stage>-<season>-near.webp    the same of what stands within a few metres of the car
+  <stage>-<season>-ground.webp  the ground from above
 
-    python3 scripts/rally/scape-pack.py --raw /tmp/scapes --stage vodno --out src/games/rally/maps/vodno/scape
+and of the season taken with the sun, for all of them:
+
+  <stage>-sun[-near|-ground].webp  grey, four by hour: how much of the sun's light each point gets (shadows, slopes)
+  <stage>-detail.webp              the grain of the road, a tile over the ground picture
+  <stage>.json                     the strips' depth, the ground's heights, the spot
+
+    python3 scripts/rally/scape-pack.py --stage vodno --out src/games/rally/maps/vodno/scape [--season autumn]
 
 Needs numpy and Pillow.
 """
@@ -18,7 +24,7 @@ import os
 import numpy as np
 from PIL import Image
 
-SUN_RANGE = 3.0
+SUN_RANGE = 4.0
 FAR = 20000.0
 
 
@@ -40,8 +46,11 @@ def sample(a, x, y):
 
 
 class Strip:
-    def __init__(self, s, width):
-        self.s = s
+    """One layer's slices as a strip: a column an angle round, a row an angle up."""
+
+    def __init__(self, shot, layer, width):
+        s = self.s = {**shot, **shot['layers'][layer]}
+        self.layer = layer
         self.w = width
         self.h = round(width * (s['high'] - s['low']) / 360)
         az = (np.arange(width) + 0.5) / width * 2 * np.pi
@@ -61,7 +70,7 @@ class Strip:
         out = np.zeros((self.h, self.w, c), np.float32)
         ext = 'f16' if t == np.float16 else 'f32'
         for i in range(self.s['slices']):
-            a = load(d, f'{name}-{i}.{ext}', self.s['width'], self.s['height'], c, t)
+            a = load(d, f'{name}-{self.layer}-{i}.{ext}', self.s['width'], self.s['height'], c, t)
             if c == 4:
                 a[..., 3] = np.clip(a[..., 3], 0, 1)
             m = self.i == i
@@ -93,31 +102,20 @@ def bleed(rgb, a, steps=6):
     return rgb
 
 
+def carry_down(a, cut):
+    """What lies just over `cut` (the foot of every column) carried down over it: seen where the camera looks past what stands near."""
+    h, w = cut.shape
+    top = np.where(cut.any(0), cut.argmax(0), h)
+    k = h // 100
+    rows = np.clip(top - k * np.arange(1, 5)[:, None], 0, h - 1)
+    edge = a[rows, np.arange(w)].mean(0)
+    edge = np.moveaxis(ring_blur(np.moveaxis(edge, 0, -1), w / 1500), -1, 0)
+    below = np.arange(h)[:, None] >= top - k
+    return np.where(below if a.ndim == 2 else below[..., None], edge[None], a)
+
+
 def resize(a, w, h):
     return np.asarray(Image.fromarray(a.astype(np.float32)).resize((w, h), Image.BOX))
-
-
-def drop_floating(alpha, el, k=4):
-    """Cuts out what hangs in the sky on its own: the crown of a tree whose trunk stands nearer than the strip begins."""
-    h, w = alpha.shape[0] // k, alpha.shape[1] // k
-    m = alpha[: h * k, : w * k].reshape(h, k, w, k).max((1, 3)) > 0.1
-    low = np.degrees(el[::k, 0][:h]) < 1
-    keep = np.zeros_like(m)
-    keep[low] = m[low]
-    while True:
-        n = keep.copy()
-        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
-            r = np.roll(keep, (dy, dx), (0, 1))
-            if dy:
-                r[0 if dy > 0 else -1] = False
-            n |= r
-        n &= m
-        if (n == keep).all():
-            break
-        keep = n
-    keep = np.repeat(np.repeat(keep, k, 0), k, 1)
-    keep = np.pad(keep, ((0, alpha.shape[0] - h * k), (0, alpha.shape[1] - w * k)), mode='edge')
-    return np.where(keep, alpha, 0)
 
 
 def srgb(x):
@@ -141,45 +139,107 @@ def ring_blur(a, sigma):
     return np.fft.irfft(np.fft.rfft(a) * np.fft.rfft(g / g.sum()), n)
 
 
-def depth_grid(strip, d, alpha, nx, ny):
-    """The strip's distance on a coarse grid (level metres from the eye). What stands up is a wall at one distance a
-    column, easing into the next one's: a step between two corners would bend every pole and window line over it. Below the
-    horizon the ground as it lies, up to that wall."""
+def ground_range(around, el, nx, eye):
+    """How far off the ground lies in every direction (level metres): a column an angle round, a row per `el` (deg)."""
+    half = around['half']
+    hs = np.array(around['heights'])
+    hs = hs.reshape((round(len(hs) ** 0.5),) * 2)[..., None]
+    r = np.exp(np.linspace(np.log(2), np.log(half), 800))
+    az = np.arange(nx) / nx * 2 * np.pi
+    x, z = np.outer(np.sin(az), r), np.outer(np.cos(az), r)
+    h = sample(hs, *((v / half + 1) / 2 * (len(hs) - 1) for v in (x, z)))[..., 0]
+    up = np.degrees(np.arctan2(h - eye, r))
+    out = np.full((len(el), nx), np.inf)
+    for j, e in enumerate(el):
+        hit = up >= e
+        out[j] = np.where(hit.any(1), r[hit.argmax(1)], np.inf)
+    return out
+
+
+def depth_grid(strip, d, alpha, around, nx, ny):
+    """The strip's distance on a coarse grid (level metres from the eye): the ground where it lies, and what stands on it a
+    wall at one distance a column, easing into the next one's (a step between two corners would bend every pole and window
+    line over it)."""
+    s = strip.s
     z = strip.read(d, 'depth', 1, np.float32, nearest=True)[..., 0]
-    flat = z / np.cos(strip.a)
-    inv = np.where(alpha > 0.5, 1 / np.clip(flat, 1, FAR), np.nan)
+    inv = np.where(alpha > 0.5, 1 / np.clip(z / np.cos(strip.a), 1, FAR), np.nan)
     sx = strip.w / nx
-    col = lambda i, w: np.arange(int((i - w) * sx), int((i + w) * sx) + 1) % strip.w
-    up = (strip.el[:, 0] > np.radians(-0.5)) & (strip.el[:, 0] < np.radians(18))
-    wall = np.full(nx, np.nan)
+    el = s['high'] - np.arange(ny + 1) / ny * (s['high'] - s['low'])
+    ground = ground_range(around, el, nx, s['eye'])
+    # what stands there: clearly nearer than the ground behind it
+    rows = np.clip(np.round((s['high'] - np.degrees(strip.el[:, 0])) / (s['high'] - s['low']) * ny).astype(int), 0, ny)
+    cols = np.round(np.arange(strip.w) / sx).astype(int) % nx
+    inv[inv < 1.12 / ground[rows][:, cols]] = np.nan
+    inv[np.degrees(strip.el[:, 0]) > 18] = np.nan
+    wall = np.full(nx, 1 / min(1.4 * s['far'], around['half']))
     for i in range(nx):
-        c = inv[np.ix_(up, col(i, 1))]
-        c = c[~np.isnan(c)]
-        if len(c) > 40:
-            wall[i] = np.percentile(c, 65)
-    ok = ~np.isnan(wall)
-    wall = np.interp(np.arange(nx), np.flatnonzero(ok), wall[ok], period=nx)
-    wall = ring_blur(wall, 2.5 * nx / 360)
-    out = np.tile(wall, (ny + 1, 1))
-    sy = strip.h / ny
-    el = strip.s['high'] - np.arange(ny + 1) / ny * (strip.s['high'] - strip.s['low'])
-    eye = strip.s['eye']
-    for j in range(ny, -1, -1):
-        if el[j] > 0:
-            continue
-        y0, y1 = int(max(0, (j - 0.5) * sy)), int(min(strip.h, (j + 0.5) * sy + 1))
-        row = np.full(nx, np.nan)
-        for i in range(nx):
-            c = inv[y0:y1][:, col(i, 0.5)]
-            c = c[~np.isnan(c)]
-            if len(c) > 4:
-                row[i] = np.percentile(c, 40)
-        # (nothing there, nearer than the strip begins: level ground)
-        row = np.where(np.isnan(row), np.tan(np.radians(-el[j])) / eye, row)
-        out[j] = np.maximum(wall, ring_blur(row, 2 * nx / 360))
-    for j in range(ny - 1, -1, -1):
-        out[j] = np.minimum(out[j], out[j + 1])
-    return 1 / out
+        c = inv[:, np.arange(int((i - 1) * sx), int((i + 1) * sx) + 1) % strip.w]
+        n = ~np.isnan(c)
+        if n.mean() > 0.02:
+            wall[i] = np.percentile(c[n], 60)
+    # (the carried-down foot hangs straight down from where the layer begins, behind what stands near)
+    if strip.layer == 'land':
+        turn = (np.arange(nx) / nx * s['slices']) % 1 - 0.5
+        ground = np.maximum(ground, s['near'] / np.cos(turn * 2 * np.pi / s['slices']))
+    return 1 / np.maximum(ring_blur(wall, 2.5 * nx / 360), 1 / ground)
+
+
+def save(im, o, name, quality, **more):
+    im.save(os.path.join(o.out, f'{o.stage}-{name}.webp'), quality=quality, method=6, **more)
+
+
+def tiles(d, name, shot, heights):
+    """The ground's pictures as one, each point where the ground it shows lies (they are taken from `above` m up,
+    `lap` times as wide as their part)."""
+    n = shot['tiles']
+    w = shot['groundSize'] // n
+    half, above, lap = shot['ground'], shot['above'], shot.get('lap', 1)
+    hs = np.array(heights).reshape((round(len(heights) ** 0.5),) * 2)[..., None]
+    at = lambda x, z: sample(hs, *((v / half + 1) / 2 * (len(hs) - 1) for v in (x, z)))[..., 0]
+    side = 2 * half / n
+    off = ((np.arange(w) + 0.5) / w - 0.5) * side
+    rows = []
+    for j in range(n):
+        rows.append([])
+        for i in range(n):
+            cx, cz = -half + (i + 0.5) * side, -half + (j + 0.5) * side
+            x, z = np.meshgrid(off, off)
+            k = above / (above - at(cx + x, cz + z) + at(np.array([cx]), np.array([cz]))) / side / lap
+            a = load(d, f'{name}-ground-{j * n + i}.f16', w, w, 4, np.float16)[..., :3]
+            rows[-1].append(sample(a, (x * k + 0.5) * w - 0.5, (z * k + 0.5) * w - 0.5))
+    return np.vstack([np.hstack(r) for r in rows])
+
+
+def blur(a, sigma):
+    """Gaussian, wrapping round."""
+    f = lambda n: np.exp(-2 * (np.pi * sigma * np.fft.fftfreq(n)) ** 2)
+    return np.fft.ifft2(np.fft.fft2(a) * f(a.shape[0])[:, None] * f(a.shape[1])[None]).real
+
+
+def grain(d, hours, shot):
+    """The road's grain, finer than the ground picture shows it, as a tile (128 = as the picture has it)."""
+    n = shot['detailSize']
+    best = None
+    for i in range(4):
+        v = sum(lum(load(d, f'{k}-close-{i}.f16', n, n, 4, np.float16)) for k in ['sky', hours[len(hours) // 2]])
+        # (no paint, patch, edge or crack in it)
+        uneven = (blur(v, n / 128) / blur(v, n / 8)).std()
+        if best is None or uneven < best[0]:
+            best = uneven, i, v
+    v = best[2] / blur(best[2], n / 64)
+    w = np.abs(np.linspace(-1, 1, n))
+    w = np.clip((np.maximum(w[:, None], w[None]) - 0.55) / 0.4, 0, 1)
+    v = 1 + ((v - 1) * (1 - w) + (np.roll(v, (n // 2, n // 2), (0, 1)) - 1) * w) / np.sqrt(w**2 + (1 - w) ** 2)
+    v = np.clip(v, 0.4, 1.8)
+    print('grain of', best[1], 'uneven', round(best[0], 3), 'contrast', v.std())
+    return v
+
+
+def sheet(parts):
+    """Four by hour in one picture, the root of the share."""
+    a = [u8(np.sqrt(np.clip(v / SUN_RANGE, 0, 1))) for v in parts]
+    a += a[-1:] * (4 - len(a))
+    return Image.fromarray(np.vstack([np.hstack(a[:2]), np.hstack(a[2:4])]))
 
 
 def main():
@@ -188,78 +248,84 @@ def main():
     p.add_argument('--stage', required=True)
     p.add_argument('--season', default='summer')
     p.add_argument('--out', required=True)
-    p.add_argument('--width', type=int, default=6144)
-    p.add_argument('--ship', type=int, default=4096, help='width of the strip as shipped')
-    p.add_argument('--ground', type=int, default=1024)
-    p.add_argument('--quality', type=int, default=78)
+    p.add_argument('--width', type=int, default=6144, help='width of a strip as it is worked on')
+    p.add_argument('--ship', type=int, default=4096, help='width of a strip as shipped')
+    p.add_argument('--ground', type=int, default=1536)
     o = p.parse_args()
     d = os.path.join(o.raw, f'{o.stage}-{o.season}')
     meta = json.load(open(os.path.join(d, 'meta.json')))
-    s = meta['shot']
-    half = meta['sunShot']
+    full, half, lights = meta['shot'], meta['sunShot'], meta['lights']
+    hours = [k for k in lights if k != 'sky']
+    sky = np.pi / np.array(lights['sky']['sky'])
+    sun = {k: np.pi / lum(np.array(lights[k]['sun'])) for k in hours}
+    hs = meta['heights']
     os.makedirs(o.out, exist_ok=True)
-    strip = Strip(s, o.width)
-    e = np.array(meta['lights']['sky']['sky'])
-    G = s['groundSize']
 
-    sky = strip.read(d, 'sky', 4, np.float16)
-    alpha = drop_floating(sky[..., 3], strip.el)
-    c = sky[..., :3] / np.maximum(alpha, 0.05)[..., None] * np.pi / e
-    c = bleed(c, alpha)
-    g = load(d, 'sky-ground.f16', G, G, 4, np.float16)[..., :3] * np.pi / e
-    print('albedo', lum(c)[alpha > 0.5].mean(), 'ground', lum(g).mean(), 'over 1:', (c > 1).mean())
-    im = Image.fromarray(u8(srgb(g)))
-    im = im.resize((o.ground, o.ground), Image.BOX if o.ground < G else Image.BICUBIC)
-    W, H = o.ship, round(o.ship * strip.h / strip.w)
-    small = lambda a: np.asarray(Image.fromarray(a).resize((W, H), Image.LANCZOS))
-    Image.fromarray(np.dstack([small(u8(srgb(c))), small(u8(alpha))]), 'RGBA').save(
-        os.path.join(o.out, f'{o.stage}-{o.season}.webp'), quality=o.quality, method=6, alpha_quality=60, exact=True)
-    im.save(os.path.join(o.out, f'{o.stage}-{o.season}-ground.webp'), quality=o.quality, method=6)
+    strips = {}
+    for layer in ('near', 'land'):
+        name = '' if layer == 'land' else '-near'
+        strip = Strip(full, layer, o.width)
+        raw = strip.read(d, 'sky', 4, np.float16)
+        # (the camera looks under the ground where the layer begins: nothing of that, the land's own foot goes on down there)
+        low = ground_range(meta['around'], np.degrees(strip.el[:, 0]), 720, full['eye'])
+        low = low[:, np.round(np.arange(strip.w) / strip.w * 720).astype(int) % 720]
+        cut = low * np.cos(strip.a) < strip.s['near']
+        solid = alpha = np.where(cut, 0, raw[..., 3])
+        c = bleed(raw[..., :3] / np.maximum(alpha, 0.05)[..., None] * sky, alpha)
+        down = carry_down if layer == 'land' else lambda a, _: a
+        c, alpha = down(c, cut), down(alpha, cut)
+        W, H = o.ship, round(o.ship * strip.h / strip.w / 2) * 2
+        small = lambda a: np.asarray(Image.fromarray(a).resize((W, H), Image.LANCZOS))
+        rgba = np.dstack([small(u8(srgb(c))), small(u8(alpha))])
+        save(Image.fromarray(rgba, 'RGBA'), o, o.season + name, 76, alpha_quality=60, exact=True)
+        # (the sun's share and the shape are of one season, the one taken with the sun)
+        if not hours:
+            continue
+        sub = Strip(half, layer, o.width // 2)
+        ref = np.maximum(resize(lum(c) * np.maximum(alpha, 0.05), W // 2, H // 2), 0.004)
+        under = resize(cut, sub.w, sub.h) > 0.5
+        light = lambda k: down(lum(sub.read(d, k, 4, np.float16)), under)
+        parts = [resize(light(k), W // 2, H // 2) * sun[k] / ref for k in hours]
+        save(sheet(parts), o, 'sun' + name, 45)
+        nx, ny = 360, 48
+        z = np.log(depth_grid(strip, d, solid, meta['around'], nx, ny)) / np.log(FAR)
+        s = strip.s
+        strips[layer] = {
+            'near': s['near'], 'low': s['low'], 'high': s['high'],
+            'nx': nx, 'ny': ny, 'far': FAR, 'depth': b64(np.round(z * 65535).astype('<u2')),
+        }
 
-    hours = [k for k in meta['lights'] if k != 'sky']
-    # (the sun's share and the shape are of one season, the one taken with the sun)
+    g = tiles(d, 'sky', full, hs) * sky
+    size = lambda a, n: np.dstack([resize(a[..., i], n, n) for i in range(3)])
+    save(Image.fromarray(u8(srgb(size(g, o.ground)))), o, f'{o.season}-ground', 70)
+    print('albedo of the ground', lum(g).mean())
     if hours:
-        # the sun's share: at half the size, against the colours brought down to it
-        sub = Strip(half, o.width // 2)
-        w, h = o.ship // 2, round(o.ship * strip.h / strip.w) // 2
-        g2 = half['groundSize']
-        ref = np.maximum(resize(lum(c) * np.maximum(alpha, 0.05), w, h), 0.004)
-        gref = np.maximum(resize(lum(g), g2, g2), 0.004)
-        tiles, gtiles = [], []
-        for k in hours:
-            l = meta['lights'][k]
-            i = lum(np.array(l['sun']))
-            tiles.append(resize(lum(sub.read(d, k, 4, np.float16)), w, h) * np.pi / i / ref)
-            t = load(d, f'{k}-ground.f16', g2, g2, 4, np.float16)
-            gtiles.append(lum(t) * np.pi / i / gref / max(0.05, l['dir'][1]))
-            print(k, 'sun', tiles[-1].mean(), np.percentile(tiles[-1], 99), 'ground', gtiles[-1].mean())
-        for name, t in (('sun', tiles), ('sun-ground', gtiles)):
-            a = [u8(np.sqrt(np.clip(v / SUN_RANGE, 0, 1))) for v in t]
-            a += a[-1:] * (4 - len(a))
-            Image.fromarray(np.vstack([np.hstack(a[:2]), np.hstack(a[2:4])])).save(
-                os.path.join(o.out, f'{o.stage}-{name}.webp'), quality=45, method=6)
-        # how much sun reaches the car: where it stands, against open ground
-        r = round(1.5 / s['ground'] * g2 / 2)
-        mid = slice(g2 // 2 - r, g2 // 2 + r)
-        lit = [round(float(np.clip(v[mid, mid].mean() / np.percentile(v, 90), 0.15, 1)), 2) for v in gtiles]
-        print('lit', lit)
-        nx, ny = 360, 40
-        z = depth_grid(strip, d, alpha, nx, ny)
-        hs = np.array(meta['heights'])
+        n = half['groundSize'] // 2
+        ref = np.maximum(resize(lum(g), n, n), 0.004)
+        parts = [resize(lum(tiles(d, k, half, hs)), n, n) * sun[k] / ref / max(0.05, lights[k]['dir'][1]) for k in hours]
+        save(sheet(parts), o, 'sun-ground', 45)
+        save(Image.fromarray(u8(grain(d, hours, half) / 2)), o, 'detail', 70)
+        # how much sun reaches the car: on the road where it stands, against the road there when it lies in the open
+        x, z = np.meshgrid(*[(np.arange(n) + 0.5) / n * 2 * full['ground'] - full['ground']] * 2)
+        side = x * np.cos(meta['heading']) - z * np.sin(meta['heading'])
+        road, here = np.abs(side) < 2, np.hypot(x, z) < 1.6
+        free = max(np.percentile(v[road], 75) for v in parts)
+        lit = [round(float(np.clip(v[here].mean() / free * 1.1, 0.15, 1)), 2) for v in parts]
+        print('sun on the ground', [round(float(v.mean()), 2) for v in parts], 'on the car', lit)
         out = {
             'heading': round(meta['heading'], 4),
-            'eye': s['eye'],
-            'near': s['near'],
-            'low': s['low'],
-            'high': s['high'],
+            'eye': full['eye'],
             'hours': [float(k[3:]) for k in hours],
             'lit': lit,
-            'strip': {'nx': nx, 'ny': ny, 'far': FAR, 'depth': b64(np.round(np.log(z) / np.log(FAR) * 65535).astype('<u2'))},
-            'ground': {'half': s['ground'], 'n': int(round(len(hs) ** 0.5)), 'heights': b64(np.round(hs * 1000).astype('<i2'))},
+            'strips': strips,
+            'ground': {
+                'half': full['ground'], 'n': round(len(hs) ** 0.5), 'detail': full['detail'],
+                'heights': b64(np.round(np.array(hs) * 1000).astype('<i2')),
+            },
         }
         json.dump(out, open(os.path.join(o.out, f'{o.stage}.json'), 'w'), separators=(',', ':'))
     for f in sorted(os.listdir(o.out)):
-        if f.startswith(o.stage):
+        if f.startswith((o.stage + '-', o.stage + '.')):
             print(f, os.path.getsize(os.path.join(o.out, f)) // 1024, 'KB')
 
 
