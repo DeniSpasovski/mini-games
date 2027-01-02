@@ -347,8 +347,8 @@ export class Showroom {
 
   /**
    * Turn the car by `angle` (rad, positive = its near side goes right): the mouse or the right stick. From then on
-   * it stays where it is put. On the setup screen the camera drops back to the whole park first. No effect on the
-   * stage views.
+   * it stays where it is put. On the setup screen the camera drops back to the whole park first, with everyone left
+   * where they are. No effect on the stage views.
    */
   turn(angle: number): void {
     if (this.mapView || this.wanted || !angle) return;
@@ -358,10 +358,7 @@ export class Showroom {
       this.angle -= angle;
       return;
     }
-    if (!s.free) {
-      s.free = true;
-      s.park.setShot('park');
-    }
+    s.free = true;
     // (kept within half a turn, so the way back to a shot is the short one)
     s.spin = Math.atan2(Math.sin(s.spin - angle), Math.cos(s.spin - angle));
   }
@@ -770,7 +767,6 @@ export class Showroom {
     pose.height = ease(pose.height, want.height);
     pose.fov = ease(pose.fov, want.fov);
     if (!s.free) s.spin *= 1 - k;
-    s.park.setSpin(s.spin);
     const drift =
       s.shot === 'park' && !this.held ? Math.sin(s.time * 0.16) * 0.05 : 0;
     const cam = this.camera;
@@ -783,6 +779,7 @@ export class Showroom {
       }),
     );
     cam.lookAt(...pose.look);
+    s.park.setView(cam.position.x, cam.position.z);
 
     const model = this.model;
     if (!model) return;

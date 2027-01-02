@@ -115,3 +115,53 @@ describe('team vehicles of the service park', () => {
     }
   });
 });
+
+/** A flat box on a baked body cuts through it and flickers: the stripes and the hatch follow the body instead. */
+describe('panels on the vehicles', () => {
+  /** The furthest the body reaches to `side` at (x, y). */
+  const reach = (p: ArrayLike<number>, side: number, x: number, y: number) => {
+    let best = -Infinity;
+    for (let t = 0; t < p.length; t += 9) {
+      const [ax, ay, bx, by, cx, cy] = [0, 1, 3, 4, 6, 7].map((k) => p[t + k]);
+      const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+      if (Math.abs(d) < 1e-9) continue;
+      const a = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d;
+      const b = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d;
+      if (a < 0 || b < 0 || a + b > 1) continue;
+      const z = a * p[t + 2] + b * p[t + 5] + (1 - a - b) * p[t + 8];
+      best = Math.max(best, side * z);
+    }
+    return best;
+  };
+
+  test.each([
+    ['truck', serviceTruck],
+    ['van', serviceVan],
+    ['pickup', pickup],
+    ['catering van', foodTruck],
+  ] as const)('the %s panels stand clear of its sides', (_n, build) => {
+    for (const lod of [0, 1]) {
+      const [body, panels] = build({ seed: 1, variant: 0, lod }).parts;
+      const p = body.geometry.getAttribute('position').array;
+      const q = panels.geometry.getAttribute('position');
+      let checked = 0;
+      for (let t = 0; t < q.count; t += 3) {
+        const mid = [0, 1, 2].map(
+          (k) =>
+            (q.getComponent(t, k) +
+              q.getComponent(t + 1, k) +
+              q.getComponent(t + 2, k)) /
+            3,
+        );
+        // (the awning and its legs stand well out from the truck)
+        if (Math.abs(mid[2]) > 1.2 || mid[1] > 2.1) continue;
+        const side = Math.sign(mid[2]);
+        expect(side * mid[2]).toBeGreaterThan(
+          reach(p, side, mid[0], mid[1]) + 0.002,
+        );
+        checked++;
+      }
+      expect(checked).toBeGreaterThan(15);
+    }
+  });
+});
