@@ -26,7 +26,8 @@ bent by slow noise and carved by finer noise; smooth shading inside each face, h
 vertex; one tile of sand margin round the battle zone). Deliberately different from Hole Island's sharp blocky toys.
 
 **Mid-poly stylised** (the art direction): real objects built from their real parts, every edge bevelled, medium-scale detail,
-saturated natural colour under soft filmic light; straight true shapes, no bending or swelling.
+saturated natural colour under soft filmic light; straight true shapes, no bending or swelling. Nothing smaller than about
+2 px at 1280x720 in the follow camera (no surface noise or scratches); never neon, and every grey is tinted warm or cool.
 
 - **Parts and bevels** (`render/parts.ts`): an object is the pieces it is made of (a pillar is cut stones on a mortar core with
   an iron band and a capstone, the floor is separate flags, a crate is posts, rails, a criss-cross lattice of slats, boards and nails); `bbox` bevels every edge by `BEVEL` (0.04 m), `flagstone` cuts a chamfered
