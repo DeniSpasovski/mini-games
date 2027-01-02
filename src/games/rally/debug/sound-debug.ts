@@ -5,6 +5,8 @@ import type { PanelSection } from '../../../shared/debug-panel';
 import type { CarDef } from '../cars/shared/types';
 import { CarAudio, type CarSoundFrame } from '../game/audio';
 import { CAMERA_MODES } from '../game/camera-rig';
+import type { SoundEvents } from '../game/event-audio';
+import { AMBIENCES, type AmbienceKind } from '../game/scene-audio';
 import { SURFACES, type SurfaceId } from '../physics/surfaces';
 
 /**
@@ -18,6 +20,7 @@ const DEFAULTS = {
   sgear: 3,
   sspd: 0,
   sslide: 0,
+  sspin: 0,
   ssrf: 'gravel',
   slock: false,
   sbrk: 0,
@@ -29,7 +32,12 @@ const DEFAULTS = {
   srain: 0,
   swet: 0,
   svol: 0.5,
+  samb: 'none',
+  scrowd: 0,
+  sgrav: true,
+  sscrape: 0,
 };
+const BACKGROUNDS = ['none', ...AMBIENCES];
 const SURFACE_IDS = Object.keys(SURFACES);
 
 export class SoundDebug {
@@ -40,6 +48,7 @@ export class SoundDebug {
   private hold = false;
   private sweep = 0;
   private impact = 0;
+  private events: SoundEvents = {};
   private sweepT = 0;
   /** Simulated suspension travel per wheel (rough road). */
   private readonly comp = [0.08, 0.08, 0.08, 0.08];
@@ -55,6 +64,7 @@ export class SoundDebug {
     const st = this.st;
     st.ssrf = paramOneOf(st.ssrf, SURFACE_IDS, DEFAULTS.ssrf);
     st.slis = paramOneOf(st.slis, CAMERA_MODES, DEFAULTS.slis);
+    st.samb = paramOneOf(st.samb, BACKGROUNDS, DEFAULTS.samb);
     const sync = () => writeUrlState(st, DEFAULTS);
     const e = car.physics.engine;
     if (st.srpm <= 0) st.srpm = e.idleRpm;
@@ -123,6 +133,15 @@ export class SoundDebug {
         sync();
       },
     );
+    section.slider(
+      'Wheelspin m/s',
+      st.sspin,
+      { min: 0, max: 20, step: 0.5 },
+      (v) => {
+        st.sspin = v;
+        sync();
+      },
+    );
     section.select('Surface', st.ssrf, SURFACE_IDS, (v) => {
       st.ssrf = v;
       sync();
@@ -170,6 +189,48 @@ export class SoundDebug {
       st.stun = v;
       sync();
     });
+    section.note('Recorded sounds (the surroundings):');
+    section.select('Background', st.samb, BACKGROUNDS, (v) => {
+      st.samb = v;
+      sync();
+    });
+    section.slider(
+      'Spectators',
+      st.scrowd,
+      { min: 0, max: 1, step: 0.01 },
+      (v) => {
+        st.scrowd = v;
+        sync();
+      },
+    );
+    section.checkbox('Recorded tyres', st.sgrav, (v) => {
+      st.sgrav = v;
+      sync();
+    });
+    section.slider(
+      'Scrape m/s',
+      st.sscrape,
+      { min: 0, max: 40, step: 1 },
+      (v) => {
+        st.sscrape = v;
+        sync();
+      },
+    );
+    const event = (e: SoundEvents) => () => (this.events = e);
+    section.buttons([
+      ['Beep', event({ beep: 'count' })],
+      ['GO', event({ beep: 'go' })],
+      ['Split', event({ beep: 'split' })],
+      ['Finish', event({ beep: 'finish' })],
+      ['Splash', event({ splash: 1 })],
+      ['Wiper', event({ wipe: 1.1 })],
+    ]);
+    section.buttons([
+      ['Hit post', event({ knocked: ['post'] })],
+      ['Hit sign', event({ knocked: ['board'] })],
+      ['Hit drum', event({ knocked: ['drum'] })],
+      ['Light crash', () => (this.impact = 6000)],
+    ]);
     // CarAudio builds the rain nodes only when it starts wet: going from dry to wet rebuilds it.
     const weather = () => {
       if (this.audio && !this.wetBuilt && (st.srain > 0 || st.swet > 0))
@@ -269,6 +330,7 @@ export class SoundDebug {
         contact: true,
         surface,
         slide: i < 2 ? st.sslide * 0.6 : st.sslide,
+        spin: st.sspin,
         compression: next,
         bumpStop: Math.max(0, next - 0.17),
       };
@@ -289,8 +351,18 @@ export class SoundDebug {
       brake: st.sbrk,
       walls: { left: st.sbank > 0 ? st.sbank : Infinity, right: Infinity },
       forest: st.sforest,
+      scene: {
+        ambience: st.samb === 'none' ? undefined : (st.samb as AmbienceKind),
+        crowd: { left: st.scrowd, right: st.scrowd },
+        tyres: st.sgrav,
+      },
+      events: {
+        ...this.events,
+        scrape: st.sscrape > 0 || this.impact > 0 ? st.sscrape : undefined,
+      },
     };
     this.impact = 0;
+    this.events = {};
     a.setListener(st.slis as (typeof CAMERA_MODES)[number]);
     a.setWeather(st.srain, st.swet);
     a.update(frame);

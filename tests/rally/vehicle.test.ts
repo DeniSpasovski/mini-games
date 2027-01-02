@@ -322,3 +322,24 @@ test('a switched-off engine spins down, drives nothing and restarts on a reset',
   v.reset(new Vector3(0, 0, 0), 0);
   expect(v.drivetrain.rpm).toBe(v.def.engine.idleRpm);
 });
+
+test('the body along a wall reports how fast it slides, for the scrape sound', () => {
+  // The Skoda's side is ~0.9 m out; the wall runs along the road beside it.
+  const wall = (x: number): StaticCollider => ({
+    kind: 'box',
+    x,
+    y: -1,
+    z: 0,
+    r: 40,
+    h: 3,
+    hx: 0.2,
+    hz: 40,
+  });
+  const beside = (x: number) => {
+    const v = makeCar('skoda_rally', flatGround('gravel', [wall(x)]));
+    v.velocity.set(0, 0, 15);
+    return v.touching(0.04);
+  };
+  expect(beside(3)).toBeUndefined();
+  expect(beside(1)).toBeCloseTo(15, 0);
+});

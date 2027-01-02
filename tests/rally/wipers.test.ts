@@ -81,3 +81,15 @@ test('a built wiper lies on the glass and turns up it', () => {
   const up = box();
   expect(up.max.y).toBeGreaterThan(parked.max.y + 0.2);
 });
+
+test('each stroke is reported once, for its sound', () => {
+  const m = new WiperMotor();
+  let strokes = 0;
+  for (let t = 0; t < 5.4; t += 1 / 60) {
+    m.update(1 / 60, 2);
+    if (m.stroke) strokes++;
+  }
+  expect(strokes).toBe(5);
+  m.update(1 / 60, 0);
+  expect(m.stroke).toBeUndefined();
+});

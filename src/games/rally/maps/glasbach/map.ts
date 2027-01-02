@@ -1151,4 +1151,5 @@ export const glasbachMap: MapDef = {
     ...ROADSIDE,
   ],
   country: 'de',
+  ambience: 'birds',
 };

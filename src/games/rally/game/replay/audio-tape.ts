@@ -81,6 +81,9 @@ export async function renderAudioTape(
   const ctx = new OfflineAudioContext(2, length, EXPORT_SAMPLE_RATE);
   const audio = new CarAudio(car, weather, ctx);
   await audio.ready;
+  await audio.prepareScene(
+    tape.frames.flatMap((f) => (f.sound?.scene ? [f.sound.scene] : [])),
+  );
   const apply = (f: TapeFrame) => {
     if (f.listener) audio.setListener(f.listener);
     if (f.weather) audio.setWeather(...f.weather);

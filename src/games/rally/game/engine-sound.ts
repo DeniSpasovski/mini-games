@@ -27,7 +27,13 @@ const FIRING: Record<EngineLayout, Firing> = {
   // Parallel twin on a 360° crank (Fiat 126p): both pistons rise together, a firing every crank turn, one pipe.
   i2: { angles: even(2), banks: [0, 0], pipes: [[1, 0]] },
   i4: { angles: even(4), banks: [0, 0, 0, 0], pipes: [[1, 0]] },
-  i5: { angles: even(5), banks: [0, 0, 0, 0, 0], pipes: [[1, 0]] },
+  // Firing order 1-2-4-5-3 into a turbo in the middle: the far cylinders' pulses arrive later = the five's warble.
+  i5: {
+    angles: even(5),
+    banks: [0, 0, 0, 0, 0],
+    pipes: [[1, 0]],
+    headers: [14, 7, 7, 14, 0],
+  },
   i6: { angles: even(6), banks: [0, 0, 0, 0, 0, 0], pipes: [[1, 0]] },
   // Cross-plane. Firing order 1-8-4-3-6-5-7-2, cylinders 1/3/5/7 on bank 0: L R R L R L L R (Audi / Ford
   // 1-3-7-2-6-5-4-8 with 1-4 on one bank is the same pattern). The two banks reach the listener at different levels and
@@ -39,6 +45,8 @@ const FIRING: Record<EngineLayout, Firing> = {
       [1, 0],
       [0.72, 14],
     ],
+    // Two lengths of header primaries: every second firing a little later (the half-firing note a race V8 has).
+    headers: [0, 12, 0, 12, 0, 12, 0, 12],
   },
   // Flat-plane V8 (BMW P60 / P65 race engines, Ferrari; the road S65 is cross-plane): two even fours, so the banks alternate every 90°. No cross-plane lope:
   // a smooth, high howl that is mostly the firing order and the half-order between it from the unequal pipes.
@@ -50,7 +58,9 @@ const FIRING: Record<EngineLayout, Firing> = {
       [0.92, 5],
     ],
   },
-  // Firing order 1-3-2-4, 1/3 on one side; unequal-length headers smear the pulses = the boxer rumble.
+  // Firing order 1-3-2-4, 1/3 on one side: the other side's pipe crosses under the engine, so its two pulses come later =
+  // the boxer's beat. Kept mild: a recorded rally Impreza sounds like a clean four, a road WRX beats more, and more than
+  // this is heard as a V8.
   flat4: {
     angles: even(4),
     banks: [0, 0, 1, 1],
@@ -58,7 +68,7 @@ const FIRING: Record<EngineLayout, Firing> = {
       [1, 0],
       [0.85, 6],
     ],
-    headers: [0, 34, 12, 46],
+    headers: [0, 0, 18, 18],
   },
   // Flat-six (Porsche 911), firing order 1-6-2-4-3-5 with 1-3 on one bank: the banks alternate every 120°. Both banks
   // meet at one turbo / silencer, the far bank later and weaker, which leaves a little of the half-order rasp.
@@ -69,6 +79,7 @@ const FIRING: Record<EngineLayout, Firing> = {
       [1, 0],
       [0.88, 20],
     ],
+    headers: [0, 8, 0, 8, 0, 8],
   },
 };
 
@@ -119,7 +130,7 @@ export function engineWave(def: CarSoundDef): {
     const at =
       f.angles[e] +
       delay +
-      (f.headers?.[e] ?? 0) +
+      (def.pipes.layout === 'xpipe' ? 0 : (f.headers?.[e] ?? 0)) +
       (rng.next() - 0.5) * rough * 20;
     for (let i = 0; i < SAMPLES; i++) {
       // Distance after the firing, wrapped into the cycle.

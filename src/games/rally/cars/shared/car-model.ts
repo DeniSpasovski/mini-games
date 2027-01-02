@@ -1461,6 +1461,11 @@ export class CarModel {
     this.syncWheels();
   }
 
+  /** The car has wipers that move (and are heard). */
+  get hasWipers(): boolean {
+    return this.wipers.length > 0;
+  }
+
   /** The wipers `f` of the way through a wipe (0 parked, see `turnWipers`). */
   setWipers(f: number): void {
     if (f === this.wiperAt) return;

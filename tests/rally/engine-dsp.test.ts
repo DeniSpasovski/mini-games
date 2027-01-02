@@ -100,8 +100,13 @@ describe('engine dsp', () => {
     const Dsp = new Function(
       `return (${EngineDsp.toString()});`,
     )() as typeof EngineDsp;
-    const cfg = engineDspConfig(getCar('audi_rs6'), SR);
-    for (const load of [1, 0]) {
+    // The Fiat is the air-cooled one (`clatter`).
+    for (const [id, load] of [
+      ['audi_rs6', 1],
+      ['audi_rs6', 0],
+      ['pezetka', 1],
+    ] as const) {
+      const cfg = engineDspConfig(getCar(id), SR);
       const out = [new EngineDsp(cfg), new Dsp(cfg)].map((d) => {
         d.set({ rpm: 4000, load, cut: 0, vary: 1, pitch: 1 });
         const x = new Float32Array(128);
@@ -112,6 +117,22 @@ describe('engine dsp', () => {
       });
       expect(out[1]).toEqual(out[0]);
     }
+  });
+
+  test('the revs climb evenly between two slow updates (a step at each is heard as separate notes)', () => {
+    const d = new EngineDsp(engineDspConfig(getCar('subie_22b'), SR));
+    const x = new Float32Array(128);
+    const at: number[] = [];
+    // 12 updates a second, 200 rpm apart.
+    for (let i = 0; i < 345; i++) {
+      const rpm = 4000 + 200 * Math.floor((i * 128) / SR / (1 / 12));
+      if (rpm !== d.rpmTo) d.set({ rpm, load: 1, cut: 0, vary: 1, pitch: 1 });
+      d.process(x, x, x, 128);
+      if (i > 100) at.push(d.rpm);
+    }
+    const steps = at.slice(1).map((v, i) => v - at[i]);
+    expect(Math.min(...steps)).toBeGreaterThan(0);
+    expect(Math.max(...steps)).toBeLessThan(3 * ((200 * 12 * 128) / SR));
   });
 
   test('every car renders a sane level, louder on load than on the overrun', () => {

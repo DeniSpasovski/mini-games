@@ -26,15 +26,16 @@ Click Click Connect (`src/games/click-click-connect/`): its animals and table ar
 Ballistic Chess (`src/games/ballistic-chess/`) is built and hosted elsewhere; this repo holds only its card and
 screenshots. The game is by Deni S.; the board textures in the screenshots are CC0 Poly Haven scans.
 
-The only bundled font files are the UI faces of Gravel Rally, Hole Island (also used by Click Click Connect), 3, 2, 1 Kabooom and the portal (below); sounds are synthesised with WebAudio except the Hole Island samples listed under Sounds, and no music file is committed. Most textures
+The only bundled font files are the UI faces of Gravel Rally, Hole Island (also used by Click Click Connect), 3, 2, 1 Kabooom and the portal (below); sounds are synthesised with WebAudio except the samples listed under Sounds, and no music file is committed. Most textures
 are painted on canvases at runtime; the texture files that ship are listed with their licences below (building tiles, road
 asphalt, background-car, fire-engine and truck textures) and in `public/models/CREDITS.md` (the car lamp, seat, metal and dash textures).
 
 ## Sounds
 
-| Sound                                                                                                                                                          | Licence | Files                                |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------ |
-| Kenney "Impact Sounds", 20 OGG files, unmodified, from [Boyquotes/kenney-impact-sounds-for-godot](https://github.com/Boyquotes/kenney-impact-sounds-for-godot) | CC0 1.0 | `src/games/hole/assets/sounds/*.ogg` |
+| Sound                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Licence | Files                                 |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------- |
+| Kenney "Impact Sounds", 20 OGG files, unmodified, from [Boyquotes/kenney-impact-sounds-for-godot](https://github.com/Boyquotes/kenney-impact-sounds-for-godot)                                                                                                                                                                                                                                                                                                          | CC0 1.0 | `src/games/hole/assets/sounds/*.ogg`  |
+| Gravel Rally recorded sounds, cut by `scripts/rally/sounds.py`, from Freesound recordings: 434675 (fraska2), 272458 (vonfleisch), 723913 (Magnesus), 522298 (Defelozedd94), 208502 (monotraum), 129344 (Awesoman), 462362 (Breviceps), 730908 (SoundBiterSFX), 685230 (felix.blume), 71739 (audible-edge), 385934 (Pól), 152657 (alexftw123), 179341 (lolamadeus), 237375 (squareal), 40158 (moxobna), 530075 (magnuswaker), 563021 (cookies+policy), 474897 (guyburns) | CC0 1.0 | `src/games/rally/assets/sounds/*.mp3` |
 
 ## Fonts (game UIs)
 

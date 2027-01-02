@@ -57,7 +57,7 @@ export interface CarHeadlightsDef {
   spill: number;
 }
 
-/** Cylinder layout = firing pattern (game/engine-sound.ts). `v8` is cross-plane (American burble), `v8flat` flat-plane (BMW M / Ferrari howl); `flat4` has unequal headers. */
+/** Cylinder layout = firing pattern (game/engine-sound.ts). `v8` is cross-plane (American burble), `v8flat` flat-plane (BMW M / Ferrari howl). */
 export type EngineLayout =
   'i2' | 'i4' | 'i5' | 'i6' | 'v8' | 'v8flat' | 'flat4' | 'flat6';
 
@@ -111,6 +111,8 @@ export interface CarSoundDef {
   roughness?: number;
   /** Misfires (0 = none .. 1 = constant): the engine skips firings and spits through the carburettor, most at idle and on a low-rpm tip-in. */
   sputter?: number;
+  /** Air-cooled engine: how much of its bare valve gear and cooling fan is heard, 0 (default) .. 1. */
+  clatter?: number;
   /** Electric car: this is all it plays, the combustion fields stay unused (`electricSound()` fills them in). */
   motor?: MotorSoundDef;
 }

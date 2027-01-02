@@ -17,6 +17,9 @@ import { drawnBy, StatsOverlay } from '../../../shared/stats-overlay';
 import { seconds, track, type EventParams } from '../../../shared/analytics';
 import gameManifest from '../game.json';
 import { CarModel } from '../cars/shared/car-model';
+import { CrowdSound } from '../world/crowd-sound';
+import type { SceneSound } from './scene-audio';
+import type { SoundEvents } from './event-audio';
 import { CARS, getCar } from '../cars';
 import { rallyName } from '../cars/shared/rally-badge';
 import type { CarDef } from '../cars/shared/types';
@@ -445,6 +448,9 @@ export class RallyGame {
   farForest!: FarForest;
   /** What the car reflects besides the sky: trees, far forest, terrain round it (world/car-surround.ts). */
   private surround?: CarSurround;
+  /** The spectators round the camera, for the sound (world/crowd-sound.ts). */
+  private crowd?: CrowdSound;
+  private readonly camRight = new Vector3();
   /** Hill shadows past the shadow maps and sky light in valleys, baked in the background (world/terrain-light.ts). */
   private terrainLight?: TerrainLight;
   /** The sky light by place (medium and high; `?skygrid=off`). */
@@ -502,6 +508,9 @@ export class RallyGame {
   private splashColor = new Color('#d6dedb');
   private puddleColor = new Color();
   private lastCount = -1;
+  /** For the sound since its last frame: what happened, the hardest hit of the physics steps. */
+  private soundEvents: SoundEvents = {};
+  private impact = 0;
   private finishPilot?: Autopilot;
   /** How long the car has stood still after the finish (s). */
   private stoppedFor = 0;
@@ -1290,6 +1299,24 @@ export class RallyGame {
     while (placed.busy) await frame();
   }
 
+  /** The recorded surroundings this frame: the stage's background and the crowd round the camera. */
+  private sceneSound(): SceneSound {
+    const kind = this.world.map.ambience;
+    this.crowd ??= new CrowdSound(this.world.scatter);
+    const right = this.camRight.set(1, 0, 0);
+    right.applyQuaternion(this.camera.quaternion).setY(0).normalize();
+    const { x, z } = this.camera.position;
+    const summer = this.season === 'summer';
+    let ambience = kind;
+    if (kind && kind !== 'city')
+      if (this.env.night) ambience = summer ? 'crickets' : undefined;
+      else if (kind === 'summer' && !summer) ambience = 'birds';
+    return {
+      ambience,
+      crowd: this.crowd.at(x, z, right.x, right.z),
+    };
+  }
+
   /** Apply player options; safe to call while driving (pause-menu options). */
   applySettings(s: RallySettings): void {
     const old = this.opts.settings;
@@ -1948,6 +1975,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         'small bad',
       );
     }
+    if (e.type === 'go' || e.type === 'split' || e.type === 'finish')
+      this.soundEvents.beep = e.type;
     if (e.type === 'split' && e.missed) {
       this.hud.message(
         `MISSED SPLIT ${e.index! + 1}\n+${PENALTY_MISSED_GATE}s at the finish`,
@@ -2829,6 +2858,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         const n = Math.ceil(this.stage.countdown);
         if (n !== this.lastCount && n > 0) {
           this.hud.message(String(n), 0.9);
+          this.soundEvents.beep = 'count';
           this.lastCount = n;
         }
       }
@@ -2841,6 +2871,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         if (this.stage.phase === 'finished' && !this.freeDrive)
           this.finishStop(v);
         v.step(STEP);
+        this.impact = Math.max(this.impact, v.impact);
         this.stage.update(
           STEP,
           v.position.x,
@@ -3041,18 +3072,16 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       if (this.tyreDust.update(fdt, this.vehicle))
         this.model.setTyreDust(this.tyreDust.level, this.tyreDust.color);
       const rain = this.soundWeather.rain;
-      this.model.setWipers(
-        this.wipers.update(
-          fdt,
-          rain > RAIN_FAST_WIPE
-            ? 3
-            : rain > 0.05
-              ? 2
-              : this.tyreDust.dusting > DUSTY
-                ? 1
-                : 0,
-        ),
-      );
+      const wipe =
+        rain > RAIN_FAST_WIPE
+          ? 3
+          : rain > 0.05
+            ? 2
+            : this.tyreDust.dusting > DUSTY
+              ? 1
+              : 0;
+      this.model.setWipers(this.wipers.update(fdt, wipe));
+      if (this.model.hasWipers) this.soundEvents.wipe = this.wipers.stroke;
     }
     this.dust.update(fdt);
     this.splash.update(fdt, 0.9, -9.8);
@@ -3096,7 +3125,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       wheelHz: gs / (2 * Math.PI * v.wheels[0].radius),
       slide,
       loose,
-      impact: v.impact,
+      impact: Math.max(v.impact, this.impact),
       surfaces,
       lock,
       wheels: v.wheels.map((w) => ({
@@ -3104,6 +3133,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         contact: w.contact,
         surface: w.surface.id,
         slide: w.slideSpeed,
+        spin: Math.max(0, Math.abs(w.omega) * w.radius - gs),
         compression: w.compression,
         bumpStop: w.bumpStop,
       })),
@@ -3116,7 +3146,15 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       },
       walls: this.probeSoundWalls(dt),
       forest: this.surround?.blocked ?? 0,
+      scene: this.sceneSound(),
+      events: {
+        ...this.soundEvents,
+        // (a bounce has already moved the body off what it hit)
+        scrape: v.touching(this.impact > 0 || v.impact > 0 ? 0.2 : 0.04),
+      },
     });
+    this.soundEvents = {};
+    this.impact = 0;
     this.audio.setEnclosure(
       this.world.tunnelAt(v.position.x, v.position.y, v.position.z),
       gs,
@@ -3376,6 +3414,9 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     // Sturdy breakables (chevrons, sand drums) take a bit of speed off the car; a drum also bursts into sand.
     for (const inst of hits) {
       const b = breakableOf(inst);
+      (this.soundEvents.knocked ??= []).push(
+        b?.burst ? 'drum' : b?.slow ? 'board' : 'post',
+      );
       if (b?.slow) v.velocity.multiplyScalar(b.slow);
       if (b?.burst === 'sand')
         emitSandBurst(
@@ -3608,6 +3649,10 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       this.splashAcc[i] = 0;
       return;
     }
+    this.soundEvents.splash = Math.max(
+      this.soundEvents.splash ?? 0,
+      Math.min(1, depth / 0.2) * Math.min(1, speed / 15),
+    );
     this.splashAcc[i] +=
       Math.min(1, depth / 0.2) * (speed * 10 + w.slideSpeed * 6) * quality * dt;
     const out = w.isLeft ? 1 : -1; // (`right` is +X, the car's left)

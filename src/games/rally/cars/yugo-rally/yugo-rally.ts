@@ -117,7 +117,7 @@ export const yugoRally: CarDef = {
     roughness: 0.12,
     pipes: {
       header: 0.35,
-      tail: 2.7,
+      tail: 3.1,
       layout: 'single',
       muffler: 0.2,
       exit: 'rear',

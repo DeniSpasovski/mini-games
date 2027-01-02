@@ -705,6 +705,7 @@ export const vodnoBase: MapDef = {
   // (on the route's own line: the info's stages are the network map's, ./hairpin-shift.ts)
   stages: vodnoStages,
   country: 'mk',
+  ambience: 'summer',
   buildings: startBuildings(buildingsFromData(data.buildings)),
   horizon: horizon as HorizonDef,
   skyline: SKYLINE,

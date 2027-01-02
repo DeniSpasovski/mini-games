@@ -195,6 +195,7 @@ export const petralicaMap: MapDef = {
     squareMouths: [[-1316.71, 3879.41, 0.6]],
   }),
   country: 'mk',
+  ambience: 'summer',
   // Box houses (the newer bake's building kinds would switch them to mesh buildings); the villages are hand-placed.
   buildings,
   // Fenced hazelnut farm + yard, tall trees along the road through the hedge (properties/); the village street, shop and

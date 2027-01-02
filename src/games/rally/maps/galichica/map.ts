@@ -93,6 +93,7 @@ export const galichicaMap: MapDef = {
     wornEdges: 0.35,
   }),
   country: 'mk',
+  ambience: 'pasture',
   buildings: buildingsFromData({ ...data.buildings, kinds: undefined }),
   horizon: horizon as HorizonDef,
   terrain: {

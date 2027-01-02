@@ -603,6 +603,7 @@ const ROADS = motorwayPaths(WAYS)
 export const ajvatovciBase: MapDef = {
   ...info,
   country: 'mk',
+  ambience: 'summer',
   // A dry plain, not a mountain meadow: low bunches with bare earth between (dry grassland of the region: 10 - 45 cm,
   // half to four fifths of the ground covered), rank stalks only along the verges and on fallow.
   grassCover: {

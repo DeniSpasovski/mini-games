@@ -205,6 +205,7 @@ const KEW_FLYOVERS = [
 ];
 const KEW_BLUE: [number, number, number] = [0.36, 0.58, 0.72];
 export const jackieMap: MapDef = {
+  ambience: 'city',
   ...info,
   // one-off buildings at the Kew Gardens end (maps/jackie/landmarks/kew-blocks.ts)
   landmarks: ['jackie-kew-buildings', 'jackie-start-houses'],
