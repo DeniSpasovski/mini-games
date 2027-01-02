@@ -871,11 +871,11 @@ export const ASSET_CATALOG: AssetMeta[] = [
     name: 'Driver',
     category: 'props',
     description:
-      'Driver / co-driver in a race suit. Variant % 12 = team, variant / 12 = pose (helmet in hand, arms crossed).',
+      'Driver / co-driver in a race suit. Variant % 12 = team, variant / 12 = pose (helmet on, arms crossed).',
     variants: 24,
     lods: PEOPLE_LODS,
     fade: true,
-    // With and without something in the hands.
+    // With and without the helmet.
     warm: [0, 12],
   },
   {
