@@ -1308,9 +1308,19 @@ interface Fudge {
 const fudged: Fudge[] = [];
 /** 0..1: how dark it is (`Environment.lightNeed`). */
 let structureNight = 0;
+/** 0..1: the sunlight left to bounce under the weather's clouds, off wet ground (`bounceUnder`). */
+let weatherBounce = 1;
+/** The sky's own share of the light on the ground: what still bounces with no sun (share of a clear day's). */
+const SKY_BOUNCE = 0.15;
+/**
+ * A weather's share of the dry day's bounce light: it is sunlight off the road, so clouds take most of it, and a wet road
+ * and a wet face throw back half. Without it wet concrete stayed as bright as in the sun, beside stone that goes dark.
+ */
+const bounceUnder = (look: { sun: number; wet: number }): number =>
+  Math.min(1, look.sun + SKY_BOUNCE) * (1 - 0.5 * look.wet);
 function applyNight(f: Fudge): void {
   f.m.emissiveIntensity =
-    f.emissive * (1 - (1 - NIGHT_BOUNCE) * structureNight);
+    f.emissive * (1 - (1 - NIGHT_BOUNCE) * structureNight) * weatherBounce;
   f.m.envMapIntensity = f.sky + (Math.min(f.sky, 1) - f.sky) * structureNight;
 }
 /** Keep `m`'s bounce glow and extra sky light daylight-only (see `NIGHT_BOUNCE`). */
@@ -1323,9 +1333,16 @@ function daylightFudge(
   fudged.push(f);
   applyNight(f);
 }
-/** Night level for the structure materials (the game and the viewers call it with `Environment.lightNeed`). */
-export function setStructureNight(level: number): void {
+/**
+ * Night level and weather for the structure materials (the game and the viewers call it with `Environment.lightNeed` and
+ * `Environment.weatherLook`).
+ */
+export function setStructureNight(
+  level: number,
+  look: { sun: number; wet: number } = { sun: 1, wet: 0 },
+): void {
   structureNight = level;
+  weatherBounce = bounceUnder(look);
   for (const f of fudged) applyNight(f);
 }
 /**
