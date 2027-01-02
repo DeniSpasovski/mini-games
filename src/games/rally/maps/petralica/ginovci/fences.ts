@@ -48,7 +48,7 @@ export function fencePanels(
     x: number,
     z: number,
     rotY: number,
-    o: { variant: number; y: number },
+    o: { variant: number; y: number; sx?: number },
   ) => void,
 ): void {
   for (const run of runs) {
@@ -76,6 +76,8 @@ export function fencePanels(
         {
           variant: gated.has(i) ? gate : panel,
           y: level(a.x, a.z, b.x, b.z),
+          // (the street's 3 m are longer on the outside of a bend, shorter inside it)
+          sx: Math.hypot(b.x - a.x, b.z - a.z) / FENCE_LEN,
         },
       );
     }
