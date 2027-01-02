@@ -3,7 +3,8 @@
     pip install numpy embreex
     python3 scripts/car-model/glb-drop-hidden.py <car>/model.source.json
 
-Last step, after stl-to-glb.mjs and glb-src-parts.py: rewrites `output`. Nothing visible changes: no vertex moves, normals and
+Last step, after stl-to-glb.mjs and glb-src-parts.py (bake park-lods.mjs before it: the inner triangles plug the parked
+car's holes): rewrites `output`. Nothing visible changes: no vertex moves, normals and
 UVs stay. From random points on each triangle rays go out in random directions; the first one that leaves the car keeps it. So does
 any of the CAMERAS having it in view (a sliver seen down a narrow gap, which random rays miss).
 Glass and lamp covers let rays through (SEE_THROUGH), and so does the back of a single-sided face, which the game does not draw;
