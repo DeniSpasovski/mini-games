@@ -549,6 +549,8 @@ export interface NetworkDef {
     from: number;
     to: number;
     wall?: 'stone' | 'concrete';
+    /** A concrete cut wall's own colour there (linear; default the retaining walls' grey): old walls stained brown. */
+    tint?: [number, number, number];
     fence?: 'railing' | 'chainlink' | 'none';
     /** A cut wall there stands at most this high over the road (m): the land above it is a bank. */
     maxHeight?: number;

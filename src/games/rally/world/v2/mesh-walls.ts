@@ -1223,7 +1223,7 @@ export function walls(
           ? MASONRY[village].color
           : style.wall === 'stone'
             ? STONE
-            : RETAIN;
+            : (style.tint ?? RETAIN);
         // (a `wallStyles` low wall's flat top: weathered like its face, no bright coping line - drive video 1:39)
         const capColor: RGB =
           kind === WALL_CUT && side === 1 && net.lowWallAt(w, im) !== undefined
@@ -1272,7 +1272,7 @@ export function walls(
         // (a concrete cut wall: cast panels with their joints, rain streaks from the coping, a damp foot - the released
         // map's weathered walls, in the retaining walls' grey; reversed: that face's winding runs the other way)
         if (kind === WALL_CUT && style.wall !== 'stone')
-          weatheredFace(b, [...face].reverse(), RETAIN, WALL_RAIN);
+          weatheredFace(b, [...face].reverse(), color, WALL_RAIN);
         else if (village) {
           mossyFace(b, face, color);
           copingStones(

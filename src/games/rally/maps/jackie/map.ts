@@ -304,7 +304,7 @@ export const jackieMap: MapDef = {
     // pictures of the Kew Gardens cut in sun and shade)
     stone: 'mixed',
     // retaining wall look per stretch (drive videos, our lane): stone + picket railing by default (the 1930s parkway,
-    // Kew Gardens); chain-link on the stone cuts through the cemeteries (2:05-2:25); board-formed concrete walls with
+    // Kew Gardens); chain-link on the concrete cuts through the cemeteries (2:05-2:25); board-formed concrete walls with
     // trees at the rim below Union Tpke (4:55-5:00); a concrete wall + chain-link past the first arch (1:41-1:43)
     wallStyles: [
       // Myrtle Ave's north-east corner: no stone wall past the bridge, a low concrete wall at the road edge and the wooded
@@ -319,10 +319,21 @@ export const jackieMap: MapDef = {
       },
       // poured concrete cut walls with chain-link on top past the arch (video 1:40-1:44)
       { from: 1950, to: 2100, wall: 'concrete', fence: 'chainlink' },
-      // the cemetery stretch's stone cut walls: thin, a coping with the lawn right behind it (aerial), not a 3 m stone cap
-      { from: 2300, to: 2950, fence: 'chainlink', cap: 'lawn' },
+      // ... and on both sides of it, up to the cemeteries (openly licensed dashcam pictures, 2018-19)
+      { from: 1850, to: 2300, wall: 'concrete' },
+      // the cemetery stretch's cut walls: weathered concrete too, no stone (same pictures, 2.3-2.9 km), thin, a coping with
+      // the lawn right behind it (aerial), not a 3 m cap
+      {
+        from: 2300,
+        to: 2950,
+        wall: 'concrete',
+        fence: 'chainlink',
+        cap: 'lawn',
+      },
+      // ... stained brown, but for the grey old bridge abutments (same pictures)
+      { from: 2300, to: 2712, tint: [0.33, 0.275, 0.25] },
       // the old cemetery bridge's abutments and wing walls at ~2 760 m (NOAA 2017 lidar: wall tops 11-12.4 m over the
-      // parkway's 7.4-8.6 m, ~50 m on the stage's right, ~40 m on the other carriageway's; drive video 2:08): tall stone
+      // parkway's 7.4-8.6 m, ~50 m on the stage's right, ~40 m on the other carriageway's; drive video 2:08): tall
       { from: 2713, to: 2762, lowWall: 3.8, carriageway: 'stage' },
       { from: 2750, to: 2762, lowWall: 4.9, carriageway: 'stage' },
       { from: 2768, to: 2810, lowWall: 3.3, carriageway: 'opposite' },

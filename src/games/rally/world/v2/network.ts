@@ -8020,6 +8020,7 @@ export class Network {
     fence: 'railing' | 'chainlink' | 'none';
     cap?: 'lawn';
     coping?: number;
+    tint?: [number, number, number];
   } {
     let st = this.stationOf(w, i);
     let dl = w.tpl.daylight;
@@ -8033,6 +8034,7 @@ export class Network {
       fence: 'railing' | 'chainlink' | 'none';
       cap?: 'lawn';
       coping?: number;
+      tint?: [number, number, number];
     } = { wall: dl.wall, fence: dl.fence, cap: dl.cap, coping: dl.coping };
     if (Number.isNaN(st)) {
       // (a street passing under or over the stage road: its walls there are the parkway structure's wing and
@@ -8055,6 +8057,7 @@ export class Network {
         (!r.carriageway || this.onCarriageway(w, r))
       ) {
         if (r.wall) out.wall = r.wall;
+        if (r.tint) out.tint = r.tint;
         if (r.fence) out.fence = r.fence;
         if (r.cap) out.cap = r.cap;
       }
