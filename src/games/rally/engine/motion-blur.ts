@@ -267,7 +267,8 @@ const GATHER = /* glsl */ `
       vec2 d = ( own ? vx.xy : vN ) * t;
       vec2 dir = own ? dX : dN;
       vec2 uv = vUv + d * texel;
-      vec4 vy = texture2D( tVel, uv );
+      // (level 0, the only one: the early returns above leave no gradient to pick a level with)
+      vec4 vy = textureLod( tVel, uv, 0.0 );
       float dist = length( d );
       float lyRaw = length( vy.xy );
       float ly = max( lyRaw, 0.5 );
@@ -291,7 +292,7 @@ const GATHER = /* glsl */ `
         a = inFront( vy.z, zx ) * cone( dist, ay ) * wB + clearFront( zx, vy.z ) * cone( dist, lx ) * wA
           + cylinder( dist, ay ) * cylinder( dist, lx ) * max( wA, wB ) * 2.0;
       }
-      sum += ( coarse ? texture2D( tHalf, uv ).rgb : fold( texture2D( tDiffuse, uv ).rgb ) ) * a;
+      sum += ( coarse ? textureLod( tHalf, uv, 0.0 ).rgb : fold( textureLod( tDiffuse, uv, 0.0 ).rgb ) ) * a;
       w += a;
     }
     gl_FragColor = vec4( unfold( sum / w ), cx.a );

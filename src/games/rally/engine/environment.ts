@@ -582,7 +582,7 @@ function patchSky(sky: Sky): Sky {
 				vec2 deck = skyDeck( direction );
 				float skyOpen = skyGaps * deck.x;
 				float bank = mix( 1.0, mix( 1.24, 0.74, deck.y ), smoothstep( 0.03, 0.25, direction.y ) );
-				texColor = mix( texColor, skyOvercast.rgb * ( 0.5 + 0.5 * max( direction.y, 0.0 ) ) * deckClouds( direction ) * bank * ( 1.0 + 0.6 * skyOpen * ( 1.0 - skyOpen ) ), skyOvercast.a * ( 1.0 - skyOpen ) );
+				texColor = mix( texColor, skyOvercast.rgb * ( 0.5 + 0.5 * max( direction.y, 0.0 ) ) * deckClouds( direction ) * bank * ( 1.0 + 0.7 * skyOpen ), skyOvercast.a * ( 1.0 - skyOpen ) );
 			}
 			gl_FragColor = vec4( texColor * skyGain, 1.0 );
 ` + SKY_FOG_LAYER,
@@ -730,6 +730,8 @@ export class Environment {
   /** Weather of the run (`?weather=`, dry by default; never in the studio) and what it does (`weather.ts`). */
   weather: Weather = 'dry';
   weatherLook: WeatherLook = WEATHER_LOOKS.dry;
+  /** The sun's share left in a fog layer where the view is (1 = above it, or no fog), by day. */
+  sunThrough = 1;
   /** The stage's own weather numbers (`StageDef.weather`). */
   private stageWeather?: Partial<Record<Weather, WeatherTuning>>;
   /** World height (m) of the stage start: a fog layer's top is measured from it (`setStageBase`). */
@@ -903,8 +905,8 @@ export class Environment {
     // A solid cloud deck (rain, overcast): the dome turns the deck's grey.
     const w = this.weatherLook;
     u.skyOvercast.value.set(w.deck, w.deck, w.deck * 1.04, w.deck > 0 ? 1 : 0);
-    // (the far gaps of a rain sky only thin the cloud: blue holes would make it a fair one)
-    u.skyGaps.value = w.gaps ? (w.gaps.far ? 0.35 : 1) : 0;
+    // (a gap is still veiled by thin cloud, a rain sky's most: clear blue holes would make it a fair day)
+    u.skyGaps.value = w.gaps ? (w.gaps.far ? 0.35 : 0.55) : 0;
 
     // Time of day (map default, `?tod=` to try others) or the fixed angles. Night: the moon is the light.
     let elevation = def.sunElevation;
@@ -1676,8 +1678,12 @@ export class Environment {
       const tau = layer.y * Math.max(0, layer.x - focus.y);
       const through = Math.max(0.01, Math.exp(-tau));
       this.sun.intensity = this.sunBase * through;
+      this.sunThrough = through;
       worldUniforms.wsProbeGain.value = this.scatterFog(1 - through);
-    } else worldUniforms.wsProbeGain.value = 1;
+    } else {
+      worldUniforms.wsProbeGain.value = 1;
+      this.sunThrough = 1;
+    }
     const c = this.center.copy(focus);
     if (forward) {
       const l = Math.hypot(forward.x, forward.z);

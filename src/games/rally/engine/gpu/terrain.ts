@@ -76,6 +76,26 @@ const w3 = (r: number, g: number, b: number) => vec3(r, g, b);
 /** The mean hue of the grass scans against grey. */
 const MEADOW = w3(1.11, 1.03, 0.38);
 
+/**
+ * The macro noise for what is smaller than its tile (1 / `scale` m, repeated in rows along x and z: from the chase camera
+ * the grass looked woven): each size on a grid turned its own way (`turn`, rad) and pushed about by the slow `sway` (m).
+ */
+const loose = (p: V2, sway: F, scale: number, at: number, turn: number): F => {
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const q = vec2(
+    p.x.mul(c).add(p.y.mul(s)).add(sway),
+    p.y.mul(c).sub(p.x.mul(s)).sub(sway.mul(0.7)),
+  );
+  return noise(q as unknown as V2, scale, at);
+};
+/** Two of them over each other, at the contrast of one: nothing left to repeat. */
+const looser = (p: V2, sway: F, scale: number, at: number, turn: number): F =>
+  loose(p, sway, scale, at, turn)
+    .add(loose(p, sway, scale * 0.643, at + 0.31, turn + 1.9))
+    .sub(1)
+    .mul(0.7)
+    .add(0.5) as unknown as F;
+
 export function terrain(node: NodeMaterial, d: TerrainData): void {
   const { far, uniforms: u } = d;
   const num = (k: string): F => uniformOf(u[k], 'float');
@@ -116,6 +136,7 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
 
     const broad = noise(p, 0.0031);
     const patch = noise(p, 0.027, 0.37).toVar();
+    const sway = patch.sub(0.5).mul(7).toVar() as unknown as F;
     const look = uniformOf(u.uGroundLook, 'vec4');
     const moist = uniformOf(u.uMoistMap, 'vec4');
     const moistAt = vec4(
@@ -206,8 +227,8 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
     const bumps = float(0).toVar();
     If(depth.greaterThan(0), () => {
       const hum = noise(p, 0.083, 0.83).sub(0.5).toVar();
-      const tus = noise(p, 0.28, 0.29).sub(0.5).toVar();
-      const clu = noise(p, 0.83, 0.51).sub(0.5).toVar();
+      const tus = loose(p, sway, 0.28, 0.29, 0.5).sub(0.5).toVar();
+      const clu = loose(p, sway, 0.83, 0.51, 1.1).sub(0.5).toVar();
       hollow.assign(hum.add(tus).mul(0.8).add(clu.mul(0.5)));
       const step = max(length(g.dx), length(g.dy)).toVar();
       const seen = (size: number) =>
@@ -222,7 +243,8 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       const gap = tus.mul(0.9).add(clu.mul(0.6)).add(hum.mul(0.4));
       const bare = depth
         .mul(w.x)
-        .mul(float(1).sub(smoothstep(-0.32, -0.12, gap)))
+        // (slowly: a blotch with a rim looks laid on)
+        .mul(float(1).sub(smoothstep(-0.42, -0.02, gap)))
         .mul(0.55)
         .toVar();
       const open = float(1)
@@ -434,8 +456,8 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
         num('uTintAmount'),
       ).toVar();
       if (!far) {
-        const clump = noise(p, 0.43, 0.13);
-        const tuft = noise(p, 1.9, 0.71);
+        const clump = looser(p, sway, 0.43, 0.13, 0.8);
+        const tuft = looser(p, sway, 1.9, 0.71, 0.3);
         c.assign(
           mix(
             c,
