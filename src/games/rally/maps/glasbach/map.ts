@@ -144,7 +144,9 @@ const MOUTH_CORNERS: NonNullable<NetworkDef['mouthCorners']> = [
     at: 1711,
     side: 'L',
     edge: '28769690.0',
-    reach: [4, 3],
+    // (after it the verge behind the tyre wall stands 20 cm up from the road's edge on)
+    reach: [4, 0.5],
+    bank: true,
     note: 'north leg round the planted island (est.)',
   },
   { at: 1818, side: 'R', edge: '295329281.0', reach: [1, 2], note: 'farmyard' },

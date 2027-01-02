@@ -55,6 +55,8 @@ export interface StageMouth {
    * ribbon untouched, `start` = its cut); otherwise gravel, the ribbon drawn only from `start` on.
    */
   paved?: boolean;
+  /** A paved one stops at the foot of a bank (`NetworkDef.mouthCorners` `bank`). */
+  bank?: boolean;
   /** The stage road: sample range searched for projections, and the side of it the mouth lies on (+1 left). */
   i0: number;
   i1: number;

@@ -6417,7 +6417,12 @@ export class Network {
         if (m)
           this.stageMouths.push(
             paved
-              ? { ...m, paved, start: e.atEnd ? e.way.cut1 : e.way.cut0 }
+              ? {
+                  ...m,
+                  paved,
+                  bank: given?.bank,
+                  start: e.atEnd ? e.way.cut1 : e.way.cut0,
+                }
               : m,
           );
       }
