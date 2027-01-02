@@ -729,6 +729,15 @@ export function ballast(
   });
 }
 
+/** Overhead cables (world/cable-material.ts): thinner than their one-pixel line from `full` m on. */
+export function cable(node: NodeMaterial, d: { full: number }): void {
+  after(node, 'setupDiffuseColor', () => {
+    (colour.a as Assignable<F>).mulAssign(
+      min(float(d.full).div(camDistance()), 1),
+    );
+  });
+}
+
 /** Hand flags (engine/materials.ts): pole and cloth lean about the hand, the cloth swings about the pole. */
 export function handFlag(node: NodeMaterial, d: { time: Value<number> }): void {
   before(node, (b) => {
