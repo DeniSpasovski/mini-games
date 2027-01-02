@@ -1310,8 +1310,11 @@ const fudged: Fudge[] = [];
 let structureNight = 0;
 /** 0..1: the sunlight left to bounce under the weather's clouds, off wet ground (`bounceUnder`). */
 let weatherBounce = 1;
-/** The sky's own share of the light on the ground: what still bounces with no sun (share of a clear day's). */
-const SKY_BOUNCE = 0.15;
+/**
+ * What still bounces under a closed deck (share of a clear day's): the sky's own light, seen by a camera that opens up.
+ * With it wet concrete drops about as much from its dry look as the road does, and stays paler than wet asphalt.
+ */
+const SKY_BOUNCE = 0.5;
 /**
  * A weather's share of the dry day's bounce light: it is sunlight off the road, so clouds take most of it, and a wet road
  * and a wet face throw back half. Without it wet concrete stayed as bright as in the sun, beside stone that goes dark.
