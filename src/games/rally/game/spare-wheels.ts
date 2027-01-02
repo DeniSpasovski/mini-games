@@ -58,7 +58,7 @@ export class SpareWheels {
       this.owned.push(set.tire, set.tireLow!, set.rim, paint);
       wheel = {
         parts: [
-          // (the compound's shared materials: no dust on a fresh tyre)
+          // (the compound's shared materials: no road dust added)
           { geometry: set.tire, material: tyreMaterial(tyre) },
           { geometry: set.rim, material: paint },
         ],

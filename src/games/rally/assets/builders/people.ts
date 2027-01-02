@@ -267,7 +267,7 @@ const POSES = {
     legL: limb(0, 0.06, 0),
     legR: limb(0.1, 0.06, 0.05),
     armL: limb(0.05, 0.12, 0.15),
-    armR: limb(0.05, 0.22, 0.2),
+    armR: limb(0.05, 0.36, 0.2),
     prop: 'helmet',
   },
   laptop: {
