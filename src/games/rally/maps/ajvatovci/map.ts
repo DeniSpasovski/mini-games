@@ -1440,8 +1440,8 @@ export const ajvatovciBase: MapDef = {
       rotY: 87,
       wheels: [3, 1.1],
     },
-    { asset: 'village_sign', along: 2335, lateral: 5.2, rotY: 180 },
-    { asset: 'village_sign', along: 3690, lateral: -5.2 },
+    { asset: 'village_sign', along: 2335, lateral: 5.2, rotY: 180, variant: 0 },
+    { asset: 'village_sign', along: 3690, lateral: -5.2, variant: 0 },
     // Barrier row across the road 11 m before its end (15 m out from the monastery gate), facing the
     // driver: a car that overshoots the finish has to stop before it - or hit it (solid, 2.2 m each).
     ...[-3.3, -1.1, 1.1, 3.3].map((lateral) => ({
