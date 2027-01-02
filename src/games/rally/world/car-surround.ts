@@ -8,6 +8,7 @@ import {
   SURROUND_RANGE,
   surroundData,
 } from '../engine/car-reflections';
+import { TREE_LINE, worldUniforms } from '../engine/world-shading';
 import { canopyOf, isVegetation } from './aerial-trees';
 import type { FarForest } from './far-forest';
 import type { ScatterChunk } from './scatter';
@@ -45,6 +46,10 @@ const BIN = (2 * Math.PI) / N;
 const CROWN_OPACITY = 0.8;
 /** Crowns are lit brighter than their albedo x the ground's light: leaves scatter light through (translucency). */
 const CROWN_GAIN = 1.4;
+/** How bright the trees are in a puddle against the sky it mirrors. */
+const PUDDLE_TREES = 0.3;
+/** How much of their hue is left in it. */
+const PUDDLE_HUE = 0.5;
 const BARK = [0.05, 0.042, 0.034];
 /** Per packed tree: x, y, z, crown radius, crown centre height, crown vertical radius, r, g, b (linear albedo). */
 const TREE_STRIDE = 9;
@@ -155,6 +160,7 @@ export class CarSurround {
     const on = carSurroundUniforms.wsSurroundOn.value;
     if (this.strength <= 0) {
       on.set(0, 1);
+      worldUniforms.wsTreeTone.value.w = 0;
       return;
     }
     const y0 = pos.y + EYE;
@@ -195,6 +201,31 @@ export class CarSurround {
     this.primed = true;
     on.set(this.strength, 1 - 0.5 * this.blocked * this.strength);
     this.upload();
+    this.treeLine();
+  }
+
+  /** The same for the puddles (`wsTreeLine`): how high the sky is covered in each direction, and its mean hue. */
+  private treeLine(): void {
+    const { wsTreeLine, wsTreeTone } = worldUniforms;
+    const per = N / TREE_LINE;
+    let [r, g, b] = [0, 0, 0];
+    for (let i = 0; i < TREE_LINE; i++) {
+      let top = 0;
+      // (a direction's own value is at its start: the bins either side of it)
+      for (let n = 0; n < per; n++) {
+        const o = ((i * per + n - per / 2 + N) % N) * CH;
+        for (let k = 0; k < B; k++) top += (this.cur[o + k] * BAND) / per;
+        r += this.cur[o + B];
+        g += this.cur[o + B + 1];
+        b += this.cur[o + B + 2];
+      }
+      wsTreeLine.value[i >> 2].setComponent(i & 3, top);
+    }
+    const k =
+      PUDDLE_TREES / Math.max(1e-6, 0.2126 * r + 0.7152 * g + 0.0722 * b);
+    const tone = (c: number) =>
+      PUDDLE_TREES + (c * k - PUDDLE_TREES) * PUDDLE_HUE;
+    wsTreeTone.value.set(tone(r), tone(g), tone(b), this.strength);
   }
 
   private blockedTarget = 0;

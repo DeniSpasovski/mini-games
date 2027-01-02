@@ -5,6 +5,10 @@ import {
   SURROUND_BINS,
   surroundData,
 } from '../../src/games/rally/engine/car-reflections';
+import {
+  TREE_LINE,
+  worldUniforms,
+} from '../../src/games/rally/engine/world-shading';
 import { CarSurround } from '../../src/games/rally/world/car-surround';
 import { FarForest } from '../../src/games/rally/world/far-forest';
 import type { World } from '../../src/games/rally/world/world';
@@ -94,6 +98,24 @@ describe('the surroundings the car reflects', () => {
     for (let i = 0; i < 60; i++) surround.update(1 / 60, p, light);
     expect(asked.near).toBeGreaterThan(0);
     expect(band(2)[0]).toBeGreaterThan(0.95);
+  });
+
+  it('tells the puddles how high the land stands in each direction', () => {
+    const rise = Math.tan(Math.PI / 6);
+    const { surround } = land((_, z) => Math.max(0, Math.abs(z) - 60) * rise);
+    surround.update(1 / 60, new Vector3(), light);
+    const { wsTreeLine, wsTreeTone } = worldUniforms;
+    const top = (deg: number) => {
+      const i = Math.round((deg / 360) * TREE_LINE);
+      return wsTreeLine.value[i >> 2].getComponent(i & 3);
+    };
+    expect(top(90)).toBeGreaterThan(0.25);
+    expect(top(270)).toBeGreaterThan(0.25);
+    expect(top(180)).toBeLessThan(0.1);
+    expect(wsTreeTone.value.w).toBe(1);
+    surround.strength = 0;
+    surround.update(1 / 60, new Vector3(), light);
+    expect(wsTreeTone.value.w).toBe(0);
   });
 
   it('sees a slope where it is, near and far', () => {

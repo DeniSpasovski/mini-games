@@ -1,6 +1,7 @@
 import type { NodeMaterial } from 'three/webgpu';
 import {
   abs,
+  asin,
   atan,
   cameraViewMatrix,
   clamp,
@@ -15,6 +16,7 @@ import {
   fract,
   frontFacing,
   If,
+  int,
   length,
   max,
   metalness,
@@ -39,7 +41,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { PUDDLES } from '../../puddles';
-import { rainHits, worldUniforms } from '../world-shading';
+import { rainHits, TREE_LINE, worldUniforms } from '../world-shading';
 import { camDistance, shared, type Assignable } from './ground';
 import { after, hooked } from '../../../../shared/gpu/hooks';
 import { definesOf, lampBack, lightEnd } from './lights';
@@ -54,6 +56,7 @@ import {
   type F,
   type V2,
   type V3,
+  type V4,
 } from './world';
 
 /**
@@ -349,6 +352,61 @@ const wetRuns = Fn(([wp, faceY, far]: [V3, F, F]) => {
   ],
 });
 
+/** How much of the sky along `dir` the trees and the land round the car hide, 0..1 (`wsTreesAt`). */
+const treesAt = Fn(([dir, soft]: [V3, F]) => {
+  // (the noise runs on a circle: it meets itself all the way round)
+  const h = dir.xz.div(max(length(dir.xz), 1e-4)).toVar();
+  const az = atan(h.y, h.x.add(1e-6))
+    .mul(TREE_LINE / (2 * Math.PI))
+    .add(TREE_LINE)
+    .toVar();
+  const high = (i: unknown): F => {
+    const n = int(i as never)
+      .mod(TREE_LINE)
+      .toVar();
+    const four = ws.treeLine.element(n.div(4)) as unknown as V4;
+    const m = n.mod(4).toVar();
+    return m
+      .lessThan(2)
+      .select(
+        m.equal(0).select(four.x, four.y),
+        m.equal(2).select(four.z, four.w),
+      ) as unknown as F;
+  };
+  const top = mix(high(floor(az)), high(floor(az).add(1)), fract(az)).toVar();
+  // (crowns: a ragged edge)
+  top.mulAssign(
+    vnoise(h.mul(9.7) as unknown as V2)
+      .mul(0.65)
+      .add(vnoise(h.mul(32) as unknown as V2).mul(0.35))
+      .mul(0.5)
+      .add(0.75),
+  );
+  const el = asin(clamp(dir.y, -1, 1)).toVar();
+  // (sky between the leaves, more of it towards the top)
+  const leaf = smoothstep(
+    0.2,
+    0.75,
+    vnoise(h.mul(el.mul(46).add(46)) as unknown as V2),
+  );
+  return float(1)
+    .sub(smoothstep(top.sub(soft), top.add(soft), el))
+    .mul(
+      mix(
+        1,
+        leaf.mul(0.55).add(0.45),
+        smoothstep(0.3, 0.9, el.div(max(top, 0.01))),
+      ),
+    );
+}).setLayout({
+  name: 'wsTreesAt',
+  type: 'float',
+  inputs: [
+    { name: 'dir', type: 'vec3' },
+    { name: 'soft', type: 'float' },
+  ],
+});
+
 export function wetPhysical(node: NodeMaterial): void {
   const defs = definesOf(node);
   const gloss = Number(defs.RALLY_WET ?? 0.55);
@@ -571,6 +629,40 @@ export function wetPhysical(node: NodeMaterial): void {
           .mul(clear),
       );
     });
+    // What stands round the car, in the puddles and smeared in the film on a wet road (what the last picture shows of
+    // it lies over this: wet-mirror.ts).
+    if (!stands.level) {
+      const share = max(pool, film.mul(0.7 * smooth)).toVar();
+      If(share.greaterThan(0.04).and(ws.treeTone.w.greaterThan(0)), () => {
+        const ray = cameraViewMatrix
+          .transpose()
+          .mul(
+            vec4(
+              reflect(
+                (positionViewDirection as unknown as V3).negate(),
+                normalView,
+              ),
+              0,
+            ),
+          )
+          .xyz.toVar();
+        scale(
+          light.indirectSpecular,
+          mix(
+            vec3(1),
+            ws.treeTone.xyz,
+            share
+              .mul(ws.treeTone.w)
+              .mul(
+                treesAt(
+                  ray as unknown as V3,
+                  mix(0.22, 0.06, pool) as unknown as F,
+                ),
+              ),
+          ),
+        );
+      });
+    }
     if (!mirrors() || stands.wide) return;
     // What stands round the water, mirrored in it (wet-mirror.ts): sharp in a puddle, smeared in the film on the road.
     const show = (n: V3, share: F, blur: number, soft: boolean, much: number) =>
