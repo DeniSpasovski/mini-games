@@ -282,7 +282,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     the foot of a slope; `TERRAIN_SKY` in `engine/world-shading.ts`: `lightsEnd` writes it with the forest floor and the wet
     shading's terms on every `setWet`, so it holds on every stage).
 - **Night** (`engine/night.ts`, `?tod=<hours>` from 19:30 to 04:30 on any map; not in the studio): the moon is the directional light
-  (dim, blue, `moonAt`), the sky a dark dome with a town glow, moon and stars (`NightSky`), fog dark, tone mapping AgX at a fixed
+  (dim, blue, `moonAt`), the sky a dark dome with a town glow, moon and stars (`NightSky`; on a map with `nightSky` a clear
+  night has the real sky and moonlight, `engine/night-sky/`, `?moonday=<days>`), fog dark, tone mapping AgX at a fixed
   exposure; the env map and the tree ambient (`setTreeSky`) are rebuilt from the night sky. Open ground gets at least `NIGHT.floor`, and the trees' fixed
   fills shrink with it (`setTreeFill`), so a bank outside the beam is as dark as the trees on it (`?nightfill=0`). The car's lights fade in with the dark
   (`lightNeed` from the sun height: off by day, ~0.6 at the 17:30 evening, 1 at night; scales lamps, beam, cones and dust glow):
