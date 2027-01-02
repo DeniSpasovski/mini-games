@@ -5,7 +5,7 @@ material (a few box rules where one material holds two parts). In game it is **S
 flat-four, 6-speed. Released.
 
 - **Kept from the model:** the body kit, the cockpit (flat colours, simplified to its seats, wheel, dash and door cards) behind
-  see-through glass, the head / tail lamps with the model's own lamp texture and the multi-spoke rim (de-cambered, centred on the hub).
+  see-through glass, the head / tail lamps with the model's own lamp texture and the multi-spoke rim (de-cambered, centred on the hub, painted satin gold).
 - **Dropped:** tyres, brake discs, calipers and the engine bay, the badges, the lettering and the plates.
 - **Paint (ours):** one flat colour (factory colours in `model.paints`), the yellow swoosh it shares with the 22B, or a light blue to purple fade with torn charcoal panels (`fade.ts`; own shapes, no logos); window frames in brushed aluminium (`satin` part).
 
