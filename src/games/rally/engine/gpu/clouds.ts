@@ -83,23 +83,30 @@ const SPREAD = 0.7;
 
 /** Where on the way to the sun the shade is looked up (m), and how much of the way each stands for. */
 const SUN_STEPS = [
-  [35, 35],
-  [90, 55],
-  [180, 90],
-  [340, 160],
-  [620, 280],
+  [30, 30],
+  [70, 40],
+  [125, 55],
+  [200, 75],
+  [300, 100],
+  [440, 140],
+  [640, 200],
 ] as const;
 
 /** What a page may turn by hand (`__clouds`, dev). */
 export const cloudLook = {
   /** Size of a billow's tile (m), and of the small ones'. */
-  billow: 1100,
-  fine: 330,
+  billow: 1800,
+  fine: 430,
   /** How far billows eat into a cloud, at its base and its top. */
-  eatLow: 0.8,
-  eatHigh: 0.95,
+  eatLow: 1.25,
+  eatHigh: 1.2,
   /** How quickly a cloud's edge turns solid. */
   edge: 5,
+  /** How much the base draws in at its rim, and up to where (share of the layer's height). */
+  round: 0.18,
+  base: 0.13,
+  /** How much softer a cloud's edge is for shade, each 100 m on (hard: straight shadow edges). */
+  soft: 1,
   /** Light lost a metre in a cloud's heart. */
   thick: 0.05,
   /** How much further in from its rim a cloud is as deep as the layer (share of the land; less when few clouds stand). */
@@ -237,12 +244,19 @@ export class SkyClouds {
       (globalThis as { __clouds?: unknown }).__clouds = cloudLook;
   }
 
-  /** How solid the cloud is at `p` (x, z over the land among the clouds, y 0..1 up through the layer); `fine` = with its small billows. */
-  private solid(p: V3, heap: F, fine: F | null): F {
+  /**
+   * How solid the cloud is at `p` (x, z over the land among the clouds, y 0..1 up through the layer); `fine` = with its
+   * small billows, `blur` 1 = its own edge, less = softer.
+   */
+  private solid(p: V3, heap: F, fine: F | null, blur?: F): F {
     const k = this.u.look;
     // A flat base, a domed top: what of the heap is left at this height.
     const up = p.y;
-    const body = heap.sub(up.mul(up).mul(0.75).add(up.mul(0.25))).toVar();
+    const low = clamp(float(1).sub(up.div(k.base)), 0, 1).toVar();
+    const body = heap
+      .sub(up.mul(up).mul(0.75).add(up.mul(0.25)))
+      .sub(low.mul(low).mul(k.round))
+      .toVar();
     const m = vec3(p.x, up.mul(DEEP), p.z).toVar();
     const big = (
       texture3D(this.noise, m.div(k.billow) as never).level(
@@ -261,9 +275,10 @@ export class SkyClouds {
         ).g;
         d.subAssign(float(0.5).sub(small).mul(eat).mul(0.45).mul(fine));
       });
-    return clamp(d.mul(k.edge), 0, 1).mul(
-      smoothstep(0, 0.05, up),
-    ) as unknown as F;
+    const deep = blur
+      ? d.mul(k.edge).mul(blur).add(float(1).sub(blur).mul(0.35))
+      : d.mul(k.edge);
+    return clamp(deep, 0, 1).mul(smoothstep(0, 0.05, up)) as unknown as F;
   }
 
   /** Draws one strip of the picture `t`. */
@@ -338,7 +353,7 @@ export class SkyClouds {
           const xz = u.from.add(dir.xz.mul(s)).toVar() as unknown as V2;
           const heap = this.heap(xz).toVar() as unknown as F;
           const go = dt.toVar();
-          If(heap.add(0.3).greaterThan(up.mul(up)), () => {
+          If(heap.add(0.4).greaterThan(up.mul(up)), () => {
             go.mulAssign(0.4);
             const p = vec3(xz.x, up, xz.y) as unknown as V3;
             const d = this.solid(p, heap, fine as unknown as F).toVar();
@@ -377,10 +392,17 @@ export class SkyClouds {
                   ).toVar() as unknown as V3;
                   const h = this.heap(vec2(q.x, q.z) as unknown as V2).toVar();
                   If(
-                    h.add(0.3).greaterThan(q.y.mul(q.y)).and(q.y.lessThan(1)),
+                    h.add(0.4).greaterThan(q.y.mul(q.y)).and(q.y.lessThan(1)),
                     () => {
                       shade.addAssign(
-                        this.solid(q, h as unknown as F, null).mul(long),
+                        this.solid(
+                          q,
+                          h as unknown as F,
+                          null,
+                          float(1).div(
+                            k.soft.mul(far / 100).add(1),
+                          ) as unknown as F,
+                        ).mul(long),
                       );
                     },
                   );
