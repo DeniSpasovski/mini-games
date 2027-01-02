@@ -40,6 +40,14 @@ export interface WeatherLook {
   deck: number;
   /** Direct sun left under the clouds (x the map's sun). */
   sun: number;
+  /**
+   * Gaps in the clouds: patches of sun drifting over the land, the sky open above them. `sun` = the share of the map's
+   * sun in one, `level` = how much land they take (0.34 ~10 %, 0.37 ~15 %, 0.42 ~30 %), `far` = only from ~350 m on, never
+   * on the car. Null = none.
+   */
+  gaps: { sun: number; level: number; far: boolean } | null;
+  /** How far the camera opens up by day (x the map's exposure): heavy rain is dark, a photo of it is not. */
+  camera: number;
   /** Visibility (m) in the air (null = the map's own haze). */
   visibility: number | null;
   /** How wet the surfaces and the grip are, 0..1 (darker porous ground, a water film on the road, less grip). */
@@ -72,6 +80,8 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: null,
     deck: 0,
     sun: 1,
+    gaps: null,
+    camera: 1,
     visibility: null,
     wet: 0,
     rain: 0,
@@ -84,7 +94,10 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
   overcast: {
     clouds: 0.9,
     deck: 1.6,
-    sun: 0.3,
+    // (broken cloud: a patch of sun gets some three times the light of the ground under the deck)
+    sun: 0.14,
+    gaps: { sun: 0.95, level: 0.46, far: false },
+    camera: 1.35,
     visibility: 6000,
     wet: 0,
     rain: 0,
@@ -97,8 +110,11 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
   pre_rain: {
     clouds: 1,
     deck: 1.05,
-    sun: 0.18,
-    visibility: 3500,
+    // (a dark deck about to break: clearly darker than the overcast)
+    sun: 0.1,
+    gaps: { sun: 0.8, level: 0.37, far: true },
+    camera: 1.95,
+    visibility: 2500,
     wet: 0,
     rain: 0,
     wind: 2,
@@ -111,6 +127,8 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: 1,
     deck: 1.2,
     sun: 0.2,
+    gaps: { sun: 0.45, level: 0.34, far: true },
+    camera: 1.24,
     visibility: 2000,
     wet: 0.7,
     rain: 2,
@@ -124,6 +142,8 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: 1,
     deck: 0.9,
     sun: 0,
+    gaps: null,
+    camera: 2.3,
     visibility: 250,
     wet: 1,
     rain: 8,
@@ -137,6 +157,8 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: 0.6,
     deck: 0,
     sun: 0.7,
+    gaps: null,
+    camera: 1.09,
     visibility: 4000,
     wet: 0.6,
     rain: 0,
@@ -150,6 +172,8 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     clouds: null,
     deck: 0,
     sun: 1,
+    gaps: null,
+    camera: 1,
     visibility: null,
     wet: 0,
     rain: 0,
@@ -160,6 +184,17 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     fog: { top: 300, visibility: 150, damp: 0.25 },
   },
 };
+
+/** The share of the rain a closed canopy keeps off the ground under it (the streaks thin out in WebGPU only). */
+export const CROWN_DRY = 0.7;
+
+/**
+ * How much spray tyres throw at a speed (m/s), 1 at 120 km/h: hardly any below 50 km/h, twice as much for every 28 % more
+ * speed (road tests of spray behind cars).
+ */
+export function sprayShare(speed: number): number {
+  return speed < 8 ? 0 : Math.min(1.5, (speed / 33) ** 2.8);
+}
 
 /** True for the weathers with rain falling. */
 export const isRaining = (w: Weather): boolean => WEATHER_LOOKS[w].rain > 0;

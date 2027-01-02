@@ -44,33 +44,33 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
 
 - `scripts/rally/map.mjs` builds the world in node, no browser, in seconds: `check` (floating / sunk cars and props,
   open fence ends, fences across paving, crops on grass, overlaps: a list to look at, not a test; its x, z go in a
-  `--view` camera), `plan` (top-down drawing), `near` (what stands at a distance along the stage and the line that places it), `pin` (what is under a pin).
+  `--view` camera), `plan` (top-down drawing), `near` (what stands at a distance along the stage and the line that places it), `pin` (what is under a pin), `rank`
+  (buildings by share of the driver's screen), `outline` (a building against the laser scan; a good one: roof 75% within 1 m).
 - `tour.mjs` (a picture to each side every few metres + draws by kind of thing), `photo.mjs` (a kept street photo
   beside the game from the same spot, the camera moved into the road's lane; photos stay in git-ignored `sources/`). Every `--manifest` picture run keeps
   `<picture>.pins.json`: keep it beside a picture that is sent, so a pin on it can be named.
-- Map viewer: a click names the thing, "Notes" collects and copies them (each with its ray for `map.mjs pin --ray`),
-  "Badly placed things" runs the checks round the camera.
+- Map viewer: a click names the thing, "Notes" copies them (with the ray for `pin --ray`), "Badly placed things" checks round the camera.
 - `--draft` on the picture scripts = WebGL: about half the wait; things stand the same, grass and shade differ.
 
 **URL parameters** (any of the play ones skips the menu):
 
-| Parameter                  | Pages | Effect                                                                                                                                                                                                                                                                       |
-| -------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stage`, `car`, `livery`   | play  | stage id, car, livery number (Liveries below); an old `map=<id>` link is rewritten in place to `stage=` (`stageLinkParams`; a map with several stages opens its first)                                                                                                       |
-| `tyre`, `susp`, `gear`     | play  | `tarmac / tarmac_hard / mixed / gravel_hard / gravel`, `soft / medium / stiff`, `short / medium / long` (default: the stage's pick)                                                                                                                                          |
-| `spawn`                    | play  | `start`, a flat-area name (`pad`) or metres along the stage road = free drive (no clock, never ranked)                                                                                                                                                                       |
-| `quality`                  | play  | `low / medium / high`                                                                                                                                                                                                                                                        |
-| `mute=1`                   | play  | silent (bots and tests)                                                                                                                                                                                                                                                      |
-| `display=auto / sdr / hdr` | all   | lower exposure on HDR monitors (white paint glare)                                                                                                                                                                                                                           |
-| `tod=<hours>`, `tonemap=`  | all   | time of day (maps with `environment.timeOfDay`; 20-4:30 = night, see Look; the stage menu sets it), `aces / agx / neutral`                                                                                                                                                   |
-| `air=<°C>`                 | play  | air temperature for the tyre temperatures (default: the stage's `temps` for the season and hour)                                                                                                                                                                             |
-| `season=`                  | play  | `spring / summer / autumn`: tree leaf colours, ground colour and the stage's `temps` for it (default: `StageDef.season`, else `environment.season`, summer); the map viewer takes it too                                                                                     |
-| `weather=`                 | all   | `dry / overcast / pre_rain / rain_light / rain_heavy / post_rain / fog` (`weather.ts`; the stage menu sets it; dev / test only): sky, temperatures, wet surfaces and grip, puddles, rain, spray, lens drops, valley fog with a top (`StageDef.weather` retunes it per stage) |
-| `perf=1`                   | play  | open the perf panel (below)                                                                                                                                                                                                                                                  |
+| Parameter                  | Pages | Effect                                                                                                                                                                                                                                            |
+| -------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stage`, `car`, `livery`   | play  | stage id, car, livery number (Liveries below); an old `map=<id>` link is rewritten in place to `stage=` (`stageLinkParams`; a map with several stages opens its first)                                                                            |
+| `tyre`, `susp`, `gear`     | play  | `tarmac / tarmac_hard / mixed / gravel_hard / gravel`, `soft / medium / stiff`, `short / medium / long` (default: the stage's pick)                                                                                                               |
+| `spawn`                    | play  | `start`, a flat-area name (`pad`) or metres along the stage road = free drive (no clock, never ranked)                                                                                                                                            |
+| `quality`                  | play  | `low / medium / high`                                                                                                                                                                                                                             |
+| `mute=1`                   | play  | silent (bots and tests)                                                                                                                                                                                                                           |
+| `display=auto / sdr / hdr` | all   | lower exposure on HDR monitors (white paint glare)                                                                                                                                                                                                |
+| `tod=<hours>`, `tonemap=`  | all   | time of day (maps with `environment.timeOfDay`; 20-4:30 = night, see Look; the stage menu sets it), `aces / agx / neutral`                                                                                                                        |
+| `air=<°C>`                 | play  | air temperature for the tyre temperatures (default: the stage's `temps` for the season and hour)                                                                                                                                                  |
+| `season=`                  | play  | `spring / summer / autumn`: tree leaf colours, ground colour and the stage's `temps` for it (default: `StageDef.season`, else `environment.season`, summer); the map viewer takes it too                                                          |
+| `weather=`                 | all   | `dry / overcast / pre_rain / rain_light / rain_heavy / post_rain / fog` (`weather.ts`; the stage menu sets it; dev / test only): sky, temperatures, wet look and grip, puddles, rain, spray, valley fog (`StageDef.weather` retunes it per stage) |
+| `perf=1`                   | play  | open the perf panel (below)                                                                                                                                                                                                                       |
 
 Perf panel (`` ` `` key in game or `perf=1`, `game/perf-panel.ts`): FPS, frame ms, CPU ms per frame step, GPU ms (timer
 queries; "Wait for GPU" measures it by a readback where they are missing), draw calls, triangles; switches for every
-costly feature (world layers, each tree part, shadows, clouds, fog, IBL, effects) and sliders (resolution, object /
+costly feature (world layers, each tree part, shadows, clouds, fog, IBL, effects, weather) and sliders (resolution, object /
 tree distance, shadow map, tree impostor threshold, near leaf edge smoothing). Remembered in localStorage, applied only while the panel exists.
 
 Speed test (`?bench=1`, with `stage=` and `spawn=` one stretch only; `game/bench.ts`; for a phone: one tap, about 8 minutes): the autopilot drives a stretch of Rattler, Vodno and The Jackie
@@ -147,15 +147,15 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   (`rally.settings`, saved on Start; a hidden or unknown car falls back to the default), the livery dropdown (‹ › or left / right) per car at once (`liveries`).
 - **Select stage**: the stage's description (`StageDef.description`: what the drive is like for the player, no data sources or build
   details), the recommended set-up and the **Season** / **Time of day** dropdowns (with the **Month** it is driven in) sit in the same
-  card; in the list layout left / right step the time; the list cards keep the route, tags and best time.
+  card; in the list layout left / right step the time; the list cards keep the route, tags and best time. The season, time and weather picks are remembered in `rally.settings`; `?season=` / `?tod=` / `?weather=` on the menu's address win over them (debugging, not saved; going back to the menu adds none) and never change its 3D view (`Environment` `ownConditions`).
 - **Time of day** (`game/time-of-day.ts`, the one config): early morning 07:00, mid day 12:00, afternoon 15:30, evening 17:30, night
   01:00, each a `?tod=<hours>` hour, so any stage of a map with `environment.timeOfDay` takes any of them. A stage keeps its own default
   hour on its nearest slot (Jackie opens on "Early morning · 08:00"); `StageDef.slotHours` moves a slot (Vodno's early morning is
-  08:00). A pick applies to every stage until changed, is not remembered and is mirrored into the URL (`tod=`); a stage without
+  08:00). A pick applies to every stage until changed and is mirrored into the stage's URL (`tod=`); a stage without
   `timeOfDay` shows no dropdown. The card shows the clock time and the air / road temperature at that hour (`StageDef.temps`, see
   PHYSICS.md). Times are saved per stage, not per time of day.
 - **Season** (`season.ts`): spring / summer / autumn, the stage's own (`StageDef.season`, else `environment.season`, default summer;
-  `stageSeason`) or `?season=` (the stage screen mirrors the pick into the URL; every stage has it). It sets the tree leaf colours
+  `stageSeason`) or `?season=` (the stage screen mirrors the pick into the stage's URL; every stage has it). It sets the tree leaf colours
   (`trees/seasons.ts`), the ground and the air / road temperatures (`StageDef.temps`, "Temperatures" below). The card lists the
   **Month** the stage is driven in (`environment.months`, default April / July / October). An autumn in November or later is
   late autumn (`LATE_AUTUMN_MONTH`, Vodno): broadleaves nearly bare, the last leaves dull brown; impostors and the far forest follow.
@@ -251,17 +251,17 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     `V2.fillGrey`): it stands in for light bounced off sunlit ground and leaves, else shade is near black; the exposure meters against it. Trial `?light=2` (`LIGHT_2`): hazy summer; the perf panel's "Light" sliders or `?knobs=gain:1.1,mieScale:2` change these (`setLightKnob`). Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor
     terms, everything else takes the terrain's sky in view less the share the trees round it shut out
     (`SKY_VIS`, `setSkyVis`: canopy cover from a coarse mip, more off flanks and trunks than off crown tops); leaves
-    (tree sprites, impostors, far forest) see only part of it past their own crown (`V2.leaves`). In its own crown's
+    (tree sprites, impostors, far forest) see only part of it past their own crown (`V2.leaves`; all of it under a cloud deck, `V2.leavesDeck`). In its own crown's
     shade a leaf takes only a share of the sun (`V2.leafSun`), every leaf (near card, impostor, far forest) any sun (`V2.leafLit`, else lit tips
     seen from below go pale), and a share of the light through the leaves (`V2.leafThru`, else back-lit near cards wash out).
   - Sky light by place (medium / high, `?skygrid=off`): `world/sky-grid.ts` keeps probes 8 m apart, 1.2 and 14 m over the ground, up to 380 m away. Each holds
     what hills, woods and buildings change in the `SkyProbe`'s light (`world/sky-bake.ts`: rays in the terrain worker), read per vertex (`SKY_GRID_VERTEX`: no fragment
     sampler). There it replaces the cuts by hill and stand (`TERRAIN_SKY`, `SKY_VIS`, most of `CANOPY_FLOOR`, `wsSurroundOn.y`); `CROWN_DENSITY` sets how dark a wood gets.
-  - Haze: lit by the sky's horizon round the view (`setSkyHaze`), so far land fades into the sky behind it; at dusk and in rain with the lamps on too, not at night.
+  - Haze: lit by the sky's horizon round the view (`setSkyHaze`), so far land fades into the sky behind it; at dusk and in rain with the lamps on too, not at night. A weather sets how far the camera opens up (`WeatherLook.camera`); deep in a fog layer the sun's light comes from all round (`scatterFog`).
   - Exposure: one for the whole day like the per-map light's, scaled by the map's noon light on sunlit ground
     (`noonGroundLight`, `V2.lit`) so a sunlit surface lands where it does in the per-map light. Under trees it opens up
     like an eye, eased (`Environment.adapt`, `canopyLift`, `V2.adaptStops`): driven by the crown cover round the camera
-    (`CanopyShadows.coverAt`; none for a camera high above the crowns, `UNDER_TREES_HEIGHT`), never by the frame, so it
+    (`CanopyShadows.coverAt`; none for a camera high above the crowns, `UNDER_TREES_HEIGHT`) and down where a gap in a cloud deck lets the sun in (`sunGapAt`, `V2.gapAdapt`), never by the frame, so it
     cannot chase itself; the env map's sunlit ground a car reflects is shaded with it (`V2.shadeGround`, `wsEnvGround`), else glass and rims go beige. Toward dusk it opens up as the sky's
     light falls (`lowSunLift`, `V2.duskFrom` / `duskStops`), so the shade keeps some light. A camera white balance on
     the scene light (`V2.white`), the map's own tone curve (ACES) and grade.
@@ -317,7 +317,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
 - **Sun glare (medium, high, by day):** `engine/sun-glare.ts`, a veiling glow round the sun and faint lens ghosts, as much
   as the world leaves of the sun in view (occlusion queries on probe quads at the sun, eased: it flickers through a
   crown); weaker under clouds (`cloudCoverage`). Drawn only while the sun is near the view. `?glare=0` / `__rally.glare.enabled`.
-- **Sky / tone mapping:** drifting clouds (`cloudCoverage`, `cloudSpeed`); ACES, or `toneMapping: 'agx' | 'neutral'` per map.
+- **Sky / tone mapping:** drifting clouds (`cloudCoverage`; `cloudSpeed` moves them and their shadows, 1 = ~17 km/h); ACES, or `toneMapping: 'agx' | 'neutral'` per map.
   `skyBrightness` dims the visible dome only (deeper blue; the env map keeps the full sky, so the world's light is unchanged).
   `fogColor: 'sky'` takes the hue of the sky just above the horizon (a tiny half-float cube of the env scene) at the
   luminance `fogBrightness`, so distant hills fade into the sky's colour.
@@ -338,7 +338,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   cube-map probe costs milliseconds a face). Its terrain heights are kept in grids that move with the car (`Heights`), past
   100 m read from the far forest's stored ground: a new lookup is only for ground the car has not been near. The covered
   share of the sky also dims the car's diffuse sky light (`wsSurroundOn.y`). The showroom / car viewer turn it off.
-- **World shading** (tune live with `__worldShading`): cloud shadows, a canopy shadow texture that keeps woods dark where
+- **World shading** (tune live with `__worldShading`): cloud shadows, gaps in a cloud deck (`WeatherLook.gaps`: one cloud map opens the sky and shades its deck, `SKY_GAP` / `skyDeck`, and lights the land under it), a canopy shadow texture that keeps woods dark where
   neither shadow map reaches (`world/canopy-shadows.ts`: a coarse whole-map texture plus a 1.5 m local window of 768 m
   around the camera, rebuilt from the generated scatter chunks every 64 m; `environment.canopyGaps` (Rattler, Vodno, Galichica) opens sun flecks
   in it, `wsCanopyDark`), sun flecks near the car (`canopyGaps` > 0: the crown proxies' holes lined up along the sun, so a
@@ -365,7 +365,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     albedo makes up the light a tilted relief facet loses (`/ dot( normal, nonPerturbedNormal )`) and the fade starts early (`RELIEF_FADE`). Dry
     gravel keeps half its specular (`GRAVEL_SPEC`, road and verge): the full grazing sheen turned the far road grey against the brown near road. Rebake: `python3 -I scripts/ground/bake.py sources/rally/polyhaven` (scans in `<id>/`, see its `DETAILS.md`).
 - **Effects:** dust, haze and water splash (`game/dust.ts`; sprites fade into the ground or water under them, `floor`), gravel spray as tumbling stones
-  (`game/gravel-stones.ts`), splash off wheels in water (`rally-game.ts` `emitSplash`), tyre marks (`game/tyre-marks.ts`) and a contact shadow under the car.
+  (`game/gravel-stones.ts`), splash off wheels in water (`rally-game.ts` `emitSplash`; puddles `emitPuddle`), on a wet road mist off each tread and a wide veil in the wake (`emitSpray`, `emitVeil`, `sprayShare`), flying drops smeared by the camera's shutter (`setShutter`, WebGPU), tyre marks (`game/tyre-marks.ts`) and a contact shadow under the car.
 - **Car lamps** (`CarModel.setBrake(level, reversing)`, `part-materials.ts` `lamp()`, `cars/shared/lamp-halo.ts`): with the lights off a lamp is dark (by day
   too); on, it moves to its `LampNight` glow and gets a soft halo plus a camera-facing corona per lit lens. Brake and reversing lamps follow the pedal and
   gear R (in R the throttle key is the brake pedal). Red glows stay low and pure red because AgX turns a bright red salmon pink. Special cases: a centre-line
@@ -865,7 +865,8 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   (`UNDERPASS_*`), and no cut wall stands taller than a road passing above it (`WALL_UNDER_ROAD`, `WALL_FENCE_CLEAR`).
 - **Village masonry** (`NetworkDef.masonry`, Glasbach): cut / fill walls of the stone look take rubble, large rough
   blocks or old concrete (`MASONRY` in `mesh-base.ts`), one per OSM way (`mix` by weight, `ways` pins one), with separate top
-  stones and moss at the foot; bridges keep the ashlar.
+  stones and moss at the foot; bridges keep the ashlar. `stone: 'mixed'` (Jackie): dirty yellow blocks, concrete coping
+  (`mixedStone`, WebGPU `stained stone`: keep both alike).
 - **Bare earth** behind a parkway's kerb (`vergeStrip`, `mesh-ways.ts`) and on held shoulders (`shoulderDirt`): the ground scans (`vergeDirtMaterial`,
   WebGPU `verge` in `gpu/props.ts`: keep both alike), ends ragged over `VERGE_END`, run on behind a guard rail (`vergeEnds`).
 - **Parkway look** (drive videos): lamps on the right verge only (`lampSide`, `lampOff`), a concrete barrier at the foot of
@@ -1154,7 +1155,7 @@ pages/        entry points listed in game.json; debug/ = tool page shell
 - **WebGPU** (the default; `?renderer=webgl`: WebGL; `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
   `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): `turf.ts` and
   `blades.ts` near the camera, then the terrain's shader to 1 km (`sward.ts`, `crop.ts`: wheat). `blades.ts`: compute passes list the stems in view, two indirect draws show them; a stem is a hash of its cell, so it never moves. Trees: `trees/gpu/`
-  (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL.
+  (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL. Rain: `wet.ts` (plants soak less dark than soil, `plantSoak`; water runs down walls and trunks, `wetRuns`); on High puddles and wet asphalt trace their reflection through the last frame (`wet-mirror.ts`). Lights cost only where they land: `dressModel` skips lamps, a sun of 0 is not `visible` (WebGL keeps it).
 
 ## Performance rules (keep these)
 

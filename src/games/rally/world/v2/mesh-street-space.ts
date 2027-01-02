@@ -1143,7 +1143,7 @@ function bedPaving(
     }
 }
 
-/** A round stone fountain: a quatrefoil basin of radius r with its water, a tiered centrepiece. */
+/** A round cast-stone fountain: a quatrefoil basin of radius r with its water, a tiered centrepiece. */
 function fountain(
   cx: number,
   cz: number,
@@ -1151,7 +1151,7 @@ function fountain(
   g: number,
   parts: Parts,
 ): void {
-  const { stone, conc } = parts.at(cx, cz);
+  const { conc } = parts.at(cx, cz);
   const N = 64;
   const ring = (rad: (a: number) => number, y: number) => {
     const out: [number, number, number][] = [];
@@ -1182,16 +1182,16 @@ function fountain(
   const inner = (a: number) => outer(a) - BASIN_WALL;
   const top = g + BASIN_H;
   const water = top - WATER_DOWN;
-  tube(stone, outer, g - BASIN_FOOT, top, FOUNTAIN_STONE);
-  tube(stone, inner, water - 0.05, top, FOUNTAIN_STONE);
-  sheet(stone, [ring(inner, top), ring(outer, top)], FOUNTAIN_STONE);
+  tube(conc, outer, g - BASIN_FOOT, top, FOUNTAIN_STONE);
+  tube(conc, inner, water - 0.05, top, FOUNTAIN_STONE);
+  sheet(conc, [ring(inner, top), ring(outer, top)], FOUNTAIN_STONE);
   sheet(conc, [ring(() => 0.01, water), ring(inner, water)], FOUNTAIN_WATER);
   // the centrepiece: pedestal, a shallow bowl with its lip, the finial
   let base = water;
   for (const [tr, tt] of TIERS) {
     const y = water + tt;
-    tube(stone, () => tr, base - 0.05, y, FOUNTAIN_STONE);
-    sheet(stone, [ring(() => 0.01, y), ring(() => tr, y)], FOUNTAIN_STONE);
+    tube(conc, () => tr, base - 0.05, y, FOUNTAIN_STONE);
+    sheet(conc, [ring(() => 0.01, y), ring(() => tr, y)], FOUNTAIN_STONE);
     base = y - (tr > 1 ? 0.2 : 0);
   }
 }

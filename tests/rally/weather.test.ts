@@ -1,8 +1,11 @@
 import { describe, expect, test } from '@rstest/core';
 import { ALL_CARS } from '../../src/games/rally/cars';
-import { weatherEnv } from '../../src/games/rally/engine/environment';
-import { layerTau } from '../../src/games/rally/engine/world-shading';
-import { bestKey, runConditions } from '../../src/games/rally/game/stage';
+import { skyDrift, weatherEnv } from '../../src/games/rally/engine/environment';
+import {
+  CLOUD_WIND,
+  layerTau,
+} from '../../src/games/rally/engine/world-shading';
+import { bestKey } from '../../src/games/rally/game/stage';
 import { STAGES } from '../../src/games/rally/maps';
 import { stageTemps } from '../../src/games/rally/maps/shared/day-temperature';
 import { carSurfaces } from '../../src/games/rally/physics/car-tyres';
@@ -23,6 +26,7 @@ import {
   WEATHER_LOOKS,
   WEATHERS,
   offeredWeathers,
+  sprayShare,
   weatherLook,
   weatherParam,
   weatherTemps,
@@ -57,13 +61,31 @@ describe('weather picker', () => {
     expect(weatherEnv(def, WEATHER_LOOKS.dry)).toBe(def);
   });
 
-  test('a run shows its weather, a dry one nothing', () => {
-    expect(
-      runConditions({ season: 'autumn', hour: 7, weather: 'rain_heavy' }, 15),
-    ).toBe('Autumn · Early morning · Heavy rain');
-    expect(
-      runConditions({ season: 'autumn', hour: 7, weather: 'dry' }, 15),
-    ).toBe('Autumn · Early morning');
+  test('the camera opens up under a dark sky, most in heavy rain', () => {
+    const def = STAGES[0].environment;
+    const shown = (w: (typeof WEATHERS)[number]) =>
+      weatherEnv(def, WEATHER_LOOKS[w]).exposure / def.exposure;
+    for (const w of WEATHERS) expect(shown(w)).toBeGreaterThanOrEqual(1);
+    for (const w of WEATHERS)
+      if (w !== 'rain_heavy')
+        expect(shown('rain_heavy')).toBeGreaterThan(shown(w));
+  });
+
+  test('sun gaps only under a deck that keeps some sun, brighter than it', () => {
+    for (const w of WEATHERS) {
+      const { gaps, sun, deck } = WEATHER_LOOKS[w];
+      if (!gaps) continue;
+      expect(deck).toBeGreaterThan(0);
+      expect(sun).toBeGreaterThan(0);
+      expect(gaps.sun).toBeGreaterThan(sun);
+    }
+  });
+
+  test('tyres throw hardly any spray below 50 km/h, twice as much for 28 % more speed', () => {
+    const at = (kmh: number) => sprayShare(kmh / 3.6);
+    expect(at(20)).toBe(0);
+    expect(at(50)).toBeLessThan(0.1);
+    expect(at(100 * 1.28) / at(100)).toBeCloseTo(2, 1);
   });
 
   test('each weather has its own split reference, dry keeps the old key', () => {
@@ -135,6 +157,32 @@ describe('wet grip', () => {
     );
   });
 
+  test('gravel: light rain costs little, a downpour turns it to mud', () => {
+    for (const s of ['gravel', 'gravel_loose', 'dirt'] as const) {
+      const at = (wet: number) => carSurfaces(fabia, 'gravel', 'front', wet)[s];
+      const dry = at(0);
+      const light = at(WEATHER_LOOKS.rain_light.wet);
+      const heavy = at(WEATHER_LOOKS.rain_heavy.wet);
+      expect(light.mu / dry.mu).toBeGreaterThan(0.9);
+      expect(heavy.mu / dry.mu).toBeLessThan(light.mu / dry.mu - 0.04);
+      // It gives way under the tyre (grip peaks later) and drags.
+      expect(heavy.peakSlip).toBeGreaterThan(dry.peakSlip * 1.2);
+      expect(heavy.peakAngle).toBeGreaterThan(dry.peakAngle * 1.2);
+      expect(heavy.rolling).toBeGreaterThan(dry.rolling * 2);
+    }
+    // Asphalt does neither.
+    const road = (wet: number) => carSurfaces(fabia, 'mixed', 'front', wet);
+    expect(road(1).tarmac.rolling).toBe(road(0).tarmac.rolling);
+    expect(road(1).tarmac.peakSlip).toBe(road(0).tarmac.peakSlip);
+  });
+
+  test('in the mud the deep tread of Gravel Soft grips best', () => {
+    const mu = (t: (typeof TYRE_IDS)[number]) =>
+      carSurfaces(fabia, t, 'front', 1).gravel.mu;
+    for (const t of TYRE_IDS)
+      if (t !== 'gravel') expect(mu('gravel')).toBeGreaterThan(mu(t));
+  });
+
   test('no near-slicks in the rain; a tarmac stage recommends Tarmac Wet when wet', () => {
     const rain = tyreChoices(true);
     expect(rain).not.toContain('tarmac');
@@ -187,6 +235,18 @@ describe('puddles', () => {
       expect(n).toBeGreaterThanOrEqual(0);
       expect(n).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe('clouds in the sky', () => {
+  test('cross it at the speed and the way of their shadows, not at 340 km/h', () => {
+    const [scale, elevation, height] = [2e-4, 0.5, 1200];
+    // (three's Sky, straight up: what it looks up for each unit of tan(angle from the zenith))
+    const perTan = (2 / (Math.sqrt(1.015) + 1) / 0.55) * scale;
+    const drift = skyDrift(scale, elevation, height);
+    const metres = (-drift * Math.SQRT2 * height) / perTan;
+    expect(metres).toBeCloseTo(Math.hypot(...CLOUD_WIND), 3);
+    expect(metres * 3.6).toBeLessThan(30);
   });
 });
 

@@ -849,6 +849,27 @@ html.touch .menu-btn.big kbd {
 .menu-board tr.me td.set {
   color: var(--ui-on-accent);
 }
+/* Weather column: one icon beside both lines of a run, bright when it was not dry. */
+.menu-board td.wx {
+  width: 1px;
+  vertical-align: middle;
+  color: var(--ui-text);
+}
+.menu-board td.wx.dry {
+  color: var(--ui-text-off);
+}
+.menu-board td.wx svg {
+  display: block;
+  margin: 0 auto;
+  width: 26px;
+  height: 26px;
+}
+/* (a small screen has room for the icon, not for its heading) */
+@media (max-width: 1279px) {
+  .menu-board th.wx {
+    font-size: 0;
+  }
+}
 .menu-board .when {
   display: block;
   font: 500 12px/1.3 var(--ui-font-body);
@@ -857,9 +878,9 @@ html.touch .menu-btn.big kbd {
 .menu-board tr.me .when {
   color: var(--ui-on-accent-2);
 }
-.menu-board tr.sec .when {
-  display: inline;
-  margin-left: 0.9em;
+.menu-board tr.sec span {
+  display: inline-block;
+  margin-right: 0.9em;
 }
 .menu-board .na {
   color: var(--ui-text-off);
@@ -887,11 +908,20 @@ html.touch .menu-btn.big kbd {
   border-bottom: none;
   padding-bottom: 0;
 }
+.menu-board tr:has(+ tr.sec) td.wx {
+  border-bottom: 1px solid var(--ui-line);
+}
 .menu-board tr.sec td {
   padding-top: 0;
   font-size: 12px;
   color: var(--ui-text-off);
   text-align: left;
+}
+/* (the conditions go under the sectors where the Weather column leaves no room beside them) */
+@media (max-width: 1279px) {
+  .menu-board tr.sec td:first-child {
+    white-space: normal;
+  }
 }
 .menu-board tr.me.sec td {
   color: var(--ui-on-accent-2);

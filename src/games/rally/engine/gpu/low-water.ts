@@ -1,3 +1,5 @@
+import type { DataTexture } from 'three';
+import { StorageBufferAttribute } from 'three/webgpu';
 import {
   Break,
   Continue,
@@ -10,7 +12,6 @@ import {
   fract,
   If,
   int,
-  ivec2,
   length,
   Loop,
   max,
@@ -18,11 +19,12 @@ import {
   sin,
   smoothstep,
   sqrt,
+  storage,
   clamp,
   vec2,
   vec3,
 } from 'three/tsl';
-import { mapOf, uniformOf, type F, type V2, type V3, type V4 } from './world';
+import { uniformOf, type F, type V2, type V3, type V4 } from './world';
 
 type Value = { value: unknown };
 
@@ -41,8 +43,13 @@ const noise = Fn(([p]: [V2]) => {
  * x cover, y deep, z rim, from the deepest dish at `p`.
  */
 export function lowWater(map: Value, count: Value): (p: V2, wet: F) => V3 {
-  const tex = mapOf(map) as unknown as { load(p: unknown): V4 };
-  const at = (i: unknown): V4 => tex.load(ivec2(int(i as F), 0));
+  // (a buffer, not the texture it is in WebGL: the land's shader has no texture to spare on a card that offers 16)
+  const { data } = (map.value as DataTexture).image;
+  const table = storage(
+    new StorageBufferAttribute(data as Float32Array, 4),
+    'vec4',
+  ).toReadOnly();
+  const at = (i: unknown): V4 => table.element(int(i as F)) as unknown as V4;
   const n = uniformOf(count, 'float');
   return (p, wet) =>
     Fn(() => {

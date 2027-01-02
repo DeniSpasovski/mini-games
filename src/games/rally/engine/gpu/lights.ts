@@ -1,4 +1,4 @@
-import type { DirectionalLight, Light, Material } from 'three';
+import type { DirectionalLight, Light, Material, SpotLight } from 'three';
 import {
   AmbientLightNode,
   DirectionalLightNode,
@@ -42,6 +42,7 @@ import {
   canopyDark,
   canopyDarkByVertex,
   cloudShadow,
+  cloudShadowNear,
   farSun,
   floorCover,
   floorCoverByVertex,
@@ -164,7 +165,7 @@ export function standLight(wp: V3, n: V3): StandLight {
     smoothstep(0.05, 0.7, floorCoverByVertex(xz) as unknown as F),
   );
   return {
-    sun: cloudShadow(wp)
+    sun: cloudShadowNear(wp)
       .mul(hills.x)
       .mul(roof(1))
       .mul(float(1).sub(trunk.mul(0.6))) as F,
@@ -181,11 +182,14 @@ export function standLight(wp: V3, n: V3): StandLight {
 /** The sky's probe (engine/sky-probe.ts) on a surface with the normal `n`, with the sky grid's changes to it. */
 function skyGlow(n: V3, g: { a: V4; b: V3 } | null): V3 {
   const e = shIrradiance(n, ws.probe as never);
-  if (!g) return e;
-  return max(
-    e.add(g.a.rgb.mul(0.886227)).add(dot(g.b, n.yzx).mul(1.023328)),
-    e.mul(0.04),
-  ) as unknown as V3;
+  const sky = g
+    ? max(
+        e.add(g.a.rgb.mul(0.886227)).add(dot(g.b, n.yzx).mul(1.023328)),
+        e.mul(0.04),
+      )
+    : e;
+  // (what a fog layer's air scatters back down)
+  return sky.mul(ws.probeGain) as unknown as V3;
 }
 
 /** What a tree material hands the sun (its own crown's shade; trees/gpu/materials.ts). */
@@ -216,6 +220,9 @@ export interface LampHooks {
   light: (toLamp: V3, lamp: V3) => F;
 }
 export const lampHooks = new WeakMap<object, LampHooks>();
+
+/** The share of a lamp's light a material's own colour sends back (a wet road mirrors most of it away from the driver). */
+export const lampBack = new WeakMap<object, () => F>();
 
 /** Upright plants at `at` in a lamp's light (`wsLampPlant`). */
 export const plantLamp = (at: V3): LampHooks => ({
@@ -614,6 +621,31 @@ export const lightEnd = new WeakMap<
 
 /** Wrap a lit material's lighting model with the world's sky terms. */
 export function dressModel(model: LightingModel, node: NodeMaterial): void {
+  const direct = model.direct.bind(model);
+  model.direct = (light, b) => {
+    const { lightNode, lightColor } = light as unknown as {
+      lightNode: { light: Light };
+      lightColor: V3;
+    };
+    if (!(lightNode.light as SpotLight).isSpotLight) return direct(light, b);
+    // A lamp lights a small part of the picture: past it nothing is worked out. The sums start before the `If`: first used
+    // inside, each lamp would start them again from 0.
+    const { directDiffuse, directSpecular } = light.reflectedLight;
+    const { clearcoatSpecularDirect: coat, sheenSpecularDirect: sheen } =
+      model as unknown as Record<string, V3 | null>;
+    for (const sum of [directDiffuse, directSpecular, coat, sheen])
+      (sum as V3 | null)?.addAssign(0);
+    const color = vec3(lightColor).toVar();
+    const back = lampBack.get(node);
+    If(max(color.r, max(color.g, color.b)).greaterThan(0), () => {
+      const before = back && vec3(directDiffuse as unknown as V3).toVar();
+      direct({ ...light, lightColor: color } as typeof light, b);
+      if (back && before)
+        (directDiffuse as unknown as { assign(v: unknown): void }).assign(
+          mix(before, directDiffuse as unknown as V3, back()),
+        );
+    });
+  };
   const own = model.indirect.bind(model);
   model.indirect = (b: NodeBuilder) => {
     own(b);

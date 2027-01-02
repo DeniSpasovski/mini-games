@@ -587,6 +587,11 @@ export interface NetworkDef {
    */
   medianFences?: { from: number; to: number }[];
   /**
+   * 'mixed': the map's stone walls, bridge faces and tunnel fronts are long flat blocks, mostly yellow tan, sooty and
+   * streaked; the walls stand on a course of big pale blocks, under a concrete coping.
+   */
+  stone?: 'mixed';
+  /**
    * Village masonry in place of the bridges' ashlar: every cut / fill wall of the stone look takes one stone by its OSM
    * way, so a street's walls match and the next street's may differ. `mix` is drawn from by weight (repeat an entry);
    * `ways` pins an OSM way to one.
