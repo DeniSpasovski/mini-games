@@ -90,14 +90,14 @@ export const MUD_FLAPS: [z: number, y0: number, y1: number][] = [
   [-1.875, 0.1, 0.316],
 ];
 
-/** A point of a flare's outer edge (z, y); `box` = how much of a box it is there (0 = blends into the body, 1 = stands off it). */
-type EdgePoint = [z: number, y: number, box: number];
 /** Bolt-on arch: outer edge on the body side, front bottom -> rear bottom, and the opening's radius. */
 interface Flare {
   z: number;
   r: number;
-  /** Smooth runs of the edge; they meet at corners. */
-  edge: EdgePoint[][];
+  /** Smooth runs of the edge (z, y); they meet at corners. */
+  edge: P2[][];
+  /** Where it turns from a flare that blends into the body into a box that stands off it: from z, fully a box at z. */
+  box?: P2;
 }
 const FLARES: Flare[] = [
   {
@@ -105,43 +105,46 @@ const FLARES: Flare[] = [
     r: 0.335,
     edge: [
       [
-        [1.4, 0.24, 0],
-        [1.385, 0.42, 0],
-        [1.325, 0.585, 0],
-        [1.205, 0.695, 0],
-        [1.05, 0.738, 0],
-        [0.9, 0.735, 0],
-        [0.77, 0.675, 0],
-        [0.65, 0.53, 0],
-        [0.575, 0.37, 0],
-        [0.54, 0.2, 0],
+        [1.4, 0.24],
+        [1.385, 0.42],
+        [1.325, 0.585],
+        [1.205, 0.695],
+        [1.05, 0.738],
+        [0.9, 0.735],
+        [0.77, 0.675],
+        [0.65, 0.53],
+        [0.575, 0.37],
+        [0.54, 0.2],
       ],
     ],
   },
   {
     z: B.AXLE_R,
     r: 0.318,
+    box: [-1.46, -1.84],
     edge: [
       [
-        [-1.015, 0.2, 0],
-        [-1.05, 0.37, 0],
-        [-1.12, 0.53, 0],
-        [-1.225, 0.66, 0],
-        [-1.36, 0.72, 0],
-        [-1.52, 0.735, 0],
+        [-1.015, 0.2],
+        [-1.05, 0.37],
+        [-1.12, 0.53],
+        [-1.225, 0.66],
+        [-1.36, 0.72],
+        [-1.52, 0.735],
       ],
-      // Behind the wheel it runs on to the tail lamps as a box, open at the back.
+      // Behind the wheel it runs on to the tail lamps as a box: a flat back face, open as a vent, down to the
+      // bumper's lower edge.
       [
-        [-1.52, 0.735, 0],
-        [-1.7, 0.735, 0.4],
-        [-1.86, 0.722, 0.9],
-        [-1.915, 0.7, 1],
-        [-1.94, 0.65, 1],
-        [-1.945, 0.57, 1],
-        [-1.93, 0.49, 0.95],
-        [-1.89, 0.41, 0.5],
-        [-1.85, 0.33, 0.1],
-        [-1.835, 0.25, 0],
+        [-1.52, 0.735],
+        [-1.65, 0.724],
+        [-1.79, 0.707],
+        [-1.87, 0.697],
+        [-1.9, 0.684],
+        [-1.913, 0.65],
+        [-1.919, 0.52],
+        [-1.914, 0.4],
+        [-1.905, 0.35],
+        [-1.885, 0.322],
+        [-1.845, 0.31],
       ],
     ],
   },
@@ -271,6 +274,22 @@ const RISE: P2[] = [
   [0.95, 0.97],
   [1, 0.91],
 ];
+/** The same across the box behind the rear wheel: high from its edge, turned over in a short radius. Point for point with `RISE`. */
+const BOX_RISE: P2[] = [
+  [0, 0.78],
+  [0.01, 0.825],
+  [0.025, 0.87],
+  [0.045, 0.91],
+  [0.07, 0.94],
+  [0.105, 0.965],
+  [0.15, 0.985],
+  [0.22, 0.998],
+  [0.4, 1],
+  [0.6, 1],
+  [0.8, 1],
+  [0.92, 1],
+  [1, 1],
+];
 
 /** Body side at (z, y), clamped to where the side has one. */
 const skin = (z: number, y: number) =>
@@ -306,17 +325,20 @@ function skirtOff(z: number, y: number): number {
   );
 }
 /** The open vent in the back of the rear arches: its height there, and the height and inner side of its duct at the wheel. */
-const VENT = { y: [0.494, 0.674], in: [0.405, 0.59], inner: 0.67 } as const;
+const VENT = { y: [0.49, 0.664], in: [0.405, 0.59], inner: 0.67 } as const;
 
 function arches(k: Kit): void {
   for (const f of FLARES) {
     /** Is (z, y) on the skirt's side of this wheel? */
     const bySkirt = (z: number) => (f.z > 0 ? z < f.z - 0.2 : z > f.z + 0.2);
+    /** How much of a box the edge is at z: 0 = blends into the body, 1 = stands off it. */
+    const boxAt = (z: number) =>
+      f.box ? smoothstep(-f.box[0], -f.box[1], -z) : 0;
     const runs = f.edge.map((run) =>
       smoothLine(
-        run.map(([z, y, box]): V3 => [z, y, box]),
+        run.map(([z, y]): V3 => [z, y, 0]),
         run.length * 7,
-      ),
+      ).map(([z, y]): V3 => [z, y, boxAt(z)]),
     );
     for (const s of [1, -1]) {
       const section = ([z, y, box]: V3) => {
@@ -325,13 +347,10 @@ function arches(k: Kit): void {
         const d = Math.hypot(dz, dy);
         const lip: P2 = [f.z + (dz / d) * f.r, B.WHEEL_R + (dy / d) * f.r];
         const x0 = skin(z, y);
-        const pts = RISE.map(([t, h]): V3 => {
-          // A box starts high and only leans out a little more towards the wheel.
-          const up = lerp(
-            h,
-            0.68 + 0.32 * Math.sqrt(1 - (1 - Math.min(1, t * 2.4)) ** 2),
-            box,
-          );
+        const pts = RISE.map(([flareT, h], i): V3 => {
+          // Point by point from one shape to the other: mixing their heights would leave a groove where the box begins.
+          const t = lerp(flareT, BOX_RISE[i][0], box);
+          const up = lerp(h, BOX_RISE[i][1], box);
           const over = h * (1 - box);
           const px = lerp(x0, FLARE_X, up) + (h > 0.9 ? 0 : 0.002 * over);
           const pz = lerp(z, lip[0], t);
@@ -355,7 +374,7 @@ function arches(k: Kit): void {
         );
         // The edge's own thickness, or the box's wall, down to the body.
         const vented = (y: number, z: number) =>
-          z < -1.9 && y > VENT.y[0] - 0.02 && y < VENT.y[1] + 0.012;
+          z < -1.89 && y > VENT.y[0] - 0.02 && y < VENT.y[1] + 0.012;
         const wall = secs.filter(({ foot }) => vented(foot[1], foot[2]));
         if (wall.length) vent(k, s, f, wall);
         for (let i = 0; i + 1 < secs.length; i++) {
@@ -1502,6 +1521,14 @@ function opened(g: BufferGeometry, well: boolean): BufferGeometry {
   const src = flat(g);
   const pos = src.getAttribute('position');
   const keep: number[] = [];
+  /** A piece of the side that reaches above the box: it stays, its lower corners drawn up under the box's top. */
+  const OVER = 0.69;
+  const reaches = (t: number) =>
+    Math.max(pos.getY(t), pos.getY(t + 1), pos.getY(t + 2)) > OVER;
+  /** One that runs on behind the box's back wall stays too, drawn back behind it. */
+  const WALL = -1.916;
+  const trails = (t: number) =>
+    Math.min(pos.getZ(t), pos.getZ(t + 1), pos.getZ(t + 2)) < WALL;
   /** Is the triangle at `t` in the way? By its middle: the wide arch hides the ragged edge. */
   const inWay = (t: number) => {
     const mid = (get: (i: number) => number) =>
@@ -1515,15 +1542,31 @@ function opened(g: BufferGeometry, well: boolean): BufferGeometry {
       return true;
     if (
       y < (well ? 0.36 : 0.33) ||
-      y > (z > -1.84 ? 0.7 : 0.655) ||
+      y > (z > -1.84 ? 0.668 : 0.64) ||
       z < -1.91 ||
       z > B.AXLE_R - 0.1
     )
       return false;
-    return well ? d < 0.34 && x > 0.4 : d > 0.29 && x > 0.68;
+    return well
+      ? d < 0.34 && x > 0.4
+      : d > 0.29 && x > 0.68 && !reaches(t) && !trails(t);
   };
   for (let t = 0; t < pos.count; t += 3)
     if (!inWay(t)) keep.push(t, t + 1, t + 2);
+  // Corners of the pieces that stayed for reaching past the box are drawn in under it: by position, so that every
+  // piece meeting at a corner moves with it and no slit opens.
+  const key = (i: number) =>
+    [pos.getX(i), pos.getY(i), pos.getZ(i)].map((v) => v.toFixed(4)).join();
+  const moved = new Map<string, [y: number, z: number]>();
+  if (!well)
+    for (const i of keep) {
+      const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+      if (Math.abs(x) <= 0.68 || y <= 0.4 || z >= B.AXLE_R - 0.1 || z <= -1.9)
+        continue;
+      const t = i - (i % 3);
+      if (y < 0.655 && z < -1.84 && trails(t)) moved.set(key(i), [y, -1.905]);
+      else if (y < 0.672 && reaches(t)) moved.set(key(i), [0.672, z]);
+    }
   const out = src.clone();
   for (const name of Object.keys(src.attributes)) {
     const a = src.getAttribute(name);
@@ -1531,12 +1574,13 @@ function opened(g: BufferGeometry, well: boolean): BufferGeometry {
     keep.forEach((from, i) => {
       for (let c = 0; c < a.itemSize; c++)
         data[i * a.itemSize + c] = a.getComponent(from, c);
+      if (name !== 'position' || well) return;
+      const to = moved.get(key(from));
+      if (to) data.set(to, i * 3 + 1);
       // The last pieces of the side above a duct end over its roof instead of hanging into it.
-      if (name === 'position' && !well) {
-        const [x, y, z] = data.slice(i * 3, i * 3 + 3);
-        if (y > 0.5 && y < 0.66 && z < -1.82 && z > -1.88 && Math.abs(x) > 0.68)
-          data[i * 3 + 1] = 0.66;
-      }
+      const [x, y, z] = data.slice(i * 3, i * 3 + 3);
+      if (y > 0.5 && y < 0.652 && z < -1.82 && z > -1.88 && Math.abs(x) > 0.68)
+        data[i * 3 + 1] = 0.652;
     });
     out.setAttribute(name, new BufferAttribute(data, a.itemSize));
   }
