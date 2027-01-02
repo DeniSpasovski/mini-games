@@ -4,6 +4,8 @@ import {
   abs,
   atan,
   attribute,
+  positionGeometry,
+  positionView,
   cameraPosition,
   clamp,
   cos,
@@ -930,4 +932,71 @@ export function suit(node: NodeMaterial, d: { paint: Texture }): void {
     if ((node as unknown as { map: Texture | null }).map)
       colour.rgb.mulAssign(texture(d.paint).sample(uv()).rgb);
   });
+}
+
+interface ScapeData {
+  uniforms: {
+    uTile: Value;
+    uSun?: Value;
+    uSky?: Value;
+    uSunMap: Value<Texture>;
+    uGrain?: Value<Texture>;
+  };
+  range: number;
+  /** From how far into the view on what stands near shows (x the camera's distance to the car), null = at any. */
+  behind: number[] | null;
+  ring?: number[];
+  half?: number;
+  detail?: number;
+}
+/** The sun's share of a point of a stage scape at the hour shown (game/stage-scape.ts). */
+const scapeSun = (d: ScapeData): F => {
+  const tile = uniformOf(d.uniforms.uTile, 'vec4');
+  const t = texture(d.uniforms.uSunMap.value).sample(uv().mul(0.5).add(tile.xy))
+    .r as unknown as F;
+  return t.mul(t).mul(d.range) as unknown as F;
+};
+/** 1 = behind the car, 0 = between it and the camera. */
+const scapeBehind = (d: ScapeData): F =>
+  smoothstep(
+    d.behind![0],
+    d.behind![1],
+    positionView.z.negate().div(uniformOf(d.uniforms.uTile, 'vec4').w),
+  ) as unknown as F;
+/** The land round the car select: the sky's and the sun's light on its picture. */
+export function scapeStrip(node: NodeMaterial, d: ScapeData): void {
+  after(node, 'setupDiffuseColor', () => {
+    colour.rgb.mulAssign(
+      uniformOf(d.uniforms.uSky!, 'vec3').add(
+        uniformOf(d.uniforms.uSun!, 'vec3').mul(scapeSun(d)),
+      ) as unknown as V3,
+    );
+    if (!d.behind) return;
+    diffuseColor.a.mulAssign(scapeBehind(d));
+    Discard(diffuseColor.a.lessThan(0.02));
+  });
+}
+/** The ground under the car there: the stage's own shadows on it, the road's grain. */
+export function scapeGround(node: NodeMaterial, d: ScapeData): void {
+  after(node, 'setupDiffuseColor', () => {
+    const at = positionGeometry.xz;
+    const r = at.length().toVar();
+    colour.rgb.mulAssign(
+      texture(d.uniforms.uGrain!.value).sample(at.div(d.detail!)).r.mul(2),
+    );
+    diffuseColor.a.assign(
+      smoothstep(d.ring![0], d.ring![1], r)
+        .mul(scapeBehind(d))
+        .oneMinus()
+        .mul(smoothstep(d.half! * 0.9, d.half!, r).oneMinus()),
+    );
+    Discard(diffuseColor.a.lessThan(0.02));
+  });
+  const end = lightEnd.get(node) ?? [];
+  end.push((light) => {
+    const s = scapeSun(d).mul(uniformOf(d.uniforms.uTile, 'vec4').z).toVar();
+    for (const l of [light.directDiffuse, light.directSpecular])
+      (l as unknown as Assignable<V3>).mulAssign(s);
+  });
+  lightEnd.set(node, end);
 }

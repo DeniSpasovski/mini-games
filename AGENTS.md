@@ -53,7 +53,7 @@ into the next push. What needs the user's OK first (a licence, a version bump, a
 **Public, source-available repo** (educational three.js project, not commercial): treat every committed file as published.
 
 - **Licences:** code, procedural assets, docs, screenshots = [PolyForm Noncommercial 1.0.0](LICENSE). Baked real-map data
-  (`maps/<id>/` `data.json`, `route.json`, `horizon.json`, `network.json`, `junction*.json`, `park-*.json`, `markings.json`, `canopy.json`, `culverts.json`, `buildings.csv`, `preview/<stage>.json` + `<stage>-<season>.jpg`)
+  (`maps/<id>/` `data.json`, `route.json`, `horizon.json`, `network.json`, `junction*.json`, `park-*.json`, `markings.json`, `canopy.json`, `culverts.json`, `buildings.csv`, `preview/<stage>.json` + `<stage>-<season>.jpg`, `scape/`)
   is OpenStreetMap-derived = **ODbL**; a new baked file joins this list (README, `THIRD-PARTY.md`). Third-party models / data keep
   their own licences.
 - **Never commit a third-party file** (model, texture, font, sound, image, dataset) unless its licence allows redistribution of
@@ -136,6 +136,7 @@ into `DETAILS.md`, never up.
 - `scripts/hole/measure.mjs`: draw calls and triangles at each map's start spot; `scripts/hole/models/bake.py`: bakes our Blender-built item models
 - `scripts/click-click-connect/`: `bake-cards.py` (the card animals, Blender), `bake-cars.mjs` (the car cards, from the rally car viewer), `table.py` (the felt tiles), `screenshots.mjs` (cover and README pictures, dev server running)
 - `scripts/rally/screenshots.mjs` + `screenshots.json`: retakes every rally README / map / car / cover picture and the link preview from a stage, car, spot, season and hour (dev server running; rally `DETAILS.md` -> Screenshots)
+- `scripts/rally/scapes.mjs` + `scape-pack.py`: bake the stage round the car on Select car (rally `DETAILS.md` "Stage scape"); again when a stage's start changes
 - `scripts/rally/car-silhouettes.mjs`: bakes the side silhouettes on the All cars tiles from the car models (a new car, a changed body)
 - `scripts/rally/verify.mjs` + `verify-spots.json`: the same views as proof of a change (before | after sheet, console errors, draw calls, triangles); add a spot for a feature worth re-checking
 

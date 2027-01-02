@@ -29,6 +29,7 @@ import { ContactShadow } from './contact-shadow';
 import { Environment } from '../engine/environment';
 import type { TyreId } from '../physics/tyres';
 import { MAT_THICKNESS } from './service-mat';
+import { loadStageScape, type StageScape } from './stage-scape';
 import { SetupPark } from './setup-park';
 import { SpareWheels } from './spare-wheels';
 import {
@@ -101,6 +102,12 @@ const SETUP_ENV = { ...CAR_ENV, fogDensity: 0.006, sunElevation: 26 };
 const STAND_LIFT = 0.16;
 /** Higher for the gearbox: a mechanic lies under the car. */
 const GEAR_LIFT = 0.3;
+/** The camera's height round a car in its stage (m). */
+const SCAPE_EYE = 1.25;
+/** Stage scapes kept in memory: the one shown and the last one looked at. */
+const SCAPES_KEPT = 2;
+/** A stage looked at this long gets its scape fetched (ms): not every stage flicked past. */
+const SCAPE_DWELL = 600;
 const SWAP_TIME = 0.7;
 const SWAP_OUT = 0.34;
 
@@ -135,6 +142,14 @@ const ORBIT_ELEVATION = Math.atan2(0.7, 0.95);
  */
 const CARD_QUADS = 34000;
 const CARD_TEXTURE = 2048;
+
+/** The stage the car select stands in, and when: its scape (stage-scape.ts) is lit as the stage is then. */
+export interface Place {
+  stage: string;
+  season: Season;
+  /** Missing = the stage has no time of day. */
+  hour?: number;
+}
 
 /** The turntable's ground: the stages' own scanned gravel (the terrain material, every vertex pure gravel). */
 function gravelPad(): BufferGeometry {
@@ -272,7 +287,16 @@ export class Showroom {
   private held = false;
   private running = true;
   private target = new Vector3(0, 0.75, 0);
+  private scapeTarget = new Vector3(0, 0.7, 0);
   private pad = new Group();
+  /** The car and its soft patch: level on the gravel, or as the road of the scape lies. */
+  private stand = new Group();
+  /** The stage round the car (car select), shown once `scape` is loaded; until then the gravel. */
+  private place?: Place;
+  private scape?: StageScape;
+  private scapeTimer = 0;
+  /** The last scapes asked for, newest last. */
+  private scapes = new Map<string, Promise<StageScape | null>>();
   /** The menu's own limit follows the option too. */
   readonly frameLimit = new FrameLimit();
   private uploadTarget = new WebGLRenderTarget(64, 64);
@@ -328,7 +352,7 @@ export class Showroom {
     });
     this.ground = new Mesh(gravelPad(), getTerrainMaterial());
     this.ground.receiveShadow = true;
-    this.pad.add(this.ground);
+    this.pad.add(this.ground, this.stand);
     this.scene.add(this.pad);
     this.env.update(this.target);
     this.dragToTurn(this.renderer.domElement);
@@ -431,7 +455,7 @@ export class Showroom {
     // Root = centre of mass; wheels at the set-up's static ride height (a new car starts on its set-up, no easing).
     this.ride = this.rideTarget;
     m.setRideHeight(this.ride);
-    this.pad.add(m.root);
+    this.stand.add(m.root);
     this.model = m;
     this.contact?.mesh.removeFromParent();
     this.contact?.dispose();
@@ -445,9 +469,12 @@ export class Showroom {
       },
       () => 0,
     );
-    // (the car stands still: the patch is laid once)
+    // (the car stands still: the patch is laid once, on level ground, and tilts with the stand)
+    this.stand.quaternion.identity();
+    this.stand.updateMatrixWorld();
     this.contact.update(m.root);
-    this.pad.add(this.contact.mesh);
+    this.stand.add(this.contact.mesh);
+    this.levelStand();
     // Loading cue until the real model replaces the grey placeholder.
     this.loadCue.classList.add('on');
     void m.ready.then(() => {
@@ -473,13 +500,100 @@ export class Showroom {
     this.rideTarget = ride;
   }
 
-  /** Car mode (turntable). */
-  showCar(): void {
+  /** Car mode (turntable): on the gravel, or in `place` (its scape is loaded first). */
+  showCar(place?: Place): void {
     this.renderer.domElement.style.cursor = 'grab';
     this.wanted = undefined;
     this.leaveSetup();
+    this.setPlace(place);
     this.display(undefined);
     this.fixedShift = CAR_SHIFT;
+  }
+
+  private setPlace(place?: Place): void {
+    const was = this.place;
+    const same =
+      was?.stage === place?.stage &&
+      was?.season === place?.season &&
+      was?.hour === place?.hour;
+    if (same) return;
+    this.place = place;
+    const old = this.scape;
+    if (!place || was?.stage !== place.stage || was.season !== place.season) {
+      this.scape = undefined;
+      old?.group.removeFromParent();
+      if (place)
+        void this.loadScape(place).then((scape) => {
+          if (this.place !== place || !scape || !this.running) return;
+          this.scape = scape;
+          this.pad.add(scape.group);
+          // The car's near side to the camera, as on the gravel.
+          this.levelStand();
+          if (!this.mapView && !this.setup) this.carLook();
+        });
+    }
+    this.levelStand();
+    if (!this.mapView && !this.setup) this.carLook();
+  }
+
+  /**
+   * The stage screen shows `place`: once the player stays on it, its scape is fetched, uploaded and its programs are
+   * compiled, so the car select opens in it at once.
+   */
+  prepareScape(place: Place): void {
+    clearTimeout(this.scapeTimer);
+    this.scapeTimer = window.setTimeout(() => {
+      void this.loadScape(place).then((scape) => {
+        if (!scape || !this.running || scape === this.scape) return;
+        scape.textures.forEach((t) => this.renderer.initTexture(t));
+        void this.renderer.compileAsync(scape.group, this.camera, this.scene);
+      });
+    }, SCAPE_DWELL);
+  }
+
+  /** The scape of a stage in a season, from the last ones or fetched. */
+  private loadScape(place: Place): Promise<StageScape | null> {
+    const key = `${place.stage}#${place.season}`;
+    let p = this.scapes.get(key);
+    this.scapes.delete(key);
+    p ??= loadStageScape(
+      getStage(place.stage).map,
+      place.stage,
+      place.season,
+      Math.min(8, maxAnisotropy(this.renderer)),
+    );
+    this.scapes.set(key, p);
+    for (const [k, old] of this.scapes) {
+      if (this.scapes.size <= SCAPES_KEPT) break;
+      this.scapes.delete(k);
+      void old.then((s) => s !== this.scape && s?.dispose());
+    }
+    return p;
+  }
+
+  /** The car as the ground under it lies, and what of the pad is drawn there. */
+  private levelStand(): void {
+    const scape = this.setup ? undefined : this.scape;
+    this.ground.visible = !scape;
+    if (this.scape) this.scape.group.visible = !!scape;
+    if (scape) this.stand.quaternion.copy(scape.stand);
+    else this.stand.quaternion.identity();
+  }
+
+  /** The light of the car screens: the studio over the gravel, or the stage's own day. */
+  private carLook(): void {
+    const { place, scape } = this;
+    if (place && scape) {
+      const env = mapInSeason(getStage(place.stage), place.season).environment;
+      this.env.apply({ ...env, timeOfDay: place.hour }, false);
+    } else {
+      // (a map view leaves its own ground look on the shared material)
+      setGroundTint(CAR_ENV.groundTint, mapSeason(CAR_ENV));
+      setGroundMoisture(null);
+      this.env.apply(CAR_ENV, true);
+    }
+    this.env.update(this.target);
+    if (scape) this.env.sun.intensity *= scape.lit(this.env);
   }
 
   /**
@@ -530,6 +644,7 @@ export class Showroom {
         free: false,
         spin: 0,
       };
+      this.levelStand();
       this.env.apply(SETUP_ENV, true);
       this.env.update(this.target);
     }
@@ -551,8 +666,8 @@ export class Showroom {
     // The turntable carries on from where the camera stands.
     this.angle = Math.atan2(this.camera.position.x, this.camera.position.z);
     this.camera.fov = 30;
-    this.env.apply(CAR_ENV, true);
-    this.env.update(this.target);
+    this.levelStand();
+    this.carLook();
   }
 
   /**
@@ -704,13 +819,7 @@ export class Showroom {
     if (view) {
       view.group.visible = true;
       this.applyMapLook(view);
-    } else {
-      // (a map view leaves its own ground look on the shared material)
-      setGroundTint(CAR_ENV.groundTint, mapSeason(CAR_ENV));
-      setGroundMoisture(null);
-      this.env.apply(CAR_ENV, true);
-      this.env.update(this.target);
-    }
+    } else this.carLook();
   }
 
   private frame(dt: number): void {
@@ -754,12 +863,18 @@ export class Showroom {
     else {
       if (!this.held) this.angle += dt * 0.18;
       const dist = 8.2 * narrow * CAR_DIST_SCALE;
+      this.scape?.light(this.env, dist);
+      // (round the car as it faces: along the stage's road there)
+      const at = this.angle + (this.scape?.heading ?? 0);
+      // (lower in a scape: the place behind the car fills the picture, not the road)
+      const low = !!this.scape;
       cam.position.set(
-        Math.sin(this.angle) * dist,
-        1.9,
-        Math.cos(this.angle) * dist,
+        Math.sin(at) * dist,
+        low ? SCAPE_EYE : 1.9,
+        Math.cos(at) * dist,
       );
-      cam.lookAt(this.target);
+      if (low) cam.lookAt(this.scapeTarget);
+      else cam.lookAt(this.target);
     }
     this.render(w, h, 0.1, 3000);
   }
@@ -1056,6 +1171,8 @@ export class Showroom {
     this.contact?.dispose();
     this.setup?.park.dispose();
     for (const v of this.maps.values()) v.dispose();
+    clearTimeout(this.scapeTimer);
+    for (const p of this.scapes.values()) void p.then((s) => s?.dispose());
     this.ground.geometry.dispose();
     // (the stage that follows draws them all, on the same shared material)
     groundRest();
