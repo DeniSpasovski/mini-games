@@ -343,7 +343,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   ground, plus the shade of the forest floor; eased, blurred per roughness row, one 128 x 12 texture, made on the CPU (a
   cube-map probe costs milliseconds a face). Its terrain heights are kept in grids that move with the car (`Heights`), past
   100 m read from the far forest's stored ground: a new lookup is only for ground the car has not been near. The covered
-  share of the sky also dims the car's diffuse sky light (`wsSurroundOn.y`), and puddles and wet asphalt mirror its skyline (`wsTreeLine`). The showroom / car viewer turn it off.
+  share of the sky also dims the car's diffuse sky light (`wsSurroundOn.y`), and puddles and wet asphalt mirror its skyline (`wsTreeLine`, on low too) and a soft box for the car (`wsCarAt`). The showroom / car viewer turn it off.
 - **World shading** (tune live with `__worldShading`): cloud shadows, gaps in a cloud deck (`WeatherLook.gaps`: one cloud map opens the sky and shades its deck, `SKY_GAP` / `skyDeck`, and lights the land under it), a canopy shadow texture that keeps woods dark where
   neither shadow map reaches (`world/canopy-shadows.ts`: a coarse whole-map texture plus a 1.5 m local window of 768 m
   around the camera, rebuilt from the generated scatter chunks every 64 m; `environment.canopyGaps` (Rattler, Vodno, Galichica) opens sun flecks

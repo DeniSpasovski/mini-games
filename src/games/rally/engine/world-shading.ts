@@ -1850,6 +1850,31 @@ float wsTreesAt( vec3 dir, float soft ) {
 	float leaf = smoothstep( 0.2, 0.75, wsVNoise( h * ( 46.0 + 46.0 * el ) ) );
 	return ( 1.0 - smoothstep( top - soft, top + soft, el ) ) * mix( 1.0, 0.45 + 0.55 * leaf, smoothstep( 0.3, 0.9, el / max( top, 0.01 ) ) );
 }
+/**
+ * The player's car in a wet road's mirror, along dir from wp (\`carAt\` in engine/gpu/wet.ts): x = how much of it hides the
+ * sky (a box, soft at its edges), y = how bright that is against the sky (dark sills and tyres, paint above them).
+ */
+vec2 wsCarAt( vec3 wp, vec3 dir ) {
+	vec3 o = ( wsCarInv * vec4( wp, 1.0 ) ).xyz;
+	if ( dot( o.xz, o.xz ) > 100.0 ) return vec2( 0.0 );
+	vec3 d = mat3( wsCarInv ) * dir;
+	d += ( step( 0.0, d ) * 2.0 - 1.0 ) * 1e-4;
+	vec3 size = vec3( wsCarBox.z, 0.5 * wsCarBox.y, wsCarBox.x );
+	vec3 mid = ( o - vec3( 0.0, size.y, 0.0 ) ) / d;
+	vec3 reach = size / abs( d );
+	vec3 a = - mid - reach;
+	vec3 b = reach - mid;
+	float from = max( max( a.x, a.y ), max( a.z, 0.0 ) );
+	float to = min( b.x, min( b.y, b.z ) );
+	if ( to <= from ) return vec2( 0.0 );
+	// (how far inside the ray passes: soft edges, and the cabin narrower than the body)
+	vec3 p = o + d * ( 0.5 * ( from + to ) );
+	vec3 e = size - abs( p - vec3( 0.0, size.y, 0.0 ) );
+	float up = ( o.y + d.y * from ) / wsCarBox.y;
+	float cabin = smoothstep( 0.5, 0.85, up );
+	float inside = min( e.y, min( e.x - 0.15 * cabin, e.z - 0.9 * cabin ) );
+	return vec2( smoothstep( 0.0, 0.45, inside ), mix( 0.12, 0.55, smoothstep( 0.08, 0.35, up ) ) * ( 1.0 - 0.5 * cabin ) );
+}
 /** 1 under a roof (a tunnel, a bridge deck: \`setDryZones\`), 0 out in the rain, soft over the last metre. */
 float wsDryAt( vec3 wp ) {
 	float dry = 0.0;
@@ -2477,8 +2502,19 @@ const PUDDLE_SKY = /* glsl */ `
 		#endif
 		if ( wsTreeK > 0.04 && wsTreeTone.w > 0.0 ) {
 			vec3 wsRt = ( vec4( reflect( - geometryViewDir, geometryNormal ), 0.0 ) * viewMatrix ).xyz;
-			reflectedLight.indirectSpecular *= mix( vec3( 1.0 ), wsTreeTone.rgb, wsTreeTone.w * wsTreeK * wsTreesAt( wsRt, mix( 0.22, 0.06, wsPd ) ) );
+			vec3 wsStand = mix( vec3( 1.0 ), wsTreeTone.rgb, wsTreesAt( wsRt, mix( 0.22, 0.06, wsPd ) ) );
+			vec2 wsCarM = wsCarAt( wsPw, wsRt );
+			wsStand = mix( wsStand, vec3( wsCarM.y ), wsCarM.x );
+			reflectedLight.indirectSpecular *= mix( vec3( 1.0 ), wsStand, wsTreeTone.w * wsTreeK );
 		}
+		#ifdef RALLY_WET
+			// The sun on wet asphalt: the stones' wet tops glitter, the water between them lies every way; not one white sheet.
+			if ( wsHaze.w > 0.5 && wsSheet > 0.0 ) {
+				float wsGrit = smoothstep( 0.52, 0.8, wsVNoise( wsPw.xz * 95.0 ) );
+				float wsGlit = mix( 0.06 + 0.9 * wsGrit, 0.22, smoothstep( 5.0, 22.0, length( vViewPosition ) ) );
+				reflectedLight.directSpecular *= mix( 1.0, wsGlit, clamp( 1.3 * wsSheet, 0.0, 1.0 ) * ( 1.0 - wsPd ) );
+			}
+		#endif
 	#endif
 `;
 

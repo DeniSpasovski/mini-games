@@ -36,6 +36,7 @@ import {
   saturate,
   sin,
   smoothstep,
+  step,
   vec2,
   vec3,
   vec4,
@@ -407,6 +408,53 @@ const treesAt = Fn(([dir, soft]: [V3, F]) => {
   ],
 });
 
+/** The player's car in a wet road's mirror: how much of it hides the sky, how bright it is against it (`wsCarAt`). */
+const carAt = Fn(([wp, dir]: [V3, V3]) => {
+  const out = vec2(0).toVar();
+  const o = carInv.mul(vec4(wp, 1)).xyz.toVar();
+  If(dot(o.xz, o.xz).lessThan(100), () => {
+    const d = carInv.mul(vec4(dir, 0)).xyz.toVar();
+    d.addAssign(step(vec3(0), d).mul(2).sub(1).mul(1e-4));
+    const size = vec3(carBox.z, carBox.y.mul(0.5), carBox.x).toVar();
+    const mid = o
+      .sub(vec3(0, size.y, 0))
+      .div(d)
+      .toVar();
+    const reach = size.div(abs(d)).toVar();
+    const a = mid.negate().sub(reach).toVar();
+    const b = reach.sub(mid).toVar();
+    const from = max(max(a.x, a.y), max(a.z, 0)).toVar();
+    const to = min(b.x, min(b.y, b.z)).toVar();
+    If(to.greaterThan(from), () => {
+      // (how far inside the ray passes: soft edges, and the cabin narrower than the body)
+      const p = o.add(d.mul(from.add(to).mul(0.5)));
+      const e = size.sub(abs(p.sub(vec3(0, size.y, 0)))).toVar();
+      const up = o.y.add(d.y.mul(from)).div(carBox.y).toVar();
+      const cabin = smoothstep(0.5, 0.85, up).toVar();
+      const inside = min(
+        e.y,
+        min(e.x.sub(cabin.mul(0.15)), e.z.sub(cabin.mul(0.9))),
+      );
+      out.assign(
+        vec2(
+          smoothstep(0, 0.45, inside),
+          mix(0.12, 0.55, smoothstep(0.08, 0.35, up)).mul(
+            float(1).sub(cabin.mul(0.5)),
+          ),
+        ),
+      );
+    });
+  });
+  return out;
+}).setLayout({
+  name: 'wsCarAt',
+  type: 'vec2',
+  inputs: [
+    { name: 'wp', type: 'vec3' },
+    { name: 'dir', type: 'vec3' },
+  ],
+});
+
 export function wetPhysical(node: NodeMaterial): void {
   const defs = definesOf(node);
   const gloss = Number(defs.RALLY_WET ?? 0.55);
@@ -646,22 +694,39 @@ export function wetPhysical(node: NodeMaterial): void {
             ),
           )
           .xyz.toVar();
+        const trees = mix(
+          vec3(1),
+          ws.treeTone.xyz,
+          treesAt(ray as unknown as V3, mix(0.22, 0.06, pool) as unknown as F),
+        );
+        const car = carAt(wp, ray as unknown as V3).toVar();
         scale(
           light.indirectSpecular,
           mix(
             vec3(1),
-            ws.treeTone.xyz,
-            share
-              .mul(ws.treeTone.w)
-              .mul(
-                treesAt(
-                  ray as unknown as V3,
-                  mix(0.22, 0.06, pool) as unknown as F,
-                ),
-              ),
+            mix(trees, vec3(car.y), car.x),
+            share.mul(ws.treeTone.w),
           ),
         );
       });
+      // The sun on wet asphalt: the stones' wet tops glitter, the water between them lies every way; not one white sheet.
+      if ('RALLY_WET' in defs)
+        If(ws.haze.w.greaterThan(0.5).and(film.greaterThan(0)), () => {
+          const grit = smoothstep(
+            0.52,
+            0.8,
+            vnoise(wp.xz.mul(95) as unknown as V2),
+          );
+          const glitter = mix(
+            grit.mul(0.9).add(0.06),
+            0.22,
+            smoothstep(5, 22, camDistance()),
+          );
+          scale(
+            light.directSpecular,
+            mix(1, glitter, saturate(film.mul(1.3)).mul(float(1).sub(pool))),
+          );
+        });
     }
     if (!mirrors() || stands.wide) return;
     // What stands round the water, mirrored in it (wet-mirror.ts): sharp in a puddle, smeared in the film on the road.

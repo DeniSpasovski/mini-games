@@ -113,7 +113,7 @@ describe('the surroundings the car reflects', () => {
     expect(top(270)).toBeGreaterThan(0.25);
     expect(top(180)).toBeLessThan(0.1);
     expect(wsTreeTone.value.w).toBe(1);
-    surround.strength = 0;
+    surround.mirror = 0;
     surround.update(1 / 60, new Vector3(), light);
     expect(wsTreeTone.value.w).toBe(0);
   });
