@@ -483,6 +483,12 @@ def boot(source):
     return out
 
 
+def right_front(rows):
+    """The source's right front wing lies up to 4.5 mm inside the left one: the mirrored indicator would poke through it."""
+    front = rows[:, 2] > 1.3
+    rows[front, 0] += 0.0045 * np.clip((-rows[front, 0] - 0.62) / 0.1, 0, 1)
+
+
 def main(settings, path):
     global BOOT
     g, binary = load_glb(path)
@@ -494,7 +500,7 @@ def main(settings, path):
         for name, sets in lamp.items():
             parts.setdefault(name, []).extend(sets)
     order = ('headbowl', 'tailbowl', 'brakebowl', 'lampfilter', 'lampflutes', 'lampgloss')  # the reflections last: they are added on top
-    shared.append(json.load(open(settings, encoding='utf-8'))['output'], {k: shared.facing(parts[k]) for k in order})
+    shared.append(json.load(open(settings, encoding='utf-8'))['output'], {k: shared.facing(parts[k]) for k in order}, right_front)
 
 
 if __name__ == '__main__':

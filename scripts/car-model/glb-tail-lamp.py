@@ -449,8 +449,9 @@ def inside(x, y, poly):
     return hit
 
 
-def append(path, parts):
-    """Append {name: (tris, attributes per corner)} to the GLB, mirrored to the other side too."""
+def append(path, parts, fit=None):
+    """Append {name: (tris, attributes per corner)} to the GLB, mirrored to the other side too; `fit` may move the mirrored
+    corner rows (in place) where the body's two sides differ."""
     d = open(path, 'rb').read()
     size = struct.unpack_from('<I', d, 12)[0]
     j = json.loads(d[20:20 + size])
@@ -477,6 +478,8 @@ def append(path, parts):
         flat = corners.reshape(-1, corners.shape[2])
         other = corners[:, ::-1].reshape(-1, corners.shape[2]).copy()
         other[:, [0, 3]] *= -1
+        if fit:
+            fit(other)
         flat = np.vstack([flat, other])
         flat[:, 8:11] = np.round(flat[:, 8:11], 2)
         flat[:, 11:] = np.round(flat[:, 11:], 3)  # finer: coarse steps show as rings in a dim glow
