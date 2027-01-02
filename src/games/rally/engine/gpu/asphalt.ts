@@ -207,7 +207,7 @@ export function brokenGround(g: Footing, base: V3): V3 {
 
 /**
  * Dry asphalt towards a low sun: seen this flat only the worn tops of its stones show, and they shine. 0 = matte .. 1,
- * none at noon, with the sun behind or in the wet (wet.ts has that gloss).
+ * none under a high sun, with the sun behind, with the headlights on or in the wet (wet.ts has that gloss).
  */
 export function lowSunGloss(flat: V3): F {
   const v = normalize(positionViewDirection).toVar() as unknown as V3;
@@ -220,6 +220,7 @@ export function lowSunGloss(flat: V3): F {
     .mul(smoothstep(0, 0.06, ws.sunDir.y))
     .mul(inv(smoothstep(0.3, 0.68, ws.sunDir.y)))
     .mul(inv(min(1, ws.wet.x.mul(4))))
+    .mul(inv(step(1e-4, max(ws.head.x, max(ws.head.y, ws.head.z)))))
     .toVar() as unknown as F;
 }
 /**
@@ -341,7 +342,7 @@ export function asphalt(node: NodeMaterial, d: AsphaltData): void {
       return {
         colour: vec3(1) as unknown as V3,
         rough: rough as F,
-        sheen: gloss.mul(SHEEN).add(1) as unknown as F,
+        shine: gloss.mul(SHEEN).add(1) as unknown as F,
         normal: level(normal),
       };
     }
@@ -363,7 +364,7 @@ export function asphalt(node: NodeMaterial, d: AsphaltData): void {
     return {
       colour: vec3(1) as unknown as V3,
       rough: rough as unknown as F,
-      sheen: gloss
+      shine: gloss
         .mul(SHEEN)
         .mul(w.path.mul(POLISH).add(1))
         .mul(clean)

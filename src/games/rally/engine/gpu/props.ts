@@ -636,7 +636,7 @@ export function paving(
     return {
       colour: vec3(1) as unknown as V3,
       rough: mix(ground, 0.96, l.cover) as unknown as F,
-      sheen: gloss
+      shine: gloss
         ? (gloss.mul(SHEEN).mul(float(1).sub(l.cover)).add(1) as unknown as F)
         : undefined,
     };
