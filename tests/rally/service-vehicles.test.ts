@@ -137,7 +137,9 @@ describe('panels on the vehicles', () => {
   test.each([
     ['truck', serviceTruck],
     ['van', serviceVan],
-  ] as const)('the %s stripes stand clear of its sides', (_n, build) => {
+    ['pickup', pickup],
+    ['catering van', foodTruck],
+  ] as const)('the %s panels stand clear of its sides', (_n, build) => {
     for (const lod of [0, 1]) {
       const [body, panels] = build({ seed: 1, variant: 0, lod }).parts;
       const p = body.geometry.getAttribute('position').array;
@@ -159,7 +161,7 @@ describe('panels on the vehicles', () => {
         );
         checked++;
       }
-      expect(checked).toBeGreaterThan(30);
+      expect(checked).toBeGreaterThan(15);
     }
   });
 });

@@ -26,6 +26,7 @@ import {
   type ParkItem,
   type SetupShot,
   shownIn,
+  footprint,
   givesWay,
   inTheWay,
   type Footprint,
@@ -227,21 +228,11 @@ export class SetupPark {
     const { geometry } = meshes[0];
     geometry.computeBoundingBox();
     const box = geometry.boundingBox!;
-    const mid = box.getCenter(new Vector3());
-    const size = box.getSize(new Vector3());
     list.forEach((it, index) => {
-      const at = placed(it);
-      const c = mid.clone().applyMatrix4(at);
       const m = {
         item: it,
-        foot: {
-          x: c.x,
-          z: c.z,
-          hx: size.x / 2,
-          hz: size.z / 2,
-          rotY: it.rotY,
-        },
-        at,
+        foot: footprint(it, box),
+        at: placed(it),
         meshes,
         index,
         hidden: false,

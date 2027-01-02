@@ -1,10 +1,17 @@
-import { describe, expect, test } from '@rstest/core';
-import { Vector3 } from 'three';
+import { describe, expect, rs, test } from '@rstest/core';
+import { Texture, Vector3 } from 'three';
+import { loadSimready } from '../../src/games/rally/assets/builders/simready';
+import {
+  loadVehicles,
+  VEHICLE_ASSETS,
+} from '../../src/games/rally/assets/builders/vehicle-data';
+import { getAsset } from '../../src/games/rally/assets/library';
 import { SideProfile } from '../../src/games/rally/game/setup-clearance';
 import { getAssetMeta } from '../../src/games/rally/assets/catalog';
 import { CARS, getCar } from '../../src/games/rally/cars';
 import {
   carSize,
+  footprint,
   heel,
   parkLayout,
   setupShot,
@@ -18,6 +25,11 @@ import {
 } from '../../src/games/rally/game/setup-park-layout';
 import { setupTabs } from '../../src/games/rally/game/setup-screen';
 import { stageProfile } from '../../src/games/rally/game/stage-profile';
+
+// Materials draw their textures on a canvas (no DOM here).
+rs.mock('../../src/games/rally/engine/textures', () => ({
+  getTexture: () => new Texture(),
+}));
 
 const car = carSize(getCar('skoda_rally').physics);
 const PEOPLE = new Set([
@@ -94,6 +106,36 @@ describe('setup screen service park', () => {
     expect(inTheWay(put('crew'), foot, 9, 0, car)).toBe(false);
     expect(inTheWay(put('crew'), foot, 5.5, 0, car)).toBe(true);
     expect(inTheWay(put('mechanic'), foot, 5.5, 0, car)).toBe(false);
+  });
+
+  test('keeps all but the team truck in the picture through a whole turn', async () => {
+    await loadSimready('park', 'yard');
+    await loadVehicles(...items.flatMap((i) => VEHICLE_ASSETS[i.asset] ?? []));
+    const placed = items.map((item) => {
+      const { geometry } = getAsset(item.asset, item.variant, 1).parts[0];
+      geometry.computeBoundingBox();
+      return { item, foot: footprint(item, geometry.boundingBox!) };
+    });
+    const pose = setupShot('park', car);
+    const left = new Set<ParkItem>();
+    for (let deg = 0; deg < 360; deg++) {
+      const yaw = pose.yaw + (deg * Math.PI) / 180;
+      const [x, , z] = shotPosition({ ...pose, yaw });
+      for (const { item, foot } of placed)
+        if (inTheWay(item, foot, x, z, car)) left.add(item);
+    }
+    expect([...left].map((i) => `${i.asset} ${i.x}`)).toEqual([
+      `service_truck ${-(car.halfWidth + 7.4)}`,
+    ]);
+    // A square or upright window stands further back on the same line: nothing may come between there either.
+    for (const back of [1.3, 1.7, 2.1, 3, 3.7]) {
+      const [x, , z] = shotPosition({ ...pose, dist: pose.dist * back });
+      for (const { item, foot } of placed) {
+        const solid = { ...item, asset: 'service_truck' };
+        if (Math.hypot(item.x, item.z) > 8)
+          expect(inTheWay(solid, foot, x, z, car), item.asset).toBe(false);
+      }
+    }
   });
 
   test('keeps the kneeling mechanics out of the park', () => {
