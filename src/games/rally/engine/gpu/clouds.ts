@@ -66,8 +66,10 @@ import { ws, type F, type V2, type V3, type V4 } from './world';
 /** Side of the picture of the sky (texels): a disc, the horizon its rim. */
 const SIZE = 2048;
 /** Frames a new picture is drawn over, and frames it then fades in over. */
-const STRIPS = 16;
+const STRIPS = 8;
 const FADE = 16;
+/** How far under the clouds the car gets before the next picture (m): less shows no difference. */
+const MOVED = 5;
 /** Thickness of the layer (m); its base is as high over the camera as the clouds' shadows are cast from (`wsCloud.w`). */
 const DEEP = 900;
 /** The land the map of where the clouds stand (`cloudRanks`) covers before it repeats (m). */
@@ -510,7 +512,7 @@ export class SkyClouds {
       this.draw(r);
       if (this.strip === STRIPS) this.shown = 0;
     } else if (this.shown < 1) this.shown = Math.min(1, this.shown + 1 / FADE);
-    else if (Math.hypot(x - this.origin.x, z - this.origin.y) > 0.2) {
+    else if (Math.hypot(x - this.origin.x, z - this.origin.y) > MOVED) {
       this.begin(x, z);
       this.draw(r);
     }
