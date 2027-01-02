@@ -245,7 +245,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   - Sun and sky: the sun's colour and strength by hour; a 64 x 48 sky-view table drawn by the dome and the env map (no sun
     disc in the env map). Its blue is corrected toward photos (`SKY_HUE`). Plants keep half their colour (`V2.plants`).
   - Structure bounce: the v2 concrete, Jerseys and steel (`world/v2/mesh.ts`) carry a daytime bounce glow (emissive) and extra
-    sky light; both fade with `Environment.lightNeed` (`setStructureNight`), else walls stay a flat pale grey at night.
+    sky light; both fade with `Environment.lightNeed` (`setStructureNight`), else walls stay a flat pale grey at night; clouds and rain take the bounce glow too.
   - Sky light: the env scene as a `SkyProbe` (SH9, `engine/sky-probe.ts`) for every material (Lambert trees, crops, far forest and horizon take
     no IBL); the env map gives reflections only. At 1.5x the physical sky and 40 % toward grey (`V2.envDiffuse`,
     `V2.fillGrey`): it stands in for light bounced off sunlit ground and leaves, else shade is near black; the exposure meters against it. Trial `?light=2` (`LIGHT_2`): hazy summer; the perf panel's "Light" sliders or `?knobs=gain:1.1,mieScale:2` change these (`setLightKnob`). Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor

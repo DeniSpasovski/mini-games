@@ -1079,7 +1079,7 @@ export class RallyGame {
     const streetLamps = lights.day ? 0 : this.env.lightNeed;
     setLampGlow(streetLamps);
     // (the structures' bounce glow is daylight only)
-    setStructureNight(this.env.lightNeed);
+    setStructureNight(this.env.lightNeed, this.env.weatherLook);
     if (streetLamps >= LIGHTS_MIN_NEED) {
       // Street lamps: light pools on the ground under the lamps (the lens glow is the `lamp_lens` material).
       this.scene.add(
