@@ -24,7 +24,11 @@ import {
 import { type Season } from '../season';
 import { type CulvertSite, WALL_T, WING_FLARE } from './culverts';
 import { gpuMaterial } from '../engine/gpu/switch';
-import { addWorldUniforms, worldUniforms } from '../engine/world-shading';
+import {
+  addWorldUniforms,
+  WET_GRAVEL_SPEC,
+  worldUniforms,
+} from '../engine/world-shading';
 import type { GroundMoisture } from './ground-moisture';
 
 /**
@@ -447,7 +451,7 @@ export function getTerrainMaterial(
         `#include <lights_fragment_end>
         #ifdef GROUND_PBR
         // Dry gravel's sheen (GRAVEL_SPEC), by the gravel's share of the blend: the verge as the gravel road beside it.
-        float gSpec = mix( 1.0, mix( GRAVEL_SPEC, 1.0, clamp( wsWet.x, 0.0, 1.0 ) ), wb.w );
+        float gSpec = mix( 1.0, mix( GRAVEL_SPEC, ${WET_GRAVEL_SPEC}, clamp( wsWet.x, 0.0, 1.0 ) ), wb.w );
         // (the sky's sheen on grass and litter, \`GroundTint.sheen\`; wet ground keeps all of it)
         gSpec *= mix( 1.0, mix( uSheen, 1.0, clamp( wsWet.x, 0.0, 1.0 ) ), wb.x + wbL );
         reflectedLight.directSpecular *= gSpec;
@@ -767,6 +771,8 @@ export function getTerrainMaterial(
         float wbSum = max(1e-4, wb.x + wb.y + wb.z + wb.w + wbL + wbC + wbB);
         wb /= wbSum;
         wbL /= wbSum;
+        // (what grows here soaks less dark than the soil: WET_PHYSICAL)
+        #define WS_PLANTS ( wb.x + wbC )
         wbC /= wbSum;
         wbB /= wbSum;
         vec3 col = cGrass * wb.x + cDirt * wb.y + cRock * wb.z + cGravel * wb.w + cLit * wbL + cCrop * wbC + cRub * wbB;

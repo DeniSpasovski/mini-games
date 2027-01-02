@@ -21,6 +21,7 @@ import {
 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import {
+  atan,
   clamp,
   dot,
   float,
@@ -77,6 +78,8 @@ import { own, ScreenPass } from './pass';
 import { upscaled } from './upscale';
 import { LIGHT, SCREEN, screenFormat } from './output';
 import { AmbientOcclusion, DepthView } from './post-ao';
+import { mirrors as mirrorKept, WetMirror } from './wet-mirror';
+import { wetStage } from './wet';
 import { GpuMotionBlur, mapFor } from './post-motion';
 import { RealPasses } from './post-real';
 import type { F, V2, V3 } from './world';
@@ -158,6 +161,9 @@ export class GpuPostFx implements PostEffects {
   private readonly view: DepthView;
   private readonly occlusion: AmbientOcclusion;
   private motion?: GpuMotionBlur;
+  /** Rain: each frame kept for the next one's puddles. */
+  private readonly mirror: WetMirror | null;
+  private readonly carAt = new Vector3();
   private rigid: Object3D | null = null;
   private spin: MotionSpin | null = null;
   private warmed = false;
@@ -199,6 +205,7 @@ export class GpuPostFx implements PostEffects {
   /** Textures that change from frame to frame. */
   private readonly from = mapFor(this.a.texture);
   private readonly mean = mapFor(this.a.texture);
+  private readonly kept: ReturnType<typeof mapFor>;
   private passes: ReturnType<GpuPostFx['build']>;
 
   constructor(
@@ -217,6 +224,7 @@ export class GpuPostFx implements PostEffects {
       dropSpeed: 0,
       photo: null,
       motion: 0,
+      wetMirror: true,
       ...opts,
     };
     this.night = this.opts.night > 0;
@@ -246,6 +254,17 @@ export class GpuPostFx implements PostEffects {
     }
     this.real = this.makeReal();
     this.passes = this.build();
+    const kept = mapFor(this.a.texture);
+    this.kept = kept;
+    this.mirror =
+      wetStage() && !mirrorKept()
+        ? new WetMirror(
+            this.r,
+            (uv) => kept.sample(uv).level(0).rgb as unknown as V3,
+            (uv) => this.view.distance(this.view.raw(this.view.texel(uv))),
+            this.display,
+          )
+        : null;
     this.r.domElement.addEventListener('resized', this.onResize);
     this.resize();
   }
@@ -340,7 +359,8 @@ export class GpuPostFx implements PostEffects {
           (this.real?.composite(lit, whole as unknown as V2) ??
             lit) as unknown as typeof c
         ).mul(u.weight),
-        1,
+        // (below 0 = rain: `markFresh`)
+        small ? min(scene.sample(uv).level(0).a, 1) : 1,
       );
     })();
 
@@ -604,6 +624,15 @@ export class GpuPostFx implements PostEffects {
         const rad = size.mul(r3.div(max(u.drops, 1e-3)).mul(0.4).add(0.6));
         const d = f.sub(c).div(rad).toVar();
         d.y.mulAssign(smoothstep(0.3, 1, t).mul(0.6).add(1));
+        // No drop is a circle: a few slow waves round its edge, its own.
+        const a = atan(d.y, d.x.add(1e-5)).toVar();
+        d.mulAssign(
+          sin(a.mul(2).add(r1.mul(6.3)))
+            .mul(0.17)
+            .add(sin(a.mul(3).add(r2.mul(19))).mul(0.1))
+            .add(sin(a.mul(5).add(r1.mul(31))).mul(0.05))
+            .add(1),
+        );
         const fade = smoothstep(0, 0.04, t).mul(
           float(1).sub(smoothstep(0.6, 1, t)),
         );
@@ -611,7 +640,7 @@ export class GpuPostFx implements PostEffects {
           vec3(
             d,
             float(1)
-              .sub(smoothstep(0.8, 1, length(d)))
+              .sub(smoothstep(0.7, 1, length(d)))
               .mul(fade),
           ),
         );
@@ -632,17 +661,35 @@ export class GpuPostFx implements PostEffects {
             big.z.greaterThanEqual(small.z).select(big, small),
           ).toVar();
           If(d.z.greaterThan(0), () => {
-            const l = length(d.xy);
-            // A water lens: the view behind it flipped and squeezed, darker towards the rim.
-            const o = d.xy.mul(vec2(u.size.y.div(u.size.x), -1)).mul(0.012);
-            const r = picture(uv.sub(o))
-              .mul(float(1).sub(smoothstep(0.6, 1, l).mul(0.18)))
+            const l = length(d.xy).toVar();
+            // A water lens: the view behind it flipped and squeezed; only its upper edge is darker (no even ring: a bubble
+            // has one).
+            const o = d.xy
+              .mul(vec2(u.size.y.div(u.size.x), -1))
+              .mul(big.z.greaterThanEqual(small.z).select(float(0.05), 0.02))
               .toVar();
-            // The sky's light caught at the top of the drop.
+            const r = picture(clamp(uv.sub(o), 0.002, 0.998))
+              .mul(
+                float(1).sub(
+                  smoothstep(0.45, 1, l)
+                    .mul(clamp(d.y.div(max(l, 1e-3)).add(0.3), 0, 1))
+                    .mul(0.28),
+                ),
+              )
+              .toVar();
+            // The light above the view caught at the top of the drop: dark at night. (Light is still to be exposed.)
+            const e = this.display
+              ? float(1)
+              : max(toneMappingExposure as unknown as F, 1e-3);
+            const sky = picture(
+              vec2(uv.x.sub(o.x), max(uv.y.sub(o.y).sub(0.3), 0.03)),
+            );
             r.addAssign(
               float(1)
                 .sub(smoothstep(0, 0.35, length(d.xy.sub(vec2(-0.25, 0.45)))))
-                .mul(0.05),
+                .mul(
+                  min(dot(sky, LUMA).mul(e), 0.4).mul(0.3).add(0.004).div(e),
+                ),
             );
             c.assign(mix(c, r, d.z.mul(0.85)));
           });
@@ -714,6 +761,8 @@ export class GpuPostFx implements PostEffects {
 
   set(o: Partial<PostFxOptions>): void {
     Object.assign(this.opts, o);
+    // (without effects no frame is kept, and an old one must not stay in the puddles)
+    if (!this.effects) this.mirror?.aim(false, null);
   }
 
   private readonly onResize = (): void => this.resize();
@@ -850,6 +899,9 @@ export class GpuPostFx implements PostEffects {
     const p = this.passes;
     const autoClear = r.autoClear;
     const many = !!shutter && shutter.samples > 1;
+    const car = this.rigid?.getWorldPosition(this.carAt) ?? null;
+    const mirrors = !!o.wetMirror && this.effects;
+    this.mirror?.aim(mirrors, car);
     const real = this.real;
     // (the glare is made as screen brightness: into light it would be tone mapped to a grey smudge)
     const glare = this.raw && this.overlay?.visible ? this.overlay : null;
@@ -895,6 +947,11 @@ export class GpuPostFx implements PostEffects {
     if (real?.temporal && !many)
       src = real.resolve(r, src, this.camera, u.drawn.value, this.dt);
     else real?.reset();
+    // (before the drops and the bloom, at the picture's full size)
+    if (mirrors && this.mirror && !many) {
+      this.kept.value = src;
+      this.mirror.keep(this.camera, car);
+    }
     u.sharpen.value = real?.temporal && !many ? 0.25 : 0;
     if (o.motion > 0 && !photo) {
       if (!this.motion) {
@@ -998,6 +1055,7 @@ export class GpuPostFx implements PostEffects {
     this.scene.depthTexture?.dispose();
     this.occlusion.dispose();
     this.motion?.dispose();
+    this.mirror?.dispose();
   }
 }
 

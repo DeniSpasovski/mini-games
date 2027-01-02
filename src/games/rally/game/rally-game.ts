@@ -131,6 +131,7 @@ import {
   setTrunkShade,
   setTrunkShadeMap,
   setDryZones,
+  sunGapAt,
   setForest,
   setCarDirt,
   setCarWipers,
@@ -138,6 +139,7 @@ import {
   enableSkyGrid,
   setTerrainLight,
   type DryZone,
+  rainHits,
   worldUniforms,
 } from '../engine/world-shading';
 import { World } from '../world/world';
@@ -164,7 +166,7 @@ import { emitSandBurst, emitSandKick } from './sand-burst';
 import { GravelStones } from './gravel-stones';
 import { nearestZones, Rain, RAIN_DROPS, roofZones } from './rain';
 import { LampReflections } from './lamp-reflections';
-import { weatherLook, weatherParam } from '../weather';
+import { CROWN_DRY, sprayShare, weatherLook, weatherParam } from '../weather';
 import { TyreDust } from './tyre-dust';
 import { WiperMotor } from '../cars/shared/wipers';
 import { TyreMarks } from './tyre-marks';
@@ -378,6 +380,8 @@ export class RallyGame {
   private tailTintAt?: { x: number; y: number; z: number };
   /** Lit lamps mirrored in a wet road (lamp-reflections.ts). */
   private lampReflections?: LampReflections;
+  /** Rain drops on the lens (the perf panel's switch). */
+  lensDrops = true;
   /** High quality at night / dusk: glow around lamps and reflectors. */
   /** High quality post effects (bloom, AO); `__rally.post.set({ ... })` from the console. */
   post?: PostEffects;
@@ -424,6 +428,9 @@ export class RallyGame {
   private gravelAcc = [0, 0, 0, 0];
   private splashAcc = [0, 0, 0, 0];
   private sprayAcc = [0, 0, 0, 0];
+  private veilAcc = 0;
+  private camWas = new Vector3();
+  private camSpeed = new Vector3();
   private rainHitAcc = 0;
   private roofs: DryZone[] = [];
   private nearRoofs: DryZone[] = [];
@@ -493,6 +500,7 @@ export class RallyGame {
   private dustColor = new Color();
   private gravelColor = new Color();
   private splashColor = new Color('#d6dedb');
+  private puddleColor = new Color();
   private lastCount = -1;
   private finishPilot?: Autopilot;
   /** How long the car has stood still after the finish (s). */
@@ -785,6 +793,7 @@ export class RallyGame {
     setTerrainRelief(q.name === 'low' ? 0 : 1);
     // Second ground-scan taps + relief: a 45 m ring on high, 20 m on medium, none on low.
     setTerrainDetail(q.name === 'high' ? 45 : q.name === 'medium' ? 20 : 0);
+    rainHits.on = q.name !== 'low';
     progress(0.3, 'Terrain');
     await this.genCache.wait();
     // (this stage's chunks are on the disk: nothing left to place)
@@ -1021,11 +1030,12 @@ export class RallyGame {
           need,
           headlightMount(this.car.physics).x,
         );
-      this.tailTintAt = tailLightMount(this.car.physics);
+      // (by day the red light on the spray is nothing beside the sky's)
+      if (!lights.day) this.tailTintAt = tailLightMount(this.car.physics);
       // The beam, the red spill and the dust's tint start at the model's own lamps once they are known.
       this.model.onHeadlamps((m) => this.headlights?.moveTo(m));
       this.model.onTaillamps((m) => {
-        this.tailTintAt = { x: 0, y: m.y, z: m.z };
+        if (this.tailTintAt) this.tailTintAt = { x: 0, y: m.y, z: m.z };
         this.tailLight?.moveTo(m);
         this.lampReflections?.moveTail(m);
       });
@@ -1103,7 +1113,7 @@ export class RallyGame {
     };
     this.dust = createParticles(q.particles, floor);
     this.dust.setGain(1.7);
-    this.splash = createParticles(Math.round(q.particles / 4), floor);
+    this.splash = createParticles(Math.round(q.particles / 2), floor);
     this.splash.setGain(1.7);
     this.gravel = new GravelStones(Math.round(q.particles / 6), (x, z) =>
       this.world.heightAt(x, z),
@@ -1509,21 +1519,23 @@ export class RallyGame {
       .clone()
       .multiplyScalar(this.env.sun.intensity / DAY_LIGHT.sun);
     // Half sky colour, half white: dust in the shade stays dust-coloured, not blue. Night: only the moon's blue.
+    // Rain: the light the grey sky really gives, or the spray stands out of the dark day like white smoke.
     const ambient = this.env.night
       ? this.env.hemi.color.clone().multiplyScalar(0.25)
-      : this.env.hemi.color
-          .clone()
-          .lerp(new Color(1, 1, 1), 0.5)
-          .multiplyScalar(0.65);
+      : this.env.weatherLook.rain > 0
+        ? this.env.horizonLight(new Color()).multiplyScalar(1.1)
+        : this.env.hemi.color
+            .clone()
+            .lerp(new Color(1, 1, 1), 0.5)
+            .multiplyScalar(0.65);
     for (const p of [this.dust, this.splash, this.gravel, this.haze])
       p?.setLight(sun, ambient);
-    // Drops show the grey of the sky and the rain-filled air around them.
-    if (this.rain && this.scene.fog)
-      this.rain.setLight(
-        this.scene.fog.color
-          .clone()
-          .multiplyScalar(this.env.night ? 0.5 : 1.15),
-      );
+    // Drops show the grey of the sky and the rain-filled air around them, a little of the brighter sky overhead.
+    this.rain?.setLight(
+      this.env
+        .horizonLight(new Color())
+        .multiplyScalar(this.env.night ? 0.5 : 1.3),
+    );
   }
 
   /**
@@ -1549,14 +1561,24 @@ export class RallyGame {
       setHeadBeam(this.lampColor, this.lampPos, this.lampDir, this.lampUp);
     }
     this.lampReflections?.setBrake(brake);
-    this.lampReflections?.update(this.camera.position);
+    this.lampReflections?.update(
+      this.camera.position,
+      Math.min(1, this.vehicle.wheels[2].surface.loose),
+      // (by day the bright road outshines them)
+      1 -
+        (this.env.night ? 1 : 0.35) *
+          (1 - 0.85 * Math.min(1, sprayShare(Math.abs(this.vehicle.speed)))),
+    );
     const at = this.tailTintAt;
     if (at) {
       this.tailLight?.setBrake(brake);
       this.tailPos.set(at.x, at.y, at.z).applyMatrix4(root.matrixWorld);
-      this.tailColor
-        .setRGB(1, 0.05, 0.03)
-        .multiplyScalar(this.env.lightNeed * (0.1 + 0.9 * brake));
+      this.tailColor.setRGB(1, 0.05, 0.03).multiplyScalar(
+        this.env.lightNeed *
+          (0.1 + 0.9 * brake) *
+          // (the spray all round a car on a wet road is far more than the dust behind it: a hint of red in it)
+          (1 - 0.75 * Math.min(1, this.env.weatherLook.wet * 1.4)),
+      );
       for (const p of [this.dust, this.splash, this.gravel, this.haze])
         p?.setTaillight(this.tailColor, this.tailPos);
     }
@@ -2904,8 +2926,10 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       !this.photo &&
       !replay &&
       (this.rig.mode === 'hood' || this.rig.mode === 'bumper');
-    if (this.post)
-      this.model.setGlassDepth(!(ahead && this.post.opts.motion > 0));
+    this.model.setGlassDepth(
+      !(ahead && (this.rain || (this.post && this.post.opts.motion > 0))),
+    );
+    this.rain?.setInside(ahead && this.rig.mode === 'hood');
     this.crew?.update(ahead ? Infinity : camDistance, dt * playback);
     this.crew?.steer(this.model.steeringAngle);
     this.crew?.drive(v.drivetrain.gear, v.controls.handbrake);
@@ -2971,27 +2995,32 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         nearestZones(this.roofs, camPos.x, camPos.z, DRY_ZONES, this.nearRoofs),
       );
     }
+    if (this.env.weatherLook.wet > 0) {
+      // Flying water smears as in a photo at 1/60 s, as the moving camera sees it, in the drops' own time (a slow or
+      // frozen replay, photo mode). A respawn or a cut is not motion.
+      const run = dt * playback;
+      const way = camPos.distanceTo(this.camWas);
+      if (run > 0 && way < 80 * run)
+        this.camSpeed.subVectors(camPos, this.camWas).divideScalar(run);
+      this.camWas.copy(camPos);
+      this.splash.setShutter(1 / 60, this.camSpeed);
+    }
     if (this.rain) {
       this.rain.update(camPos, dt);
       // No rain falls in a tunnel.
-      this.rain.mesh.visible = !this.world.tunnelAt(
-        camPos.x,
-        camPos.y,
-        camPos.z,
-      );
+      const falling = !this.world.tunnelAt(camPos.x, camPos.y, camPos.z);
+      this.rain.mesh.visible = falling && this.rain.enabled;
       if (!this.paused && this.rain.mesh.visible)
         this.emitRainHits(camPos, dir, fdt);
       if (this.post) {
-        // Drops gather on the lens in the rain (the bumper and hood views take the most), dry off in a tunnel.
+        // Drops gather on the lens in the rain (the bumper view takes the most), dry off in a tunnel. From the hood view
+        // they are on the windscreen (`CarModel.setWet`), where the wipers clear them.
         const view =
-          this.rig.mode === 'bumper'
-            ? 1
-            : this.rig.mode === 'hood'
-              ? 0.8
-              : 0.35;
-        const target = this.rain.mesh.visible
-          ? view * Math.min(1, this.env.weatherLook.rain / 8)
-          : 0;
+          this.rig.mode === 'bumper' ? 1 : this.rig.mode === 'hood' ? 0 : 0.35;
+        const target =
+          falling && this.lensDrops
+            ? view * Math.min(1, this.env.weatherLook.rain / 8)
+            : 0;
         const o = this.post.opts;
         const drops = o.drops + (target - o.drops) * Math.min(1, dt * 0.5);
         this.post.set({
@@ -3310,7 +3339,9 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     // Daylight: the exposure opens up under trees (a no-op for the per-map look).
     const above = p.y - this.world.heightAt(p.x, p.z);
     const among = 1 - MathUtils.smoothstep(above, ...UNDER_TREES_HEIGHT);
-    this.env.adapt(this.canopy.coverAt(p.x, p.z) * among);
+    const cover = this.canopy.coverAt(p.x, p.z) * among;
+    // (a gap's sun hardly gets through the crowns)
+    this.env.adapt(cover, sunGapAt(p.x, p.z) * (1 - cover));
     this.farForest?.update(p);
     this.skyGrid?.update(p);
     const tl = this.terrainLight;
@@ -3443,9 +3474,13 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     // A wet road throws spray instead of dust (`weather.ts`).
     const wet = this.env.weatherLook.wet;
     const dry = 1 - 0.95 * wet;
+    if (wet > 0) this.emitVeil(wet, quality, dt);
     for (let i = 0; i < 4; i++) {
       const w = v.wheels[i];
-      if (!w.contact) continue;
+      if (!w.contact) {
+        this.splashAcc[i] = 0; // (lands in a puddle: a new burst)
+        continue;
+      }
       this.emitSplash(w, i, quality, dt, p);
       if (wet > 0) this.emitSpray(i, wet, quality, dt);
       if (w.surface.dust <= 0) continue;
@@ -3559,11 +3594,14 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     dt: number,
     p: Vector3,
   ): void {
-    // A river or ford, or a puddle on a wet road (puddles.ts): a sheet of water thrown up and out.
-    const river = this.world.waterLevel(w.contactPoint.x, w.contactPoint.z);
-    const puddle = river - w.contactPoint.y < w.puddle;
-    const level = puddle ? w.contactPoint.y + w.puddle : river;
-    const depth = puddle ? w.puddle * 4 : level - w.contactPoint.y;
+    // A river or ford: a sheet of water thrown up and out (a puddle on a wet road has its own, `emitPuddle`).
+    const level = this.world.waterLevel(w.contactPoint.x, w.contactPoint.z);
+    const depth = level - w.contactPoint.y;
+    // (no open water here = NaN)
+    if (!(depth >= w.puddle)) {
+      this.emitPuddle(w, i, quality, dt, p);
+      return;
+    }
     const v = this.vehicle;
     const speed = Math.abs(v.speed);
     if (!(depth > 0.02) || speed < 1) {
@@ -3572,7 +3610,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     }
     this.splashAcc[i] +=
       Math.min(1, depth / 0.2) * (speed * 10 + w.slideSpeed * 6) * quality * dt;
-    const out = w.isLeft ? -1 : 1;
+    const out = w.isLeft ? 1 : -1; // (`right` is +X, the car's left)
     while (this.splashAcc[i] >= 1) {
       this.splashAcc[i] -= 1;
       const r = () => (Math.random() - 0.5) * 2;
@@ -3596,6 +3634,59 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
   }
 
   /**
+   * A wheel through a puddle (puddles.ts, a few cm deep and crossed in a tenth of a second): a burst as it hits the water,
+   * then a low fan of water and loose drops pressed out to the car's side, so much a metre driven. The speed alone makes it
+   * big: at speed a small, shallow puddle splashes too.
+   */
+  private emitPuddle(
+    w: Vehicle['wheels'][number],
+    i: number,
+    quality: number,
+    dt: number,
+    p: Vector3,
+  ): void {
+    const v = this.vehicle;
+    const speed = Math.abs(v.speed);
+    const force = Math.min(1, (speed - 2) / 20);
+    if (force <= 0 || w.puddle <= 0) {
+      this.splashAcc[i] = 0;
+      return;
+    }
+    // (the rear wheels run in the track the front ones cleared)
+    const share = (i < 2 ? 1 : 0.5) * force * quality;
+    // (exactly 0 = the wheel was out of the water)
+    if (this.splashAcc[i] === 0) this.splashAcc[i] = 56 * share;
+    this.splashAcc[i] += share * 32 * Math.min(speed, 35) * dt;
+    const out = w.isLeft ? 1 : -1; // (`right` is +X, the car's left)
+    const color = this.puddleColor
+      .copy(w.surface.loose > 0.2 ? this.sprayTint(i) : this.splashColor)
+      .multiplyScalar(0.9);
+    const r = () => (Math.random() - 0.5) * 2;
+    while (this.splashAcc[i] > 1) {
+      this.splashAcc[i] -= 1;
+      // Loose drops (alpha over 1: a crisp edge), and the thin body of the sheet between them, soon torn to mist.
+      const drop = Math.random() < 0.7;
+      const side = out * (0.8 + Math.random() * (drop ? 9 : 7) * force);
+      const carry = 0.72 + Math.random() * 0.25;
+      p.copy(w.contactPoint)
+        .addScaledVector(v.right, out * 0.15)
+        .addScaledVector(v.forward, r() * 0.3);
+      p.y += 0.04;
+      this.splash.emit(
+        p,
+        v.velocity.x * carry + v.right.x * side + r() * 0.5,
+        1 + Math.random() * (drop ? 7 : 5) * force,
+        v.velocity.z * carry + v.right.z * side + r() * 0.5,
+        (drop ? 0.04 : 0.12) * (1 + Math.random()),
+        drop ? 0.1 : 3.2 * (1 + Math.random()),
+        0.33 * (1 + Math.random()),
+        color,
+        drop ? 2.4 : 0.26 * (1 + 0.6 * Math.random()),
+      );
+    }
+  }
+
+  /**
    * Rain hitting the ground in front of the camera: tiny crowns that jump up and vanish in a fifth of a second, scattered
    * 2-14 m ahead (the streaks' own box), more in harder rain.
    */
@@ -3611,8 +3702,10 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       const d = 2 + Math.random() * 12;
       p.set(cam.x + Math.cos(a) * d, 0, cam.z + Math.sin(a) * d);
       const ground = this.world.heightAt(p.x, p.z);
-      // Not up on a bridge deck or under the camera's own roof line.
+      // Not up on a bridge deck or under the camera's own roof line; fewer under the crowns.
       if (ground > cam.y - 0.3) continue;
+      if (Math.random() < CROWN_DRY * this.canopy.coverAt(p.x, p.z, 1))
+        continue;
       p.y = Math.max(ground, this.world.waterLevel(p.x, p.z)) + 0.02;
       const r = () => (Math.random() - 0.5) * 0.6;
       this.splash.emit(
@@ -3629,47 +3722,101 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     }
   }
 
-  /**
-   * Wet road spray behind wheel `i`: a mist plume that rises and hangs for about a second, more with speed, grey-white
-   * on hard ground, muddy on loose (the tyre throws the ground's own colour in the water).
-   */
+  /** The spray's colour behind wheel `i`: grey-white on hard ground, the ground's own brown on loose. */
+  private sprayTint(i: number): Color {
+    const { surface } = this.vehicle.wheels[i];
+    const muddy = Math.min(1, surface.loose + surface.dust * 0.5);
+    return this.sprayColor
+      .setHex(SPRAY_COLOR)
+      .lerp(
+        this.dustColor.setHex(surface.dustColor).multiplyScalar(0.85),
+        0.75 * muddy,
+      );
+  }
+
+  /** Wet road spray off wheel `i`: fine mist off the tread, and drops thrown back and up. */
   private emitSpray(i: number, wet: number, quality: number, dt: number): void {
     const v = this.vehicle;
     const w = v.wheels[i];
-    const speed = w.contactSpeed;
-    if (speed < 4) return;
-    this.sprayAcc[i] +=
-      wet * (speed - 4) * 2 * quality * (i >= 2 ? 1 : 0.6) * dt;
+    // (loose ground holds more water than a road that drains, and the tread digs it up)
+    const much = sprayShare(w.contactSpeed) * wet * (1 + 0.8 * w.surface.loose);
+    if (much <= 0) return;
+    this.sprayAcc[i] += much * 150 * quality * (i >= 2 ? 1 : 0.5) * dt;
     if (this.sprayAcc[i] < 1) return;
-    const muddy = Math.min(1, w.surface.loose + w.surface.dust * 0.5);
-    this.sprayColor
-      .setHex(SPRAY_COLOR)
-      .lerp(
-        this.dustColor.setHex(w.surface.dustColor).multiplyScalar(0.6),
-        0.6 * muddy,
-      );
+    const color = this.sprayTint(i);
     const p = this.sprayPos;
+    const r = () => (Math.random() - 0.5) * 2;
     while (this.sprayAcc[i] >= 1) {
       this.sprayAcc[i] -= 1;
-      const r = () => (Math.random() - 0.5) * 2;
       p.copy(w.contactPoint).addScaledVector(
         v.forward,
-        -0.3 - Math.random() * 0.4,
+        -0.3 - Math.random() * 0.5,
       );
-      p.y += 0.15;
-      const carry = 0.5 + Math.random() * 0.2;
-      // Thrown up and out by the tread, then left behind the car.
-      const out = (w.isLeft ? -1 : 1) * Math.random() * 1.2;
+      p.y += 0.1 + Math.random() * 0.2;
+      const out = (w.isLeft ? 1 : -1) * (Math.random() * 2.2 - 0.9);
+      // (drawn along in the air behind the car)
+      const carry = 0.72 + Math.random() * 0.23;
       this.dust.emit(
         p,
-        v.velocity.x * carry + v.right.x * out + r() * 0.8,
-        0.8 + Math.random() * 1.4 + speed * 0.02,
-        v.velocity.z * carry + v.right.z * out + r() * 0.8,
-        0.35 + Math.random() * 0.35,
-        1.6 + Math.random() * 1.6,
-        0.7 + Math.random() * 0.6,
-        this.sprayColor,
-        (0.16 + 0.08 * Math.min(1, speed / 30)) * wet,
+        v.velocity.x * carry + v.right.x * out + r() * 0.6,
+        0.5 + Math.random() * 2 * much,
+        v.velocity.z * carry + v.right.z * out + r() * 0.6,
+        0.2 + Math.random() * 0.25,
+        2.4 + Math.random() * 1.6,
+        0.45 + Math.random() * 0.45,
+        color,
+        0.055 + 0.045 * much,
+      );
+      if (i < 2) continue;
+      this.splash.emit(
+        p,
+        v.velocity.x * 0.7 + v.right.x * out + r() * 0.8,
+        1 + Math.random() * 3 * much,
+        v.velocity.z * 0.7 + v.right.z * out + r() * 0.8,
+        0.02 + Math.random() * 0.03,
+        0.1,
+        0.25 + Math.random() * 0.25,
+        color,
+        0.35,
+      );
+    }
+  }
+
+  /** The veil a fast car drags over a wet road: one wide cloud of thin mist in its wake, as high as its roof and more. */
+  private emitVeil(wet: number, quality: number, dt: number): void {
+    const v = this.vehicle;
+    const at = v.wheels[2].contact ? 2 : 3;
+    if (!v.wheels[at].contact) return;
+    const much =
+      sprayShare(Math.abs(v.speed)) *
+      wet *
+      (1 + 0.8 * v.wheels[at].surface.loose);
+    if (much <= 0) return;
+    this.veilAcc += much * 130 * quality * dt;
+    if (this.veilAcc < 1) return;
+    const color = this.sprayTint(at);
+    const p = this.sprayPos;
+    const r = () => (Math.random() - 0.5) * 2;
+    while (this.veilAcc >= 1) {
+      this.veilAcc -= 1;
+      p.copy(v.position)
+        .addScaledVector(v.forward, -2.4 - Math.random() * 1.2)
+        .addScaledVector(v.right, r());
+      p.y =
+        this.world.heightAt(p.x, p.z) +
+        0.3 +
+        Math.random() * (0.4 + 0.5 * much);
+      const carry = 0.65 + Math.random() * 0.27;
+      this.dust.emit(
+        p,
+        v.velocity.x * carry + r() * 0.9,
+        0.4 + Math.random() * 1.6 * much,
+        v.velocity.z * carry + r() * 0.9,
+        0.9 + Math.random() * 0.6,
+        2.2 + Math.random() * 1.6,
+        0.9 + Math.random() * 0.7,
+        color,
+        0.09 + 0.08 * much,
       );
     }
   }

@@ -719,6 +719,10 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
       tex === 'grass' || mapRoadCanopy()
         ? { RALLY_GROUND: 1 }
         : { RALLY_GROUND: 1, RALLY_NO_CANOPY: 1, RALLY_NO_FLOOR_SHADE: 1 };
+    // In the rain: the paving's gloss, and the puddles the wheels meet (physics/puddles.ts) on the carriageways.
+    if (tex === 'sidewalk') m.defines.RALLY_WET = 0.25;
+    else if (tex !== 'grass')
+      m.defines = { ...m.defines, RALLY_WET: 0.15, RALLY_PUDDLES: 1 };
     if (litter > 0)
       pavingLitter(m, litter, tex.startsWith('asphalt') ? TEX : 0);
     return m;
@@ -816,10 +820,15 @@ function materials(): Record<NetMatId, MeshStandardMaterial> {
       polygonOffsetUnits: -8,
     }),
   };
+  // The lines lie under the same water as the road they are painted on.
+  for (const m of [mats.paint, mats.paintFresh])
+    m.defines = { ...m.defines, RALLY_WET: 0.15, RALLY_PUDDLES: 1 };
   mats.wear.defines = mats.asphalt.defines;
   // (not a city's: its atlas has iron covers, which have no stones)
   if (countryWear()) gpuMaterial(mats.wear, 'wear');
   mats.sidewalk.color.setRGB(0.92, 0.91, 0.88);
+  // (grass soaks less dark than soil: engine/world-shading.ts)
+  mats.lawn.defines = { ...mats.lawn.defines, WS_PLANTS: '1.0' };
   gpuMaterial(mats.lawn, 'lawn', LAWN);
   mats.island.color.copy(mats.sidewalk.color);
   mats.underWalk.color.copy(mats.sidewalk.color);

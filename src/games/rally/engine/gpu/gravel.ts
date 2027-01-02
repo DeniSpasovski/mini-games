@@ -58,6 +58,7 @@ import {
   type V4,
 } from './world';
 import { waterOf } from './wet';
+import { WET_GRAVEL_SPEC } from '../world-shading';
 
 /** A gravel road (world/gravel-road.ts: what it is made of and where its numbers come from). */
 export interface GravelData extends LitterData {
@@ -476,7 +477,10 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
         ).mul(inv(smoothstep(0.05, 0.45, rut))),
       );
       a.mulAssign(
-        inv(wetness.mul(rut).mul(0.15)).add(wetness.mul(loose).mul(0.05)),
+        inv(wetness.mul(rut).mul(0.45))
+          .add(wetness.mul(loose).mul(0.05))
+          // (soaked fines are brown)
+          .mul(mix(vec3(1), vec3(0.86, 0.79, 0.7), wetness)),
       );
       packedRut.assign(rut);
     });
@@ -587,7 +591,7 @@ export function gravelRoad(node: NodeMaterial, d: GravelData): void {
             )
           : undefined,
       },
-      sheen: mix(d.spec, 1, clamp(wetness, 0, 1)) as unknown as F,
+      sheen: mix(d.spec, WET_GRAVEL_SPEC, clamp(wetness, 0, 1)) as unknown as F,
     };
   });
 }

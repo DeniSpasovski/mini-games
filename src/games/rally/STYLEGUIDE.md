@@ -120,7 +120,8 @@ Every option is on screen; nothing is behind arrows.
 - **Loading** is a centred glass box with the amber edge and a slanted progress bar, over the stage's baked card (aerial picture
   under dark glass), plus the stage plate.
   Leaving a stage (main menu, portal) shows the same box (`Loading menu…`), its bar easing on while the next page loads.
-- **Results** is a wide glass box: your time, sector chips, then the stage's best times.
+- **Results** is a wide glass box: your time, sector chips, then the stage's best times. The Weather column (here and in Stage times) is an
+  icon beside both lines of a run: bright when it was not dry, a moon for a dry night; hidden while a build offers only dry.
 - **Replay** (`game/replay/replay.css`): the HUD stays (clock, splits, dash above the bar); top right a camera plate (`REPLAY`
   on amber, then the shot); along the bottom one slanted glass slab with an amber edge: time, timeline (amber fill, white
   playhead, split / finish ticks with labels), transport (play = the one amber button), speed and camera `.menu-seg`s

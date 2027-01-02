@@ -33,7 +33,8 @@ import { sward, swardLook } from './sward';
 import { turf } from './turf';
 import { shaderGrass } from '../../world/shader-grass';
 import { skyOf } from './lights';
-import { waterOf, wetStage } from './wet';
+import { plantShare, plantsOn, waterOf, wetStage } from './wet';
+import { WET_GRAVEL_SPEC, worldUniforms } from '../world-shading';
 import {
   camDistance,
   footing,
@@ -80,12 +81,19 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
   const num = (k: string): F => uniformOf(u[k], 'float');
   const col = (k: string): V3 => uniformOf(u[k], 'vec3');
   if (d.holes && !far) cutHoles(node, u);
+  plantsOn.add(node);
   // (rough ground far off mirrors next to none of the sky)
   if (far) skyOf.set(node, { reflect: () => vec3(0) as unknown as V3 });
-  if (!far && wetStage()) {
+  // (only where water gathers: one texture more is one too many for some graphics cards)
+  if (
+    !far &&
+    worldUniforms.wsWet.value.x > 0.3 &&
+    Number(u.uLowWaterN.value) > 0
+  ) {
     const water = lowWater(u.tLowWater, u.uLowWaterN);
     waterOf.set(node, {
       level: true,
+      wide: true,
       at: (p, wet) => water(p.xz as unknown as V2, wet),
     });
   }
@@ -633,10 +641,22 @@ export function terrain(node: NodeMaterial, d: TerrainData): void {
       uncovered.mulAssign(float(1).sub(s.w));
     }
     const colour = lit;
+    // (what grows here soaks less dark than the soil: wet.ts)
+    if (wetStage())
+      plantShare.assign(
+        max(laid.shares[0], laid.shares[5])
+          .add(laid.shares[4].mul(min(1, mat.mul(1.3))))
+          .mul(uncovered)
+          .add(uncovered.oneMinus()),
+      );
 
     const wetness = clamp(ws.wet.x, 0, 1);
     const sheen = GROUND_PBR
-      ? (mix(1, mix(d.gravelSpec, 1, wetness), laid.shares[3]).mul(
+      ? (mix(
+          1,
+          mix(d.gravelSpec, WET_GRAVEL_SPEC, wetness),
+          laid.shares[3],
+        ).mul(
           mix(
             1,
             mix(num('uSheen'), 1, wetness),
