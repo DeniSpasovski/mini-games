@@ -2880,8 +2880,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
 
     // --- car model + camera -------------------------------------------------------------
     this.model.updateFromVehicle(v, alpha);
-    // (a fog layer hides the sun too; in a gap of the clouds it is back)
-    const sunny = this.env.weatherLook.fog ? 0.2 : this.env.weatherLook.sun;
+    // (a fog layer hides the sun until the road climbs out of it; in a gap of the clouds it is back)
+    const sunny = this.env.weatherLook.sun * this.env.sunThrough;
     const at = this.model.root.position;
     this.contactShadow.update(
       this.model.root,

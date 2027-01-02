@@ -41,7 +41,7 @@ export interface WeatherLook {
   /** Direct sun left under the clouds (x the map's sun). */
   sun: number;
   /**
-   * Gaps in the clouds: patches of sun drifting over the land, the sky open above them. `sun` = the share of the map's
+   * Gaps in the clouds: patches of sun drifting over the land, the cloud thin above them. `sun` = the share of the map's
    * sun in one, `level` = how much land they take (0.34 ~10 %, 0.37 ~15 %, 0.42 ~30 %), `far` = only from ~350 m on, never
    * on the car. Null = none.
    */

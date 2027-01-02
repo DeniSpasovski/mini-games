@@ -32,7 +32,7 @@ interface Patch {
  * Soft dark patch under the car (ambient-occlusion stand-in): grounds the car on every quality tier and at any
  * shadow-map resolution, where the sun shadow alone leaves a bright gap under the sills. Where the sun is hidden there is
  * no other shadow: a wider patch takes over, the sky that the body hides from the ground round it (`update`'s `sky`).
- * One small draw call each, only the one in use. Sized from the wheel mounts, draped over `groundAt` every frame, faded
+ * One small draw call each, both only while the light is mixed. Sized from the wheel mounts, draped over `groundAt` every frame, faded
  * out when the car leaves the ground.
  */
 export class ContactShadow {

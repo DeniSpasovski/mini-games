@@ -730,6 +730,8 @@ export class Environment {
   /** Weather of the run (`?weather=`, dry by default; never in the studio) and what it does (`weather.ts`). */
   weather: Weather = 'dry';
   weatherLook: WeatherLook = WEATHER_LOOKS.dry;
+  /** The sun's share left in a fog layer where the view is (1 = above it, or no fog), by day. */
+  sunThrough = 1;
   /** The stage's own weather numbers (`StageDef.weather`). */
   private stageWeather?: Partial<Record<Weather, WeatherTuning>>;
   /** World height (m) of the stage start: a fog layer's top is measured from it (`setStageBase`). */
@@ -1676,8 +1678,12 @@ export class Environment {
       const tau = layer.y * Math.max(0, layer.x - focus.y);
       const through = Math.max(0.01, Math.exp(-tau));
       this.sun.intensity = this.sunBase * through;
+      this.sunThrough = through;
       worldUniforms.wsProbeGain.value = this.scatterFog(1 - through);
-    } else worldUniforms.wsProbeGain.value = 1;
+    } else {
+      worldUniforms.wsProbeGain.value = 1;
+      this.sunThrough = 1;
+    }
     const c = this.center.copy(focus);
     if (forward) {
       const l = Math.hypot(forward.x, forward.z);
