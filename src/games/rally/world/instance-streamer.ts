@@ -911,7 +911,9 @@ export class InstanceStreamer {
       let r = t;
       let g = t * (1 + tint * 0.15);
       let b = t;
-      let variant = inst.variant;
+      // (a placed prop without a variant brings its number in the map's list: past the asset's last variant the variant
+      // set would draw nothing)
+      let variant = inst.variant % meta.variants;
       if (meta.patches) {
         const p = meadowPatch(inst.x, inst.z, meta.patches, _patch);
         r *= p[0];
