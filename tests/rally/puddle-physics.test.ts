@@ -95,6 +95,68 @@ describe('puddle drag', () => {
     expect(rows[2][1]).toBeLessThan(6);
   });
 
+  test('the rear wheels run in the cleared track: at speed they meet less of the water', () => {
+    /** Water force (N) on a car that is all in a 1.5 cm pool, sliding sideways at `side` m/s. */
+    const force = (kmh: number, side = 0) => {
+      const g = (depth: number) => {
+        const v = car(kmh, both(depth));
+        v.velocity.x = side;
+        const was = v.velocity.z;
+        v.step(DT);
+        return ((was - v.velocity.z) / DT) * v.def.mass;
+      };
+      return g(0.015) - g(0);
+    };
+    const perV2 = (kmh: number, side?: number) =>
+      force(kmh, side) / (kmh / 3.6) ** 2;
+    // (slow, the water is back before the rear wheels come)
+    expect(perV2(80) / perV2(15)).toBeLessThan(0.75);
+    expect(perV2(80) / perV2(15)).toBeGreaterThan(0.5);
+    // (sliding, they plough water of their own)
+    expect(perV2(80, 4)).toBeGreaterThan(perV2(80) * 1.2);
+  });
+
+  test('the seeded pools on asphalt: a tug at 105 km/h, not a brake', () => {
+    /** Each metre of 1.5 km at 105 km/h: the braking (g), and the deepest water met (m). */
+    const drive = (puddle?: GroundProvider['puddle']) => {
+      const v = new Vehicle(getCar('skoda_rally').physics, {
+        sampleGround(_x, _z, out) {
+          out.height = 0;
+          out.normal.set(0, 1, 0);
+          out.surface = SURFACES.tarmac;
+          return out;
+        },
+        puddle,
+      });
+      v.setTyre('tarmac_wet');
+      v.setWet(1);
+      v.reset(new Vector3(0, 0, 0), 0);
+      for (let i = 0; i < PHYSICS_HZ; i++) v.step(DT);
+      const g: number[] = [];
+      let deepest = 0;
+      for (let z = 0; z < 1500; z++) {
+        v.position.z = z;
+        v.velocity.set(0, 0, 105 / 3.6);
+        v.angularVelocity.set(0, 0, 0);
+        for (const w of v.wheels) w.omega = 105 / 3.6 / w.radius;
+        v.step(DT);
+        g.push((105 / 3.6 - v.velocity.z) / DT / 9.81);
+        for (const w of v.wheels) deepest = Math.max(deepest, w.puddle);
+      }
+      return { g, deepest };
+    };
+    const bare = drive(() => 0);
+    const wet = drive();
+    const most = Math.max(...wet.g.map((x, i) => x - bare.g[i]));
+    console.info(
+      `[puddle] hardest pull at 105 km/h on soaked asphalt: ${most.toFixed(2)} g, ${(wet.deepest * 100).toFixed(1)} cm`,
+    );
+    expect(wet.deepest).toBeGreaterThan(0.01);
+    expect(wet.deepest).toBeLessThanOrEqual(0.015);
+    expect(most).toBeGreaterThan(0.1);
+    expect(most).toBeLessThan(0.3);
+  });
+
   test('the same on a map with a river elsewhere (its water level is NaN here)', () => {
     expect(lost(80, { ...both(0.03), river: true })).toBeCloseTo(
       lost(80, both(0.03)),

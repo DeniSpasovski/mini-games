@@ -17,8 +17,10 @@ const WARP = 7;
 /** Noise level where water starts at wet = 0.5 / 1 (lower = more puddles). */
 const DRY_EDGE = 0.8;
 const WET_EDGE = 0.68;
-/** Deepest water (m) a puddle holds: a few cm in a road dip. */
+/** Deepest water (m) a puddle holds: a few cm in a hole in gravel or dirt. */
 export const PUDDLE_DEPTH = 0.03;
+/** The same on a paved road: ruts over 13 mm deep already count as a damaged road (pavement survey manuals). */
+export const PAVED_PUDDLE_DEPTH = 0.015;
 
 /** The same numbers for the WebGPU copy (engine/gpu/wet.ts). */
 export const PUDDLES = {
@@ -69,13 +71,18 @@ export function puddleField(x: number, z: number): number {
   );
 }
 
-/** Water standing on the road at x / z (m deep, 0 = none) on ground `wet` 0..1. */
-export function puddleDepth(x: number, z: number, wet: number): number {
+/** Water standing on the road at x / z (m, 0 = none, at most `deepest`) on ground `wet` 0..1. */
+export function puddleDepth(
+  x: number,
+  z: number,
+  wet: number,
+  deepest = PUDDLE_DEPTH,
+): number {
   const e = edge(wet);
   if (e === Infinity) return 0;
   const n = puddleField(x, z);
   if (n <= e) return 0;
-  return PUDDLE_DEPTH * Math.min(1, (n - e) / 0.1);
+  return deepest * Math.min(1, (n - e) / 0.1);
 }
 
 /**

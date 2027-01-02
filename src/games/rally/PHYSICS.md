@@ -212,11 +212,12 @@ cools the tyres like shallow water (`water = max(waterDepth, 0.03 wet)`), so Tar
 overheats on a dry day.
 
 **Puddles** (`puddles.ts`): one seeded field of standing water on the road, read by the road shader and by the wheels, so
-the car hits the water the player sees: ~4 % of the road after light rain, ~14 % in a downpour, up to 3 cm deep. Each wheel
-in one:
+the car hits the water the player sees: ~4 % of the road after light rain, ~14 % in a downpour, up to 1.5 cm deep on paving
+(`PAVED_PUDDLE_DEPTH`; deeper ruts mean a wrecked road) and 3 cm on gravel and dirt. Each wheel in one:
 
 - is dragged by the water it pushes aside (`waterPass`: depth x tyre width x speed², `PUDDLE_CD`): 3 m of it at 80 km/h costs
-  ~0.3 km/h at 0.5 cm, ~2 km/h at 3 cm, and pulls the car to that side.
+  ~0.2 km/h at 0.5 cm, ~1.4 km/h at 3 cm, and pulls the car to that side. At speed the rear wheels
+  run in the track the front ones cleared, unless the car slides (`uncleared`): a full pool on asphalt is ~0.2 g at 105 km/h.
 - hydroplanes (`Vehicle.planing`) once the water stands over the ground's roughness (`DRAIN_HARD` / `DRAIN_LOOSE`: a deep puddle
   floats the tyre on gravel too) and the car is past ~90 km/h for a Mixed tread (`AQUAPLANE_SPEED / sqrt(wetLoss)`: a slick
   sooner, Tarmac Wet ~115 km/h; shallow water later): down to a quarter of the grip for steering, braking and power.
