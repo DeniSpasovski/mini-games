@@ -182,10 +182,10 @@ const STALE_ROADBED: [number, number][] = [
 /** The stage template's pavement left / right of the stage line (m): both carriageways (the network's `stage.sec`). */
 export const STAGE_PAVE: [number, number] = [4.05, 4.35];
 
-// The Highland Blvd bridges' masonry over the parkway's mixed stone (drive video 0:20 / 0:25): grey ashlar on the
+// The Highland Blvd bridges' masonry over the parkway's yellow stone (drive video 0:20 / 0:25): grey ashlar on the
 // eastbound bridge, weathered brown-grey on the westbound one.
-const HIGHLAND_GREY: [number, number, number] = [0.8, 0.86, 0.9];
-const HIGHLAND_BROWN: [number, number, number] = [0.95, 0.93, 0.88];
+const HIGHLAND_GREY: [number, number, number] = [0.42, 0.54, 0.64];
+const HIGHLAND_BROWN: [number, number, number] = [0.48, 0.55, 0.56];
 // The Kew Gardens interchange's flyovers (OSM ways with a deck there: the Van Wyck Expwy viaducts and the ramps) and
 // their girders' light blue paint (drive video westbound 0:05-0:17).
 const KEW_FLYOVERS = [
