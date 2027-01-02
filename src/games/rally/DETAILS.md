@@ -1347,51 +1347,16 @@ colder at the top. Select stage shows "At the top" for climbs of 50 m or more (`
 
 ## Screenshots
 
-README / map / car / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some; ids and every
-setting in `scripts/rally/screenshots.json`). Cars stand on their `pictureRoad`; a stage one is the WebGPU game canvas at 1536x864 (no HUD), `quality=high` (night `medium`), car on
+README / map / car / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some, `--list` for ids and files).
+Each picture's stage, car, spot, season, hour and what it shows (`note`) is its entry in `scripts/rally/screenshots.json`. Cars stand on their `pictureRoad`; a stage one is the WebGPU game canvas at 1536x864 (no HUD), `quality=high` (night `medium`), car on
 the road at `?spawn=<m>` (`start` = the stage start) in free drive, chase camera, dry, default livery, the stage's
-own season and hour unless the row says otherwise. The same link plays the spot:
+own season and hour unless the entry says otherwise. The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
 
 `scripts/rally/verify.mjs` (`npm run verify:rally`) takes the same views as evidence for a change: `--spot <id>` (any id of `screenshots.json` or `verify-spots.json`, `--list`) on the running dev server, and with `--vs <url>` also on a second one (a checkout of `main`), then prints per spot the console errors, draw calls and triangles of one frame (compare counts on road spots: at a `start` they vary by load), the megabytes of geometry and textures on the graphics card (`gpu-memory.mjs`; whole on WebGL, on WebGPU what the pictures so far needed) and writes a before | after sheet to `.verify/` (git-ignored; attach it to the PR thread). Exit code 1 on a console error.
 While working, `--view "<play link or its query>&at=3,1.6,-7&look=0,0.5,4"` takes any view (`at` / `look` = right, up, forward of the car in metres; none = chase camera; repeat it for more views in one go). Give several views to one call, `--size 960x540` for a quick look, `--phone` for what a phone gets (touch screen, WebGL, Low).
 
 Both scripts share a headless browser that stays open (`scripts/rally/browser.mjs`): a stage loads once, further pictures of it (same car, season, hour) skip the load, and it loads again by itself after a source file changed here (another checkout's server moved, main's `--vs` too: `--fresh`). A second run waits for the first. It closes after 20 idle minutes, or with `node scripts/rally/browser.mjs close`.
-
-| Picture                        | Stage            | Car             | Position | Season, time  | Shows                                                                    |
-| ------------------------------ | ---------------- | --------------- | -------- | ------------- | ------------------------------------------------------------------------ |
-| `ajvatovci/start-street.jpg`   | ajvatovci        | yugo_rally      | 200 m    | summer 07:30  | Start street between the warehouses                                      |
-| `ajvatovci/farmland-road.jpg`  | ajvatovci        | citroen_c4      | 1500 m   | summer 07:30  | Farmland road: wheat left, meadow right, power line ahead                |
-| `ajvatovci/hill-road.jpg`      | ajvatovci        | zastava_rally   | 2950 m   | summer 07:30  | Village edge: walled yard at the junction                                |
-| `ajvatovci/night.jpg`          | ajvatovci        | bimmer_m3       | 1500 m   | summer 01:00  | The farmland road at night, headlights on                                |
-| `galichica/livada-pass.jpg`    | galichica_west   | audi_rs6        | 14000 m  | autumn 09:00  | Climb to the Livada pass, bare slope                                     |
-| `galichica/prespa-climb.jpg`   | galichica_east   | merc_190        | 24000 m  | spring 09:00  | Climb from Lake Prespa, lake on the right                                |
-| `jackie/city-start.jpg`        | jackie           | bimmer_gt2      | start    | summer 08:00  | Start of the stage in East New York                                      |
-| `jackie/parkway.jpg`           | jackie           | ford_gt3        | 2700 m   | summer 08:00  | Parkway bend, median Jersey and stone walls                              |
-| `jackie/night.jpg`             | jackie           | audi_rs6        | 2700 m   | summer 01:00  | The parkway at night, street lamps lit                                   |
-| `jackie/kew-gardens.jpg`       | jackie           | audi_quatro_gto | 6900 m   | summer 08:00  | Kew Gardens, Union Tpke lanes beside the parkway                         |
-| `petralica/valley-road.jpg`    | petralica        | subie_22b       | 1900 m   | summer 16:30  | Tarmac valley road, open fields, farms in the distance                   |
-| `petralica/mountain-climb.jpg` | petralica        | zastava_rally   | 5500 m   | summer 16:30  | Gravel climb, forested hill ahead                                        |
-| `petralica/night.jpg`          | petralica        | yugo_rally      | 5600 m   | summer 01:00  | The gravel at night, headlights on                                       |
-| `rattler/ledge-climb.jpg`      | rattler          | subie_wrx_sti   | 300 m    | summer 15:30  | The climb on the ledge, hardwoods and birch                              |
-| `rattler/mine-meadow.jpg`      | rattler          | lancer_evo_6    | 1880 m   | summer 15:30  | Old mine meadows on the plateau                                          |
-| `rattler/finish-meadow.jpg`    | rattler          | fiesta          | 5480 m   | summer 15:30  | Wet meadow before the finish, white pines over it                        |
-| `rattler/night.jpg`            | rattler          | citroen_c4      | 1880 m   | summer 01:00  | The mine meadows at night, headlights on                                 |
-| `glasbach/village.jpg`         | glasbach         | porsche_911_930 | 1060 m   | summer 14:00  | Past the village edge: rails, stone wall, houses, a fire engine and fans |
-| `glasbach/chicane.jpg`         | glasbach         | bimmer_gt2      | 2322 m   | summer 14:00  | The tyre chicane by the meadow, race-day crowd                           |
-| `glasbach/hairpin.jpg`         | glasbach         | norma_m20_fc    | 4230 m   | summer 14:00  | The long hairpin in the spruce and beech, gazebos on the bank            |
-| `test/forest-stage.jpg`        | test             | skoda_rally     | 600 m    | summer 15:48  | Forest gravel between the pines, white marker posts                      |
-| `test/run-up.jpg`              | test             | citroen_c4      | 230 m    | summer 15:48  | The run-up through the pines, hills behind                               |
-| `test/corner.jpg`              | test             | fiesta          | 770 m    | summer 15:48  | A wide corner with tape, marker posts and fans                           |
-| `vodno/start-line.jpg`         | vodno            | norma_m20_fc    | start    | summer 10:00  | Car just short of the VODNO HILLCLIMB arch                               |
-| `vodno/hairpins.jpg`           | vodno            | yugo_rally      | 1325 m   | summer 10:00  | Left-hand hairpin with the two-tier steel guard rail                     |
-| `vodno/cross-ridge.jpg`        | vodno            | skoda_rally     | 4400 m   | summer 08:30  | Free camera over the north slope: mast, cable car, Millennium Cross      |
-| `start.jpg`                    | ajvatovci        | zastava_rally   | start    | summer 07:30  | Zastava 101 Rally (blue) at Ajvatovci Hill start                         |
-| `ui-stage.jpg`                 | menu             | -               | -        | stage default | Start rally, Select stage: first stage highlighted, 1280x720             |
-| `rain.jpg`                     | vodno            | yugo_rally      | 1800 m   | summer 14:00  | Heavy rain (`weather=rain_heavy`), camera 7 m behind                     |
-| `ui-setup.jpg`                 | menu             | skoda_rally     | -        | stage default | Setup car, wide view: the service park, 1280x720                         |
-| `thumbnail.jpg`                | jackie           | zastava_rally   | 3500 m   | summer 08:00  | Portal cover, with thumbnail-640.jpg                                     |
-| `public/og-image.jpg`          | portal home page | -               | -        | -             | link preview 1200x630, taken after the cover                             |
 
 ## Known limitations
 
