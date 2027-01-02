@@ -77,7 +77,7 @@ const AUTUMN_GRASS: [number, number, number] = [1.3, 0.92, 0.68];
  * engine, `fire_truck_mk`): [x, z, yaw deg] at 530 m R, 1,122 m L, 1,815 m R, 3,507 m R, 3,721 m L.
  */
 const FIRE_POSTS: [number, number, number][] = [
-  [-584.5, 1629.9, 112],
+  [-583.5, 1630.9, 112],
   [-465.9, 1116.9, 50],
   [-505.6, 458.5, -154],
   [357.1, -672.0, -136],
@@ -1119,21 +1119,19 @@ export const glasbachMap: MapDef = {
     },
     {
       asset: 'scaffold_tower',
-      along: 2.5,
+      along: 4,
       lateral: -(HALF + RAIL + 4),
       rotY: 90,
       variant: 0,
     },
     // the start: tents and a food stand on the lot right of the road
-    // (the recovery truck stands between the tents, the fire truck before the food stand, the service park's both)
-    ...gazebos(20, -1, 2, 4),
-    ...gazebos(38, -1, 1, 4),
-    ...foodStand(58, -1, 12),
+    ...gazebos(20, -1, 4, 4),
+    ...foodStand(60, -1, 7),
     ...toilets(85, -1, 4, 9),
     // Helenenwiese: fan gazebos in the meadow
     ...gazebos(200, 1, 5, 6),
     // the sports ground: food stands, gazebos and toilets on its edge
-    ...foodStand(1715, 1, 13),
+    ...foodStand(1712, 1, 12),
     ...foodStand(1745, 1, 12),
     ...gazebos(1765, 1, 6, 6),
     ...toilets(1795, 1, 6, 14),
@@ -1144,7 +1142,7 @@ export const glasbachMap: MapDef = {
     ...gazebos(4800, 1, 3, 5),
     // the hairpin: gazebos on the inside, a food stand on the outside
     ...gazebos(4240, 1, 5, 5),
-    ...foodStand(4280, -1, 11),
+    ...foodStand(4300, -1, 8),
     ...toilets(4330, -1, 3, 10),
     // the finish: gazebos, a food stand
     ...gazebos(5150, -1, 4, 4),

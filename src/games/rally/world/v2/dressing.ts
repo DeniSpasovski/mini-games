@@ -2,7 +2,6 @@ import { hashString, Rng } from '../../../../shared/rng';
 import type { StaticCollider } from '../../physics/types';
 import { railBand } from '../barriers';
 import type { ScatterInstance } from '../scatter';
-import { onWheels } from '../street-dressing';
 import {
   type Projection,
   inPolygon,
@@ -362,10 +361,6 @@ export function edgeLineOut(w: Way, side: 0 | 1, i: number, f: number): number {
   return Math.abs(worldT(w, i, f, sg * best)) + bw / 2;
 }
 
-/** Half the wheel base and half the track of a parked car (m). */
-const CAR_WHEELS = [1.35, 0.75] as const;
-/** ... which stands where the paving under its middle is this near the plane of its wheels (m). */
-const CAR_LEVEL = 0.1;
 /** Scale of a prop placed hidden (`sand_spill`). */
 const HIDDEN_SCALE = 0.001;
 
@@ -619,22 +614,8 @@ export function netInstances(
           const y = net.surfaceAt(w, fr.i, fr.f, tc);
           if (onOther(x, z, y, w, 1.2)) continue;
           const yaw = yawAlong(fr.tx * dir, fr.tz * dir);
-          const taxi = rng.chance(0.06);
-          const variant = taxi ? 0 : rng.int(0, 11);
-          // Pitched and rolled with the paving under its wheels; none where that is no plane (a higher street's edge).
-          const wheel = (gx: number, gz: number) =>
-            field.top(gx, gz, y + 1)?.h ?? y;
-          const g = onWheels(wheel, x, z, yaw, ...CAR_WHEELS);
-          if (Math.abs(wheel(x, z) - g.y) > CAR_LEVEL) continue;
-          out.push({
-            asset: taxi ? 'taxi' : 'street_car',
-            variant,
-            x,
-            z,
-            rotY: yaw,
-            scale: 1,
-            ...g,
-          });
+          if (rng.chance(0.06)) put('taxi', 0, x, y, z, yaw);
+          else put('street_car', rng.int(0, 11), x, y, z, yaw);
         }
       }
   }
