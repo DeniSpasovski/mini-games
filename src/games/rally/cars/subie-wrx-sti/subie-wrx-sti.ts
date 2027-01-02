@@ -218,14 +218,8 @@ export const subieWrxSti: CarDef = {
         finish: 'satin',
       },
     ],
-    // The model's own rim (subie_wrx_sti_wheel.glb), de-cambered and centred on the hub, in the 22B's satin rally gold.
-    rim: {
-      color: '#d8b24a',
-      spokes: 10,
-      style: 'spoke',
-      caliper: '#c1121f',
-      finish: 'satin',
-    },
+    // The model's own rim (subie_wrx_sti_wheel.glb), de-cambered and centred on the hub.
+    rim: { color: '#2a2c30', spokes: 10, style: 'spoke', caliper: '#c1121f' },
     wheelModel: 'subie_wrx_sti_wheel.glb',
     suspensionStyle: 'wrx',
     cornerSuspension: {
