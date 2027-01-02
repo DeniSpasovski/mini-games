@@ -798,10 +798,13 @@ export class Environment {
     opts: {
       studio?: boolean;
       weather?: Partial<Record<Weather, WeatherTuning>>;
+      /** The menu: its views keep their own hour in dry weather, whatever `?tod=` / `?weather=` the address holds. */
+      ownConditions?: boolean;
     } = {},
   ) {
     this.studio = opts.studio ?? false;
     this.stageWeather = opts.weather;
+    this.ownConditions = opts.ownConditions ?? false;
     this.quality = quality;
     this.nightSky = new NightSky(this.sunDir);
     scene.add(this.nightSky.group);
@@ -850,6 +853,7 @@ export class Environment {
     this.apply(def);
   }
 
+  private readonly ownConditions: boolean;
   /** The settings as last passed to `apply` (before golden hour, look and weather). */
   private source?: EnvironmentDef;
 
@@ -863,16 +867,17 @@ export class Environment {
     this.source = def;
     // Evening golden hour (~17:00 till night): the map's `goldenHour` look over its day look (its grade only; the
     // atmosphere gives the sky, the light and the exposure).
-    const at =
-      def.timeOfDay !== undefined
-        ? (urlNumber('tod') ?? def.timeOfDay)
-        : undefined;
-    if (def.goldenHour && !studio && at !== undefined && isGoldenHour(at))
+    const hour =
+      def.timeOfDay === undefined || this.ownConditions
+        ? def.timeOfDay
+        : (urlNumber('tod') ?? def.timeOfDay);
+    if (def.goldenHour && !studio && hour !== undefined && isGoldenHour(hour))
       def = { ...def, grade: def.goldenHour.grade ?? def.grade };
     const look = ownValue(LOOKS, urlString('look') ?? '');
     if (look) def = { ...def, ...look };
     const light = studio ? CLASSIC_LIGHT : DAY_LIGHT;
-    this.weather = studio ? 'dry' : weatherParam(urlString('weather'));
+    this.weather =
+      studio || this.ownConditions ? 'dry' : weatherParam(urlString('weather'));
     this.weatherLook = weatherLook(this.weather, this.stageWeather);
     const own = def.cloudCoverage;
     def = weatherEnv(def, this.weatherLook);
@@ -904,10 +909,6 @@ export class Environment {
     // Time of day (map default, `?tod=` to try others) or the fixed angles. Night: the moon is the light.
     let elevation = def.sunElevation;
     let azimuth = def.sunAzimuth;
-    const hour =
-      def.timeOfDay !== undefined
-        ? (urlNumber('tod') ?? def.timeOfDay)
-        : undefined;
     this.hour = hour;
     this.night = !this.studio && hour !== undefined && isNightHour(hour);
     if (hour !== undefined) {

@@ -147,15 +147,15 @@ From the pause menu (**Photo mode**) or a replay (**Photo**, `P`; the replay pau
   (`rally.settings`, saved on Start; a hidden or unknown car falls back to the default), the livery dropdown (‹ › or left / right) per car at once (`liveries`).
 - **Select stage**: the stage's description (`StageDef.description`: what the drive is like for the player, no data sources or build
   details), the recommended set-up and the **Season** / **Time of day** dropdowns (with the **Month** it is driven in) sit in the same
-  card; in the list layout left / right step the time; the list cards keep the route, tags and best time. Leaving a run for the menu keeps its season, time and weather (`mainMenu` in `pages/play.ts` puts them in the menu's address).
+  card; in the list layout left / right step the time; the list cards keep the route, tags and best time. The season, time and weather picks are remembered in `rally.settings`; the menu reads none of them from its address, nor does its 3D view (`Environment` `ownConditions`).
 - **Time of day** (`game/time-of-day.ts`, the one config): early morning 07:00, mid day 12:00, afternoon 15:30, evening 17:30, night
   01:00, each a `?tod=<hours>` hour, so any stage of a map with `environment.timeOfDay` takes any of them. A stage keeps its own default
   hour on its nearest slot (Jackie opens on "Early morning · 08:00"); `StageDef.slotHours` moves a slot (Vodno's early morning is
-  08:00). A pick applies to every stage until changed, is not remembered and is mirrored into the URL (`tod=`); a stage without
+  08:00). A pick applies to every stage until changed and is mirrored into the stage's URL (`tod=`); a stage without
   `timeOfDay` shows no dropdown. The card shows the clock time and the air / road temperature at that hour (`StageDef.temps`, see
   PHYSICS.md). Times are saved per stage, not per time of day.
 - **Season** (`season.ts`): spring / summer / autumn, the stage's own (`StageDef.season`, else `environment.season`, default summer;
-  `stageSeason`) or `?season=` (the stage screen mirrors the pick into the URL; every stage has it). It sets the tree leaf colours
+  `stageSeason`) or `?season=` (the stage screen mirrors the pick into the stage's URL; every stage has it). It sets the tree leaf colours
   (`trees/seasons.ts`), the ground and the air / road temperatures (`StageDef.temps`, "Temperatures" below). The card lists the
   **Month** the stage is driven in (`environment.months`, default April / July / October). An autumn in November or later is
   late autumn (`LATE_AUTUMN_MONTH`, Vodno): broadleaves nearly bare, the last leaves dull brown; impostors and the far forest follow.

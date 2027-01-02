@@ -225,21 +225,10 @@ const LEAVE_WAIT_MS = 1500;
 /** Runs before the page is left (play: saves the finished run's replay if its tail is still recording). */
 let beforeLeave: () => Promise<unknown> = () => Promise.resolve();
 
-/**
- * Back to the main menu: it draws with the renderer the address asked for and opens on the season, time of day and
- * weather just driven (not a replay's: those were not picked).
- */
+/** Back to the main menu (it draws with the renderer the address asked for). */
 function mainMenu(): void {
-  const to = new URLSearchParams();
-  if (ASKED_RENDERER) to.set('renderer', ASKED_RENDERER);
-  const now = new URLSearchParams(location.search);
-  if (!replayLink)
-    for (const k of ['season', 'tod', 'weather']) {
-      const v = now.get(k);
-      if (v) to.set(k, v);
-    }
-  const search = to.toString();
-  leaveTo(location.pathname + (search && `?${search}`), 'Loading menu…');
+  const search = ASKED_RENDERER ? `?renderer=${ASKED_RENDERER}` : '';
+  leaveTo(location.pathname + search, 'Loading menu…');
 }
 
 /** To the portal (when the game is hosted there). */

@@ -1,8 +1,11 @@
 import { MAX_LIVERY } from '../cars/shared/livery';
 import { clampCarNumber } from '../cars/shared/rally-badge';
 import { onPhone } from '../engine/quality';
+import { SEASONS, type Season } from '../season';
+import { type Weather, weatherParam } from '../weather';
 import type { CameraMode } from './camera-rig';
 import { PAD_STEER_MODES, type PadSteerMode } from './pad-steering';
+import { TIMES_OF_DAY, type TimeOfDayId } from './time-of-day';
 
 /**
  * Player options + last menu selection, persisted in localStorage
@@ -47,6 +50,10 @@ export interface RallySettings {
   /** Last selection in the menu, preselected next time. */
   map: string;
   car: string;
+  /** Season, time of day and weather picked on the stage screen, for every stage; '' = each stage's own. */
+  season: Season | '';
+  time: TimeOfDayId | '';
+  weather: Weather;
   /** Picked livery number per car id (cars/shared/livery.ts; a car not listed wears its first). */
   liveries: Record<string, number>;
   /** Phones: saved since render scale starts on Auto there. Before that a stored 100 % was just the old default. */
@@ -73,6 +80,9 @@ export const DEFAULT_SETTINGS: RallySettings = {
   stageCache: false,
   map: '',
   car: '',
+  season: '',
+  time: '',
+  weather: 'dry',
   liveries: {},
   scaleAuto: true,
 };
@@ -140,7 +150,13 @@ const MOTION_BLURS = Object.keys(MOTION_SHUTTER) as MotionBlurLevel[];
 const SCALES = Object.keys(RENDER_SCALE) as RenderScale[];
 const LIMITS = Object.keys(FRAME_LIMIT) as FrameRateLimit[];
 
-function oneOf<T extends string>(v: unknown, allowed: readonly T[], def: T): T {
+const TIME_IDS = TIMES_OF_DAY.map((t) => t.id);
+
+function oneOf<T extends string, D extends string>(
+  v: unknown,
+  allowed: readonly T[],
+  def: T | D,
+): T | D {
   return allowed.includes(v as T) ? (v as T) : def;
 }
 
@@ -197,6 +213,10 @@ export function sanitizeSettings(raw: unknown): RallySettings {
     stageCache: bool(o.stageCache, d.stageCache),
     map: typeof o.map === 'string' ? o.map : d.map,
     car: typeof o.car === 'string' ? o.car : d.car,
+    season: oneOf(o.season, SEASONS, d.season),
+    time: oneOf(o.time, TIME_IDS, d.time),
+    // (a weather this build does not offer: dry)
+    weather: weatherParam(typeof o.weather === 'string' ? o.weather : null),
     liveries: sanitizeLiveries(o.liveries),
     scaleAuto: true,
   };

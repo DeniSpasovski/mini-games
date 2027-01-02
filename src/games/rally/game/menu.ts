@@ -53,7 +53,6 @@ import {
 import type { GearingId, SetupId } from '../physics/types';
 import { isTestCar, isTestStage, TEST_NOTE } from '../release';
 import { portalUrl } from '../../../shared/portal-link';
-import { paramNumber, paramOneOf } from '../../../shared/url-params';
 import gameManifest from '../game.json';
 import {
   DISPLAY_MODES,
@@ -98,7 +97,6 @@ import {
   offeredWeathers,
   WEATHER_LOOKS,
   weatherLook,
-  weatherParam,
   type Weather,
 } from '../weather';
 import { Showroom } from './showroom';
@@ -444,27 +442,12 @@ class MainMenu {
   private settings: RallySettings;
   private mapIndex: number;
   private timesMap = 0;
-  /** Time of day picked on the stage screen (not remembered); missing = each stage's own. */
+  /** Time of day picked on the stage screen (remembered, as the next two); missing = each stage's own. */
   private time?: TimeOfDayId;
-  /** Season picked on the stage screen (not remembered); missing = each stage's own. */
+  /** Season picked on the stage screen; missing = each stage's own. */
   private season?: Season;
-  /** Weather picked on the stage screen (not remembered); starts from `?weather=` (the run just left), else dry. */
-  private weather: Weather = weatherParam(
-    new URLSearchParams(location.search).get('weather'),
-  );
-  /** `?season=` on the menu URL (the run just left): the season of every stage until one is picked. */
-  private readonly urlSeason = paramOneOf(
-    new URLSearchParams(location.search).get('season'),
-    SEASONS,
-    undefined,
-  );
-  /** `?tod=` on the menu URL (the run just left): the hour of every stage until a time is picked. */
-  private readonly urlHour = paramNumber(
-    new URLSearchParams(location.search).get('tod'),
-    0,
-    24,
-    undefined,
-  );
+  /** Weather picked on the stage screen. */
+  private weather: Weather = 'dry';
   private carIndex: number;
   /** Drivetrain filter on the car screen (not remembered: the menu opens on All). */
   private driveFilter: DriveFilter = 'all';
@@ -513,6 +496,9 @@ class MainMenu {
     private done: (r: MenuResult) => void,
   ) {
     this.settings = loadSettings();
+    this.time = this.settings.time || undefined;
+    this.season = this.settings.season || undefined;
+    this.weather = this.settings.weather;
     this.mapIndex = Math.max(
       0,
       // The last picked stage (settings `map`: the stored name stays, the value is a stage id).
@@ -1227,6 +1213,7 @@ class MainMenu {
     let showTemps = () => {};
     weatherRow.select.addEventListener('change', (e) => {
       this.weather = (e.target as HTMLSelectElement).value as Weather;
+      saveSettings({ weather: this.weather });
       showTemps();
     });
     const weatherRows = weathers.length > 1 ? [weatherRow.row] : [];
@@ -1244,6 +1231,7 @@ class MainMenu {
     // Without a time of day (the test map) the season only changes the picture, the leaves and the month.
     const onSeason = (e: Event) => {
       this.season = (e.target as HTMLSelectElement).value as Season;
+      saveSettings({ season: this.season });
       this.showroom.setSeason(this.season);
       showMonth();
     };
@@ -1294,6 +1282,7 @@ class MainMenu {
     });
     timeRow.select.addEventListener('change', (e) => {
       this.time = (e.target as HTMLSelectElement).value as TimeOfDayId;
+      saveSettings({ time: this.time });
       show(this.hourFor(m) ?? hour);
     });
     picks.append(timeRow.row, ...weatherRows);
@@ -1306,9 +1295,9 @@ class MainMenu {
     this.showroom.showMap(m.id);
   }
 
-  /** Season the stage runs in: the picked one, else `?season=`, else its own. */
+  /** Season the stage runs in: the picked one, else its own. */
   private seasonFor(m: StageInfo): Season {
-    return this.season ?? this.urlSeason ?? stageSeason(m);
+    return this.season ?? stageSeason(m);
   }
 
   /** The hour a slot means on a stage: the stage's own slot keeps the stage's exact default hour. */
@@ -1316,11 +1305,11 @@ class MainMenu {
     return slotHour(m, t);
   }
 
-  /** Hour the stage runs at: the picked time, else `?tod=`, else its own; missing = the stage has no time of day. */
+  /** Hour the stage runs at: the picked time, else its own; missing = the stage has no time of day. */
   private hourFor(m: StageInfo): number | undefined {
     const own = m.environment.timeOfDay;
     if (own === undefined) return undefined;
-    if (!this.time) return this.urlHour ?? own;
+    if (!this.time) return own;
     return this.slotHour(m, timeOfDay(this.time));
   }
 
@@ -1331,6 +1320,7 @@ class MainMenu {
     const n = TIMES_OF_DAY.length;
     const at = TIMES_OF_DAY.findIndex((t) => t.id === slotFor(hour).id);
     this.time = TIMES_OF_DAY[(at + d + n) % n].id;
+    saveSettings({ time: this.time });
     this.show('map');
   }
 
