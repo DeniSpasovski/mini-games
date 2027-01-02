@@ -31,3 +31,16 @@ export function upNormals(
   }
   return nor;
 }
+
+/** The normal of the land `height` at a point (its slope over `e` m either way): for a layer laid on it, lit as it is. */
+export function landNormal(
+  height: (x: number, z: number) => number,
+  x: number,
+  z: number,
+  e = 0.6,
+): [number, number, number] {
+  const dx = (height(x - e, z) - height(x + e, z)) / (2 * e);
+  const dz = (height(x, z - e) - height(x, z + e)) / (2 * e);
+  const l = Math.hypot(dx, 1, dz);
+  return [dx / l, 1 / l, dz / l];
+}

@@ -11,6 +11,7 @@ import { Noise2D, smoothstep } from '../../../../../shared/noise';
 import type { ScatterInstance } from '../../../world/scatter';
 import type { TerrainSampler } from '../../../world/heightfield';
 import { newRoadQuery, type Road } from '../../../world/road';
+import { landNormal } from '../../../world/surface-normals';
 import { Local } from '../hilltop/build/shapes';
 import { Bucket, subdivide, tileKey } from '../start-row/build/kit';
 import { tileOf } from '../start-row/build/materials';
@@ -167,7 +168,7 @@ function* gravel(l: Local, land: TerrainSampler): Generator<void> {
       if (n % 1000 === 999) yield;
       tris.push(...fit(t, 2));
     }
-  /** A corner's height and colour. */
+  /** A corner's height, colour and normal. */
   const corner = (p: Vector2): number[] => {
     c.copy(stone).lerp(
       dust,
@@ -180,7 +181,8 @@ function* gravel(l: Local, land: TerrainSampler): Generator<void> {
     );
     const patch = smoothstep(-0.45, 0.25, noise.fbm(p.x / 4 + 7, p.y / 4, 3));
     const alpha = 0.92 * fade * (0.75 + 0.25 * patch);
-    return [drawn(ground, p.x, p.y) + 0.05, c.r, c.g, c.b, alpha];
+    const normal = landNormal((x, z) => drawn(ground, x, z), p.x, p.y);
+    return [drawn(ground, p.x, p.y) + 0.05, c.r, c.g, c.b, alpha, ...normal];
   };
   const corners = new Map<string, number[]>();
   for (const [i, t] of tris.entries()) {
@@ -193,7 +195,7 @@ function* gravel(l: Local, land: TerrainSampler): Generator<void> {
       let k = corners.get(key);
       if (!k) corners.set(key, (k = corner(p)));
       pos.push(p.x - l.site.x, k[0], p.y - l.site.z);
-      nor.push(0, 1, 0);
+      nor.push(k[5], k[6], k[7]);
       uv.push(p.x / tu, p.y / tv);
       col.push(k[1], k[2], k[3], k[4]);
     }
