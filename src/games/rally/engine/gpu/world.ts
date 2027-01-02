@@ -62,6 +62,7 @@ import {
 } from '../../world/sky-bake';
 import {
   DRY_ZONES,
+  GAP_FADE,
   PORTAL_LIGHT,
   worldUniforms,
   PLANT_FROM,
@@ -115,11 +116,14 @@ export const ws = {
   time: f('wsTime'),
   sunDir: v3('wsSunDir'),
   cloud: v4('wsCloud'),
+  sunGaps: v3('wsSunGaps'),
   wind: v4('wsWind'),
   /** The car the sitting crowd follows: x / z, on, how far it is seen from. */
   watch: v4('wsWatch'),
   fog: v4('wsFog'),
   fogBase: f('wsFogBase'),
+  /** 0 = no puddles drawn. */
+  puddles: f('wsPuddles'),
   fogLayer: v4('wsFogLayer'),
   fogLayerColor: v3('wsFogLayerColor'),
   haze: v4('wsHaze'),
@@ -160,6 +164,7 @@ export const ws = {
     .onRenderUpdate(() => worldUniforms.wsDryN.value) as unknown as Node<'int'>,
   dryA: uniformArray(worldUniforms.wsDryA.value, 'vec4').setGroup(renderGroup),
   dryB: uniformArray(worldUniforms.wsDryB.value, 'vec4').setGroup(renderGroup),
+  probeGain: f('wsProbeGain'),
   probe: uniformArray(worldUniforms.wsProbe.value, 'vec3').setGroup(
     renderGroup,
   ),
@@ -242,8 +247,8 @@ export function syncWorldTextures(): boolean {
 }
 export const worldMaps = maps;
 
-const lod = (t: (typeof maps)['macro'], uv: V2, level: number): V4 =>
-  t.sample(uv).level(float(level)) as unknown as V4;
+const lod = (t: (typeof maps)['macro'], uv: V2, level: number | F): V4 =>
+  t.sample(uv).level(float(level as number)) as unknown as V4;
 
 /**
  * The ground one pixel covers (m, world xz: right, then down). The maps of crowns and noise are read as blurred as that
@@ -287,8 +292,14 @@ export const terrainLight = Fn(([wp]: [V3]) => {
   inputs: [{ name: 'wp', type: 'vec3' }],
 });
 
-/** Sun visibility under the clouds, 1 = clear. */
-export const cloudShadow = Fn(([wp]: [V3]) => {
+/** How open a cloud deck is where its noise is `n`, for ground `far` m from the camera (`GAP_GLSL`). */
+const deckGap = (n: F, far: F) =>
+  float(1)
+    .sub(smoothstep(ws.sunGaps.y.sub(0.06), ws.sunGaps.y.add(0.04), n))
+    .mul(smoothstep(ws.sunGaps.z, ws.sunGaps.z.add(GAP_FADE), far));
+
+/** Sun visibility under the clouds, 1 = clear; over 1 where a gap in a deck lets the full sun through (`far`: `deckGap`). */
+const clouds = (wp: V3, far: F) => {
   const p = wp.xz
     .add(ws.sunDir.xz.div(max(ws.sunDir.y, 0.2)).mul(ws.cloud.w))
     .sub(ws.wind.xy.mul(ws.time));
@@ -297,8 +308,49 @@ export const cloudShadow = Fn(([wp]: [V3]) => {
     .r.mul(0.7)
     .add(lod(maps.macro, p.mul(ws.cloud.z).mul(3.7).add(0.37), 0).r.mul(0.3));
   const t = float(0.72).sub(ws.cloud.y.mul(0.4));
-  return float(1).sub(ws.cloud.x.mul(smoothstep(t.sub(0.05), t.add(0.07), n)));
-});
+  const sun = float(1).sub(
+    ws.cloud.x.mul(smoothstep(t.sub(0.05), t.add(0.07), n)),
+  );
+  const gap = deckGap(n, far);
+  return mix(sun, ws.sunGaps.x, gap.mul(step(1e-4, ws.sunGaps.x)));
+};
+export const cloudShadow = Fn(([wp]: [V3]) =>
+  clouds(wp, length(wp.xz.sub(cameraPosition.xz)) as unknown as F),
+);
+/** The same near the camera, for a compute pass (it has no camera). */
+export const cloudShadowNear = Fn(([wp]: [V3]) =>
+  clouds(wp, float(0) as unknown as F),
+);
+/** The most `cloudShadow` can be. */
+export const sunMost = (): F => max(ws.sunGaps.x, 1) as unknown as F;
+
+/**
+ * The cloud deck along a view ray (`SKY_GAP` in engine/world-shading.ts): x how open it is (the gaps stand above the
+ * patches of sun they make on the land), y how thick. `pixel` = the angle of a pixel (the sky is far); `ragged` = the
+ * billows that break the edges up, from metres on the deck and metres a pixel there.
+ */
+export const skyDeck = (dir: V3, pixel: F, ragged: (p: V2, px: F) => F): V2 => {
+  const dy = max(dir.y, 0.02).toVar();
+  const reach = dir.xz.div(dy).mul(ws.cloud.w).toVar();
+  const at = cameraPosition.xz.add(reach).sub(ws.wind.xy.mul(ws.time)).toVar();
+  const px = pixel.mul(ws.cloud.w).div(dy.mul(dy)).toVar();
+  // (a deck without gaps: banks of its own size)
+  const scale = mix(1 / 2200, ws.cloud.z, step(1e-4, ws.sunGaps.x)).toVar();
+  const p = at.mul(scale).toVar();
+  const level = log2(max(px.mul(scale).mul(256), 1)).toVar();
+  const n = lod(maps.macro, p, level)
+    .r.mul(0.7)
+    .add(lod(maps.macro, p.mul(3.7).add(0.37), level.add(1.89)).r.mul(0.3))
+    .add(ragged(at as unknown as V2, px as unknown as F))
+    .toVar();
+  const sun = ws.sunDir.xz.div(max(ws.sunDir.y, 0.2)).mul(ws.cloud.w);
+  return vec2(
+    deckGap(n as unknown as F, length(reach.sub(sun)) as unknown as F).mul(
+      smoothstep(0.05, 0.2, dir.y),
+    ),
+    smoothstep(0.3, 0.72, n),
+  ) as unknown as V2;
+};
 
 /** Where the finer canopy window counts: its uv and weight (0 = not here). */
 const localWindow = (xz: V2) => {
@@ -798,7 +850,7 @@ const pow12 = (x: F): F => {
 /** What the display-space fog of the per-map look and the night becomes in scene light (engine/gpu/backend.ts). */
 export const fogScene = {
   density: uniform(0).setGroup(renderGroup),
-  /** The scene's fog colour and the fog layer's, laid over the finished picture as they are. */
+  /** The scene's fog colour, laid over the finished picture as it is, and the fog layer's, in scene light. */
   color: uniform(new Color()).setGroup(renderGroup) as unknown as V3 & {
     value: Color;
   },
@@ -945,18 +997,12 @@ export const applyHaze = (color: V3, wp: V3, depth: F, additive: boolean): V3 =>
     return c;
   })() as unknown as V3;
 
-/** The fog (where the haze has not done it: `hazed` = this picture has haze) and the fog layer (`FOG_FRAGMENT`). */
-export const applyFog = (
-  color: V3,
-  wp: V3,
-  depth: F,
-  additive: boolean,
-  hazed: boolean,
-): V3 =>
+/** The fog, where the haze has not done it (`FOG_FRAGMENT`). */
+export const applyFog = (color: V3, wp: V3, depth: F, additive: boolean): V3 =>
   Fn(() => {
     const c = vec3(color).toVar();
-    const ray = wp.sub(cameraPosition).toVar();
-    const fog = () => {
+    If(ws.haze.w.lessThan(0.5), () => {
+      const ray = wp.sub(cameraPosition).toVar();
       const x = fogScene.density.mul(heightDensity(ray)).mul(depth).toVar();
       const k = float(1)
         .sub(exp(x.mul(x).negate()))
@@ -966,15 +1012,20 @@ export const applyFog = (
         const glow = pow12(max(dot(normalize(ray), ws.sunDir), 0) as F);
         c.assign(mix(c, fogScene.color.add(ws.fog.xyz.mul(glow)), k));
       }
-    };
-    if (hazed) If(ws.haze.w.lessThan(0.5), fog);
-    else fog();
+    });
+    return c;
+  })() as unknown as V3;
+
+/** The fog layer, in the scene's light like the sky's own (`FOG_LAYER_FRAGMENT`). */
+export const applyFogLayer = (color: V3, wp: V3, additive: boolean): V3 =>
+  Fn(() => {
+    const c = vec3(color).toVar();
     If(ws.fogLayer.w.greaterThan(0), () => {
       const t = exp(
         layerDepth(
           cameraPosition.y as unknown as F,
           wp.y as unknown as F,
-          length(ray) as F,
+          length(wp.sub(cameraPosition)) as F,
         ).negate(),
       );
       c.assign(additive ? c.mul(t) : mix(fogScene.layer, c, t));

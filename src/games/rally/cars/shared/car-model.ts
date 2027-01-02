@@ -86,6 +86,13 @@ import {
   weld,
 } from './lamp-islands';
 import {
+  AMBER_LENS,
+  RED_LENS,
+  paintLens,
+  paintLensGlow,
+  type LensTint,
+} from './lens-paint';
+import {
   bulbScatter,
   unlitZone,
   headLampOf,
@@ -145,6 +152,10 @@ const decal = {
   polygonOffsetFactor: -1,
   polygonOffsetUnits: -2,
 };
+/** A car window's material, on any body (the hand-built ones flag it, an imported part is named). */
+const isGlass = (m: Material): boolean =>
+  !!m.userData.carGlass || /^(vent)?glass(:2s)?$/.test(m.name);
+
 const glassMat = new MeshStandardMaterial({
   color: 0x1c2630,
   metalness: 0.3,
@@ -235,41 +246,6 @@ const lensMat = new MeshStandardMaterial({
   opacity: 0.38,
   depthWrite: false,
 });
-let cellTex: CanvasTexture | undefined;
-/**
- * Lamp optics: a fine grid of small cells (bright rims, dark centres) - the pattern you see
- * through a tail-lamp lens. Grey, tinted by the material colour; UVs of lamp parts are in metres.
- */
-function lampCellTexture(): CanvasTexture {
-  if (cellTex) return cellTex;
-  const c = document.createElement('canvas');
-  c.width = c.height = 32;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#5a5a5a';
-  g.fillRect(0, 0, 32, 32);
-  for (const [x, y] of [
-    [0, 0],
-    [16, 0],
-    [8, 16],
-    [24, 16],
-    [-8, 16],
-  ]) {
-    const r = g.createRadialGradient(x + 8, y + 8, 1, x + 8, y + 8, 9);
-    r.addColorStop(0, '#2a2a2a');
-    r.addColorStop(0.6, '#8c8c8c');
-    r.addColorStop(0.85, '#ffffff');
-    r.addColorStop(1, '#5a5a5a');
-    g.fillStyle = r;
-    g.fillRect(x, y, 16, 16);
-  }
-  cellTex = new CanvasTexture(c);
-  cellTex.wrapS = cellTex.wrapT = RepeatWrapping;
-  // 32 px tile = 2 x 2 cells of ~6 mm.
-  cellTex.repeat.set(80, 80);
-  cellTex.anisotropy = 4;
-  return cellTex;
-}
-
 /** Mark a lamp material as a headlight: its emissive intensity goes from today's value to `on` with the lights on (`CarModel.setLamps`). */
 function markHeadLamp<M extends Material & { emissiveIntensity: number }>(
   m: M,
@@ -290,19 +266,44 @@ function markBrakeLamp<M extends Material & { emissiveIntensity: number }>(
 }
 
 /**
- * Tinted lamps: a coloured metallic reflector (facets catch the sky like the cells of a real
- * lamp) under a thin glossy tinted lens - reads as translucent plastic with depth.
+ * A painted lens section (lens-paint.ts) on a canvas of its own, for parts whose UVs run 0..1 across each section
+ * (`skinLens` with `fit`). Painted on first use: materials are made before there is a document in tests.
  */
-const tintedReflector = (color: number, glow: number, emissive = color) =>
+function lensTile(
+  draw: (g: CanvasRenderingContext2D, size: number, pitch: number) => void,
+): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  draw(c.getContext('2d')!, 256, 256 / 9);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.flipY = false;
+  t.anisotropy = 4;
+  return t;
+}
+/**
+ * Tinted lamps: a painted reflector (a bowl in each section) under a thin glossy tinted lens - reads as translucent
+ * plastic with depth. With `emissive` it lights: hot round the bulb, dim towards the walls.
+ */
+const tintedReflector = (tint: LensTint, emissive = 0x000000, glow = 0) =>
   new MeshStandardMaterial({
-    color,
-    map: lampCellTexture(),
     emissive,
     emissiveIntensity: glow,
-    metalness: 0.6,
+    metalness: 0.45,
     roughness: 0.32,
-    envMapIntensity: 1.2,
+    envMapIntensity: 1.1,
+    userData: { lensTint: tint },
   });
+/** Paints the reflectors' sheets (needs a canvas, so not at module load). */
+function paintReflectors(): void {
+  for (const m of [redReflectorMat, amberReflectorMat]) {
+    if (m.map) continue;
+    const tint = m.userData.lensTint as LensTint;
+    m.map = lensTile((g, s, p) => paintLens(g, 0, 0, s, s, tint, p));
+    if (m.emissive.getHex())
+      m.emissiveMap = lensTile((g, s, p) => paintLensGlow(g, 0, 0, s, s, p));
+  }
+}
 const tintedLens = (color: number, opacity: number) =>
   new MeshStandardMaterial({
     color,
@@ -313,14 +314,14 @@ const tintedLens = (color: number, opacity: number) =>
     opacity,
     depthWrite: false,
   });
-// Glows bright red (its dark paint colour as the glow barely showed, even with the brake down); same faint glow when off.
-const redReflectorMat = tintedReflector(0x5c0509, 0.009, 0xff1a10);
-const amberReflectorMat = tintedReflector(0x9a4c06, 0.08);
+// A pure red glow: any green or blue in it turns salmon pink under the tone mapping. The amber is never lit.
+const redReflectorMat = tintedReflector(RED_LENS, 0xff0400, 0.009);
+const amberReflectorMat = tintedReflector(AMBER_LENS);
 const redLensMat = tintedLens(0x8a0a14, 0.24);
 // Brake lamps: glow off / with the brake pedal down (CarModel.setBrake).
 // With the lights on they glow at their night levels (AgX turns a bright red salmon) and get a halo and core.
 markBrakeLamp(tailMat, 3, { idle: 0.3, on: 0.65 });
-markBrakeLamp(redReflectorMat, 1.4, { idle: 0.3, on: 0.65 });
+markBrakeLamp(redReflectorMat, 1.1, { idle: 0.3, on: 0.75 });
 markBrakeLamp(redLensMat, 2.7, { idle: 0.2, on: 0.5 });
 const amberLensMat = tintedLens(0xd88214, 0.24);
 const discMat = new MeshStandardMaterial({
@@ -400,7 +401,7 @@ function getMeshMaterial(): MeshStandardMaterial {
 }
 
 /** Amber lens parts (`partMaterial` names) next to a red lamp: the red halo is cut over them (`LampHalos` `covers`). */
-const AMBER_LENSES = new Set(['amber', 'amberweave']);
+const AMBER_LENSES = new Set(['amber', 'amberweave', 'koralamber']);
 /** Extra emissive intensity of a tail lamp with the lights on (night), up to its full brake glow. */
 const TAIL_NIGHT_GLOW = 1;
 /**
@@ -550,7 +551,9 @@ export class CarModel {
   private headLamps: MeshStandardMaterial[] = [];
   private dusty: DustyTyre | null = null;
   /** This car's own see-through glass (a car with `model.glass`). */
-  private ownGlass?: MeshStandardMaterial;
+  /** The see-through windows' materials, once the model has loaded (`setGlassDepth`). */
+  private windows: Material[] = [];
+  private glassDepth = true;
   /** Tyre level shares in use (tyre-lod.ts; full detail until `setTyreLod`). */
   private lod: TyreLodShares = FULL_TYRE;
   private tyreDust = { level: 0, color: new Color(0xb7a58a) };
@@ -697,7 +700,6 @@ export class CarModel {
       : glassMat;
     carGlass.userData.carGlass = true;
     if (carGlass !== glassMat) this.owned.push(carGlass);
-    if (carGlass !== glassMat) this.ownGlass = carGlass;
     const rimMat = createRimMaterial(
       def.model.rim.color,
       false,
@@ -740,6 +742,7 @@ export class CarModel {
       ...(g.amberLens ? [this.addMesh(g.amberLens, amberLensMat, false)] : []),
     ];
     const custom = def.model.custom;
+    if (custom) paintReflectors();
     let procedural: Mesh[];
     let proceduralPaint: Mesh[];
     if (custom) {
@@ -1064,7 +1067,14 @@ export class CarModel {
     const flag = () =>
       this.root.traverse((o) => {
         const m = (o as Mesh).material;
-        if (m) for (const x of Array.isArray(m) ? m : [m]) carEnv(x);
+        if (!m) return;
+        for (const x of Array.isArray(m) ? m : [m]) {
+          carEnv(x);
+          if (x.transparent && isGlass(x) && !this.windows.includes(x)) {
+            this.windows.push(x);
+            x.depthWrite = this.glassDepth;
+          }
+        }
       });
     flag();
     void this.ready.then(flag);
@@ -1467,11 +1477,14 @@ export class CarModel {
   }
 
   /**
-   * Motion blur (engine/motion-blur.ts): seen from a seat, the windows leave the depth to the world behind them
-   * (the blur reads how far away each pixel is); from outside they write it as always (see `glassMat`).
+   * Seen from a seat, the windows leave the depth to the world behind them: the rain and the spray outside show through
+   * them, and motion blur (engine/motion-blur.ts) reads how far away each pixel is. From outside they write it as
+   * always (see `glassMat`).
    */
   setGlassDepth(write: boolean): void {
-    if (this.ownGlass) this.ownGlass.depthWrite = write;
+    if (write === this.glassDepth) return;
+    this.glassDepth = write;
+    for (const m of this.windows) m.depthWrite = write;
   }
 
   /**
@@ -2311,20 +2324,23 @@ export class CarModel {
 
   /** Lights on / off (night): headlamps glow, tail lamps stay lit (brake light still brighter). */
   /**
-   * Rain on the body (engine/world-shading.ts `wetCar`): the paint, glass and lamp lenses (clear-coated materials) bead
-   * the water. Before the first compile; once the model has loaded.
+   * Rain on the body (engine/world-shading.ts `wetCar`): the paint (glossy or matte), the windows and the lamp lenses
+   * bead the water. Before the first compile; once the model has loaded.
    */
   setWet(): void {
     void this.ready.then(() =>
       this.root.traverse((o) => {
-        const m = (o as Mesh).material as MeshPhysicalMaterial | undefined;
-        if (
-          (o as Mesh).isMesh &&
-          m &&
-          !Array.isArray(m) &&
-          (m.clearcoat >= 0.5 || m.userData.beads)
-        )
-          wetCar(m);
+        const mesh = o as Mesh;
+        if (!mesh.isMesh) return;
+        for (const m of [mesh.material].flat() as MeshPhysicalMaterial[])
+          if (
+            m &&
+            (m.clearcoat >= 0.5 ||
+              m.userData.carPaint ||
+              m.userData.beads ||
+              isGlass(m))
+          )
+            wetCar(m);
       }),
     );
   }
@@ -2354,8 +2370,7 @@ export class CarModel {
             continue;
           if (m.userData.brakeLamp || m.userData.headLamp) continue;
           if (m.emissiveMap || m.emissive.getHex() !== 0) continue;
-          const glass =
-            !!m.userData.carGlass || /^(vent)?glass(:2s)?$/.test(m.name);
+          const glass = isGlass(m);
           if (!glass && (m.transparent || (m.transmission ?? 0) > 0)) continue;
           dirtyCar(m, glass);
         }

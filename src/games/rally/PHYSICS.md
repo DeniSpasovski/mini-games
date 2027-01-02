@@ -189,33 +189,47 @@ skates and lets go suddenly, a gravel tyre on tarmac squirms but is easy to catc
 
 Rain and the wet road after it (`WeatherLook.wet` 0..1; fog only dampens the look) take grip on top of the other layers: a
 `WET` table per surface (peak grip, grip left sliding, dust) for a Mixed tread on a soaked surface, and each tyre loses
-`TyreDef.wetLoss` times that loss. The tables are cached per wetness like the rest (`carSurfaces(def, tyre, axle, wet)`),
+`TyreDef.wetLoss` times that loss (`mudLoss` on ground that goes soft, below). The tables are cached per wetness like the rest (`carSurfaces(def, tyre, axle, wet)`),
 `Vehicle.setWet` refits them. Wet is never grippier than dry (tested).
 
 | Surface     | tarmac | tarmac_gravel | rock | gravel | gravel_loose | dirt | grass | mud  | snow |
 | ----------- | ------ | ------------- | ---- | ------ | ------------ | ---- | ----- | ---- | ---- |
-| mu (soaked) | 0.75   | 0.78          | 0.72 | 0.95   | 0.92         | 0.72 | 0.62  | 0.95 | 0.95 |
+| mu (soaked) | 0.75   | 0.78          | 0.72 | 0.76   | 0.74         | 0.68 | 0.62  | 0.95 | 0.95 |
 | slide       | 0.90   | 0.92          | 0.88 | 1      | 1            | 0.94 | 0.90  | 1    | 1    |
 
-| Tyre        | wetLoss | In the rain                                      |
-| ----------- | ------- | ------------------------------------------------ |
-| Tarmac Soft | 1.4     | not offered (near-slick, `dryOnly`)              |
-| Tarmac Hard | 1.5     | not offered                                      |
-| Tarmac Wet  | 0.6     | the tarmac stages' recommendation when wet ≥ 0.5 |
-| Mixed       | 1.0     |                                                  |
-| Gravel Hard | 0.9     | Gravel Soft recommended in heavy rain            |
-| Gravel Soft | 0.85    |                                                  |
+| Tyre        | wetLoss | mudLoss | In the rain                                      |
+| ----------- | ------- | ------- | ------------------------------------------------ |
+| Tarmac Soft | 1.4     | 1.4     | not offered (near-slick, `dryOnly`)              |
+| Tarmac Hard | 1.5     | 1.5     | not offered                                      |
+| Tarmac Wet  | 0.6     | 1.25    | the tarmac stages' recommendation when wet ≥ 0.5 |
+| Mixed       | 1.0     | 1.0     |                                                  |
+| Gravel Hard | 0.9     | 1.0     | Gravel Soft recommended in heavy rain            |
+| Gravel Soft | 0.85    | 0.65    | digs through the mud: the best tyre in it        |
 
 Wet asphalt keeps ~70-80 % of its dry friction on a treaded tyre (road friction research: ~0.8-0.9 dry, 0.5-0.7 wet);
-compacted gravel barely changes (the water binds the dust); clay dirt, grass and painted rock go greasy. A wet road's film
+clay dirt, grass and painted rock go greasy. A wet road's film
 cools the tyres like shallow water (`water = max(waterDepth, 0.03 wet)`), so Tarmac Wet stays in its window in the rain and
 overheats on a dry day.
 
 **Puddles** (`puddles.ts`): one seeded field of standing water on the road, read by the road shader and by the wheels, so
-the car hits the water the player sees: ~4 % of the road after light rain, ~14 % in a downpour, up to 3 cm deep. A wheel in
-one drags like shallow water (the wading drag) and, on asphalt, aquaplanes past ~90 km/h for a Mixed tread
-(`AQUAPLANE_SPEED / sqrt(wetLoss)`: a slick sooner, Tarmac Wet ~115 km/h), down to a quarter of its grip in a full puddle.
-On loose ground the water only drags.
+the car hits the water the player sees: ~4 % of the road after light rain, ~14 % in a downpour, up to 2 cm deep on paving
+(`PAVED_PUDDLE_DEPTH`; deeper ruts mean a wrecked road) and 3 cm on gravel and dirt. On paving it runs off a slope (grade and
+camber, `RUN_FROM` / `RUN_TO`): deep pools where the road is level, few and shallow ones on a climb. Each wheel in one:
+
+- is dragged by the water it pushes aside (`waterPass`: depth x tyre width x speed², `PUDDLE_CD`): 3 m of it at 80 km/h costs
+  ~0.2 km/h at 0.5 cm, ~1.4 km/h at 3 cm, and pulls the car to that side. At speed the rear wheels
+  run in the track the front ones cleared, unless the car slides (`uncleared`): a full pool on asphalt is ~0.3 g at 105 km/h.
+- hydroplanes (`Vehicle.planing`) once the water stands over the ground's roughness (`DRAIN_HARD` / `DRAIN_LOOSE`: a deep puddle
+  floats the tyre on gravel too) and the car is past ~90 km/h for a Mixed tread (`AQUAPLANE_SPEED / sqrt(wetLoss)`: a slick
+  sooner, Tarmac Wet ~115 km/h; shallow water later): down to a quarter of the grip for steering, braking and power.
+- on ground that goes soft finds mud below: up to `PUDDLE_MUD` (20 %) of the grip is gone, at any speed.
+
+Tests: `tests/rally/puddle-physics.test.ts`.
+
+**Soft ground** (`WET` `soft`: gravel, loose gravel, dirt): damp, the water binds the dust and little is lost; in a downpour the
+top turns to mud. So the loss grows with the cube of the wetness (`soaked`: light rain at 0.7 is a third of the way), and a soaked
+surface also needs 1.3x the slip for its peak grip and has 2.2x the rolling drag (`SOFT`): the car slides earlier and wider and
+is slower on the straights.
 
 **Weather temperatures** (`weatherTemps`): a weather moves the stage's dry air (`WeatherLook.air`, rain -4 to -5 °C) and
 keeps a share of the road's sun heating (`sunHeat`; under rain the road sits at the air).

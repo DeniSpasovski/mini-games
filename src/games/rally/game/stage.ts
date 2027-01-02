@@ -2,7 +2,7 @@ import { newRoadQuery, type RoadQuery } from '../world/road';
 import type { World } from '../world/world';
 import { DEFAULT_SEASON, SEASON_LABELS, type Season } from '../season';
 import { slotFor } from './time-of-day';
-import { WEATHER_LABELS, weatherParam, type Weather } from '../weather';
+import { weatherParam, type Weather } from '../weather';
 
 /**
  * Stage timing: countdown -> running -> finished, splits and progress along
@@ -625,18 +625,15 @@ export interface RunRecord {
   date: number;
 }
 
-/** "Summer · Afternoon" (· "Heavy rain" when not dry) of a run (`ownHour` = the stage's own hour, what runs without `hour` were driven at). */
+/** "Summer · Afternoon" of a run; its weather is an icon of its own (`ownHour` = the stage's own hour, what runs without `hour` were driven at). */
 export function runConditions(
-  run: Pick<RunRecord, 'season' | 'hour' | 'weather'>,
+  run: Pick<RunRecord, 'season' | 'hour'>,
   ownHour: number | undefined,
 ): string {
   const hour = run.hour ?? ownHour;
   return [
     SEASON_LABELS[run.season ?? DEFAULT_SEASON],
     ...(hour === undefined ? [] : [slotFor(hour).label]),
-    ...(run.weather && run.weather !== 'dry'
-      ? [WEATHER_LABELS[run.weather]]
-      : []),
   ].join(' · ');
 }
 

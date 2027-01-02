@@ -99,4 +99,25 @@ describe('tyre marks', () => {
     const a = run(() => 12).slice(10);
     expect(Math.max(...a) - Math.min(...a)).toBeGreaterThan(0.03);
   });
+
+  test('on wet gravel a rut is a thin dark stain, not the pale dust of a dry one', () => {
+    const rut = (wet: number) => {
+      const { ws, vehicle } = fake(1);
+      Object.assign(vehicle, { wet });
+      ws[0].surface = { loose: 1, dustColor: 0xb7a58a };
+      const marks = new TyreMarks(vehicle);
+      for (let s = 0; s < 40; s++) {
+        ws[0].contactPoint.set(s, 0, 0);
+        marks.update();
+      }
+      const col = marks.mesh.geometry.getAttribute('color')
+        .array as Float32Array;
+      return { red: col[30 * 16], cover: col[30 * 16 + 11] };
+    };
+    const [dry, wet] = [rut(0), rut(0.7)];
+    expect(dry.red).toBeGreaterThan(0.4);
+    expect(wet.red).toBeLessThan(0.05);
+    expect(wet.cover).toBeLessThan(dry.cover);
+    expect(wet.cover).toBeGreaterThan(0.05);
+  });
 });

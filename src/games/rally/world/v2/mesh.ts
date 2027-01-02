@@ -268,7 +268,7 @@ export function* netGeometry(
   const field = world.gen.netField;
   if (!net || !field) return undefined;
   const tiles = new Tiles();
-  const parts = new Parts();
+  const parts = new Parts(net.stained);
   const part = first ? netChunks(net)?.first : undefined;
   yield* drawNetwork(world, net, field, tiles, parts, part, capture);
   const out: NetGeometry = {
