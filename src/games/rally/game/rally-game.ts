@@ -3792,12 +3792,11 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
   private sprayTint(i: number): Color {
     const { surface } = this.vehicle.wheels[i];
     const muddy = Math.min(1, surface.loose + surface.dust * 0.5);
-    return this.sprayColor
-      .setHex(SPRAY_COLOR)
-      .lerp(
-        this.dustColor.setHex(surface.dustColor).multiplyScalar(0.85),
-        0.75 * muddy,
-      );
+    return this.sprayColor.setHex(SPRAY_COLOR).lerp(
+      // (muddy water: darker than the dust it was)
+      this.dustColor.setHex(surface.dustColor).multiplyScalar(0.5),
+      0.92 * muddy,
+    );
   }
 
   /** Wet road spray off wheel `i`: fine mist off the tread, and drops thrown back and up. */
@@ -3805,7 +3804,8 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const v = this.vehicle;
     const w = v.wheels[i];
     // (loose ground holds more water than a road that drains, and the tread digs it up)
-    const much = sprayShare(w.contactSpeed) * wet * (1 + 0.8 * w.surface.loose);
+    const { loose } = w.surface;
+    const much = sprayShare(w.contactSpeed) * wet * (1 + 0.8 * loose);
     if (much <= 0) return;
     this.sprayAcc[i] += much * 190 * quality * (i >= 2 ? 1 : 0.5) * dt;
     if (this.sprayAcc[i] < 1) return;
@@ -3835,18 +3835,21 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         0.06 + 0.05 * much,
       );
       if (i < 2) continue;
-      const thrown = 0.25 + Math.random() * 0.45;
-      this.splash.emit(
-        p,
-        v.velocity.x * thrown + v.right.x * out + r() * 0.8,
-        1 + Math.random() * 4.5 * much,
-        v.velocity.z * thrown + v.right.z * out + r() * 0.8,
-        0.01 + Math.random() * 0.016,
-        0.1,
-        0.3 + Math.random() * 0.35,
-        color,
-        0.8,
-      );
+      // (mud: more of it, in bigger drops)
+      for (let n = loose > 0.3 ? 3 : 1; n > 0; n--) {
+        const thrown = 0.25 + Math.random() * 0.45;
+        this.splash.emit(
+          p,
+          v.velocity.x * thrown + v.right.x * out + r() * 0.8,
+          1 + Math.random() * 4.5 * much,
+          v.velocity.z * thrown + v.right.z * out + r() * 0.8,
+          (0.01 + Math.random() * 0.016) * (1 + 0.8 * loose),
+          0.1,
+          0.3 + Math.random() * 0.35,
+          color,
+          0.8,
+        );
+      }
     }
   }
 
