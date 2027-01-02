@@ -1406,6 +1406,8 @@ export class Network {
   private stageRise?: Float64Array;
   private readonly wallStyles: NonNullable<NetworkDef['wallStyles']>;
   private readonly masonry: NetworkDef['masonry'];
+  /** The map's stone is dirty mixed stone (`NetworkDef.stone`). */
+  readonly stained: boolean;
   private readonly mouthCorners: NonNullable<NetworkDef['mouthCorners']>;
   private readonly deckStyles: NonNullable<NetworkDef['deckStyles']>;
   private readonly rampRails: NonNullable<NetworkDef['rampRails']>;
@@ -1591,6 +1593,7 @@ export class Network {
     this.kerbedIslands = def.kerbedIslands ?? [];
     this.wallStyles = def.wallStyles ?? [];
     this.masonry = def.masonry;
+    this.stained = def.stone === 'mixed';
     this.mouthCorners = def.mouthCorners ?? [];
     this.deckStyles = def.deckStyles ?? [];
     this.rampRails = def.rampRails ?? [];

@@ -31,6 +31,7 @@ import {
   positionGeometry,
   sin,
   smoothstep,
+  sqrt,
   texture,
   varying,
   varyingProperty,
@@ -81,6 +82,9 @@ export class GpuParticles implements Particles {
     drift: own(new Vector3()),
     hold: own(0),
     gain: own(1),
+    /** The camera's velocity (m/s) and how long its shutter is open (s, 0 = sharp drops). */
+    camera: own(new Vector3()),
+    shutter: own(0),
   };
   private readonly light = {
     sun: { value: new Color(0, 0, 0) },
@@ -217,9 +221,36 @@ export class GpuParticles implements Particles {
         const eye = vec4(cameraViewMatrix.mul(vec4(at, 1))).toVar();
         // (a sprite nearer than half a metre stops growing)
         const near = eye.z.negate().div(max(eye.z.negate(), 0.5));
+        // Flying water smears along its way across the picture while the shutter is open, and thins out as it does.
+        const along = vec2(0, 1).toVar();
+        const smear = float(0).toVar();
+        If(u.shutter.greaterThan(0), () => {
+          const v = speed.xyz
+            .sub(fall)
+            .mul(exp(k.mul(age).negate()))
+            .add(fall)
+            .sub(u.camera);
+          const over = cameraViewMatrix.mul(vec4(v, 0)).xy.toVar();
+          const fast = length(over).toVar();
+          If(fast.greaterThan(0.1), () => {
+            along.assign(over.div(fast));
+            smear.assign(min(fast.mul(u.shutter), 0.5));
+          });
+        });
+        const across = vec2(along.y, along.x.negate()).toVar();
+        const long = smear.div(max(size, 1e-3)).add(1).toVar();
+        vAlpha.divAssign(sqrt(long));
         eye.xy.addAssign(
-          positionGeometry.xy.mul(size).mul(0.5).mul(max(near, 0)),
+          across
+            .mul(positionGeometry.x)
+            .add(along.mul(positionGeometry.y).mul(long))
+            .mul(size)
+            .mul(0.5)
+            .mul(max(near, 0)),
         );
+        // (the sprite's own right and up, as seen)
+        vUp.assign(vec2(dot(vUp, across), dot(vUp, along).mul(long)));
+        vSun.assign(vec2(dot(vSun, across), dot(vSun, along)));
         out.assign(cameraProjectionMatrix.mul(eye));
       });
       return out;
@@ -234,7 +265,8 @@ export class GpuParticles implements Particles {
       ).add(0.5);
       // This particle's puff in the 2 x 2 atlas (each cell fades to 0 at its border).
       const dens = puffs.sample(vCell.add(clamp(pc, 0, 1).mul(0.5))).a.toVar();
-      const a = dens.mul(vAlpha).toVar();
+      // (over 1 = water: a solid core with a crisp edge)
+      const a = min(dens.mul(vAlpha), 1).toVar();
       // Soft edge on the floor: this pixel's height above it on the camera-facing sprite.
       a.mulAssign(
         smoothstep(
@@ -313,6 +345,11 @@ export class GpuParticles implements Particles {
 
   setGain(k: number): void {
     this.u.gain.value = k;
+  }
+
+  setShutter(seconds: number, camera: Vector3): void {
+    this.u.shutter.value = seconds;
+    this.u.camera.value.copy(camera);
   }
 
   /** (The sprites are sized in metres: nothing to follow.) */

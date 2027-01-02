@@ -78,6 +78,7 @@ import { coordinatesOf, gpuMaterial } from './switch';
 import { four } from './turf';
 import {
   mapOf,
+  sunMost,
   uniformOf,
   ws,
   type F,
@@ -570,7 +571,11 @@ export class PlantBlades {
                         light.dark,
                         light.open,
                       ),
-                      packed3(light.sun, light.far, float(0) as unknown as F),
+                      packed3(
+                        light.sun.div(sunMost()) as unknown as F,
+                        light.far,
+                        float(0) as unknown as F,
+                      ),
                     ) as unknown as V4,
                     vec4(light.sky, 0) as unknown as V4,
                   ]);
@@ -1319,7 +1324,7 @@ export function plantBlades(node: NodeMaterial, d: BladeData): void {
     1,
   );
   const light: StandLight = {
-    sun: sunOf.x as unknown as F,
+    sun: sunOf.x.mul(sunMost()) as unknown as F,
     far: sunOf.y as unknown as F,
     dark: sunOf.z as unknown as F,
     sky: skyOf.xyz as unknown as V3,

@@ -192,7 +192,7 @@ const asphaltMaterial = named(
       polygonOffsetUnits: -1,
       vertexColors,
     });
-    m.defines = { RALLY_GROUND: 1 };
+    m.defines = { RALLY_GROUND: 1, RALLY_WET: 0.2, RALLY_PUDDLES: 1 };
     applyRoadSurface(m, texture);
     return m;
   },

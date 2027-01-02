@@ -142,6 +142,19 @@ export class NightSky {
   }
 }
 
+/** An overcast night all round (the env map's sky): the cloud deck's own colour, no moon through it. */
+export function overcastDome(
+  moonDir: Vector3,
+  deck: Color,
+): Mesh<SphereGeometry, ShaderMaterial> {
+  const m = dome(moonDir, 0);
+  const u = m.material.uniforms;
+  (u.uZenith.value as Color).copy(deck);
+  (u.uHorizon.value as Color).copy(deck);
+  (u.uGlow.value as Color).set(0);
+  return m;
+}
+
 /** The dome mesh. `moon` = radiance of the moon disc (the env map uses a duller one). */
 export function dome(
   moonDir: Vector3,

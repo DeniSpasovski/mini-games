@@ -63,6 +63,7 @@ import {
   NIGHT,
   NIGHT_SUN_ELEVATION,
   NightSky,
+  overcastDome,
 } from './night';
 import type { EnvironmentDef, NightSkyDef } from '../maps/shared/types';
 import { seasonMonth } from '../maps/shared/climate';
@@ -74,6 +75,7 @@ import {
 import { eyeHorizon, eyeSky, RealNightSky } from './night-sky/real-sky';
 import { getTexture } from './textures';
 import {
+  CLOUD_WIND,
   setCarEnvSun,
   setAerial,
   setEnvDiffuse,
@@ -83,6 +85,8 @@ import {
   setPlants,
   setSkyHaze,
   setFogLayer,
+  SKY_GAP,
+  skyGapUniforms,
   setShadowBox,
   setSkyProbe,
   setSkyVis,
@@ -264,6 +268,8 @@ const V2 = {
   /** A cloud deck lets this share of the clear day's light through, more as the sun breaks through (`WeatherLook.sun`). */
   deckMin: 0.15,
   deckSun: 0.8,
+  /** A broken deck is this much brighter to look at than the light it gives: the sun in its gaps lights it from the side. */
+  deckGlow: 1.4,
   /** Ground albedo for the atmosphere's second-order scattering. */
   albedo: 0.15,
   /**
@@ -292,6 +298,11 @@ const V2 = {
    */
   leaves: 0.4,
   /**
+   * The same under a cloud deck: the sky is all the light there and no sun is balanced against it, so the baked AO alone
+   * shades the crown (at `leaves` the trees turned to black outlines).
+   */
+  leavesDeck: 1,
+  /**
    * The share of the sun a leaf gets in its own crown's shade (`setSkyVis`): that light was tuned to the per-map look's
    * sun, and this one also carries the fill the per-map look's env map spread from the sun disc.
    */
@@ -313,6 +324,11 @@ const V2 = {
    * cover round the camera (not the frame, so no feedback), eased over `adaptTime` s; open ground keeps its exposure.
    */
   adaptStops: 1,
+  /**
+   * Under a gap in a cloud deck the exposure closes again (`adapt`): the share of the brighter light it makes up for
+   * (in stops; 1 = the sunlit ground no brighter than the ground under the clouds).
+   */
+  gapAdapt: 0.65,
   adaptTime: 1.5,
   /** The env map's sunlit ground a car reflects at full lift (`adapt`): shade, roughly the sky's share of its light. */
   shadeGround: 0.3,
@@ -489,8 +505,7 @@ export function weatherEnv(
     // ... and all of the env map's: under a deck there is no sun for it to be weighed against.
     envDiffuse: MathUtils.lerp(def.envDiffuse ?? DAY_LIGHT.envDiffuse, 1, dark),
     wind: (def.wind ?? 1) * w.wind,
-    // The eye (and a camera) opens up under a dark sky.
-    exposure: def.exposure * (1 + 0.3 * dark),
+    exposure: def.exposure * w.camera,
     grade: {
       ...g,
       warmth: (g.warmth ?? 0) * w.sun - 0.04 * dark,
@@ -537,6 +552,9 @@ function patchSky(sky: Sky): Sky {
   const mat = sky.material;
   mat.uniforms.skyGain = { value: 1 };
   mat.uniforms.skyOvercast = { value: new Vector4(0, 0, 0, 0) };
+  // How much of the sky a gap in the deck shows (0 = no gaps; the env map's sky has none: its light is the whole deck's).
+  mat.uniforms.skyGaps = { value: 0 };
+  Object.assign(mat.uniforms, skyGapUniforms());
   mat.uniforms.skyFog = { value: new Vector4(0, 0, 0.05, 0) };
   mat.uniforms.skyFogColor = { value: new Color() };
   mat.uniforms.skyLut = { value: null };
@@ -551,18 +569,41 @@ function patchSky(sky: Sky): Sky {
   mat.fragmentShader = mat.fragmentShader
     .replace(
       'void main() {',
-      'uniform float skyGain;\nuniform vec4 skyOvercast;\nuniform vec4 skyFog;\nuniform vec3 skyFogColor;\n' +
+      'uniform float skyGain;\nuniform vec4 skyOvercast;\nuniform float skyGaps;\nuniform vec4 skyFog;\nuniform vec3 skyFogColor;\n' +
         SKY_V2_PARS +
+        '\n' +
+        DECK_CLOUDS +
+        SKY_GAP +
         '\nvoid main() {',
     )
     .replace(
       out,
-      'texColor = mix( texColor, skyOvercast.rgb * ( 0.5 + 0.5 * max( direction.y, 0.0 ) ), skyOvercast.a );\n\t\t\tgl_FragColor = vec4( texColor * skyGain, 1.0 );\n' +
-        SKY_FOG_LAYER,
+      `if ( skyOvercast.a > 0.0 ) {
+				vec2 deck = skyDeck( direction );
+				float skyOpen = skyGaps * deck.x;
+				float bank = mix( 1.0, mix( 1.24, 0.74, deck.y ), smoothstep( 0.03, 0.25, direction.y ) );
+				texColor = mix( texColor, skyOvercast.rgb * ( 0.5 + 0.5 * max( direction.y, 0.0 ) ) * deckClouds( direction ) * bank * ( 1.0 + 0.6 * skyOpen * ( 1.0 - skyOpen ) ), skyOvercast.a * ( 1.0 - skyOpen ) );
+			}
+			gl_FragColor = vec4( texColor * skyGain, 1.0 );
+` + SKY_FOG_LAYER,
     );
   gpuMaterial(mat, 'sky');
   return sky;
 }
+
+/** The uneven base of a cloud deck (engine/gpu/sky.ts `deckClouds`): soft lighter and darker banks, none at the horizon. */
+const DECK_CLOUDS = /* glsl */ `
+float deckHash( vec2 p ) { vec3 q = fract( p.xyx * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
+float deckNoise( vec2 p ) {
+	vec2 i = floor( p ), f = fract( p );
+	f = f * f * ( 3.0 - 2.0 * f );
+	return mix( mix( deckHash( i ), deckHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( deckHash( i + vec2( 0.0, 1.0 ) ), deckHash( i + 1.0 ), f.x ), f.y );
+}
+float deckClouds( vec3 dir ) {
+	vec2 p = dir.xz / ( max( dir.y, 0.0 ) + 0.18 ) * 1.3 + time * vec2( 0.012, 0.007 );
+	float n = 0.55 * deckNoise( p + 40.0 ) + 0.3 * deckNoise( p * 2.1 + 71.0 ) + 0.15 * deckNoise( p * 4.7 + 13.0 );
+	return 1.0 + 0.9 * ( n - 0.5 ) * smoothstep( 0.02, 0.3, dir.y );
+}`;
 
 /**
  * Daylight: the sky dome drawn from the physical atmosphere's sky-view table (engine/atmosphere.ts, scene light),
@@ -609,6 +650,22 @@ const SKY_V2: Record<string, string> = {
     ),
 };
 
+/**
+ * The Sky shader's `cloudSpeed` at which its clouds cross the sky as their shadows cross the ground (`CLOUD_WIND`, seen
+ * from below at the shadows' cloud height, m). Three's own 2e-5 is 19 times that, ~340 km/h. Below zero: the shader adds
+ * it to what it looks up, so its clouds run against it. It drifts along the diagonal only, 15 deg off the shadows.
+ */
+export function skyDrift(
+  scale: number,
+  elevation: number,
+  height: number,
+): number {
+  // Overhead: how far the lookup moves for each unit of tan(angle from the zenith).
+  const shell = 2 / (Math.sqrt(1.015) + 1);
+  const perTan = (shell / MathUtils.lerp(1, 0.1, elevation)) * scale;
+  return (-Math.hypot(...CLOUD_WIND) / height / Math.SQRT2) * perTan;
+}
+
 /** The daylight sky program on / off (a define: recompiles on change). */
 function setSkyV2(sky: Sky, on: boolean): void {
   const d = sky.material.defines as Record<string, string>;
@@ -642,6 +699,12 @@ function overcastFog(def: NightSkyDef): Color {
     Math.max(c[2], f.b),
   );
 }
+
+/** Reflections and sky light of an overcast night's glowing deck: enough that a car under it is not a black hole. */
+const DECK_ENV = 0.4;
+
+/** The share of the sun a fog layer swallows that still reaches the ground, scattered. */
+const FOG_SCATTER = 0.2;
 
 export class Environment {
   readonly sky = new Sky();
@@ -735,10 +798,13 @@ export class Environment {
     opts: {
       studio?: boolean;
       weather?: Partial<Record<Weather, WeatherTuning>>;
+      /** The menu: its views keep their own hour in dry weather, whatever `?tod=` / `?weather=` the address holds. */
+      ownConditions?: boolean;
     } = {},
   ) {
     this.studio = opts.studio ?? false;
     this.stageWeather = opts.weather;
+    this.ownConditions = opts.ownConditions ?? false;
     this.quality = quality;
     this.nightSky = new NightSky(this.sunDir);
     scene.add(this.nightSky.group);
@@ -787,6 +853,7 @@ export class Environment {
     this.apply(def);
   }
 
+  private readonly ownConditions: boolean;
   /** The settings as last passed to `apply` (before golden hour, look and weather). */
   private source?: EnvironmentDef;
 
@@ -800,18 +867,22 @@ export class Environment {
     this.source = def;
     // Evening golden hour (~17:00 till night): the map's `goldenHour` look over its day look (its grade only; the
     // atmosphere gives the sky, the light and the exposure).
-    const at =
-      def.timeOfDay !== undefined
-        ? (urlNumber('tod') ?? def.timeOfDay)
-        : undefined;
-    if (def.goldenHour && !studio && at !== undefined && isGoldenHour(at))
+    const hour =
+      def.timeOfDay === undefined || this.ownConditions
+        ? def.timeOfDay
+        : (urlNumber('tod') ?? def.timeOfDay);
+    if (def.goldenHour && !studio && hour !== undefined && isGoldenHour(hour))
       def = { ...def, grade: def.goldenHour.grade ?? def.grade };
     const look = ownValue(LOOKS, urlString('look') ?? '');
     if (look) def = { ...def, ...look };
     const light = studio ? CLASSIC_LIGHT : DAY_LIGHT;
-    this.weather = studio ? 'dry' : weatherParam(urlString('weather'));
+    this.weather =
+      studio || this.ownConditions ? 'dry' : weatherParam(urlString('weather'));
     this.weatherLook = weatherLook(this.weather, this.stageWeather);
+    const own = def.cloudCoverage;
     def = weatherEnv(def, this.weatherLook);
+    // Behind a deck (seen through its gaps): the map's own cloud cover.
+    const cover = (this.weatherLook.deck > 0 ? own : def.cloudCoverage) ?? 0.4;
     this.def = def;
     this.studio = studio;
     const u = this.sky.material.uniforms;
@@ -822,20 +893,22 @@ export class Environment {
     u.skyGain.value = def.skyBrightness ?? 1;
     u.mieDirectionalG.value = 0.82;
     // (r188's sky needs more to cover the same share of the sky as the ground's cloud shadows assume)
-    const cover = def.cloudCoverage ?? 0.4;
     u.cloudCoverage.value = cover && Math.min(1, 0.15 + 0.9 * cover);
     u.cloudDensity.value = def.cloudDensity ?? 0.4;
+    u.cloudSpeed.value = skyDrift(
+      u.cloudScale.value,
+      u.cloudElevation.value,
+      worldUniforms.wsCloud.value.w,
+    );
     // A solid cloud deck (rain, overcast): the dome turns the deck's grey.
     const w = this.weatherLook;
     u.skyOvercast.value.set(w.deck, w.deck, w.deck * 1.04, w.deck > 0 ? 1 : 0);
+    // (the far gaps of a rain sky only thin the cloud: blue holes would make it a fair one)
+    u.skyGaps.value = w.gaps ? (w.gaps.far ? 0.35 : 1) : 0;
 
     // Time of day (map default, `?tod=` to try others) or the fixed angles. Night: the moon is the light.
     let elevation = def.sunElevation;
     let azimuth = def.sunAzimuth;
-    const hour =
-      def.timeOfDay !== undefined
-        ? (urlNumber('tod') ?? def.timeOfDay)
-        : undefined;
     this.hour = hour;
     this.night = !this.studio && hour !== undefined && isNightHour(hour);
     if (hour !== undefined) {
@@ -988,9 +1061,14 @@ export class Environment {
     this.envDiffuse = envDiffuse;
     // Daylight: the sky's diffuse light comes from the probe (`rebuildEnvMap`), the env map gives reflections only.
     setEnvDiffuse(this.daylight ? 0 : envDiffuse);
+    // No sun or moon through the clouds (heavy rain): out of the scene, or every shader still works out its light and its
+    // shadow map is still drawn. (WebGL keeps it: the far forest's ground colour is mixed in its light, `SUN_TERMS`.)
+    this.sun.visible = this.sun.intensity > 0 || !isGpu(this.renderer);
     setSkyVis(
       this.daylight ? V2.standCut : null,
-      V2.leaves,
+      wl.deck > 0
+        ? MathUtils.lerp(V2.leavesDeck, V2.leaves, wl.sun)
+        : V2.leaves,
       V2.leafSun,
       V2.leafThru,
       V2.leafLit,
@@ -1054,6 +1132,14 @@ export class Environment {
       sunColor: this.sun.color,
       cloudShadow: this.night ? 0 : (def.cloudShadow ?? 0.5),
       cloudCoverage: def.cloudCoverage ?? 0.4,
+      sunGaps:
+        !this.night && this.weatherLook.gaps && this.weatherLook.sun > 0
+          ? {
+              times: this.weatherLook.gaps.sun / this.weatherLook.sun,
+              level: this.weatherLook.gaps.level,
+              far: this.weatherLook.gaps.far,
+            }
+          : null,
       cloudSpeed: def.cloudSpeed ?? 1,
       wind: def.wind ?? 1,
       fogSunGlow: this.night ? 0 : (def.fogSunGlow ?? 0.45),
@@ -1062,6 +1148,7 @@ export class Environment {
     });
     // A new light: the lift under trees jumps to its value on the next `adapt` (none = 1 until then).
     this.v2Lift = 1;
+    this.gapStop = 1;
     this.liftAt = -1;
     this.refreshExposure();
     this.rebuildEnvMap();
@@ -1115,7 +1202,7 @@ export class Environment {
       (this.night
         ? NIGHT.exposure
         : this.daylight
-          ? this.v2Exposure * this.v2Lift
+          ? this.v2Exposure * this.v2Lift * this.gapStop
           : this.def.exposure) * displayExposure();
     setPlantExposure(this.renderer.toneMappingExposure);
     // Daylight: under trees the ground a car reflects is in shade, not the env map's sunlit disc (lifted by the
@@ -1131,19 +1218,31 @@ export class Environment {
   /** Daylight: the exposure lift under trees (`adapt`) and when it was last eased (-1 = snap on the next call). */
   private v2Lift = 1;
   private liftAt = -1;
+  /** The same for a gap in the clouds: now, and in the middle of one (`applyDaylight`). */
+  private gapStop = 1;
+  private gapClosed = 1;
+  private deckGlow = 1;
 
   /**
    * Daylight by day, every frame: ease the exposure toward the lift for the crown cover round the camera (0..1,
-   * `CanopyShadows.coverAt`). Snaps after a relight or a pause; a no-op for the per-map look.
+   * `CanopyShadows.coverAt`) and down where the sun comes through the clouds on it (`gap` 0..1, `sunGapAt`). Snaps after
+   * a relight or a pause; a no-op for the per-map look.
    */
-  adapt(cover: number, now = worldNow()): void {
+  adapt(cover: number, gap = 0, now = worldNow()): void {
     const goal = this.daylight ? canopyLift(cover, V2.adaptStops) : 1;
     const dt = (now - this.liftAt) / 1000;
     const k = this.liftAt < 0 || dt > 2 ? 1 : 1 - Math.exp(-dt / V2.adaptTime);
     this.liftAt = now;
     const lift = this.v2Lift + (goal - this.v2Lift) * k;
-    if (Math.abs(lift - this.v2Lift) < 1e-4) return;
+    const shut = this.daylight ? MathUtils.lerp(1, this.gapClosed, gap) : 1;
+    const stop = this.gapStop + (shut - this.gapStop) * k;
+    if (
+      Math.abs(lift - this.v2Lift) < 1e-4 &&
+      Math.abs(stop - this.gapStop) < 1e-4
+    )
+      return;
     this.v2Lift = lift;
+    this.gapStop = stop;
     this.refreshExposure();
   }
 
@@ -1185,6 +1284,7 @@ export class Environment {
       .setRGB(sky[0], sky[1], sky[2])
       .multiplyScalar(1 / Math.PI);
     let horizon = day.horizon;
+    this.deckGlow = 1;
     if (w.deck > 0) {
       const clear = sunL * sinE + luminance(day.sky);
       const through = clear * (V2.deckMin + V2.deckSun * w.sun);
@@ -1192,13 +1292,16 @@ export class Environment {
       // subtracting it left the deck darker than the ground).
       const deckE = through;
       const lz = deckE / (0.833 * Math.PI);
-      u.skyOvercast.value.set(lz, lz, lz * 1.04, 1);
+      const glow = w.gaps && !w.gaps.far ? V2.deckGlow : 1;
+      const seen = lz * glow;
+      this.deckGlow = glow;
+      u.skyOvercast.value.set(seen, seen, seen * 1.04, 1);
       sky[0] = deckE;
       sky[1] = deckE;
       sky[2] = deckE * 1.04;
       (u.skyAmb.value as Color).setRGB(lz, lz, lz * 1.04);
       // The deck's horizon: half its zenith, the same all round.
-      const h = lz * 0.5;
+      const h = seen * 0.5;
       horizon = { a: [h, h, h * 1.04], b: [0, 0, 0], d: [0, 0, 0] };
     }
     this.v2Horizon = horizon;
@@ -1214,6 +1317,8 @@ export class Environment {
     );
     this.v2Ground.copy(g);
     this.v2SunShare = (this.sun.intensity * sinE) / onGround;
+    const inGap = w.gaps ? sunL * w.gaps.sun * sinE + luminance(sky) : onGround;
+    this.gapClosed = (onGround / inGap) ** V2.gapAdapt;
     // The hemisphere light carries the sky only until the probe is ready (`rebuildEnvMap`); its colour stays the sky's,
     // for the dust (rally-game.ts `lightParticles`).
     this.hemi.color.setRGB(sky[0], sky[1], sky[2]).multiply(V2_WHITE);
@@ -1227,6 +1332,14 @@ export class Environment {
       V2.gain;
     setAerial(HAZE_TAIL, undefined, day.extinction);
     return V2.envDiffuse;
+  }
+
+  /** The light of the sky at the horizon, in the light the frame is rendered in (the rain shows it), into `out`. */
+  horizonLight(out: Color): Color {
+    const h = this.daylight && this.v2Horizon;
+    if (h) return out.setRGB(h.a[0], h.a[1], h.a[2]);
+    const fog = this.scene.fog;
+    return fog ? out.copy(fog.color) : out.setScalar(0);
   }
 
   /** Console `__rally.env.skyCheck()`: the live sky's statistics (engine/sky-stats.ts), null by night or in the studio. */
@@ -1288,7 +1401,9 @@ export class Environment {
     const nightDome = this.night
       ? this.realLight && this.realSky
         ? this.realSky.envDome()
-        : dome(this.sunDir, 40)
+        : this.nightDeck
+          ? overcastDome(this.sunDir, this.nightDeck)
+          : dome(this.sunDir, 40)
       : null;
     const sky = patchSky(new Sky());
     sky.scale.setScalar(1000);
@@ -1306,6 +1421,11 @@ export class Environment {
       dst[k].value = src[k].value;
     dst.sunPosition.value.copy(src.sunPosition.value);
     dst.skyOvercast.value.copy(src.skyOvercast.value);
+    // (the light it gives, not its look: `V2.deckGlow`)
+    if (this.daylight)
+      (dst.skyOvercast.value as Vector4).multiply(
+        new Vector4().setScalar(1 / this.deckGlow).setW(1),
+      );
     setSkyV2(sky, !!this.daylight);
     dst.skyLut.value = src.skyLut.value;
     (dst.skySunE.value as Color).copy(src.skySunE.value);
@@ -1393,7 +1513,9 @@ export class Environment {
     this.scene.environmentIntensity = this.night
       ? this.realLight
         ? 1
-        : NIGHT.envIntensity
+        : this.nightDeck && this.def.nightSky
+          ? DECK_ENV
+          : NIGHT.envIntensity
       : this.daylight
         ? 1
         : (this.def.envIntensity ?? 0.3);
@@ -1549,10 +1671,13 @@ export class Environment {
     // In a fog layer the sun comes through dimmed (the climb out of it brings the sun and hard shadows back).
     const layer = worldUniforms.wsFogLayer.value;
     if (layer.w > 0 && !this.night) {
-      // Most of the light still gets through, scattered: ~0.25 of the sun 100 m deep (the plan's 0.2-0.35).
-      const tau = layer.y * Math.max(0, layer.x - focus.y) * 0.5;
-      this.sun.intensity = this.sunBase * Math.max(0.2, Math.exp(-tau));
-    }
+      // Deep in it no shadow is left (never 0: the light stays in the scene); what gets through comes scattered, from the
+      // whole sky.
+      const tau = layer.y * Math.max(0, layer.x - focus.y);
+      const through = Math.max(0.01, Math.exp(-tau));
+      this.sun.intensity = this.sunBase * through;
+      worldUniforms.wsProbeGain.value = this.scatterFog(1 - through);
+    } else worldUniforms.wsProbeGain.value = 1;
     const c = this.center.copy(focus);
     if (forward) {
       const l = Math.hypot(forward.x, forward.z);
@@ -1572,6 +1697,13 @@ export class Environment {
     this.sun.position.copy(c).addScaledVector(this.sunDir, 300);
     this.sun.updateMatrixWorld();
     this.target.updateMatrixWorld();
+  }
+
+  /** Fog: a share of the sun it swallows (`lost`, 0..1) lights the world from all round: the sky's probe times this. */
+  private scatterFog(lost: number): number {
+    if (!this.daylight) return 1;
+    const share = this.v2SunShare;
+    return 1 + (FOG_SCATTER * lost * share) / Math.max(0.05, 1 - share);
   }
 
   /** Move the sky dome with the camera so it never clips; drift the clouds. */

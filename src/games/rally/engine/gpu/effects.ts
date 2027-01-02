@@ -1,8 +1,15 @@
 import {
+  CustomBlending,
   type Material,
+  NormalBlending,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   type PointsMaterial,
+  ReverseSubtractEquation,
   type ShaderMaterial,
+  SrcAlphaFactor,
   type Texture,
+  ZeroFactor,
 } from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import {
@@ -54,10 +61,19 @@ import {
   viewportSize,
 } from 'three/tsl';
 import { NIGHT_SKY_LOOK } from '../night-sky/real-sky';
+import { CROWN_DRY } from '../../weather';
 import { LUX, NIGHT_TABLE_H } from '../night-sky/night-light';
 import { raw } from './output';
 import { liveTexture } from '../../../../shared/gpu/shell';
-import { uniformOf, ws, type F, type V2, type V3, type V4 } from './world';
+import {
+  canopyCoverByVertex,
+  uniformOf,
+  ws,
+  type F,
+  type V2,
+  type V3,
+  type V4,
+} from './world';
 
 /**
  * The effects that are shaders of their own in WebGL (lamp glows, beam, rain, night skies, sun glare), for
@@ -85,6 +101,7 @@ const uniforms = (src: ShaderMaterial) => {
     f: (k: string): F => uniformOf(at(k), 'float'),
     v2: (k: string): V2 => uniformOf(at(k), 'vec2'),
     v3: (k: string): V3 => uniformOf(at(k), 'vec3'),
+    v4: (k: string): V4 => uniformOf(at(k), 'vec4'),
     m3: (k: string) =>
       uniformOf(at(k), 'mat3' as never) as unknown as {
         mul(v: unknown): V3;
@@ -195,24 +212,26 @@ export function beam(src: ShaderMaterial): NodeMaterial {
   const n = varying(transformNormalToView(normalLocal), 'bmNormal');
   const at = varying(positionGeometry, 'bmAt');
   const aim = varying(axis(1), 'bmAim');
+  // The camera's distance from the lamp (m).
+  const lamp = varying(length(local(0, 0, 0, 1).xyz), 'bmLamp');
   m.vertexNode = cameraProjectionMatrix.mul(
     modelViewMatrix.mul(vec4(positionGeometry, 1)),
   ) as unknown as V4;
   m.fragmentNode = Fn(() => {
     const toCam = normalize(eye.negate()).toVar();
     const t = float(1).sub(uv().y).toVar();
-    const rim = float(1).sub(abs(dot(normalize(n), toCam)));
+    const face = abs(dot(normalize(n), toCam)).toVar();
+    const wet = u.v4('wsWet').x;
     const f = exp(t.mul(-2))
-      .mul(float(1).sub(rim).mul(0.45).add(0.55))
+      .mul(mix(face.mul(0.45).add(0.55), smoothstep(0, 0.6, face), wet))
       .mul(smoothstep(0.03, 0.45, t))
       .mul(0.55)
       .toVar();
     // Only the part above the lamps, not from in front, and not right at the camera.
     f.mulAssign(smoothstep(-0.1, 0.5, at.y));
+    const along = dot(toCam.negate(), normalize(aim)).toVar();
     f.mulAssign(
-      smoothstep(-0.75, -0.1, dot(toCam.negate(), normalize(aim))).mul(
-        smoothstep(1.5, 5, length(eye)),
-      ),
+      smoothstep(-0.75, -0.1, along).mul(smoothstep(1.5, 5, length(eye))),
     );
     // A wall in the way stops the beam: no lit air behind it.
     const clip = u.v3('uClip');
@@ -227,6 +246,15 @@ export function beam(src: ShaderMaterial): NodeMaterial {
       .toVar();
     f.mulAssign(float(1).sub(smoothstep(hit.sub(1.5), hit, at.z)));
     f.mulAssign(u.f('uGain'));
+    // In the rain the drops show the beam: the lit air is thin looking down it, and nothing from inside it.
+    f.mulAssign(float(1).sub(smoothstep(0.7, 0.96, along).mul(wet).mul(0.75)));
+    f.mulAssign(
+      float(1).sub(
+        float(1)
+          .sub(smoothstep(3, 5, lamp))
+          .mul(wet),
+      ),
+    );
     return vec4(u.v3('uTint').mul(f), f);
   })();
   return m;
@@ -234,7 +262,29 @@ export function beam(src: ShaderMaterial): NodeMaterial {
 
 // --- rain (game/rain.ts) --------------------------------------------------------------------
 
+/**
+ * The rain's materials. While the scene is drawn for the anti-aliasing over time they leave minus their cover in the
+ * picture's alpha (`markFresh`), which nothing else does: a streak is somewhere else in the next frame, blended with the
+ * frames before it would fade to a tenth.
+ */
+const falling = new Set<Material>();
+/** (`src`: what the pipeline takes the blending from) */
+function fresh(src: Material): void {
+  if (falling.has(src)) return;
+  src.blendSrc = SrcAlphaFactor;
+  src.blendDst = OneMinusSrcAlphaFactor;
+  src.blendSrcAlpha = OneFactor;
+  src.blendDstAlpha = ZeroFactor;
+  src.blendEquationAlpha = ReverseSubtractEquation;
+  falling.add(src);
+  src.addEventListener('dispose', () => falling.delete(src));
+}
+export function markFresh(on: boolean): void {
+  for (const m of falling) m.blending = on ? CustomBlending : NormalBlending;
+}
+
 export function rainDrops(src: ShaderMaterial): NodeMaterial {
+  fresh(src);
   const u = uniforms(src);
   const m = shell(src);
   const drop = attribute<'vec4'>('aDrop', 'vec4');
@@ -263,22 +313,22 @@ export function rainDrops(src: ShaderMaterial): NodeMaterial {
         .add(mod(p.sub(cam).add(half), box))
         .sub(half)
         .toVar();
-      // The streak: where the drop was, seen from a camera that moved, over a 1/25 s exposure.
-      const dir = vel.sub(u.v3('uCamVel')).mul(0.04).toVar();
+      // The streak: where the drop was, seen from a camera that moved, over a 1/50 s exposure.
+      const dir = vel.sub(u.v3('uCamVel')).mul(0.02).toVar();
       const at = head.sub(dir.mul(corner.y)).toVar();
       const toCam = cam.sub(at).toVar();
       const dist = length(toCam).toVar();
       const side = cross(dir, toCam).toVar();
       const sl = length(side).toVar();
       side.assign(sl.greaterThan(1e-5).select(side.div(sl), vec3(1, 0, 0)));
-      // ~1.5 mm drops, never thinner than about a pixel far away (fainter instead).
-      const width = max(0.0015, dist.mul(0.0018)).toVar();
+      // ~1.2 mm drops, never thinner than about a pixel far away (fainter instead).
+      const width = max(0.0012, dist.mul(0.0012)).toVar();
       at.addAssign(side.mul(corner.x).mul(width));
       vAlpha.assign(
         fract(drop.w.mul(13.7).add(drop.x.mul(5.3)))
           .mul(0.65)
           .add(0.35)
-          .mul(smoothstep(0.6, 2.5, dist))
+          .mul(smoothstep(u.f('uNear'), u.f('uNear').add(1.9), dist))
           .mul(
             float(1).sub(
               smoothstep(
@@ -288,7 +338,9 @@ export function rainDrops(src: ShaderMaterial): NodeMaterial {
               ),
             ),
           )
-          .mul(min(1, float(0.006).div(width))),
+          .mul(min(1, float(0.005).div(width)))
+          // (the crowns hold most of it back)
+          .mul(float(1).sub(canopyCoverByVertex(head.xz).mul(CROWN_DRY))),
       );
       // Glint in the low beam: in the cone ahead of the lamps, fading with distance.
       const toDrop = at.sub(ws.headPos).toVar();
@@ -320,6 +372,7 @@ export function rainDrops(src: ShaderMaterial): NodeMaterial {
 }
 
 export function rainCurtain(src: ShaderMaterial): NodeMaterial {
+  fresh(src);
   const u = uniforms(src);
   const m = shell(src);
   const layers = uniformArray(

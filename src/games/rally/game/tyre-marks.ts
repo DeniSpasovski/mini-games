@@ -20,6 +20,9 @@ const SEGMENTS = 900;
 const LIFT = 0.025;
 /** Contact patch length (m): a tyre sliding sideways sweeps it across, so the mark widens with the slip angle. */
 const PATCH_LENGTH = 0.16;
+/** A rut on wet ground (from light rain up): share of its dry colour and of its cover. */
+const WET_COLOUR = 0.04;
+const WET_ALPHA = 0.7;
 /** Width of a loose-surface rut over the tread band: the berms of pushed-aside gravel either side. */
 const RUT_SPREAD = 1.3;
 /**
@@ -242,12 +245,18 @@ export class TyreMarks {
       const rate = target > this.heat[i] ? d / RAMP_IN : d / RAMP_OUT;
       this.heat[i] += (target - this.heat[i]) * Math.min(1, rate);
       const patch = 0.7 + 0.3 * noise1(this.along[i] / PATCH_SCALE + i * 31.7);
-      const alpha = this.heat[i] * patch;
+      const soaked = loose ? Math.min(1, v.wet / 0.6) : 0;
+      const alpha = this.heat[i] * patch * (1 - (1 - WET_ALPHA) * soaked);
       // Kind (atlas tile): imprint while rolling, smeared while sliding / spinning; on hard ground rubber along the
       // tyre (spin, lock) or a scuff when it slides sideways.
       const kind = loose ? (slide > 0.3 ? 1 : 0) : beta > 0.3 ? 3 : 2;
       // Ruts: the surface's dust colour (the texture darkens the pressed tread, lightens the berms); rubber near black.
-      if (loose) this.colour.setHex(s.dustColor);
+      // Wet, a thin dark stain: the road's own stones show through, pressed darker (the marks are unlit, so any colour of
+      // their own glows on a dim day).
+      if (loose)
+        this.colour
+          .setHex(s.dustColor)
+          .multiplyScalar(1 - (1 - WET_COLOUR) * soaked);
       else this.colour.setRGB(0.02, 0.02, 0.02);
       const v0 = this.along[i] / this.tile[i];
       this.along[i] = (this.along[i] + d) % (this.tile[i] * 4096);

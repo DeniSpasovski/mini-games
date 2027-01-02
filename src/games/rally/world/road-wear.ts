@@ -388,7 +388,7 @@ export const ROAD_WEAR_FRAGMENT = /* glsl */ `
     diffuseColor.rgb = mix( diffuseColor.rgb, mix( dust * 0.8, soil * RW_MUD * 0.85, 0.25 + 0.65 * thick ), mud );
     rwMudThick = thick * mud;
     // Wet: dust turns to mud, darker.
-    diffuseColor.rgb *= 1.0 - 0.35 * wsWet.x * rwCover;
+    diffuseColor.rgb *= 1.0 - 0.45 * wsWet.x * rwCover;
     // Rubber on the driven line: under each wheel a few cars' tyre lines (0.11 - 0.15 m, a darker core), side by side
     // and wandering, each coming and going (a car brakes a little earlier or later than the last).
     float rb = vRwB.z;
@@ -423,7 +423,7 @@ export const ROAD_WEAR_FRAGMENT = /* glsl */ `
     vec3 cl;
     float lr;
     rwLit = rlLitter( wp, vRwXZ.z, lm * ( 1.0 - rwCover ), 1.0, dpx, dpy, cl, lr ) * ( 1.0 - rwBroken );
-    diffuseColor.rgb = mix( diffuseColor.rgb, cl, rwLit );
+    diffuseColor.rgb = mix( diffuseColor.rgb, cl * ( 1.0 - 0.45 * wsWet.x ), rwLit );
   }
 }`;
 

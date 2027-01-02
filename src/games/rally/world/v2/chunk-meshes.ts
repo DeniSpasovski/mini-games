@@ -42,7 +42,7 @@ export function* chunkArrays(
   const chunk = net && netChunks(net)?.far[i];
   if (!chunk || !field) return [];
   const tiles = new Tiles(Infinity);
-  const parts = new Parts();
+  const parts = new Parts(net.stained);
   yield* drawNetwork(world, net, field, tiles, parts, chunk.part);
   // (no materials here: a worker has no canvas to paint them on)
   const road = new Group();
