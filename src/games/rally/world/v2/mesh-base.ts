@@ -1010,6 +1010,7 @@ function mixedStone(): MeshStandardMaterial {
   const every = MIXED_JOINT.toFixed(1);
   gpuMaterial(m, 'stained stone', { joint: MIXED_JOINT });
   m.onBeforeCompile = (sh) => {
+    addWorldUniforms(sh);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vMsP;')
       .replace(

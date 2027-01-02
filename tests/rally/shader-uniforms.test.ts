@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, test } from '@rstest/core';
 import { ShaderChunk } from 'three';
 // (puts its chunks in on import)
@@ -55,5 +57,31 @@ describe('the world shading of the WebGL materials', () => {
     const used = new Set(code.match(/(?<![.\w])ws[A-Z]\w*/g));
     expect(used.size).toBeGreaterThan(20);
     expect([...used].filter((name) => !declared.has(name))).toEqual([]);
+  });
+
+  // Without them a sampler stays on texture unit 0, and WebGL drops the draw where a shadow map is bound there.
+  test('every material with its own shader hook passes the world uniforms on', () => {
+    const root = join(__dirname, '../../src/games/rally');
+    const missing: string[] = [];
+    for (const file of readdirSync(root, {
+      recursive: true,
+      encoding: 'utf8',
+    })) {
+      if (!file.endsWith('.ts')) continue;
+      const code = readFileSync(join(root, file), 'utf8');
+      for (const hook of code.matchAll(/\bonBeforeCompile = \(/g)) {
+        const body = code.slice(hook.index + 20, hook.index + 350);
+        // (handed on: the world's own call, the default hook, the hook it wraps; a shadow pass reads none)
+        if (
+          !/addWorldUniforms\(|worldUniforms|onBeforeCompile(\.call)?\(|baseHook\.call|before\(shader|shape\??\.apply/.test(
+            body,
+          )
+        )
+          missing.push(
+            `${file}:${code.slice(0, hook.index).split('\n').length}`,
+          );
+      }
+    }
+    expect(missing).toEqual([]);
   });
 });

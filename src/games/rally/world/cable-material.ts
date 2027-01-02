@@ -1,5 +1,6 @@
 import { LineBasicMaterial } from 'three';
 import { gpuMaterial } from '../engine/gpu/switch';
+import { addWorldUniforms } from '../engine/world-shading';
 
 /** Metres from the eye at which a cable starts to thin out: nearer, its one-pixel line is about as wide as the cable. */
 const FULL = 80;
@@ -16,6 +17,7 @@ export function cableMaterial(color: string): LineBasicMaterial {
   });
   gpuMaterial(m, 'cable', { full: FULL });
   m.onBeforeCompile = (shader) => {
+    addWorldUniforms(shader);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vAway;')
       .replace(
