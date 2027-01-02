@@ -29,15 +29,17 @@ function streakTexture(peak: number, spread: number): DataTexture {
   const data = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const u = (x + 0.5) / 16 - 1;
       const v = (y + 0.5) / h;
+      // (it starts narrow and faint under the lamp: no straight edge there either)
+      const start = MathUtils.smoothstep(v, 0, 0.22);
+      const u = ((x + 0.5) / 16 - 1) / (0.45 + 0.55 * start);
       // A wet road mirrors the lamp a lamp-height below the road: the glint peaks a little way from the car and is smeared
       // along the view, thinning towards the camera (not strongest right under the lamp).
       const a =
         Math.max(0, 1 - u * u) ** 3 *
         (Math.exp(-(((v - peak) / spread) ** 2)) * 0.85 +
           0.15 * Math.exp(-v * 3)) *
-        Math.min(1, v * 14) *
+        start *
         // (gone before the quad's far end, or that shows as a straight edge)
         (1 - MathUtils.smoothstep(v, 0.45, 0.97));
       // Texture row 0 is the quad's far (camera) end: v = 0 is written to the last row, under the lamp.

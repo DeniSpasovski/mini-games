@@ -165,6 +165,7 @@ import { createParticles, type Particles } from './dust';
 import { emitSandBurst, emitSandKick } from './sand-burst';
 import { GravelStones } from './gravel-stones';
 import { nearestZones, Rain, RAIN_DROPS, roofZones } from './rain';
+import { LampGlow } from './lamp-glow';
 import { LampReflections } from './lamp-reflections';
 import { CROWN_DRY, sprayShare, weatherLook, weatherParam } from '../weather';
 import { TyreDust } from './tyre-dust';
@@ -380,6 +381,7 @@ export class RallyGame {
   private tailTintAt?: { x: number; y: number; z: number };
   /** Lit lamps mirrored in a wet road (lamp-reflections.ts). */
   private lampReflections?: LampReflections;
+  private lampGlow?: LampGlow;
   /** Rain drops on the lens (the perf panel's switch). */
   lensDrops = true;
   /** High quality at night / dusk: glow around lamps and reflectors. */
@@ -1038,7 +1040,23 @@ export class RallyGame {
         if (this.tailTintAt) this.tailTintAt = { x: 0, y: m.y, z: m.z };
         this.tailLight?.moveTo(m);
         this.lampReflections?.moveTail(m);
+        this.lampGlow?.moveTail(m);
       });
+      // Drops in the air glow round the lit lamps.
+      if (lights.haze > 0)
+        this.model.onHeadlamps((m) => {
+          this.lampGlow?.dispose();
+          this.lampGlow = new LampGlow(
+            this.model.root,
+            m,
+            tailLightMount(this.car.physics),
+            lights.lamps,
+            lights.haze,
+            lights.day,
+          );
+          if (this.model.taillampMount)
+            this.lampGlow.moveTail(this.model.taillampMount);
+        });
       // A wet road mirrors the lit lamps.
       if (w.wet > 0) {
         const { lamps } = lights;
@@ -1560,6 +1578,7 @@ export class RallyGame {
       this.lampUp.set(0, 1, 0).transformDirection(root.matrixWorld);
       setHeadBeam(this.lampColor, this.lampPos, this.lampDir, this.lampUp);
     }
+    this.lampGlow?.update(this.camera, brake);
     this.lampReflections?.setBrake(brake);
     this.lampReflections?.update(
       this.camera.position,
