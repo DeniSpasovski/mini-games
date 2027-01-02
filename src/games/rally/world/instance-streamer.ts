@@ -1050,7 +1050,7 @@ export class InstanceStreamer {
     if (lod > 0 && lods[lod - 1].lazy) this.ask(inst, d, lod - 1, dist);
     while (lod < lods.length - 1 && lods[lod].lazy) {
       const have =
-        hasAsset(inst.asset, inst.variant, lod) &&
+        hasAsset(inst.asset, d.variant, lod) &&
         !(this.fresh >= 0 && this.unready.has(d.keys[lod]));
       if (have && (this.buckets.has(d.keys[lod]) || this.fresh < MAX_FRESH))
         break;
@@ -1078,11 +1078,11 @@ export class InstanceStreamer {
     dist: number,
     slack = dist - d.meta.lods[lod].maxDistance * this.opts.lodScale,
   ): void {
-    if (hasAsset(inst.asset, inst.variant, lod)) return;
+    if (hasAsset(inst.asset, d.variant, lod)) return;
     this.queue.want({
       key: d.keys[lod],
       asset: inst.asset,
-      variant: inst.variant,
+      variant: d.variant,
       lod,
       slack,
     });
