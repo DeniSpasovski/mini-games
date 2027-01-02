@@ -20,6 +20,7 @@ import {
 import { gpuMaterial } from './gpu/switch';
 import { gradeColor, gradeUniforms, type ResolvedGrade } from './grade';
 import { PUDDLE_GLSL } from '../puddles';
+import { DRY_TRACK_GLSL } from '../world/drying-line';
 import {
   CAR_SURROUND_DIFFUSE,
   CAR_SURROUND_PARS,
@@ -206,6 +207,8 @@ export const worldUniforms = {
    * ends at when w = 1 (fog: damp only below its top).
    */
   wsWet: { value: new Vector4(0, 0, 0, 0) },
+  /** How dry the driven line is, 0..1 (`WeatherLook.drying`, world/drying-line.ts). */
+  wsDrying: { value: 0 },
   /** 0 = no puddles drawn (the perf panel's switch; the wheels still meet them). */
   wsPuddles: { value: 1 },
   /** Fog layer (an inversion, `setFogLayer`): top (world y, m), density inside (1/m), falloff above the top (1/m), on. */
@@ -747,10 +750,16 @@ export function setFogBase(height: number): void {
 
 /**
  * How wet the surfaces are (0..1, 0 = dry) and the rain rate (mm/h, 0 = none falling); `weather.ts`. `below`: only
- * under this world height (m; fog leaves the ground damp under its top).
+ * under this world height (m; fog leaves the ground damp under its top). `drying`: `WeatherLook.drying`.
  */
-export function setWet(wet: number, rain: number, below?: number): void {
+export function setWet(
+  wet: number,
+  rain: number,
+  below?: number,
+  drying = 0,
+): void {
   wetShading(wet > 0);
+  worldUniforms.wsDrying.value = drying;
   worldUniforms.wsWet.value.set(
     wet,
     rain,
@@ -1818,6 +1827,7 @@ uniform vec4 wsFarDisc;
 uniform mat4 wsFarMatrix;
 uniform sampler2D wsFarShadow;
 uniform vec4 wsWet;
+uniform float wsDrying;
 uniform float wsPuddles;
 uniform vec4 wsTreeLine[ ${TREE_LINE / 4} ];
 uniform vec4 wsTreeTone;
@@ -1827,6 +1837,7 @@ uniform int wsDryN;
 uniform sampler2D wsGroundAO;
 uniform vec4 wsGroundAOMap;
 ${PUDDLE_GLSL}
+${DRY_TRACK_GLSL}
 /** How wet rain running down an upright face leaves it, 0..1: streaks in the plan's noise, so they run straight down any face. */
 float wsWetRuns( vec3 wp, float faceY, float far ) {
 	vec3 c = abs( ( wsCarInv * vec4( wp, 1.0 ) ).xyz );
@@ -2285,6 +2296,9 @@ const WET_PHYSICAL = /* glsl */ `
 	vec3 wsPw = wsWorldPos( - vViewPosition );
 	if ( wsWet.w > 0.5 ) wsWetAmt *= 1.0 - smoothstep( wsWet.z - 15.0, wsWet.z + 5.0, wsPw.y );
 	if ( wsWetAmt > 0.0 && wsDryN > 0 ) wsWetAmt *= 1.0 - wsDryAt( wsPw );
+	#ifdef RW_DRIVEN
+		if ( wsDrying > 0.0 ) wsWetAmt *= 1.0 - wsDrying * wsDryTrack( vRwA.x - vRwA.z, wsPw.xz );
+	#endif
 	if ( wsWetAmt > 0.0 ) {
 		#ifdef RALLY_WET
 			float wsGloss = float( RALLY_WET );

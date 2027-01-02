@@ -42,7 +42,7 @@ export interface WearMouth {
 
 export interface WearInput {
   samples: readonly RoadSample[];
-  /** Driven line offset per sample (m, + left; road-mesh.ts `drivenLine`). */
+  /** Driven line offset per sample (m, + left; drying-line.ts `drivenLine`). */
   line: Float32Array;
   /** The stage is driven against the samples' order. */
   reverse: boolean;
@@ -277,6 +277,8 @@ vec3 rwBrokenColour( vec2 wp, vec2 dpx, vec2 dpy, vec3 base ) {
 
 /** Needs `RW_*` defines (road-surface.ts) and `rsHash` / `rsNoise`. */
 export const ROAD_WEAR_FRAGMENT_PARS = /* glsl */ `
+// (the wet shading may read the driven line: world/drying-line.ts)
+#define RW_DRIVEN
 uniform mediump sampler2DArray tGround;
 ${ROAD_BROKEN_EDGE}
 varying vec3 vRwA;

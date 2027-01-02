@@ -49,7 +49,8 @@ function hash(ix: number, iz: number): number {
   return permute(mod289(permute(mod289(ix)) + mod289(iz))) / 289;
 }
 
-function noise(x: number, z: number): number {
+/** Value noise 0..1 (`wsVNoise` in the shaders). */
+export function valueNoise(x: number, z: number): number {
   const ix = Math.floor(x);
   const iz = Math.floor(z);
   const fx = x - ix;
@@ -72,12 +73,13 @@ function edge(wet: number): number {
 
 /** The puddle field at a point, 0..1 (0.62 big cells + 0.38 small ones, on a warped plane). */
 export function puddleField(x: number, z: number): number {
-  const wx = x + (noise(x / WARP_CELL + 7.3, z / WARP_CELL + 2.9) - 0.5) * WARP;
+  const wx =
+    x + (valueNoise(x / WARP_CELL + 7.3, z / WARP_CELL + 2.9) - 0.5) * WARP;
   const wz =
-    z + (noise(x / WARP_CELL + 17.1, z / WARP_CELL + 41.7) - 0.5) * WARP;
+    z + (valueNoise(x / WARP_CELL + 17.1, z / WARP_CELL + 41.7) - 0.5) * WARP;
   return (
-    0.62 * noise(wx / BIG, wz / BIG) +
-    0.38 * noise(wx / SMALL + 31.7, wz / SMALL + 11.3)
+    0.62 * valueNoise(wx / BIG, wz / BIG) +
+    0.38 * valueNoise(wx / SMALL + 31.7, wz / SMALL + 11.3)
   );
 }
 

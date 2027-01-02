@@ -134,7 +134,7 @@ export interface WheelState {
   surface: SurfaceDef;
   /** Puddle water under the tyre (m, puddles.ts; 0 = none): drag, and hydroplaning at speed. */
   puddle: number;
-  /** Under a roof 0..1 (`GroundProvider.roofed`, on a wet day): the road is dry there. */
+  /** How dry the road is here on a wet day, 0..1: under a roof, on the cars' drying line (`GroundProvider.roofed`). */
   roofed: number;
   /** Grip on a road half in the dry against its `surface` (1 = all of it wet or all dry). */
   roofGrip: number;
@@ -941,7 +941,7 @@ export class Vehicle {
     }
   }
 
-  /** The surface a wheel grips on: the fitted tyre's on the wet road, on the dry one under a roof. */
+  /** The surface a wheel grips on: the fitted tyre's on the wet road, on the dry one under a roof or on a drying line. */
   private surfaceUnder(w: WheelState, id: SurfaceId): SurfaceDef {
     w.roofed = this.roofUnder(w);
     w.roofGrip = 1;
@@ -955,7 +955,7 @@ export class Vehicle {
     return s;
   }
 
-  /** How far a wheel stands under a roof on a wet day, 0..1 (a replay asks too). */
+  /** How dry a wheel stands on a wet day, 0..1 (`WheelState.roofed`; a replay asks too). */
   roofUnder(w: WheelState): number {
     if (!(this.wet > 0)) return 0;
     const p = w.contactPoint;

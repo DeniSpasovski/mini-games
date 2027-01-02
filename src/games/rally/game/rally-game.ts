@@ -973,6 +973,7 @@ export class RallyGame {
     );
     // Rain and a wet road after it take grip (fog only dampens the look).
     this.vehicle.setWet(this.env.weatherLook.wet);
+    this.world.drying = this.env.weatherLook.drying ?? 0;
     this.vehicle.setTyre(this.opts.tyre);
     // A burst sand drum's spill grips like loose gravel (the Jackie's crash cushions).
     this.vehicle.sandAt = this.breakables.sandAt;

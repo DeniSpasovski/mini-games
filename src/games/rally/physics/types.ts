@@ -68,7 +68,7 @@ export interface GroundProvider {
   waterLevel?(x: number, z: number): number;
   /** Water standing on the road at (x, z) on ground `wet` 0..1 (m deep; `paved` = a paved road's slope there); default the seeded puddles (puddles.ts). */
   puddle?(x: number, z: number, wet: number, paved?: number): number;
-  /** How far (x, y, z) is under a roof, where the rain never wets the road: 0..1; default nowhere. */
+  /** How dry the road is at (x, y, z) on a wet day, under a roof or where the cars have driven it dry: 0..1; default nowhere. */
   roofed?(x: number, y: number, z: number): number;
 }
 

@@ -191,7 +191,8 @@ Rain and the wet road after it (`WeatherLook.wet` 0..1; fog only dampens the loo
 `WET` table per surface (peak grip, grip left sliding, dust) for a Mixed tread on a soaked surface, and each tyre loses
 `TyreDef.wetLoss` times that loss (`mudLoss` on ground that goes soft, below). The tables are cached per wetness like the rest (`carSurfaces(def, tyre, axle, wet)`),
 `Vehicle.setWet` refits them. Under a roof (tunnels, bridge decks: `world/roofs.ts`, the same zones the picture shows dry) a
-wheel has the dry tables and no puddles (`surfaceUnder`). Wet is never grippier than dry (tested).
+wheel has the dry tables and no puddles (`surfaceUnder`). After the rain the cars' driven line on worn tarmac is dried part
+of the way, and grips that much more (`WeatherLook.drying`, `world/drying-line.ts`; drawn by the road's wet shading). Wet is never grippier than dry (tested).
 
 | Surface     | tarmac | tarmac_gravel | rock | gravel | gravel_loose | dirt | grass | mud  | snow |
 | ----------- | ------ | ------------- | ---- | ------ | ------------ | ---- | ----- | ---- | ---- |

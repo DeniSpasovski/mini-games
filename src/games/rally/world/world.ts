@@ -1,5 +1,7 @@
 import { setRoadLitter } from './road-litter';
 import { puddleDepth } from '../puddles';
+import { drivenLine, dryTrack } from './drying-line';
+import { WEAR_TEX } from './road-wear';
 import { Vector3 } from 'three';
 import {
   decodeStreetSpace,
@@ -2134,9 +2136,35 @@ export class World implements GroundProvider {
   }
   private roofIndex?: Roofs;
 
-  /** The road the rain never reaches (physics `Ground.roofed`). */
+  /** How dry the cars have driven their line on the tarmac, 0..1 (`WeatherLook.drying`; the game sets it). */
+  drying = 0;
+  private driveLine?: Float32Array;
+  private readonly dryQ = newRoadQuery();
+
+  /** The road that is dry on a wet day (physics `Ground.roofed`): where no rain falls, and the line the cars drive. */
   roofed(x: number, y: number, z: number): number {
-    return this.roofs.at(x, y, z);
+    const roof = this.roofs.at(x, y, z);
+    return this.drying > 0
+      ? Math.max(roof, this.drying * this.drivenDry(x, z))
+      : roof;
+  }
+
+  /** How dry the driven line is at x / z, 0..1, as the road is drawn (drying-line.ts). */
+  private drivenDry(x: number, z: number): number {
+    const q = this.road.query(x, z, this.dryQ);
+    if (!q.found || q.distance > q.halfWidth) return 0;
+    if (!WEAR_TEX.has(roadSurfaceAt(this.map.road, q.along).texture)) return 0;
+    const line = (this.driveLine ??= drivenLine(this.road.samples));
+    const i = q.index;
+    const s = this.road.samples;
+    const a = s[i].dist;
+    const b = s[i + 1]?.dist ?? a;
+    const t = b > a ? (q.along - a) / (b - a) : 0;
+    return dryTrack(
+      q.lateral - (line[i] + ((line[i + 1] ?? line[i]) - line[i]) * t),
+      x,
+      z,
+    );
   }
 
   waterLevel(x: number, z: number): number {
