@@ -709,8 +709,8 @@ export function wetPhysical(node: NodeMaterial): void {
           ),
         );
       });
-      // The sun on wet asphalt: the stones' wet tops glitter, the water between them lies every way; not one white sheet.
-      if ('RALLY_WET' in defs)
+      // The sun on wet asphalt (not gravel): the stones' wet tops glitter, the water between them lies every way; not one white sheet.
+      if ('RALLY_WET' in defs && !('GR_LAYER' in defs))
         If(ws.haze.w.greaterThan(0.5).and(film.greaterThan(0)), () => {
           const grit = smoothstep(
             0.52,

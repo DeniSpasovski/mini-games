@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@rstest/core';
 import { Color, Vector3 } from 'three';
 import {
+  carSurroundUniforms,
   SURROUND_BANDS,
   SURROUND_BINS,
   surroundData,
@@ -116,6 +117,22 @@ describe('the surroundings the car reflects', () => {
     surround.mirror = 0;
     surround.update(1 / 60, new Vector3(), light);
     expect(wsTreeTone.value.w).toBe(0);
+  });
+
+  it('on low a wet road mirrors the land, the car does not', () => {
+    const rise = Math.tan(Math.PI / 6);
+    const { surround } = land((_, z) => Math.max(0, Math.abs(z) - 60) * rise);
+    surround.strength = 0;
+    surround.update(1 / 60, new Vector3(), light);
+    const { wsTreeLine, wsTreeTone } = worldUniforms;
+    const east = Math.round(TREE_LINE / 4);
+    expect(wsTreeTone.value.w).toBe(1);
+    expect(wsTreeLine.value[east >> 2].getComponent(east & 3)).toBeGreaterThan(
+      0.25,
+    );
+    expect(carSurroundUniforms.wsSurroundOn.value.x).toBe(0);
+    expect(carSurroundUniforms.wsSurroundOn.value.y).toBe(1);
+    expect(surround.blocked).toBe(0);
   });
 
   it('sees a slope where it is, near and far', () => {

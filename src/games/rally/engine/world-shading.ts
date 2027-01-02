@@ -2507,8 +2507,8 @@ const PUDDLE_SKY = /* glsl */ `
 			wsStand = mix( wsStand, vec3( wsCarM.y ), wsCarM.x );
 			reflectedLight.indirectSpecular *= mix( vec3( 1.0 ), wsStand, wsTreeTone.w * wsTreeK );
 		}
-		#ifdef RALLY_WET
-			// The sun on wet asphalt: the stones' wet tops glitter, the water between them lies every way; not one white sheet.
+		#if defined( RALLY_WET ) && ! defined( GR_LAYER )
+			// The sun on wet asphalt (not gravel): the stones' wet tops glitter, the water between them lies every way; not one white sheet.
 			if ( wsHaze.w > 0.5 && wsSheet > 0.0 ) {
 				float wsGrit = smoothstep( 0.52, 0.8, wsVNoise( wsPw.xz * 95.0 ) );
 				float wsGlit = mix( 0.06 + 0.9 * wsGrit, 0.22, smoothstep( 5.0, 22.0, length( vViewPosition ) ) );

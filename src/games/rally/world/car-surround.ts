@@ -202,7 +202,9 @@ export class CarSurround {
     const cur = this.cur;
     const tgt = this.tgt;
     for (let i = 0; i < cur.length; i++) cur[i] += (tgt[i] - cur[i]) * k;
-    this.blocked += (this.blockedTarget - this.blocked) * k;
+    // (the car's own: the road's mirror alone leaves the light and the forest's echo as they are)
+    if (this.strength > 0)
+      this.blocked += (this.blockedTarget - this.blocked) * k;
     this.primed = true;
     on.set(this.strength, 1 - 0.5 * this.blocked * this.strength);
     if (this.strength > 0) this.upload();
