@@ -162,6 +162,10 @@ export const ws = {
   dryN: uniform(0, 'int')
     .setGroup(renderGroup)
     .onRenderUpdate(() => worldUniforms.wsDryN.value) as unknown as Node<'int'>,
+  treeLine: uniformArray(worldUniforms.wsTreeLine.value, 'vec4').setGroup(
+    renderGroup,
+  ),
+  treeTone: v4('wsTreeTone'),
   dryA: uniformArray(worldUniforms.wsDryA.value, 'vec4').setGroup(renderGroup),
   dryB: uniformArray(worldUniforms.wsDryB.value, 'vec4').setGroup(renderGroup),
   probeGain: f('wsProbeGain'),
