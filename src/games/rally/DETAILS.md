@@ -505,7 +505,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   add the plough's lands (5 cm ridges ~14 m apart along the strips) and a +10 cm balk along parcel edges; meadow covers
   add tussocky hummocks 1.5 - 3 m across (about +-6 cm). Added before the roads are carved (stage line unchanged), flat on pads and near channels.
 - **Cuts** (Vodno): `rockCuts.stretches` (rock faces only there, `RockLook` tone, own `foot` (or [along, foot] points), `maxFace`,
-  `mouth` = how close it runs to a side road; `walls` = low retaining walls); `earthCuts` (a steep dug bank where the land rises; `cover` / `covers` = `bare` | `scrub` | `grass`, the
+  `mouth` = how close it runs to a side road; `walls` = low retaining walls; the carve eases out over `ROCK_END` past a stretch's ends, and the face, laid on the
+  drawn 1 m ground, dips under the bank there); `earthCuts` (a steep dug bank where the land rises; `cover` / `covers` = `bare` | `scrub` | `grass`, the
   scatter roots on a covered face; `exclude` takes an optional side); `cutWalls.weathered` (cast panels, streaks, moss; `fence: false` = nothing on top).
 - **Verges**: `gravelVerges` (grit painted and driven as gravel), `softVerges` (a grass or leaf-litter verge), `litter` (a leaf-litter
   band at the edge, weighted by the canopy). `MapDef.openGround`: outlines the scatter plants no trees, bushes or rocks on.
@@ -522,7 +523,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   (`world/culvert-water.ts`): a muddy ribbon through each pipe and down the gully, lowered by the weather in the shader (none when dry).
   A side road, trail or railway that fills in a ditch gets a plain pipe (`world/ditch-pipes.ts`).
 - **Ground depth** (opt-in, `GroundTint.depth` 0..1, Rattler): hummocks (~3 m), tussocks (~0.9 m) and clumps (~0.3 m) in the
-  soft ground (grass, litter, soil) from three `tMacro` reads (a blob is 1 / (4 x scale) m): a bump added to the relief, darker
+  soft ground (grass, litter, soil) from three `tMacro` reads (a blob is 1 / (4 x scale) m, turned and swayed in WebGPU, `loose`, or the noise's tile
+  shows as a weave): a bump added to the relief, darker
   hollows, and where the tussocks part the sward thins over old litter and a little soil (our own scans, no recolour); soil
   patch edges break up the same way (`terrain-material.ts` `uDepth`). Pair it with a low `terrain.layers` hummock layer (1 m
   grid, physics follows it) and floor scatter near the road (limbs, root flares, logs, stumps, green weeds). Scatter
@@ -595,7 +597,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   - The asphalts (near, WebGPU: plus a scan's stones, `grain`) are baked images: `engine/asphalt/<id>.<size>.{color,normal,rough}.webp` from `scripts/asphalt/bake.mjs` (`gen.js` tiles in headless
     Chromium; committed, rerun after changing it). High loads the 1024 px set, Medium / Low their own 512 px set.
     `engine/road-surface.ts` loads them (the play page preloads the map's sets) and `getRoadMaterial` puts them on the road: colour + a normal map with the
-    roughness packed in its alpha + a tone shader (blotches and streaks that never repeat). A
+    roughness packed in its alpha + a tone shader (blotches and streaks that never repeat). Dry, it shines a little towards a low sun (WebGPU, `lowSunGloss`). A
     new asphalt id = a `gen.js` preset, `ROAD_SURFACE_LEN` (same `len` as `texLength`; a test checks) and a rebake.
   - Rally-worn tarmac (`world/road-wear.ts`, the stage road's `WEAR_TEX` tarmacs): per-sample masks in the `rwA` / `rwB` vertex attributes,
     drawn by the asphalt shader - a light film of earth on the inside of some hairpins (under ~40 m radius, not on decks, kerbed
