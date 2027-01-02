@@ -10,6 +10,7 @@ import type {
   GroundSample,
 } from '../../src/games/rally/physics/types';
 import { PHYSICS_HZ, Vehicle } from '../../src/games/rally/physics/vehicle';
+import { Roofs } from '../../src/games/rally/world/roofs';
 
 /** Puddles on a flat wet road (PHYSICS.md "Puddles"): drag by depth and speed, hydroplaning. */
 const DT = 1 / PHYSICS_HZ;
@@ -19,6 +20,8 @@ interface Road {
   /** Water (m) under the left / right wheels. */
   left?: number;
   right?: number;
+  /** Under a roof 0..1. */
+  roofed?: number;
   /** The map has a river somewhere: `waterLevel` says NaN here. */
   river?: boolean;
 }
@@ -33,6 +36,7 @@ function car(kmh: number, road: Road): Vehicle {
       return out;
     },
     puddle: (x) => (x > 0 ? (road.left ?? 0) : (road.right ?? 0)),
+    roofed: () => road.roofed ?? 0,
     ...(road.river ? { waterLevel: () => NaN } : {}),
   };
   const v = new Vehicle(getCar('skoda_rally').physics, ground);
@@ -205,5 +209,44 @@ describe('hydroplaning', () => {
       `[hydroplaning] driving force left in 3 cm: ${power.toFixed(2)}`,
     );
     expect(power).toBeLessThan(0.7);
+  });
+});
+
+describe('a wet day under a roof', () => {
+  /** Hardest braking (m/s2, mean over half a second from 80 km/h) under so much roof. */
+  const stop = (roofed: number, water = 0) => {
+    const v = car(80, { ...both(water), roofed });
+    v.controls = { throttle: 0, brake: 1, steer: 0, handbrake: 0 };
+    const was = v.speed;
+    for (let i = 0; i < PHYSICS_HZ / 2; i++) v.step(DT);
+    return (was - v.speed) * 2;
+  };
+  const dryRoad = () => {
+    const v = car(80, {});
+    v.setWet(0);
+    v.controls = { throttle: 0, brake: 1, steer: 0, handbrake: 0 };
+    const was = v.speed;
+    for (let i = 0; i < PHYSICS_HZ / 2; i++) v.step(DT);
+    return (was - v.speed) * 2;
+  };
+
+  test('the road grips as on a dry day there, and half way in half as much more', () => {
+    const [wet, half, roof, dry] = [stop(0), stop(0.5), stop(1), dryRoad()];
+    expect(wet).toBeLessThan(dry * 0.9);
+    expect(roof).toBeCloseTo(dry, 1);
+    expect(half).toBeGreaterThan(wet);
+    expect(half).toBeLessThan(roof);
+  });
+
+  test('a place is under the roof inside its outline and below it', () => {
+    const roofs = new Roofs([
+      { ax: 0, az: 0, bx: 0, bz: 40, radius: 5, top: 6 },
+    ]);
+    expect(roofs.at(0, 0, 20)).toBe(1);
+    expect(roofs.at(3, 0, 44)).toBe(roofs.at(-3, 0, 44));
+    expect(roofs.at(4.5, 0, 20)).toBeCloseTo(0.5, 5);
+    expect(roofs.at(5.5, 0, 20)).toBe(0);
+    // (on the deck above it)
+    expect(roofs.at(0, 7, 20)).toBe(0);
   });
 });
