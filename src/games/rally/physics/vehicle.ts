@@ -1067,10 +1067,13 @@ export class Vehicle {
     if (!w.contact || !(this.wet > 0) || !PUDDLE_SURFACES.has(w.surface.id))
       return 0;
     const { x, z } = w.contactPoint;
-    const deepest = deepestPuddle(w.surface.id);
+    const n = w.contactNormal;
+    const paved = WET[w.surface.id].soft
+      ? undefined
+      : Math.hypot(n.x, n.z) / Math.max(n.y, 0.1);
     return (
-      this.ground.puddle?.(x, z, this.wet, deepest) ??
-      puddleDepth(x, z, this.wet, deepest)
+      this.ground.puddle?.(x, z, this.wet, paved) ??
+      puddleDepth(x, z, this.wet, paved)
     );
   }
 

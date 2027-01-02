@@ -152,9 +152,9 @@ describe('puddle drag', () => {
       `[puddle] hardest pull at 105 km/h on soaked asphalt: ${most.toFixed(2)} g, ${(wet.deepest * 100).toFixed(1)} cm`,
     );
     expect(wet.deepest).toBeGreaterThan(0.01);
-    expect(wet.deepest).toBeLessThanOrEqual(0.015);
+    expect(wet.deepest).toBeLessThanOrEqual(0.02);
     expect(most).toBeGreaterThan(0.1);
-    expect(most).toBeLessThan(0.3);
+    expect(most).toBeLessThan(0.35);
   });
 
   test('the same on a map with a river elsewhere (its water level is NaN here)', () => {
