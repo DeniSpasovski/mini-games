@@ -54,19 +54,19 @@ Dev server only (`dev: true` in `game.json`); every setting is in the URL, so a 
 
 **URL parameters** (any of the play ones skips the menu):
 
-| Parameter                  | Pages | Effect                                                                                                                                                                                                                                            |
-| -------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stage`, `car`, `livery`   | play  | stage id, car, livery number (Liveries below); an old `map=<id>` link is rewritten in place to `stage=` (`stageLinkParams`; a map with several stages opens its first)                                                                            |
-| `tyre`, `susp`, `gear`     | play  | `tarmac / tarmac_hard / mixed / gravel_hard / gravel`, `soft / medium / stiff`, `short / medium / long` (default: the stage's pick)                                                                                                               |
-| `spawn`                    | play  | `start`, a flat-area name (`pad`) or metres along the stage road = free drive (no clock, never ranked)                                                                                                                                            |
-| `quality`                  | play  | `low / medium / high`                                                                                                                                                                                                                             |
-| `mute=1`                   | play  | silent (bots and tests)                                                                                                                                                                                                                           |
-| `display=auto / sdr / hdr` | all   | lower exposure on HDR monitors (white paint glare)                                                                                                                                                                                                |
-| `tod=<hours>`, `tonemap=`  | all   | time of day (maps with `environment.timeOfDay`; 20-4:30 = night, see Look; the stage menu sets it), `aces / agx / neutral`                                                                                                                        |
-| `air=<°C>`                 | play  | air temperature for the tyre temperatures (default: the stage's `temps` for the season and hour)                                                                                                                                                  |
-| `season=`                  | play  | `spring / summer / autumn`: tree leaf colours, ground colour and the stage's `temps` for it (default: `StageDef.season`, else `environment.season`, summer); the map viewer takes it too                                                          |
-| `weather=`                 | all   | `dry / overcast / pre_rain / rain_light / rain_heavy / post_rain / fog` (`weather.ts`; the stage menu sets it; dev / test only): sky, temperatures, wet look and grip, puddles, rain, spray, valley fog (`StageDef.weather` retunes it per stage) |
-| `perf=1`                   | play  | open the perf panel (below)                                                                                                                                                                                                                       |
+| Parameter                  | Pages | Effect                                                                                                                                                                 |
+| -------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stage`, `car`, `livery`   | play  | stage id, car, livery number (Liveries below); an old `map=<id>` link is rewritten in place to `stage=` (`stageLinkParams`; a map with several stages opens its first) |
+| `tyre`, `susp`, `gear`     | play  | `tarmac / tarmac_hard / mixed / gravel_hard / gravel`, `soft / medium / stiff`, `short / medium / long` (default: the stage's pick)                                    |
+| `spawn`                    | play  | `start`, a flat-area name (`pad`) or metres along the stage road = free drive (no clock, never ranked)                                                                 |
+| `quality`                  | play  | `low / medium / high`                                                                                                                                                  |
+| `mute=1`                   | play  | silent (bots and tests)                                                                                                                                                |
+| `display=auto / sdr / hdr` | all   | lower exposure on HDR monitors (white paint glare)                                                                                                                     |
+| `tod=<hours>`, `tonemap=`  | all   | time of day (maps with `environment.timeOfDay`; 20-4:30 = night, see Look; the stage menu sets it), `aces / agx / neutral`                                             |
+| `air=<°C>`                 | play  | air temperature for the tyre temperatures (default: the stage's `temps` for the season and hour)                                                                       |
+| `season=`                  | play  | `spring / summer / autumn`: leaf and ground colours and the stage's `temps` (default: `StageDef.season`, else `environment.season`, summer); map viewer too            |
+| `weather=`                 | all   | `dry / overcast / pre_rain / rain_light / rain_heavy / post_rain / fog` (`weather.ts`, "Weather" below; stage menu; dev / test only; `StageDef.weather`)               |
+| `perf=1`                   | play  | open the perf panel (below)                                                                                                                                            |
 
 Perf panel (`` ` `` key in game or `perf=1`, `game/perf-panel.ts`): FPS, frame ms, CPU ms per frame step, GPU ms (timer
 queries; "Wait for GPU" measures it by a readback where they are missing), draw calls, triangles; switches for every
@@ -364,7 +364,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     roughness beyond it. Rule: the near detail must not shift the mean, or a band shows where it fades - the roughness mean stays the flat one, the
     albedo makes up the light a tilted relief facet loses (`/ dot( normal, nonPerturbedNormal )`) and the fade starts early (`RELIEF_FADE`). Dry
     gravel keeps half its specular (`GRAVEL_SPEC`, road and verge): the full grazing sheen turned the far road grey against the brown near road. Rebake: `python3 -I scripts/ground/bake.py sources/rally/polyhaven` (scans in `<id>/`, see its `DETAILS.md`).
-- **Weather** (`weather.ts` `WEATHER_LOOKS`): a look over the map's environment (`weatherEnv`), a water film (`setWet`; WebGPU `gpu/wet.ts`: plants soak less than soil, water runs down walls and trunks; beads on the car, `CarModel.setWet`), puddles (`puddles.ts`: one seeded field for the shader and the wheels), falling rain (`game/rain.ts`, none under `roofZones`), lens drops (`post-fx.ts`, High) and, on WebGPU High, the wet road's mirror traced in the last frame (`gpu/wet-mirror.ts`). Fog is a layer with a top, lit from all round inside (`scatterFog`). Physics: `PHYSICS.md` "Wet grip".
+- **Weather** (`weather.ts` `WEATHER_LOOKS`): a look over the map's environment (`weatherEnv`), its own temperatures (`weatherTemps`), a water film (`setWet`; WebGPU `gpu/wet.ts`: plants soak less than soil, water runs down walls and trunks; beads on the car, `CarModel.setWet`), puddles (`puddles.ts`: one seeded field for the shader and the wheels), falling rain (`game/rain.ts`, none under `roofZones`), lens drops (`post-fx.ts`, High) and, on WebGPU High, the wet road's mirror traced in the last frame (`gpu/wet-mirror.ts`). Fog is a layer with a top, lit from all round inside (`scatterFog`). Physics: `PHYSICS.md` "Wet grip".
 - **Effects:** dust, haze and water splash (`game/dust.ts`; sprites fade into the ground or water under them, `floor`), gravel spray as tumbling stones
   (`game/gravel-stones.ts`), splash off wheels in water (`rally-game.ts` `emitSplash`; puddles `emitPuddle`), on a wet road mist off each tread and a veil in the wake (`emitSpray`, `emitVeil`), drops smeared by the shutter (`setShutter`, WebGPU), tyre marks (`game/tyre-marks.ts`) and a contact shadow under the car.
 - **Car lamps** (`CarModel.setBrake(level, reversing)`, `part-materials.ts` `lamp()`, `cars/shared/lamp-halo.ts`): with the lights off a lamp is dark (by day
@@ -396,8 +396,7 @@ its `reversed()` view) for timing, spawn, signs, fans, closures and the autopilo
 | `vodno`     | Vodno Hillclimb | real world (Skopje, North Macedonia), 4.0 km hillclimb up Mount Vodno, whole suburb, ai-generated churches and summit landmarks, cross, mast, moving cable car, on the v2 road engine |
 
 A map is `maps/<id>/map.ts` (gameplay and look) plus a baked `data.json` (`scripts/realmap/bake.py`: OpenStreetMap, ESA
-WorldCover, elevation). Format and helpers: `maps/shared/`. World axes: +X east, **+Z south**. How to build and verify maps:
-rally-maps skill.
+WorldCover, elevation). Format and helpers: `maps/shared/`. World axes: +X east, **+Z south**. How to build and verify maps: rally-maps skill.
 
 **Lazy loading:** the registry (`maps/index.ts`) holds each map's light `MapInfo` (`<id>/info.ts` with its `stages` + the
 small baked `route.json`: menus, stage select, URL defaults) and a dynamic import of the full `MapDef` (`map.ts` + `data.json` =
@@ -570,8 +569,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   thickets; `invert` = the ground between: pine blocks with broadleaf between), `contour` (strips / planting rows along the
   contour: Vodno's logged slope regrowth), `lean` (stems within `within` m tilt toward the road, also on `realTrees`),
   `fieldEdge` (within [min, max] m of a field parcel's edge: Petralica field-edge tree bands; with a `mask` so only some
-  boundaries carry one). `minRoadDist` / `maxRoadDist` past the road query's ~35 m reach use a coarse distance field
-  (`farRoadDist`, to 260 m).
+  boundaries carry one). `minRoadDist` / `maxRoadDist` past the road query's ~35 m reach use a coarse distance field (`farRoadDist`, to 260 m).
   `forestEdge()` (`maps/shared/forest-edge.ts`) adds the verge belt: thicket / hazel / bush clumps and leaning young trees.
   Nothing grows on a rock cut's face, and no tree stands where its crown would hang over one (`ScatterContext.cutAt`,
   `world.ts`: carved below the land where `rockCutWeightAt` says cut; `CUT_CROWN` toward the road).
@@ -843,8 +841,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   belonging to a road in the cut below (each spot to its nearest road; over a bore only a spot above the land is roof).
   Every street meets that level where it crosses the rim, a bore under it dips so its roof carries the plaza, and a
   portal under it takes the plaza's level as its rim (`tunnelSlab`). A cut wall holds the higher of the road or the
-  plaza behind it (`decideWalls`, `plazaNear`). Islands also stand on the land beside the roads, never on a pavement
-  (`onPaving`).
+  plaza behind it (`decideWalls`, `plazaNear`). Islands also stand on the land beside the roads, never on a pavement (`onPaving`).
   `lines` (junction-metropolitan.json, exit 6 at Metropolitan Ave) are the junction's own painted lines: ramps then stop
   their paint at the rim. A parkway lane or ramp that runs on the plaza at street level is the plaza's paving there.
 - **City parks** (`NetworkDef.parks`, `scripts/realmap/park_block.py`: the block between the NYC roadbeds, OSM footways,
@@ -1092,8 +1089,7 @@ Each stage recommends a tyre (`MapDef.tyre`) and with it a suspension preset (gr
 has its own tyre sizes per tyre family and a tyre grade (road / rally / slick) (`physics.tyres`), suspension presets (`physics.setups`) and gearings (`physics.gearings`). Grip =
 surface x compound x tyre size / grade x set-up. Details and tuning workflow: [PHYSICS.md](PHYSICS.md), rally-physics-tuning skill.
 
-**Setup screen** (`game/menu.ts` `setupSelect`, `game/setup-screen.ts`, `Showroom.showSetup`): optional; most players never
-open it.
+**Setup screen** (`game/menu.ts` `setupSelect`, `game/setup-screen.ts`, `Showroom.showSetup`): optional; most players never open it.
 
 - Three tabs on the slab, each listing every option: **Tyres** (the car's compounds, grip pips), **Suspension** (travel, ride
   height), **Gearing** (top speed; "Standard" alone where fixed). The card top right explains the pick (grip per surface of the
