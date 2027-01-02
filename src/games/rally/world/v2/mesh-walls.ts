@@ -497,6 +497,90 @@ export function fenceBeside(net: Network, field: NetField, parts: Parts): void {
     chainLink(parts.at(run[0].x, run[0].z), run, 0, 0, SIDE_FENCE_H);
 }
 
+/** A sidewalk's stone wall (m): its thickness, its coping's height and overhang, a point at least this often. */
+const WALK_WALL_W = 0.45;
+const WALK_COPE_H = 0.22;
+const WALK_COPE_OUT = 0.05;
+const WALK_WALL_STEP = 2;
+
+/** `NetworkDef.sidewalkWalls`: both faces down to the pavement and to the land below, under a flat coping. */
+export function sidewalkWalls(
+  net: Network,
+  field: NetField,
+  parts: Parts,
+): void {
+  for (const { at, height } of net.sidewalkWalls) {
+    const street: FacePoint[] = [];
+    const land: FacePoint[] = [];
+    const line = polyline(at, WALK_WALL_STEP);
+    let pavement = 0;
+    line.forEach(([x, z], i) => {
+      const a = line[Math.max(0, i - 1)];
+      const b = line[Math.min(line.length - 1, i + 1)];
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      // (out over the land below: left of the line)
+      const nx = (b[1] - a[1]) / d;
+      const nz = -(b[0] - a[0]) / d;
+      pavement = field.top(x - nx * 0.3, z - nz * 0.3)?.h ?? pavement;
+      const top = pavement + height;
+      street.push({ x, z, bot: pavement - 0.2, top });
+      let foot = pavement;
+      for (const o of [0.3, 0.8, 1.5]) {
+        const gx = x + nx * (WALK_WALL_W + o);
+        const gz = z + nz * (WALK_WALL_W + o);
+        foot = Math.min(foot, field.ground(gx, gz) - field.meshSink(gx, gz));
+      }
+      land.push({
+        x: x + nx * WALK_WALL_W,
+        z: z + nz * WALK_WALL_W,
+        bot: foot - 0.4,
+        top,
+      });
+    });
+    const { stone } = parts.masonryAt(at[0], at[1]);
+    const { conc } = parts.at(at[0], at[1]);
+    // (the faces' winding: the land's runs against the line)
+    sootyFace(stone, street, STONE);
+    sootyFace(stone, [...land].reverse(), STONE);
+    const ends = [
+      [land[0], street[0]],
+      [street[street.length - 1], land[land.length - 1]],
+    ];
+    for (const end of ends) sootyFace(stone, end, STONE);
+    const cope = (p: FacePoint, q: FacePoint) => {
+      const k = WALK_COPE_OUT / WALK_WALL_W;
+      const x = p.x + (p.x - q.x) * k;
+      const z = p.z + (p.z - q.z) * k;
+      return { x, z, bot: p.top - WALK_COPE_H, top: p.top };
+    };
+    const front = street.map((p, i) => cope(p, land[i]));
+    const back = land.map((p, i) => cope(p, street[i]));
+    conc.wall(front, MIXED_COPE);
+    conc.wall([...back].reverse(), MIXED_COPE);
+    conc.wall([back[0], front[0]], MIXED_COPE);
+    conc.wall([front[front.length - 1], back[back.length - 1]], MIXED_COPE);
+    conc.grid(
+      front.map((p, i) => [
+        [p.x, p.top, p.z],
+        [back[i].x, back[i].top, back[i].z],
+      ]),
+      MIXED_COPE,
+    );
+  }
+}
+
+/** The points of a line (x, z pairs), one at least every `step` m. */
+function polyline(at: number[], step: number): [number, number][] {
+  const out: [number, number][] = [[at[0], at[1]]];
+  for (let i = 2; i < at.length; i += 2) {
+    const [x0, z0, x1, z1] = at.slice(i - 2, i + 2);
+    const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / step);
+    for (let k = 1; k <= n; k++)
+      out.push([x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n]);
+  }
+  return out;
+}
+
 export function roadFences(
   net: Network,
   field: NetField,
@@ -1223,7 +1307,7 @@ export function walls(
           ? MASONRY[village].color
           : style.wall === 'stone'
             ? STONE
-            : RETAIN;
+            : (style.tint ?? RETAIN);
         // (a `wallStyles` low wall's flat top: weathered like its face, no bright coping line - drive video 1:39)
         const capColor: RGB =
           kind === WALL_CUT && side === 1 && net.lowWallAt(w, im) !== undefined
@@ -1272,7 +1356,7 @@ export function walls(
         // (a concrete cut wall: cast panels with their joints, rain streaks from the coping, a damp foot - the released
         // map's weathered walls, in the retaining walls' grey; reversed: that face's winding runs the other way)
         if (kind === WALL_CUT && style.wall !== 'stone')
-          weatheredFace(b, [...face].reverse(), RETAIN, WALL_RAIN);
+          weatheredFace(b, [...face].reverse(), color, WALL_RAIN);
         else if (village) {
           mossyFace(b, face, color);
           copingStones(

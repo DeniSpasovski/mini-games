@@ -17,6 +17,7 @@ import {
   type V3,
   type Win,
   hipRoof,
+  roofUv,
 } from './kew-draw';
 import { buildRow, buildShop } from './row-houses';
 import { buildTudor } from './tudor-houses';
@@ -405,8 +406,19 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
     // Facade with windows: one grid per plane, each window kept where a piece holds it whole.
     const lines = floorLines(st, topAll);
     const cols = columns(st, pl.s0, pl.s1);
+    const mid = (pl.s0 + pl.s1) / 2;
     const fire = (st.fire ?? [])
-      .filter((f) => near(f.face, pl.bearing, 25) && pl.s1 - pl.s0 > 8)
+      .filter(
+        (f) =>
+          near(f.face, pl.bearing, 25) &&
+          (f.near
+            ? pl.s1 - pl.s0 > 5 &&
+              Math.hypot(
+                pl.ox + pl.nz * mid - f.near[0],
+                pl.oz - pl.nx * mid - f.near[1],
+              ) < f.near[2]
+            : pl.s1 - pl.s0 > 8),
+      )
       .flatMap((f) => f.at.map((t) => pl.s0 + (pl.s1 - pl.s0) * t));
     for (const [qi, pc] of pl.pieces.entries()) {
       if (isGlass(pc)) continue;
@@ -421,18 +433,23 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
         : -Infinity;
       const plines = part ? floorLines(ps, topAll) : lines;
       for (const [fi, y] of ps.blind || ps.ribbon ? [] : plines.entries()) {
-        const y0 = y + (fi === 0 ? Math.max(ps.win.sill, 1.0) : ps.win.sill);
-        const y1 = y0 + ps.win.h;
+        const sill =
+          fi === 0 ? (ps.firstSill ?? Math.max(ps.win.sill, 1.0)) : ps.win.sill;
+        const y1 = y + sill + ps.win.h;
         if (
-          y0 < Math.max(pc.bot + 0.3, frontTop) ||
-          y1 > pc.top - (ps.attic ?? 0.5)
+          y + sill < Math.max(pc.bot + 0.3, frontTop) ||
+          y1 > pc.top - Math.max(ps.attic ?? 0.5, ps.skirt?.h ?? 0)
         )
           continue;
-        for (const c of pcols) {
-          const w0 = c - ps.win.w / 2;
-          const w1 = c + ps.win.w / 2;
+        for (const [ci, c] of pcols.entries()) {
+          const w = ps.widths?.[ci % ps.widths.length] ?? ps.win.w;
+          const y0 = y1 - ps.win.h * (w < 0.7 ? 0.72 : 1);
+          const w0 = c - w / 2;
+          const w1 = c + w / 2;
           if (w0 < pc.s0 + 0.35 || w1 > pc.s1 - 0.35) continue;
           wins.push({ s0: w0, s1: w1, y0, y1 });
+          if (ps.surround?.rows.includes(fi) && w >= 0.7)
+            surround(o, { s0: w0, s1: w1, y0, y1 }, ps.surround.color, m);
         }
       }
       // Piers between every window bay (a pilastered front).
@@ -475,6 +492,8 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
           if (y0 > pc.bot && y1 > y0 + 0.05)
             o.face(wallKey, pc.s0, y0, pc.s1, y1, 0.012, ps.stripe.color, m);
         }
+      for (const z of ps.zones ?? []) zone(o, pl, pc, ps, z, wins, plines, m);
+      if (ps.skirt) skirt(o, pc, ps.skirt, m);
       if (front) streetFront(o, pc, front, m);
       if (ps.ribbon && !ps.blind) {
         const end = pl.s1 - pl.s0 > 25 ? ps.ribbon : 0.8;
@@ -629,6 +648,137 @@ function buildBlock(o: Out, b: Building, st: BlockStyle): void {
   antennas(o, s, b.base, st);
   roofFins(o, b.base, st);
   rooftop(o, s, b.base, st);
+}
+
+/** A stone surround round a window: toothed sides, a head with a raised keystone. */
+function surround(o: Out, w: Win, color: string, m: Matrix4): void {
+  const { s0, s1, y0, y1 } = w;
+  const c = (s0 + s1) / 2;
+  const box = (x0: number, a: number, x1: number, b: number, z = 0.05): void =>
+    o.ledge('paint', [x0, a, 0], [x1, b, z], color, m);
+  for (const [a, b] of [
+    [-1, s0],
+    [1, s1],
+  ]) {
+    box(Math.min(b, b + a * 0.17), y0, Math.max(b, b + a * 0.17), y1);
+    for (const y of [y0 + 0.1, (y0 + y1) / 2 - 0.1, y1 - 0.3])
+      box(Math.min(b, b + a * 0.27), y, Math.max(b, b + a * 0.27), y + 0.24);
+  }
+  box(s0 - 0.17, y1, s1 + 0.17, y1 + 0.24);
+  box(c - 0.3, y1 + 0.2, c + 0.3, y1 + 0.48, 0.07);
+}
+
+/** A stretch of wall in its own finish (`BlockStyle.zones`), a hand in front of the brick, its windows left open. */
+function zone(
+  o: Out,
+  pl: Plane,
+  pc: Piece,
+  st: BlockStyle,
+  z: NonNullable<BlockStyle['zones']>[number],
+  wins: Win[],
+  lines: number[],
+  m: Matrix4,
+): void {
+  const ends: number[] = [];
+  for (const [x, zz] of [z.from, z.to]) {
+    const [dx, dz] = [x - pl.ox, zz - pl.oz];
+    if (Math.abs(dx * pl.nx + dz * pl.nz) > 0.5) return;
+    ends.push(dx * pl.nz - dz * pl.nx);
+  }
+  let a = Math.max(pc.s0, Math.min(...ends));
+  let b = Math.min(pc.s1, Math.max(...ends));
+  // (never through a window)
+  for (const w of wins) {
+    if (w.s0 - 0.15 < a && w.s1 + 0.15 > a) a = w.s1 + 0.15;
+    if (w.s0 - 0.15 < b && w.s1 + 0.15 > b) b = w.s0 - 0.15;
+  }
+  const lo = Math.max(pc.bot, z.low);
+  const hi = pc.top - (st.skirt ? st.skirt.h - 0.1 : 0.12);
+  if (b - a < 0.6 || hi - lo < 1) return;
+  const open = wins.filter((w) => w.s0 > a && w.s1 < b && w.y0 > lo);
+  const t = 0.04;
+  panel(
+    o,
+    'render',
+    [
+      [a, lo],
+      [b, lo],
+      [b, hi],
+      [a, hi],
+    ],
+    open.map((w) => [
+      [w.s0, w.y0],
+      [w.s1, w.y0],
+      [w.s1, w.y1],
+      [w.s0, w.y1],
+    ]),
+    z.color,
+    m,
+    t,
+  );
+  if (!z.timber) {
+    // a moulded cornice over the second floor and under the top
+    for (const y of [lines[2], hi - 0.3])
+      if (y > lo)
+        o.ledge('paint', [a - 0.1, y, 0], [b + 0.1, y + 0.3, 0.22], z.color, m);
+    return;
+  }
+  const post = (x: number, y0: number, y1: number): void =>
+    o.face('paint', x - 0.07, y0, x + 0.07, y1, t + 0.02, z.timber!, m);
+  const rail = (y: number): void =>
+    o.face('paint', a, y - 0.07, b, y + 0.07, t + 0.025, z.timber!, m);
+  rail(lo + 0.07);
+  rail(hi - 0.07);
+  for (const y of new Set(open.map((w) => w.y1))) {
+    rail(y + 0.08);
+    rail(y - st.win.h - 0.08);
+  }
+  // Posts beside every window column and between them, in the walls between two rails: all the way up.
+  const cols = new Map<number, Win>();
+  for (const w of open) cols.set(Math.round(w.s0 * 100), w);
+  const at = [a + 0.07, b - 0.07];
+  for (const w of cols.values()) at.push(w.s0 - 0.08, w.s1 + 0.08);
+  at.sort((p, q) => p - q);
+  for (const x of at) post(x, lo, hi);
+  for (let i = 1; i < at.length; i++) {
+    const [p, q] = [at[i - 1], at[i]];
+    if (q - p < 0.75) continue;
+    const c = (p + q) / 2;
+    if ([...cols.values()].some((w) => c > w.s0 && c < w.s1)) continue;
+    post(c, lo, hi);
+  }
+}
+
+/** Roof tiles laid steeply over the top of a wall (`BlockStyle.skirt`), their eaves standing out over it. */
+function skirt(
+  o: Out,
+  pc: Piece,
+  { h, tiles }: NonNullable<BlockStyle['skirt']>,
+  m: Matrix4,
+): void {
+  const [y0, y1] = [pc.top - h, pc.top + 0.08];
+  if (y0 < pc.bot) return;
+  const [a, b] = [pc.s0 - 0.3, pc.s1 + 0.3];
+  const pts: V3[] = [
+    [a, y0, 0.45],
+    [b, y0, 0.45],
+    [pc.s1, y1, 0.07],
+    [pc.s0, y1, 0.07],
+  ];
+  const want: V3 = [0, 0.3, 1];
+  o.poly('shingles', pts, tiles, want, m, roofUv(pts, [0, 0, 1]));
+  o.poly(
+    'paint',
+    [
+      [a, y0, 0],
+      [b, y0, 0],
+      [b, y0, 0.45],
+      [a, y0, 0.45],
+    ],
+    shade(tiles, 0.5),
+    [0, -1, 0],
+    m,
+  );
 }
 
 /** The layers of a street front (`BlockStyle.front`): shop glass with its posts, brick with grooves, proud bands. */

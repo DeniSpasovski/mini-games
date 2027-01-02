@@ -1,7 +1,7 @@
 /**
  * How each surveyed building at the Kew Gardens end looks (one record per building, by its city BIN): the walls,
  * windows, trim and roof details seen in the drive video (opposite lane 0:36-1:20), the 2024 state aerial photo and openly
- * licensed street photos (Wikimedia Commons), by eye.
+ * licensed street photos (Wikimedia Commons, KartaView), by eye.
  * The shapes (walls and roofs) are the city's 3-D building model (kew-shapes.json); this file adds what the survey has
  * not got. Faces are picked by the compass bearing they face (0 = north, 90 = east).
  */
@@ -60,7 +60,12 @@ export interface BlockStyle {
   /** Share of windows with an air conditioner in the lower sash. */
   ac?: number;
   /** Steel fire escapes: the face (bearing) and where along it (0..1 of the face). */
-  fire?: { face: number; at: number[] }[];
+  fire?: {
+    face: number;
+    at: number[];
+    /** Only on the walls whose middle lies within `near[2]` m of world (x, z). */
+    near?: [number, number, number];
+  }[];
   /**
    * Stacked balconies (slab + railing) on the faces of these bearings, from floor `from` up: across the whole face, or
    * stacks `width` m wide centred at `at` (0..1 of the face).
@@ -95,6 +100,25 @@ export interface BlockStyle {
   panes?: string[];
   /** A strip of lighter brick `h` m high over each row of windows. */
   stripe?: { h: number; color: string };
+  /** Widths of the windows in turn along a wall (m, default `win.w`); under 0.7 m a small high bathroom window. */
+  widths?: number[];
+  /** Sill of the lowest row over the ground (m, default `win.sill`, at least 1). */
+  firstSill?: number;
+  /** Stone surrounds with a keystone round the wide windows of these rows (0 = the ground floor). */
+  surround?: { rows: number[]; color: string };
+  /** A steep skirt of roof tiles over the top `h` m of the walls, under a flat roof. */
+  skirt?: { h: number; tiles: string };
+  /**
+   * Stretches of a wall in another finish, between two world points on it and from `low` m up (to the skirt / parapet):
+   * half-timbering (white render between dark posts and rails at the windows) or plain white terracotta.
+   */
+  zones?: {
+    from: [number, number];
+    to: [number, number];
+    low: number;
+    timber?: string;
+    color: string;
+  }[];
   /** Blank wall over the top row of windows (m, default 0.5). */
   attic?: number;
   /** Windows as one unbroken ribbon a floor (`win.bay` = its posts), ending this far from the ends of long faces (m). */
@@ -210,6 +234,27 @@ const PREWAR: BlockStyle = {
 
 // Four-storey walk-ups (C1) of the same years: the same brick and trim, lower.
 const WALKUP: BlockStyle = { ...PREWAR, tint: '#b3a592', ground: 3.4 };
+
+// Half-timbering: painted render between brown posts.
+const TIMBER = { timber: '#665a50', color: '#dfddd6' };
+
+const AUSTIN_WALKUP: BlockStyle = {
+  ...PREWAR,
+  tint: '#75665f',
+  ground: 2.2,
+  floor: 3.15,
+  // (the basement's row is behind the hedge)
+  firstSill: 30,
+  win: { w: 0.95, h: 1.65, sill: 0.8, bay: 2 },
+  widths: [0.95, 0.6, 0.6, 1.6],
+  frame: '#57493f',
+  sill: '#5f483f',
+  lintel: undefined,
+  bands: { at: [2, 11.9], color: '#aca18c' },
+  cornice: undefined,
+  coping: '#6a5850',
+  ac: 0.15,
+};
 
 // The two 20-storey tan brick towers of 1973-74 (118-17 / 118-18 Union Tpke): plain ends with a few columns of
 // small windows and a fine line at each floor, balcony stacks with pale rails at both ends of the long sides, the
@@ -429,10 +474,69 @@ export const KEW_STYLES: Record<number, KewStyle> = {
     bands: { at: [3.3, 21.8], color: '#a99d8d' },
     fire: [{ face: 140, at: [0.3, 0.75] }],
   },
-  // 117-14 Union Tpke (1923): colours and openings guessed
-  4079199: { ...PREWAR, tint: '#907468', fire: [{ face: 320, at: [0.5] }] },
-  // 80-15 Grenfell St (1930): dark red-brown brick (seen far off in the photo; openings guessed)
-  4079666: { ...PREWAR, tint: '#7f6158', fire: [{ face: 320, at: [0.35] }] },
+  // 117-14 Union Tpke (1923): six storeys of red-brown brick under green tiles, half-timbered at the Park Ln corner and
+  // over the upper floors, a white terracotta strip up the Union Tpke front, brown sashes, fire escapes in the recesses
+  // (openly licensed street photos from Union Tpke, 2018; the sides away from Union Tpke and Park Ln are guessed)
+  4079199: {
+    ...PREWAR,
+    tint: '#83726a',
+    ground: 3.7,
+    floor: 3.3,
+    win: { w: 1, h: 1.7, sill: 0.8, bay: 2.3 },
+    widths: [1.9, 0.95, 0.95],
+    frame: '#6b5d52',
+    sill: '#7a5c50',
+    bands: { at: [3.5], color: '#5f5049' },
+    cornice: undefined,
+    coping: '#4d5f57',
+    skirt: { h: 2.4, tiles: '#4b5f55' },
+    zones: [
+      // the Park Ln corner, both sides
+      { from: [2311, -1519.9], to: [2314.6, -1515.7], low: 3.7, ...TIMBER },
+      { from: [2311, -1519.9], to: [2315.8, -1523.4], low: 3.7, ...TIMBER },
+      // upper floors on Park Ln and at the east end of the front
+      { from: [2318, -1511.7], to: [2333.3, -1493.8], low: 10.3, ...TIMBER },
+      { from: [2344.9, -1544.7], to: [2353.4, -1550.9], low: 13.6, ...TIMBER },
+      // the white strip
+      {
+        from: [2340.8, -1541.8],
+        to: [2344.9, -1544.7],
+        low: 0,
+        color: '#dcdad4',
+      },
+    ],
+    fire: [
+      { face: 230, at: [0.175], near: [2326, -1502, 20] },
+      { face: 324, at: [0.15], near: [2337, -1539, 20] },
+    ],
+  },
+  // 80-15 Grenfell St (1930): dark red-brown brick over a red painted base, cream stone surrounds round the first floor's
+  // windows, wide and narrow sashes in turn, a skirt of red clay tiles, fire escapes (same photos; the rear is guessed)
+  4079666: {
+    ...PREWAR,
+    tint: '#6b5d57',
+    ground: 4.2,
+    floor: 2.85,
+    firstSill: 2.5,
+    win: { w: 1, h: 1.55, sill: 0.85, bay: 2.2 },
+    widths: [1, 1.5, 0.55],
+    frame: '#57493f',
+    sill: '#8d7f70',
+    lintel: undefined,
+    surround: { rows: [1], color: '#d3c9b2' },
+    bands: { at: [6.95], color: '#665049' },
+    cornice: undefined,
+    coping: '#5a4a42',
+    skirt: { h: 1.4, tiles: '#96604a' },
+    front: [
+      { from: 0, to: 1.95, of: 'band', color: '#5d2e2d', out: 0.06 },
+      { from: 1.95, to: 2.12, of: 'band', color: '#cfc4ac', out: 0.1 },
+    ],
+    fire: [
+      { face: 230, at: [0.15], near: [2396, -1566, 16] },
+      { face: 230, at: [0.5], near: [2415, -1590, 4] },
+    ],
+  },
   // 119-40 Union Tpke (1926): six storeys of dark red-brown brick at the parkway, a broad cream course under the top
   // floor, which is of lighter grey brick, fine ones under the parapet and over the ground floor, the parapet painted
   // red, three fire escapes on the parkway side and one on the Queens Blvd side (openly licensed photo from the overpass)
@@ -466,9 +570,13 @@ export const KEW_STYLES: Record<number, KewStyle> = {
     tint: '#b7b3a1',
     fire: [{ face: 320, at: [0.5] }],
   },
-  // 80-04 Austin St (1930): two four-storey wings (colours and openings guessed)
-  4434543: { ...WALKUP, tint: '#a08a7a' },
-  4434541: { ...WALKUP, tint: '#a08a7a' },
+  // 80-04 Austin St (1930): two wings of three storeys over a basement, dark red-brown brick with brown sashes, a cream
+  // water table and a stone moulding under a tall brick parapet, one fire escape (same photos; the rear wing is guessed)
+  4434543: {
+    ...AUSTIN_WALKUP,
+    fire: [{ face: 230, at: [0.5], near: [2467.5, -1622.5, 6] }],
+  },
+  4434541: AUSTIN_WALKUP,
   // Boulevard Towers by the tunnel portal (no lot record): a ten-storey tower of two browns of brick in stripes with
   // single dark-framed windows, over a podium (shop front, dark brick, cream band), and a lower office wing with rows of
   // narrow windows over a blank base. Seen from the south-east (openly licensed photos); the sides away from the road

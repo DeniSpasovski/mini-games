@@ -64,6 +64,7 @@ import {
   hallColumns,
   laneBars,
   roadFences,
+  sidewalkWalls,
   walls,
 } from './mesh-walls';
 import { streetWear } from './mesh-wear';
@@ -227,6 +228,7 @@ export function* drawNetwork(
   if (mapPaving()) streetWear(net, tiles, has);
   if (!rest) return;
   fenceBeside(net, field, parts);
+  sidewalkWalls(net, field, parts);
   zebras(world, net, field, tiles);
   wornLines(net, field, tiles);
   for (const c of net.channels)
