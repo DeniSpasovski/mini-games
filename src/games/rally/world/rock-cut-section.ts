@@ -6,6 +6,8 @@ import { ROCK_END, type TerrainGenerator } from './terrain-gen';
 export const MIN_FACE = 1.4;
 /** ... and of a retaining wall's (m). */
 export const MIN_WALL = 0.6;
+/** Over this much of a run's end (m) the rock goes under the bank: the drawn face and its colliders. */
+export const END_TAPER = 7;
 /** How clear of a side road's mouth a rock face stays (terrain-gen `mouthFade`). */
 const MOUTH_CLEAR = 0.9;
 

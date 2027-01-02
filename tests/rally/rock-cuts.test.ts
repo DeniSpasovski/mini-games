@@ -4,7 +4,10 @@ import { trailLotLandmark } from '../../src/games/rally/maps/vodno/landmarks';
 import { vodnoMap } from '../../src/games/rally/maps/vodno/map';
 import { rockFaceColliders } from '../../src/games/rally/world/cut-wall-colliders';
 import { newRoadQuery } from '../../src/games/rally/world/road';
-import { rockCutSection } from '../../src/games/rally/world/rock-cut-section';
+import {
+  END_TAPER,
+  rockCutSection,
+} from '../../src/games/rally/world/rock-cut-section';
 import {
   ROWS,
   rockCutMeshJob,
@@ -77,6 +80,53 @@ describe('Vodno rock cuts', () => {
         vodnoMap.road.shoulder,
       );
     }
+  });
+
+  test('every full-height part of a drawn face has its box, and no box stands where the face is still under the bank', () => {
+    const boxes = rockFaceColliders(world.road, world.gen, vodnoMap.road);
+    const job = rockCutMeshJob(world, () => new MeshStandardMaterial());
+    let r = job.next();
+    while (!r.done) r = job.next();
+    const columns: { x: number; z: number; over: number }[] = [];
+    const bare: string[] = [];
+    for (const m of (r.value?.children ?? []) as Mesh[]) {
+      if (m.name !== 'rock-cut') continue;
+      const p = (m.geometry as BufferGeometry).attributes.position;
+      const count = p.count / ROWS;
+      for (let i = 0; i < count; i++) {
+        const [x, z] = [p.getX(i * ROWS), p.getZ(i * ROWS)];
+        const mid = i * ROWS + (ROWS >> 1);
+        const over = p.getY(mid) - world.gen.height(p.getX(mid), p.getZ(mid));
+        columns.push({ x, z, over });
+        if (i < END_TAPER || i > count - 1 - END_TAPER) continue;
+        const { along } = world.road.query(x, z, q);
+        // (past the closed side road's mouth the boxes start further in)
+        if (world.gen.rockCutStretch(along, q.lateral)?.mouth && i < 8)
+          continue;
+        const solid = boxes.some((b) => {
+          const [dx, dz] = [x - b.x, z - b.z];
+          const [c, s] = [Math.cos(b.rot!), Math.sin(b.rot!)];
+          return (
+            Math.abs(dx * c - dz * s) < b.hx! + 0.3 &&
+            Math.abs(dx * s + dz * c) < b.hz! + 1
+          );
+        });
+        if (!solid) bare.push(`${along.toFixed(0)} m`);
+      }
+    }
+    expect(bare).toEqual([]);
+    for (const b of boxes)
+      for (const e of [-1, 1]) {
+        const x = b.x + e * b.hx! * Math.cos(b.rot!);
+        const z = b.z - e * b.hx! * Math.sin(b.rot!);
+        const near = columns.reduce((a, c) =>
+          Math.hypot(c.x - x, c.z - z) < Math.hypot(a.x - x, a.z - z) ? c : a,
+        );
+        const { along } = world.road.query(x, z, q);
+        expect(near.over, `box end at ${along.toFixed(0)} m`).toBeGreaterThan(
+          0.05,
+        );
+      }
   });
 
   test('the carve is a steep face only where the land stands high above the road', () => {

@@ -15,7 +15,7 @@ import { bridgeMaterials } from './bridge-mesh';
 import { newRoadQuery } from './road';
 import { getTerrainMaterial } from './terrain-material';
 import { WALL_FACE, WALL_SKIN, WALL_THICK } from './terrain-gen';
-import { rockCutSection, type Section } from './rock-cut-section';
+import { END_TAPER, rockCutSection, type Section } from './rock-cut-section';
 import type { World } from './world';
 
 /**
@@ -49,8 +49,7 @@ const LIMESTONE = [1.62, 1.46, 1.14];
 const DARK = [0.32, 0.29, 0.26];
 /** Tone of the stone where earth has washed over it: a run's ends and its rim. */
 const EARTHY = [0.5, 0.39, 0.29];
-/** Over this much of a run's end (m) the face goes under the bank, and how deep (m). */
-const END_TAPER = 7;
+/** How deep a run's ends go under the bank (m), over `END_TAPER`. */
 const END_SINK = 0.9;
 /** Length of a stretch of one tone along the road (m). */
 const ZONE = 70;
