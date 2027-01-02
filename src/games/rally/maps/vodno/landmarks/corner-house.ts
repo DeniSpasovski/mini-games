@@ -64,8 +64,8 @@ export const YARD_PAD: PadDef = {
   blend: 7,
   bank: 3,
   level: { at: [1500.3, -1038.3], lift: -0.4, road: true },
+  // (no `hold`: that carries its level to the road's edge, a step there instead of the road's own bank)
   firm: true,
-  hold: true,
 };
 
 /** The cars parked in the yard: model variant, local x, z, turn from the block's axis. */

@@ -12,6 +12,7 @@ import {
   buildFrontages,
   frontageColliders,
   frontagePlants,
+  onApron,
   onFrontage,
 } from './frontage';
 import { openBarnSolids } from './open-barn';
@@ -183,6 +184,7 @@ export const villageFarmsLandmark: Landmark = {
   occupies: (x, z, m) =>
     FARMS.some(({ b, m: model }) => inside(b, x, z, m + roofOf(model).over)) ||
     onFrontage(x, z, m) ||
+    onApron(x, z, m) ||
     CLEAR.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + m) ||
     inPool(x, z, m),
 
