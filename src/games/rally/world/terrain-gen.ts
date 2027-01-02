@@ -3739,7 +3739,7 @@ export class TerrainGenerator {
     const r = this.map.road;
     const wall = this.rockCutWall(along, side);
     if (wall) return hw + wall.offset + WALL_GAP;
-    const st = this.rockCutStretch(along, side);
+    const st = this.rockCutStretch(along, side, ROCK_END);
     const foot = st?.foot ?? r.rockCuts!.foot;
     return (
       hw +
@@ -3903,7 +3903,8 @@ export class TerrainGenerator {
         rise,
         wall
           ? wall.height
-          : (this.rockCutStretch(q.along, q.lateral)?.maxFace ?? rc.maxFace),
+          : (this.rockCutStretch(q.along, q.lateral, ROCK_END)?.maxFace ??
+              rc.maxFace),
       );
       const top = foot + face / (wall ? WALL_SLOPE : rc.slope);
       const cut =

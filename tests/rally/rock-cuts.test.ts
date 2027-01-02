@@ -51,7 +51,7 @@ describe('Vodno rock cuts', () => {
       const p = (m.geometry as BufferGeometry).attributes.position;
       const columns = p.count / ROWS;
       // (a piece of a longer face goes on in the next)
-      if (columns > 220) continue;
+      if (columns > 110) continue;
       faces++;
       const over = (i: number, k: number) => {
         const n = i * ROWS + k;
@@ -59,7 +59,7 @@ describe('Vodno rock cuts', () => {
       };
       for (let k = 0; k < ROWS; k++)
         for (const i of [0, columns - 1]) expect(over(i, k)).toBeLessThan(0);
-      for (let i = 16; i < columns - 16; i++)
+      for (let i = 8; i < columns - 8; i++)
         for (let k = 2; k < ROWS - 5; k++)
           expect(over(i, k), `column ${i} row ${k}`).toBeGreaterThan(0);
     }

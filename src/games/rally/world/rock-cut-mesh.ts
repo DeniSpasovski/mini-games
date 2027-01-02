@@ -30,7 +30,7 @@ import type { World } from './world';
 /** Road samples (m). */
 const STEP = 2;
 /** The ribbon's own grid: this far apart along the road (m; `STEP` is a multiple), and rows across the face. */
-const FINE = 0.5;
+const FINE = 1;
 export const ROWS = 15;
 /** Longest piece of one mesh (m of road): culled in pieces. */
 const PIECE = 120;
