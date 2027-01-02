@@ -1,10 +1,10 @@
 /**
  * Bakes the two clean base bodies (CC BY, credits: THIRD-PARTY.md) into src/games/rally/engine/people-base.data.ts.
- * The sources are not in the repository (sources/people/, git-ignored). The bodies are simplified where nothing is
+ * The sources are not in the repository (sources/rally/people/, git-ignored). The bodies are simplified where nothing is
  * seen (feet go under the shoes) and kept where it matters (the face); a second, welded mesh serves the mid range.
  *
- *   python3 scripts/people/extract-base.py sources/people/base/male_base_mesh_low_poly.glb <dir> male 1.80
- *   python3 scripts/people/extract-base.py sources/people/base/female_base_mesh_low_poly.glb <dir> female 1.72
+ *   python3 scripts/people/extract-base.py sources/rally/people/base/male_base_mesh_low_poly.glb <dir> male 1.80
+ *   python3 scripts/people/extract-base.py sources/rally/people/base/female_base_mesh_low_poly.glb <dir> female 1.72
  *   python3 scripts/people/skin-map.py <dir> male   (and female; paints the face onto the skin map)
  *   node scripts/people/bake-base.mjs <dir>
  *

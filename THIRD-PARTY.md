@@ -416,7 +416,7 @@ The car liveries, parts, physics, door plates and every other asset are original
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | `road_tarmac.*.webp`, `road_tarmac_kerbed.*.webp`, `road_tarmac_junction.*.webp` | [Asphalt 04](https://polyhaven.com/a/asphalt_04) by Sergej Majboroda and Jenelle van Heerden (Poly Haven; colour, height and roughness maps resampled, with cracks and tyre marks painted on by `scripts/asphalt/gen.js`) | CC0     |
 
-The other asphalt textures are painted procedurally by the same script. The scan itself is not committed (`sources/textures/`).
+The other asphalt textures are painted procedurally by the same script. The scan itself is not committed (`sources/rally/textures/`).
 
 The Jackie's paving (`src/games/rally/engine/paving/nyc/`): CC0 textures from ambientCG, baked by
 `scripts/asphalt/bake-ambientcg.py` (resampled, toned and combined; the maker's lettering removed from the round manhole cover):
@@ -424,7 +424,7 @@ Asphalt023L, Asphalt033, Road009B, Road009C, AsphaltDamageSet001, AsphaltDamageS
 ManholeCover009, Concrete047A (its tile `sidewalk.webp` is the concrete of Petralica's yards too). The Macedonian maps' asphalt tiles (`engine/asphalt/ajvatovci/`, Petralica's too, `galichica/`, Vodno's
 `road_tarmac_lines` / `_plain*`, `scripts/asphalt/bake.mjs`) and their road wear (`engine/paving/mk/`) use Asphalt023L,
 AsphaltDamageSet001 and AsphaltDamageSet002 the same way, and Glasbach's road tiles (`engine/paving/glasbach/`,
-`bake-ambientcg.py`) use Asphalt023L. No credit is required. The downloads are not committed (`sources/textures/ambientcg/`).
+`bake-ambientcg.py`) use Asphalt023L. No credit is required. The downloads are not committed (`sources/rally/textures/ambientcg/`).
 
 ## Music
 
