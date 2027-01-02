@@ -86,7 +86,7 @@ import {
   LOW_BEAM,
   worldUniforms,
 } from '../world-shading';
-import { shared, type Assignable } from './ground';
+import { camDistance, shared, type Assignable } from './ground';
 import {
   after,
   gradientNoise,
@@ -94,11 +94,11 @@ import {
 } from '../../../../shared/gpu/hooks';
 import { liveTexture } from '../../../../shared/gpu/shell';
 import { definesOf, lampHooks, lightEnd } from './lights';
-import { dye, faceView, wetMore, wrapNormal } from './wet';
+import { dye, lowSky, wetFace, wetMore, wrapNormal } from './wet';
 import {
-  fogScene,
   mapOf,
   uniformOf,
+  ws,
   type F,
   type V2,
   type V3,
@@ -601,36 +601,47 @@ export function carDirt(node: NodeMaterial): void {
   if (glass) wrapNormal(node, (n) => n.mul(select(turn.lessThan(0), -1, 1)));
 }
 
+/** Cells of the drops on the car, per metre. */
+const BEADS = 70;
+
 /**
- * Water beading on the paint: domed drops 2-6 mm on a ~1.6 cm grid in the car's own space (they ride with it), thick on
- * the roof, bonnet and boot, sparse on the flanks; each a tiny lens with a sharp highlight.
+ * Water beading on the paint: domed drops 2-6 mm on a ~1.4 cm grid in the car's own space (they ride with it), on the
+ * roof, bonnet and boot, fewer on the flanks, where some have joined and run down in thin trails; each a tiny lens with a
+ * sharp highlight that is gone a few metres away (from there it read as dust).
  */
 export function carBeads(node: NodeMaterial): void {
   const defs = definesOf(node);
-  const wipers = 'RALLY_CAR_GLASS' in defs && 'RALLY_CAR_DIRT' in defs;
+  const glass = 'RALLY_CAR_GLASS' in defs;
+  const wipers = glass && 'RALLY_CAR_DIRT' in defs;
   const swipe = shared('float', 'carSwipe');
   const tilt = shared('vec3', 'carBeadTilt');
   const dome = shared('float', 'carBeadDome');
   const glint = shared('float', 'carBeadGlint');
+  const ring = shared('float', 'carBeadRing');
   after(node, 'setupDiffuseColor', () => {
     tilt.assign(vec3(0));
     dome.assign(0);
     glint.assign(0);
+    ring.assign(0);
   });
-  wetMore.set(node, (w, up) => {
+  wetMore.set(node, (w, up, rain) => {
     const o = positionGeometry;
     const top = up.greaterThan(0.5);
     const p = top
       .select(o.xz, vec2(o.z.add(o.x), o.y))
-      .mul(62)
+      .mul(BEADS)
       .toVar();
     const cell = floor(p).toVar();
     const at = p.sub(cell).toVar();
     const bead = vec3(0).toVar();
-    const share = mix(0.25, 0.75, up)
-      .mul(w)
-      .mul(wipers ? inv(swipe.mul(0.8)) : 1)
-      .toVar();
+    // (upright windows hold more than paint; under the wipers only the drops landed since the last wipe)
+    const share = (
+      wipers
+        ? mix(0.3, 0.5, up)
+            .mul(rain)
+            .mul(inv(swipe.mul(0.8)))
+        : mix(0.16, 0.5, up).mul(w)
+    ).toVar();
     for (let j = -1; j <= 1; j++)
       for (let i = -1; i <= 1; i++) {
         const c = cell.add(vec2(i, j)).toVar();
@@ -646,13 +657,42 @@ export function carBeads(node: NodeMaterial): void {
             .add(0.15)
             .sub(at)
             .toVar();
-          const r = h3.mul(0.26).add(0.12).toVar();
+          const r = h3.mul(0.42).add(0.14).toVar();
           const l = inv(length(d).div(r)).toVar();
           If(l.greaterThan(bead.z), () => {
             bead.assign(vec3(d.negate().div(r), l));
           });
         });
       }
+    // Runs down the upright faces: a drop at the foot of each, its trail thinning out above it.
+    If(ws.wet.y.greaterThan(0).and(up.lessThan(0.5)), () => {
+      const x = o.z.add(o.x).mul(16).toVar();
+      const id = floor(x).toVar();
+      const h1 = hash(vec2(id, 3)).toVar();
+      const h2 = hash(vec2(id, 71)).toVar();
+      If(h2.lessThan(w.mul(1.3)), () => {
+        const s = fract(
+          o.y
+            .mul(1.1)
+            .add(ws.time.mul(h2.mul(0.5).add(0.12)))
+            .add(h1.mul(7)),
+        ).toVar();
+        const bend = sin(o.y.mul(37).add(h1.mul(20))).mul(0.05);
+        const across = x
+          .sub(id)
+          .sub(h1.mul(0.6).add(0.2))
+          .sub(bend)
+          .div(mix(0.05, 0.02, smoothstep(0, 0.05, s)))
+          .toVar();
+        const l = inv(abs(across))
+          .mul(smoothstep(0, 0.012, s))
+          .mul(inv(smoothstep(0.08, 0.4, s)))
+          .toVar();
+        If(l.greaterThan(bead.z), () => {
+          bead.assign(vec3(across, 0, l));
+        });
+      });
+    });
     If(bead.z.greaterThan(0), () => {
       dome.assign(smoothstep(0, 0.25, bead.z));
       const x = mul(modelViewMatrix, vec4(1, 0, 0, 0)).xyz.normalize();
@@ -660,18 +700,29 @@ export function carBeads(node: NodeMaterial): void {
       tilt.assign(top.select(x.mul(bead.x).add(z.mul(bead.y)), z.mul(bead.x)));
       roughness.assign(mix(roughness, 0.03, dome));
       glint.assign(
-        smoothstep(0.55, 0.85, bead.z).mul(smoothstep(-0.2, 0.4, bead.y)),
+        smoothstep(0.55, 0.85, bead.z)
+          .mul(smoothstep(-0.2, 0.4, bead.y))
+          .mul(inv(smoothstep(2, 6, camDistance()))),
       );
+      if (glass) {
+        // On a see-through window a drop shows by its rim and its glint.
+        ring.assign(dome.mul(inv(bead.z)));
+        diffuseColor.a.assign(
+          max(diffuseColor.a, max(glint.mul(0.75), ring.mul(0.45))),
+        );
+      }
     });
   });
   wrapNormal(node, (n) =>
-    normalize(mix(n, normalize(faceView.add(tilt.mul(0.5))), dome)),
+    normalize(mix(n, normalize(wetFace(node).view.add(tilt.mul(0.32))), dome)),
   );
   // The sky caught in the top of each drop: a small bright point (drops read as water, not dirt).
   const end = lightEnd.get(node) ?? [];
   end.push((l) => {
     (l.indirectSpecular as Assignable<V3>).addAssign(
-      fogScene.color.mul(glint.mul(0.35)),
+      lowSky(1.6)
+        .mul(glint.mul(0.35))
+        .add(glass ? lowSky(1).mul(ring.mul(0.6)) : vec3(0)),
     );
   });
   lightEnd.set(node, end);
@@ -1133,112 +1184,115 @@ const lowBeam = Fn(
               .mul(0.5);
             w.assign(mix(two, w, smoothstep(8, 15, dc)));
           });
-          const soft = head.soft.add(head.lens.div(max(dc, 0.5))).toVar();
-          w.mulAssign(beamShape(dot(normalize(off), up), soft));
-          If(dc.lessThan(3).and(head.units.greaterThan(0)), () => {
-            // Closer, the light comes from the car's own lit units, each through its lens.
-            const sg = dot(so, head.side).toVar();
-            const rx = normalize(
-              head.side.sub(up.mul(dot(head.side, up))),
-            ).toVar();
-            const near = float(0).toVar();
-            const count = float(0).toVar();
-            Loop(HEAD_UNITS, ({ i }: { i: unknown }) => {
-              const k = i as ReturnType<typeof int>;
-              const at = head.unit(k).toVar();
-              const lens = head.unitLens(k).toVar();
-              const mine = float(k)
-                .lessThan(head.units)
-                .and(centred.or(dot(at, head.side).mul(sg).greaterThan(0)));
-              If(mine, () => {
-                const c = head.centre.add(at).toVar();
-                const v = p.sub(c).toVar();
-                const q = vec2(dot(v, rx), dot(v, up)).toVar();
-                q.assign(
-                  select(
-                    lens.z.greaterThan(0.5),
-                    q.mul(min(1, lens.x.div(max(length(q), 1e-5)))),
-                    clamp(q, lens.xy.negate(), lens.xy),
-                  ),
-                );
-                const to = c.add(rx.mul(q.x)).add(up.mul(q.y)).sub(p).toVar();
-                const d = max(length(to), 1e-4).toVar() as unknown as F;
-                near.addAssign(
-                  smoothstep(0.08, 0.25, dot(v, dir.negate()))
-                    .mul(smoothstep(cone.x, cone.y, dot(to.div(d), dir)))
-                    .mul(
-                      falloff(d, reach, decay)
-                        .mul(d)
-                        .mul(d)
-                        .div(d.mul(d).add(lens.x.mul(lens.y))),
-                    )
-                    .mul(beamShape(dot(normalize(v), up), soft)),
-                );
-                count.addAssign(1);
+          // (beside the cone only the car's own units, up close, light anything)
+          If(w.greaterThan(0).or(dc.lessThan(3)), () => {
+            const soft = head.soft.add(head.lens.div(max(dc, 0.5))).toVar();
+            w.mulAssign(beamShape(dot(normalize(off), up), soft));
+            If(dc.lessThan(3).and(head.units.greaterThan(0)), () => {
+              // Closer, the light comes from the car's own lit units, each through its lens.
+              const sg = dot(so, head.side).toVar();
+              const rx = normalize(
+                head.side.sub(up.mul(dot(head.side, up))),
+              ).toVar();
+              const near = float(0).toVar();
+              const count = float(0).toVar();
+              Loop(HEAD_UNITS, ({ i }: { i: unknown }) => {
+                const k = i as ReturnType<typeof int>;
+                const at = head.unit(k).toVar();
+                const lens = head.unitLens(k).toVar();
+                const mine = float(k)
+                  .lessThan(head.units)
+                  .and(centred.or(dot(at, head.side).mul(sg).greaterThan(0)));
+                If(mine, () => {
+                  const c = head.centre.add(at).toVar();
+                  const v = p.sub(c).toVar();
+                  const q = vec2(dot(v, rx), dot(v, up)).toVar();
+                  q.assign(
+                    select(
+                      lens.z.greaterThan(0.5),
+                      q.mul(min(1, lens.x.div(max(length(q), 1e-5)))),
+                      clamp(q, lens.xy.negate(), lens.xy),
+                    ),
+                  );
+                  const to = c.add(rx.mul(q.x)).add(up.mul(q.y)).sub(p).toVar();
+                  const d = max(length(to), 1e-4).toVar() as unknown as F;
+                  near.addAssign(
+                    smoothstep(0.08, 0.25, dot(v, dir.negate()))
+                      .mul(smoothstep(cone.x, cone.y, dot(to.div(d), dir)))
+                      .mul(
+                        falloff(d, reach, decay)
+                          .mul(d)
+                          .mul(d)
+                          .div(d.mul(d).add(lens.x.mul(lens.y))),
+                      )
+                      .mul(beamShape(dot(normalize(v), up), soft)),
+                  );
+                  count.addAssign(1);
+                });
+              });
+              If(count.greaterThan(0), () => {
+                w.assign(mix(near.div(count), w, smoothstep(1.5, 3, dc)));
               });
             });
-            If(count.greaterThan(0), () => {
-              w.assign(mix(near.div(count), w, smoothstep(1.5, 3, dc)));
-            });
-          });
-          w.mulAssign(inv(own));
-          // Up close no surface gets more light than one a few metres ahead: the eye stops down for a wall at the bumper.
-          w.assign(min(w, 1 / (L.clamp * L.clamp)));
-          // A wall in the beam (`Headlights.clip`) keeps the light off what stands behind it.
-          const rel = p.sub(head.o).toVar();
-          const al = dot(rel, head.f).toVar();
-          const ac = dot(rel, head.r).toVar();
-          const mid = (HEAD_WALL_RAYS - 1) / 2;
-          const th = clamp(
-            atan(ac, al).div(HEAD_WALL_STEP).add(mid),
-            0,
-            HEAD_WALL_RAYS - 1,
-          ).toVar();
-          const i = min(floor(th), HEAD_WALL_RAYS - 2).toVar();
-          const k = int(i).toVar();
-          const joined = head.ray(k).y.greaterThan(0.5);
-          If(al.greaterThan(0).and(joined), () => {
-            const a0 = i.sub(mid).mul(HEAD_WALL_STEP).toVar();
-            const a1 = a0.add(HEAD_WALL_STEP);
-            const h0 = vec2(cos(a0), sin(a0)).div(head.ray(k).x).toVar();
-            const h1 = vec2(cos(a1), sin(a1)).div(head.ray(k.add(1)).x);
-            const e = h1.sub(h0).toVar();
-            const P = vec2(al, ac).toVar();
-            const dist = length(P).toVar();
-            const c = P.x.mul(e.y).sub(P.y.mul(e.x)).div(dist).toVar();
-            const hit = select(
-              abs(c).greaterThan(1e-4),
-              h0.x.mul(e.y).sub(h0.y.mul(e.x)).div(c),
-              -1,
+            w.mulAssign(inv(own));
+            // Up close no surface gets more light than one a few metres ahead: the eye stops down for a wall at the bumper.
+            w.assign(min(w, 1 / (L.clamp * L.clamp)));
+            // A wall in the beam (`Headlights.clip`) keeps the light off what stands behind it.
+            const rel = p.sub(head.o).toVar();
+            const al = dot(rel, head.f).toVar();
+            const ac = dot(rel, head.r).toVar();
+            const mid = (HEAD_WALL_RAYS - 1) / 2;
+            const th = clamp(
+              atan(ac, al).div(HEAD_WALL_STEP).add(mid),
+              0,
+              HEAD_WALL_RAYS - 1,
             ).toVar();
-            If(hit.greaterThan(0), () => {
-              const edge = mix(
-                head.ray(k).zw,
-                head.ray(k.add(1)).zw,
-                clamp(
-                  dot(P.mul(hit).div(dist).sub(h0), e).div(dot(e, e)),
-                  0,
-                  1,
-                ),
+            const i = min(floor(th), HEAD_WALL_RAYS - 2).toVar();
+            const k = int(i).toVar();
+            const joined = head.ray(k).y.greaterThan(0.5);
+            If(al.greaterThan(0).and(joined), () => {
+              const a0 = i.sub(mid).mul(HEAD_WALL_STEP).toVar();
+              const a1 = a0.add(HEAD_WALL_STEP);
+              const h0 = vec2(cos(a0), sin(a0)).div(head.ray(k).x).toVar();
+              const h1 = vec2(cos(a1), sin(a1)).div(head.ray(k.add(1)).x);
+              const e = h1.sub(h0).toVar();
+              const P = vec2(al, ac).toVar();
+              const dist = length(P).toVar();
+              const c = P.x.mul(e.y).sub(P.y.mul(e.x)).div(dist).toVar();
+              const hit = select(
+                abs(c).greaterThan(1e-4),
+                h0.x.mul(e.y).sub(h0.y.mul(e.x)).div(c),
+                -1,
               ).toVar();
-              const at = rel.y.mul(hit).div(dist).toVar();
-              const n = normalize(vec2(e.y, e.x.negate())).toVar();
-              n.mulAssign(sign(dot(n, h0).add(1e-6)));
-              const past = dot(P.sub(h0), n);
-              const bow = min(0.4, dot(e, e).div(600)).toVar();
-              const behind = smoothstep(bow.add(0.3), bow.add(0.65), past);
-              w.mulAssign(
-                inv(
-                  behind
-                    .mul(smoothstep(edge.y.sub(0.05), edge.y.add(0.05), at))
-                    .mul(
-                      inv(smoothstep(edge.x.sub(0.05), edge.x.add(0.05), at)),
-                    ),
-                ),
-              );
+              If(hit.greaterThan(0), () => {
+                const edge = mix(
+                  head.ray(k).zw,
+                  head.ray(k.add(1)).zw,
+                  clamp(
+                    dot(P.mul(hit).div(dist).sub(h0), e).div(dot(e, e)),
+                    0,
+                    1,
+                  ),
+                ).toVar();
+                const at = rel.y.mul(hit).div(dist).toVar();
+                const n = normalize(vec2(e.y, e.x.negate())).toVar();
+                n.mulAssign(sign(dot(n, h0).add(1e-6)));
+                const past = dot(P.sub(h0), n);
+                const bow = min(0.4, dot(e, e).div(600)).toVar();
+                const behind = smoothstep(bow.add(0.3), bow.add(0.65), past);
+                w.mulAssign(
+                  inv(
+                    behind
+                      .mul(smoothstep(edge.y.sub(0.05), edge.y.add(0.05), at))
+                      .mul(
+                        inv(smoothstep(edge.x.sub(0.05), edge.x.add(0.05), at)),
+                      ),
+                  ),
+                );
+              });
             });
+            out.assign(max(w, 0));
           });
-          out.assign(max(w, 0));
         });
       },
     );

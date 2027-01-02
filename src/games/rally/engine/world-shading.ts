@@ -83,6 +83,8 @@ export const worldUniforms = {
   wsSunDir: { value: new Vector3(0, 1, 0) },
   /** x strength (0 = off), y coverage 0..1, z noise frequency (1/m), w cloud layer height above the ground (m). */
   wsCloud: { value: new Vector4(0, 0.4, 1 / 1000, 1200) },
+  /** Sun through gaps in a cloud deck: x times the dimmed sun (0 = none), y the noise level they open under, z from how far (m). */
+  wsSunGaps: { value: new Vector3(0, 0.34, 0) },
   /** xy cloud drift (m/s), z foliage sway strength (0 = still), w sway frequency (rad/s). */
   wsWind: { value: new Vector4(4.2, 4.2, 0, 1.3) },
   /** xyz sun glow added to the fog colour towards the sun (linear, 0 = off), w height falloff (1/m, 0 = off). */
@@ -202,6 +204,8 @@ export const worldUniforms = {
    * ends at when w = 1 (fog: damp only below its top).
    */
   wsWet: { value: new Vector4(0, 0, 0, 0) },
+  /** 0 = no puddles drawn (the perf panel's switch; the wheels still meet them). */
+  wsPuddles: { value: 1 },
   /** Fog layer (an inversion, `setFogLayer`): top (world y, m), density inside (1/m), falloff above the top (1/m), on. */
   wsFogLayer: { value: new Vector4(0, 0, 0.05, 0) },
   /** The layer's colour (linear). */
@@ -211,11 +215,6 @@ export const worldUniforms = {
    * w = 1 on (the fog then works before tone mapping, `HAZE_FRAGMENT`), 0 = the plain display-space fog.
    */
   wsHaze: { value: new Vector4(0, 0, 0, 0) },
-  /**
-   * 1 while the scene is drawn into a linear HDR target that is tone mapped later (`PostFx`, lamps on): the
-   * aerial perspective then runs although this program has no tone mapping of its own.
-   */
-  wsLinearOut: { value: 0 },
   /** Plant colour (`setPlants`): the share of its colour a plant keeps at four brightnesses, and x the exposure (0 = off). */
   wsPlantKeep: { value: new Vector4(1, 1, 1, 1) },
   wsPlant: { value: 0 },
@@ -249,6 +248,8 @@ export const worldUniforms = {
   wsDryN: { value: 0 },
   // The sky's light probe (`setSkyProbe`).
   wsProbe: { value: Array.from({ length: 9 }, () => new Vector3()) },
+  /** Times the probe's light, the sky grid's changes included: the sun a fog layer scatters (`Environment.scatterFog`). */
+  wsProbeGain: { value: 1 },
   /** What hills, woods and buildings change in it, by place (world/sky-grid.ts): centre x, z, base height, reach (m). */
   wsSkyGrid: { value: null as Texture | null },
   wsSkyGridAt: { value: new Vector4(0, 0, 0, 0) },
@@ -258,6 +259,12 @@ export const worldUniforms = {
 // Dev: tweak live from the console (`__worldShading.wsCloud.value.x = 1`).
 (globalThis as { __worldShading?: typeof worldUniforms }).__worldShading =
   worldUniforms;
+
+/** Every drop that hits the road near the camera drawn by the road's own shader (WebGPU; off on Low): set before a stage's materials are made. */
+export const rainHits = { on: true };
+
+/** The share of the sky wet gravel reflects (dry: `GRAVEL_SPEC`): broken stones show it in small bits, not as one pale sheet. */
+export const WET_GRAVEL_SPEC = 0.65;
 
 /** The sky's light probe (engine/sky-probe.ts): its SH times its intensity. */
 export function setSkyProbe(sh: readonly Vector3[], intensity: number): void {
@@ -346,6 +353,7 @@ const SKY_PROBE_PARS = /* glsl */ `
 #if NUM_LIGHT_PROBE_GRIDS > 0
 #define USE_LIGHT_PROBES
 uniform vec3 wsProbe[ 9 ];
+uniform float wsProbeGain;
 #ifdef WS_SKY_GRID_ON
 varying vec4 vWsSkyA;
 varying vec3 vWsSkyB;
@@ -358,7 +366,7 @@ vec3 wsProbeIrradiance( const in vec3 normal ) {
 		// (the grid's two bands of it; never black)
 		e = max( e + 0.886227 * vWsSkyA.rgb + 1.023328 * dot( vWsSkyB, n.yzx ), 0.04 * e );
 	#endif
-	return e;
+	return e * wsProbeGain;
 }
 #endif
 #ifndef WS_SKY_GRID
@@ -451,6 +459,8 @@ export interface WorldShadingSettings {
   /** 0..1 how dark cloud shadows get (0 = off). */
   cloudShadow: number;
   cloudCoverage: number;
+  /** Patches of sun under a cloud deck: times the scene's sun, their noise level, only far out (`WeatherLook.gaps`). */
+  sunGaps?: { times: number; level: number; far: boolean } | null;
   /** Cloud drift speed multiplier. */
   cloudSpeed: number;
   /** Foliage sway multiplier (0 = still). */
@@ -462,13 +472,111 @@ export interface WorldShadingSettings {
   macro: Texture;
 }
 
+/** The clouds' drift (m/s, world x / z): their shadows on the ground, and the clouds in the sky (`skyDrift`). */
+export const CLOUD_WIND = [4.2, 2.4] as const;
+
+/** Far gaps in a deck fade in over this many metres. */
+export const GAP_FADE = 450;
+
+/** How open a cloud deck is where its noise is `n`, for ground `far` m from the camera: the land and the sky dome ask the same. */
+const GAP_GLSL = /* glsl */ `float wsGap( float n, float far ) {
+	return ( 1.0 - smoothstep( wsSunGaps.y - 0.06, wsSunGaps.y + 0.04, n ) ) * smoothstep( wsSunGaps.z, wsSunGaps.z + ${GAP_FADE}.0, far );
+}`;
+
+/**
+ * The cloud deck along a view ray (WebGPU: `skyDeck` in engine/gpu/world.ts): x how open it is, y how thick. The clouds
+ * over the camera at the height whose shadows fall on the land, so a gap stands above the patch of sun it makes, their
+ * edges broken up by finer billows (`deckNoise`, engine/environment.ts). No gap low over the horizon, where a deck hides
+ * its own.
+ */
+export const SKY_GAP = /* glsl */ `
+uniform sampler2D wsMacro;
+uniform vec4 wsCloud;
+uniform vec3 wsSunGaps;
+uniform vec4 wsWind;
+uniform vec3 wsSunDir;
+uniform float wsTime;
+${GAP_GLSL}
+vec2 skyDeck( vec3 dir ) {
+	vec2 reach = dir.xz / max( dir.y, 0.02 ) * wsCloud.w;
+	vec2 at = cameraPosition.xz + reach - wsWind.xy * wsTime;
+	vec2 p = at * ( wsSunGaps.x > 0.0 ? wsCloud.z : 1.0 / 2200.0 );
+	float n = texture2D( wsMacro, p ).r * 0.7 + texture2D( wsMacro, p * 3.7 + 0.37 ).r * 0.3;
+	float near = smoothstep( 0.08, 0.3, dir.y );
+	n += near * ( 0.16 * ( deckNoise( at / 300.0 ) - 0.5 ) + 0.1 * ( deckNoise( at / 140.0 + 3.1 ) - 0.5 ) + 0.06 * ( deckNoise( at / 70.0 + 1.7 ) - 0.5 ) );
+	return vec2(
+		wsGap( n, length( reach - wsSunDir.xz / max( wsSunDir.y, 0.2 ) * wsCloud.w ) ) * smoothstep( 0.05, 0.2, dir.y ),
+		smoothstep( 0.3, 0.72, n )
+	);
+}`;
+
+/** The cloud noise's own pixels (`sunGapAt`), read once from its canvas. */
+let macroPixels: { of: Texture; data: Uint8ClampedArray; size: number } | null =
+  null;
+
+/** How much of a gap in the clouds the sun shines through at a place (0..1): the land's `wsCloudShadow` on the CPU. */
+export function sunGapAt(x: number, z: number): number {
+  const u = worldUniforms;
+  const gaps = u.wsSunGaps.value;
+  const map = u.wsMacro.value;
+  // (far gaps never reach the car)
+  if (gaps.x <= 0 || gaps.z > 0 || !map) return 0;
+  if (macroPixels?.of !== map) {
+    const canvas = map.image as HTMLCanvasElement | undefined;
+    const data = canvas
+      ?.getContext?.('2d')
+      ?.getImageData(0, 0, canvas.width, canvas.height).data;
+    if (!canvas || !data) return 0;
+    macroPixels = { of: map, data, size: canvas.width };
+  }
+  const { data, size } = macroPixels;
+  const at = (s: number, t: number) => {
+    // (a canvas starts at the top, a texture at the bottom)
+    const px = s * size - 0.5;
+    const py = (1 - t) * size - 0.5;
+    const i = Math.floor(px);
+    const j = Math.floor(py);
+    const wrap = (n: number) => ((n % size) + size) % size;
+    const red = (a: number, b: number) =>
+      data[(wrap(b) * size + wrap(a)) * 4] / 255;
+    const row = (b: number) => MathUtils.lerp(red(i, b), red(i + 1, b), px - i);
+    return MathUtils.lerp(row(j), row(j + 1), py - j);
+  };
+  const sun = u.wsSunDir.value;
+  const cloud = u.wsCloud.value;
+  const up = cloud.w / Math.max(sun.y, 0.2);
+  const px = (x + sun.x * up - u.wsWind.value.x * u.wsTime.value) * cloud.z;
+  const pz = (z + sun.z * up - u.wsWind.value.y * u.wsTime.value) * cloud.z;
+  const n = 0.7 * at(px, pz) + 0.3 * at(px * 3.7 + 0.37, pz * 3.7 + 0.37);
+  return 1 - MathUtils.smoothstep(n, gaps.y - 0.06, gaps.y + 0.04);
+}
+
+/** The uniforms of `SKY_GAP`, shared with the land. */
+export const skyGapUniforms = () => ({
+  wsMacro: worldUniforms.wsMacro,
+  wsCloud: worldUniforms.wsCloud,
+  wsSunGaps: worldUniforms.wsSunGaps,
+  wsWind: worldUniforms.wsWind,
+  wsSunDir: worldUniforms.wsSunDir,
+  wsTime: worldUniforms.wsTime,
+});
+
 export function setWorldShading(s: WorldShadingSettings): void {
   const u = worldUniforms;
   u.wsSunDir.value.copy(s.sunDir).normalize();
   u.wsCloud.value.x = s.cloudShadow;
   u.wsCloud.value.y = s.cloudCoverage;
-  u.wsWind.value.x = 4.2 * s.cloudSpeed;
-  u.wsWind.value.y = 2.4 * s.cloudSpeed;
+  const gaps = s.sunGaps;
+  // (from -GAP_FADE on = everywhere)
+  u.wsSunGaps.value.set(
+    gaps?.times ?? 0,
+    gaps?.level ?? 0,
+    gaps?.far ? 350 : -GAP_FADE,
+  );
+  // The gaps of a deck are bigger than a fair day's cloud shadows, and small enough for several in one view.
+  u.wsCloud.value.z = 1 / (gaps ? (gaps.far ? 2200 : 1400) : 1000);
+  u.wsWind.value.x = CLOUD_WIND[0] * s.cloudSpeed;
+  u.wsWind.value.y = CLOUD_WIND[1] * s.cloudSpeed;
   u.wsWind.value.z = s.wind;
   const glow = s.fogSunGlow;
   u.wsFog.value.set(
@@ -760,8 +868,8 @@ const ACES_OUT = new Matrix3().set(
   -0.07276,
   1.07602,
 );
-const ACES_IN_INV = ACES_IN.clone().invert();
-const ACES_OUT_INV = ACES_OUT.clone().invert();
+export const ACES_IN_INV = ACES_IN.clone().invert();
+export const ACES_OUT_INV = ACES_OUT.clone().invert();
 
 /** three's ACES filmic curve at `exposure` (no grade): scene light -> linear display. */
 export function aces(c: Color, exposure: number, out: Color): Color {
@@ -914,13 +1022,13 @@ varying vec3 wsObjZ;
 uniform float wsTime;
 uniform vec3 wsSunDir;
 uniform vec4 wsCloud;
+uniform vec3 wsSunGaps;
 uniform vec4 wsWind;
 uniform vec4 wsFog;
 uniform float wsFogBase;
 uniform vec4 wsFogLayer;
 uniform vec3 wsFogLayerColor;
 uniform vec4 wsHaze;
-uniform float wsLinearOut;
 #ifdef WS_PLANT
 uniform vec4 wsPlantKeep;
 uniform float wsPlant;
@@ -929,10 +1037,11 @@ uniform float wsPlantLight;
 uniform vec4 wsHazeSun;
 uniform vec3 wsHazeLobe;
 uniform vec4 wsAerial;
-#ifdef RALLY_CAR_DIRT
-uniform vec4 wsCarDirt;
+// (every wet material asks whether it is the car: \`wsWetRuns\`)
 uniform mat4 wsCarInv;
 uniform vec3 wsCarBox;
+#ifdef RALLY_CAR_DIRT
+uniform vec4 wsCarDirt;
 uniform vec4 wsCarWheel;
 #ifdef RALLY_CAR_GLASS
 uniform mat4 wsCarWipe[ 3 ];
@@ -1056,12 +1165,32 @@ const FOG_DENSITY = /* glsl */ `
 `;
 
 /**
+ * The fog layer (`setFogLayer`) over a pixel, in scene light before tone mapping like the sky's own (environment.ts
+ * `SKY_FOG_LAYER`): the world fades into the same white, with and without post effects. Once per pixel, in whichever of
+ * the tone mapping and fog chunks comes first.
+ */
+const FOG_LAYER_FRAGMENT = /* glsl */ `
+#ifndef WS_LAYER_DONE
+	#define WS_LAYER_DONE
+	if ( wsFogLayer.w > 0.0 ) {
+		float wsTau = wsLayerDepth( cameraPosition.y, vFogWorld.y, length( vFogWorld - cameraPosition ) );
+		#ifdef RALLY_ADDITIVE
+			gl_FragColor.rgb *= exp( - wsTau );
+		#else
+			gl_FragColor.rgb = mix( gl_FragColor.rgb, wsFogLayerColor, 1.0 - exp( - wsTau ) );
+		#endif
+	}
+#endif
+`;
+
+/**
  * Aerial perspective, before tone mapping (`wsHaze.w` on, day): the scene's light is dimmed along the ray and the
  * haze's own light added (both in scene light, so a far ridge keeps its lit and its shaded side under the haze instead
  * of being mixed into one display colour). The optical depth grows like the FogExp2 fog near the camera, (d x)^2, and
  * only linearly past ~1 / (d s) (\`wsAerial.w\` = s): far ridges stay readable in layers instead of all turning to the
  * fog colour past a few km. Blue is dimmed most (\`wsAerial.xyz\`): far land goes blue, the haze brightest towards the
- * sun (the map's sun glow). Additive light (lamp pools) only dims.
+ * sun (the map's sun glow). Additive light (lamp pools) only dims. Also in a linear target that is tone mapped later (post-fx.ts
+ * with the lamps lit by day: rain, dusk): the display fog colour there came out whiter than the sky behind it.
  */
 const HAZE_FRAGMENT = /* glsl */ `
 #ifdef WS_PLANT
@@ -1091,14 +1220,8 @@ const HAZE_FRAGMENT = /* glsl */ `
 	}
 #endif
 #if defined( USE_FOG ) && defined( FOG_EXP2 )
-	// Before this program's own tone mapping, or the one a linear HDR target gets later (\`wsLinearOut\`).
-	#ifdef TONE_MAPPING
-		bool wsHazeHere = true;
-	#else
-		bool wsHazeHere = wsLinearOut > 0.5;
-	#endif
 	// (near pixels skipped: their optical depth stays under ~1e-3, invisible, even at the height falloff's 2.5x cap)
-	if ( wsHazeHere && wsHaze.w > 0.5 && fogDensity * vFogDepth > 0.012 ) {
+	if ( wsHaze.w > 0.5 && fogDensity * vFogDepth > 0.012 ) {
 		${FOG_DENSITY}
 		float wsX = wsFogDensity * vFogDepth;
 		float wsTauH = wsX * wsX / ( 1.0 + wsX / wsAerial.w );
@@ -1124,16 +1247,17 @@ const HAZE_FRAGMENT = /* glsl */ `
 		#endif
 	}
 #endif
+#ifdef USE_FOG
+	${FOG_LAYER_FRAGMENT}
+#endif
 `;
 
 const FOG_FRAGMENT = /* glsl */ `
 #ifdef USE_FOG
 	bool wsDisplayFog = true;
-	#if defined( TONE_MAPPING ) && defined( FOG_EXP2 )
-		// Done before tone mapping (\`HAZE_FRAGMENT\`): only the fog layer below.
+	#if defined( FOG_EXP2 )
+		// Done before tone mapping (\`HAZE_FRAGMENT\`).
 		wsDisplayFog = wsHaze.w < 0.5;
-	#elif defined( FOG_EXP2 )
-		if ( wsLinearOut > 0.5 ) wsDisplayFog = wsHaze.w < 0.5;
 	#endif
 	if ( wsDisplayFog ) {
 		${FOG_DENSITY}
@@ -1153,14 +1277,7 @@ const FOG_FRAGMENT = /* glsl */ `
 			gl_FragColor.rgb = mix( gl_FragColor.rgb, wsFogCol, fogFactor );
 		#endif
 	}
-	if ( wsFogLayer.w > 0.0 ) {
-		float wsTau = wsLayerDepth( cameraPosition.y, vFogWorld.y, length( vFogWorld - cameraPosition ) );
-		#ifdef RALLY_ADDITIVE
-			gl_FragColor.rgb *= exp( - wsTau );
-		#else
-			gl_FragColor.rgb = mix( gl_FragColor.rgb, wsFogLayerColor, 1.0 - exp( - wsTau ) );
-		#endif
-	}
+	${FOG_LAYER_FRAGMENT}
 #endif
 `;
 
@@ -1276,14 +1393,17 @@ vec2 wsTerrainLight( vec3 wp ) {
 	float sun = clamp( ( wp.y - wsTerrainK.z - t.r ) / t.b + 0.5, 0.0, 1.0 );
 	return mix( vec2( 1.0 ), vec2( sun, t.g ), wsTerrainK.xy );
 }
-/** Sun visibility under the clouds at a world position, 1 = clear. */
+${GAP_GLSL}
+/** Sun visibility under the clouds at a world position, 1 = clear; over 1 where a gap in a deck lets the full sun through. */
 float wsCloudShadow( vec3 wp ) {
-	if ( wsCloud.x <= 0.0 ) return 1.0;
+	if ( wsCloud.x <= 0.0 && wsSunGaps.x <= 0.0 ) return 1.0;
 	// Follow the sun ray up to the cloud layer, then drift with the wind.
 	vec2 p = wp.xz + wsSunDir.xz / max( wsSunDir.y, 0.2 ) * wsCloud.w - wsWind.xy * wsTime;
 	float n = texture2D( wsMacro, p * wsCloud.z ).r * 0.7 + texture2D( wsMacro, p * wsCloud.z * 3.7 + 0.37 ).r * 0.3;
 	float t = 0.72 - wsCloud.y * 0.4;
-	return 1.0 - wsCloud.x * smoothstep( t - 0.05, t + 0.07, n );
+	float sun = 1.0 - wsCloud.x * smoothstep( t - 0.05, t + 0.07, n );
+	if ( wsSunGaps.x > 0.0 ) sun = mix( sun, wsSunGaps.x, wsGap( n, length( wp.xz - cameraPosition.xz ) ) );
+	return sun;
 }
 /** How dark the baked tree shadows are at a world position (0 = no shadow; the canopy strength x the baked shade). */
 float wsCanopyDark( vec3 wp ) {
@@ -1688,12 +1808,21 @@ uniform vec4 wsFarDisc;
 uniform mat4 wsFarMatrix;
 uniform sampler2D wsFarShadow;
 uniform vec4 wsWet;
+uniform float wsPuddles;
 uniform vec4 wsDryA[ ${DRY_ZONES} ];
 uniform vec4 wsDryB[ ${DRY_ZONES} ];
 uniform int wsDryN;
 uniform sampler2D wsGroundAO;
 uniform vec4 wsGroundAOMap;
 ${PUDDLE_GLSL}
+/** How wet rain running down an upright face leaves it, 0..1: streaks in the plan's noise, so they run straight down any face. */
+float wsWetRuns( vec3 wp, float faceY, float far ) {
+	vec3 c = abs( ( wsCarInv * vec4( wp, 1.0 ) ).xyz );
+	if ( c.x < wsCarBox.z + 0.3 && c.y < wsCarBox.y + 0.3 && c.z < wsCarBox.x + 0.3 ) return 0.0;
+	vec2 q = wp.xz * 4.5 + wp.y * vec2( 0.13, -0.09 );
+	float run = smoothstep( 0.36, 0.64, 0.65 * wsVNoise( q ) + 0.35 * wsVNoise( q * 3.1 + 19.7 ) );
+	return mix( 0.68, 1.0, mix( run, 0.5, smoothstep( 25.0, 70.0, far ) ) ) * smoothstep( -0.6, -0.15, faceY );
+}
 /** 1 under a roof (a tunnel, a bridge deck: \`setDryZones\`), 0 out in the rain, soft over the last metre. */
 float wsDryAt( vec3 wp ) {
 	float dry = 0.0;
@@ -2111,10 +2240,21 @@ const CAR_DIRT_END = /* glsl */ `
 #endif
 `;
 
+/**
+ * What rain does to a plant's colour (`plantSoak` in engine/gpu/wet.ts): little to a waxy green leaf; straw and dead
+ * leaves go dark and dull brown. The ground's plants (`WS_PLANTS`, their share of it) soak like the plants standing on it.
+ */
+const PLANT_SOAK = /* glsl */ `
+	#define WS_STRAW smoothstep( 0.9, 1.25, diffuseColor.r / max( diffuseColor.g, 1e-4 ) )
+	#define WS_PLANT_SOAKED( w ) ( mix( diffuseColor.rgb, vec3( 1.12, 0.98, 0.8 ) * dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.5 * WS_STRAW * ( w ) ) * ( 1.0 - mix( 0.18, 0.55, WS_STRAW ) * ( w ) ) )
+`;
+
 const WET_PHYSICAL = /* glsl */ `
+	${PLANT_SOAK}
 	float wsWetAmt = wsWet.x;
 	float wsPd = 0.0;
 	float wsPdDeep = 0.0;
+	float wsSheet = 0.0;
 	vec3 wsPw = wsWorldPos( - vViewPosition );
 	if ( wsWet.w > 0.5 ) wsWetAmt *= 1.0 - smoothstep( wsWet.z - 15.0, wsWet.z + 5.0, wsPw.y );
 	if ( wsWetAmt > 0.0 && wsDryN > 0 ) wsWetAmt *= 1.0 - wsDryAt( wsPw );
@@ -2125,16 +2265,44 @@ const WET_PHYSICAL = /* glsl */ `
 			float wsGloss = 0.55;
 		#endif
 		vec3 wsUpV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
-		float wsUp = smoothstep( 0.1, 0.85, dot( nonPerturbedNormal, wsUpV ) );
-		float wsW = wsWetAmt * mix( 0.3, 1.0, wsUp );
+		vec3 wsFaceN = nonPerturbedNormal;
+		#ifdef RALLY_CAR_GLASS
+			// (some models' windows face the cabin: the side towards the eye holds the drops)
+			wsFaceN = faceforward( wsFaceN, - vViewPosition, wsFaceN );
+		#endif
+		float wsUp = smoothstep( 0.1, 0.85, dot( wsFaceN, wsUpV ) );
+		// Rain soaks what it falls on within minutes: a road or a wall is as dark in light rain as in a downpour (plants are not).
+		// (a fog only dampens)
+		float wsRained = smoothstep( 0.25, 0.45, wsWetAmt );
+		float wsSoaked = min( wsWetAmt * ( 1.0 + 0.35 * wsRained ), 1.0 );
+		#ifdef RALLY_WET
+			float wsW = wsSoaked * mix( 0.3, 1.0, wsUp );
+		#else
+			float wsW = wsWetAmt * mix( 0.3, 1.0, wsUp );
+		#endif
 		float wsPorous = smoothstep( 0.35, 0.9, roughnessFactor ) * ( 1.0 - metalnessFactor );
-		diffuseColor.rgb *= 1.0 - 0.55 * wsPorous * wsW;
-		roughnessFactor = mix( roughnessFactor, min( roughnessFactor, mix( 0.6, wsGloss, wsUp ) ), wsW );
-		normal = normalize( mix( normal, nonPerturbedNormal, ( 1.0 - wsGloss ) * 0.8 * wsW * wsUp ) );
+		#ifndef RALLY_FOLIAGE
+			// Rain runs down a wall, a barrier or a trunk (\`wetRuns\` in engine/gpu/wet.ts).
+			if ( wsPorous > 0.0 && wsUp < 1.0 ) wsW = max( wsW, mix( wsPorous * wsSoaked * wsRained * wsWetRuns( wsPw, ( vec4( wsFaceN, 0.0 ) * viewMatrix ).y, length( vViewPosition ) ), wsW, wsUp ) );
+		#endif
+		#if defined( RALLY_FOLIAGE ) && ! defined( WS_PLANTS )
+			#define WS_PLANTS 1.0
+		#endif
+		#ifdef WS_PLANTS
+			// (blades stand every way: no film lies over them)
+			float wsPlants = clamp( WS_PLANTS, 0.0, 1.0 );
+			diffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 - 0.55 * wsPorous * wsW ), WS_PLANT_SOAKED( wsW ), wsPlants );
+		#else
+			float wsPlants = 0.0;
+			diffuseColor.rgb *= 1.0 - 0.55 * wsPorous * wsW;
+		#endif
+		roughnessFactor = mix( roughnessFactor, min( roughnessFactor, mix( 0.6, wsGloss, wsUp ) ), wsW * ( 1.0 - 0.6 * wsPlants ) );
+		wsSheet = ( 1.0 - wsGloss ) * 0.8 * wsW * wsUp * ( 1.0 - 0.8 * wsPlants );
+		normal = normalize( mix( normal, wsFaceN, wsSheet ) );
 		#ifdef RALLY_CAR_WET
-			// Water beading on the paint (\`wetCar\`): domed drops 2-6 mm on a ~1.6 cm grid in the car's own space (they ride
-			// with it), thick on the roof, bonnet and boot, sparse on the flanks; each a tiny lens with a sharp highlight.
-			vec2 wsBp = ( wsUp > 0.5 ? wsObjPos.xz : vec2( wsObjPos.z + wsObjPos.x, wsObjPos.y ) ) * 62.0;
+			// Water beading on the paint (\`wetCar\`): domed drops 2-6 mm on a ~1.4 cm grid in the car's own space (they ride
+			// with it), fewer on the flanks; each a tiny lens with a sharp highlight. (The runs down the sides: WebGPU only.)
+			vec2 wsBp = ( wsUp > 0.5 ? wsObjPos.xz : vec2( wsObjPos.z + wsObjPos.x, wsObjPos.y ) ) * 70.0;
 			vec2 wsBi = floor( wsBp );
 			vec2 wsBf = wsBp - wsBi;
 			vec3 wsBead = vec3( 0.0 );
@@ -2144,26 +2312,35 @@ const WET_PHYSICAL = /* glsl */ `
 				float h1 = fract( sin( dot( c, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
 				float h2 = fract( sin( dot( c, vec2( 269.5, 183.3 ) ) ) * 43758.5453 );
 				float h3 = fract( h1 * 17.13 + h2 * 3.7 );
-				// Under the wipers only the few drops landed since the last wipe.
+				// Under the wipers only the few drops landed since the last wipe; upright windows hold more than paint.
 				#if defined( RALLY_CAR_GLASS ) && defined( RALLY_CAR_DIRT )
-					if ( h3 > mix( 0.25, 0.75, wsUp ) * wsW * ( 1.0 - 0.8 * wsSwipe ) ) continue;
+					if ( h3 > mix( 0.3, 0.5, wsUp ) * wsWetAmt * ( 1.0 - 0.8 * wsSwipe ) ) continue;
 				#else
-					if ( h3 > mix( 0.25, 0.75, wsUp ) * wsW ) continue;
+					if ( h3 > mix( 0.16, 0.5, wsUp ) * wsW ) continue;
 				#endif
 				vec2 d = o + 0.15 + 0.7 * vec2( h1, h2 ) - wsBf;
-				float r = 0.12 + 0.26 * h3;
+				float r = 0.14 + 0.42 * h3;
 				float l = length( d ) / r;
 				if ( l < 1.0 && l < 1.0 - wsBead.z ) wsBead = vec3( - d / r, 1.0 - l );
 			}
 			if ( wsBead.z > 0.0 ) {
 				float wsDome = smoothstep( 0.0, 0.25, wsBead.z );
 				vec3 wsTilt = wsUp > 0.5 ? wsObjX * wsBead.x + wsObjZ * wsBead.y : wsObjZ * wsBead.x;
-				normal = normalize( mix( normal, normalize( nonPerturbedNormal + 0.5 * wsTilt ), wsDome ) );
+				normal = normalize( mix( normal, normalize( wsFaceN + 0.32 * wsTilt ), wsDome ) );
 				roughnessFactor = mix( roughnessFactor, 0.03, wsDome );
 				// The sky caught in the top of each drop: a small bright point (drops read as water, not dirt).
-				float wsGlint = smoothstep( 0.55, 0.85, wsBead.z ) * smoothstep( -0.2, 0.4, wsBead.y );
+				float wsGlint = smoothstep( 0.55, 0.85, wsBead.z ) * smoothstep( -0.2, 0.4, wsBead.y ) * ( 1.0 - smoothstep( 2.0, 6.0, length( vViewPosition ) ) );
 				#ifdef USE_FOG
-					totalEmissiveRadiance += fogColor * 0.35 * wsGlint;
+					totalEmissiveRadiance += ( wsHaze.w > 0.5 ? wsHaze.rgb * 1.6 : fogColor * 0.35 ) * 0.35 * wsGlint;
+				#endif
+				#ifdef RALLY_CAR_GLASS
+					// On a see-through window a drop shows by its rim and its glint (the pane's own thin tint would hide both),
+					// lit through by the sky: from inside the car too, never a black ring.
+					float wsRing = wsDome * ( 1.0 - wsBead.z );
+					diffuseColor.a = max( diffuseColor.a, max( 0.75 * wsGlint, 0.45 * wsRing ) );
+					#ifdef USE_FOG
+						totalEmissiveRadiance += ( wsHaze.w > 0.5 ? wsHaze.rgb : fogColor * 0.35 ) * 0.6 * wsRing;
+					#endif
 				#endif
 			}
 		#endif
@@ -2172,14 +2349,14 @@ const WET_PHYSICAL = /* glsl */ `
 			// the middle that the rain's rings run over. Over gravel the water is muddy: it keeps the ground's colour.
 			#if defined( GR_HOLES )
 				// (a surveyed gravel stage: the water stands in its own holes and hollows, gravel-road.ts)
-				vec3 wsPv = grHoleWater( grHole.x, wsWetAmt );
+				vec3 wsPv = wsPuddles > 0.5 ? grHoleWater( grHole.x, wsWetAmt ) : vec3( 0.0 );
 				#define WS_LEVEL_WATER
 			#elif defined( WS_LOW_WATER )
 				// (the terrain: a surveyed stage's low spots on the grass shoulder, terrain-material.ts)
-				vec3 wsPv = wsLowWater( wsPw.xz, wsWetAmt );
+				vec3 wsPv = wsPuddles > 0.5 ? wsLowWater( wsPw.xz, wsWetAmt ) : vec3( 0.0 );
 				#define WS_LEVEL_WATER
 			#else
-				vec3 wsPv = wsPuddle( wsPw.xz, wsWetAmt );
+				vec3 wsPv = wsPuddles > 0.5 ? wsPuddle( wsPw.xz, wsWetAmt ) : vec3( 0.0 );
 			#endif
 			wsPd = wsPv.x * wsUp;
 			wsPdDeep = wsPv.y * wsUp;
@@ -2191,7 +2368,7 @@ const WET_PHYSICAL = /* glsl */ `
 				diffuseColor.rgb *= 1.0 - ( 0.3 + 0.3 * wsPdDeep ) * wsPd;
 				#ifdef WS_LEVEL_WATER
 					// (a hole or a hollow in the dirt: brown, silty water you cannot see the bottom through when deep)
-					diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.05, 0.036, 0.022 ), wsPd * ( 0.6 + 0.35 * wsPdDeep ) );
+					diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.095, 0.07, 0.045 ), wsPd * ( 0.6 + 0.35 * wsPdDeep ) );
 				#endif
 				#ifdef WS_LEVEL_WATER
 					// (silt in suspension and a skin of fines: a duller mirror than a puddle on tarmac)
@@ -2222,13 +2399,17 @@ const WET_PHYSICAL = /* glsl */ `
  * wobbles. Muddy water over gravel mirrors less, the thin shore film less than the deep middle.
  */
 const PUDDLE_SKY = /* glsl */ `
+	#if defined( RALLY_WET ) && NUM_SPOT_LIGHTS > 0
+		// At night: a wet road throws the lamps' light on, away from the driver (\`lampBack\` in engine/gpu/lights.ts).
+		if ( wsHaze.w < 0.5 ) reflectedLight.directDiffuse *= ( 1.0 - 0.55 * wsSheet ) * ( 1.0 - 0.7 * wsPd );
+	#endif
 	#if ( defined( RALLY_PUDDLES ) || defined( WS_LOW_WATER ) ) && defined( USE_FOG )
 		if ( wsPd > 0.0 ) {
 			vec3 wsUpS = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
 			float wsCos = saturate( dot( geometryNormal, geometryViewDir ) );
 			float wsF = 0.02 + 0.98 * pow( 1.0 - wsCos, 5.0 );
 			float wsElev = max( dot( reflect( - geometryViewDir, geometryNormal ), wsUpS ), 0.0 );
-			vec3 wsSky = fogColor * mix( 1.0, 0.3, smoothstep( 0.05, 0.8, wsElev ) ) * mix( 0.45, 1.0, smoothstep( 0.02, 0.2, wsElev ) );
+			vec3 wsSky = ( wsHaze.w > 0.5 ? wsHaze.rgb * 1.6 : fogColor * 0.35 ) * mix( 1.0, 0.3, smoothstep( 0.05, 0.8, wsElev ) ) * mix( 0.45, 1.0, smoothstep( 0.02, 0.2, wsElev ) );
 			#ifdef RALLY_WET
 				float wsClear = 1.0 - 0.5 * smoothstep( 0.2, 0.4, float( RALLY_WET ) );
 			#else
@@ -2261,21 +2442,21 @@ const PUDDLE_SKY = /* glsl */ `
 
 /**
  * Wet foliage and other lambert materials: a little darker (prepended to `lights_lambert_fragment`). A vertex-lit
- * card soaks dark like the rough physical material it stands in for (`WET_PHYSICAL`'s porous term: a face up holds the
- * most water, a card's back the thin film).
+ * card soaks like the plants of the ground it stands on (a face up holds the most water, a card's back the thin film).
  */
 const WET_LAMBERT = /* glsl */ `
+	${PLANT_SOAK}
 	#ifdef WS_CARD_LAMBERT
 		float wsCardWet = wsWet.x * ( gl_FrontFacing ? 1.0 : 0.3 );
 		vec3 wsCardPw = wsWorldPos( - vViewPosition );
 		if ( wsWet.w > 0.5 ) wsCardWet *= 1.0 - smoothstep( wsWet.z - 15.0, wsWet.z + 5.0, wsCardPw.y );
 		if ( wsCardWet > 0.0 && wsDryN > 0 ) wsCardWet *= 1.0 - wsDryAt( wsCardPw );
-		diffuseColor.rgb *= 1.0 - 0.55 * wsCardWet;
+		diffuseColor.rgb = WS_PLANT_SOAKED( wsCardWet );
 		// (the water film is smoother: it reflects more of the sky away)
 		#undef WS_CARD_SKY
 		#define WS_CARD_SKY ( 0.95 - 0.1 * wsCardWet )
 	#else
-		diffuseColor.rgb *= 1.0 - 0.18 * wsWet.x;
+		diffuseColor.rgb *= 1.0 - mix( 0.18, 0.36, WS_STRAW ) * wsWet.x;
 	#endif
 `;
 

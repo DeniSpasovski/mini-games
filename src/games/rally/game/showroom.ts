@@ -314,7 +314,7 @@ export class Showroom {
       this.renderer,
       CAR_ENV,
       { ...quality, shadowExtent: 6 },
-      { studio: true },
+      { studio: true, ownConditions: true },
     );
     if (quality.name !== 'low')
       this.dof = createDepthOfField(this.renderer, quality.antialias);

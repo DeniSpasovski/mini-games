@@ -444,27 +444,14 @@ class MainMenu {
   private settings: RallySettings;
   private mapIndex: number;
   private timesMap = 0;
-  /** Time of day picked on the stage screen (not remembered); missing = each stage's own. */
+  /** Time of day picked on the stage screen (remembered, as the next two); missing = each stage's own. */
   private time?: TimeOfDayId;
-  /** Season picked on the stage screen (not remembered); missing = each stage's own. */
+  /** Season picked on the stage screen; missing = each stage's own. */
   private season?: Season;
-  /** Weather picked on the stage screen (not remembered); starts from `?weather=` (dev), else dry. */
-  private weather: Weather = weatherParam(
-    new URLSearchParams(location.search).get('weather'),
-  );
-  /** `?season=` on the menu URL (dev): the season of every stage until one is picked. */
-  private readonly urlSeason = paramOneOf(
-    new URLSearchParams(location.search).get('season'),
-    SEASONS,
-    undefined,
-  );
-  /** `?tod=` on the menu URL (dev): the hour of every stage until a time is picked. */
-  private readonly urlHour = paramNumber(
-    new URLSearchParams(location.search).get('tod'),
-    0,
-    24,
-    undefined,
-  );
+  /** Weather picked on the stage screen. */
+  private weather: Weather = 'dry';
+  /** `?tod=` on the menu's own address (debugging): the hour of every stage until a time is picked. */
+  private urlHour?: number;
   private carIndex: number;
   /** Drivetrain filter on the car screen (not remembered: the menu opens on All). */
   private driveFilter: DriveFilter = 'all';
@@ -513,6 +500,19 @@ class MainMenu {
     private done: (r: MenuResult) => void,
   ) {
     this.settings = loadSettings();
+    // `?season=` / `?tod=` / `?weather=` on the menu's address (debugging) win over the saved picks and are not saved.
+    const url = new URLSearchParams(location.search);
+    this.urlHour = paramNumber(url.get('tod'), 0, 24, undefined);
+    this.time =
+      this.urlHour === undefined ? this.settings.time || undefined : undefined;
+    this.season = paramOneOf(
+      url.get('season'),
+      SEASONS,
+      this.settings.season || undefined,
+    );
+    this.weather = url.has('weather')
+      ? weatherParam(url.get('weather'))
+      : this.settings.weather;
     this.mapIndex = Math.max(
       0,
       // The last picked stage (settings `map`: the stored name stays, the value is a stage id).
@@ -963,20 +963,21 @@ class MainMenu {
     const times = loadTimes(m.id, CAR_IDS);
     const rows = times.filter((r) => !isOldRun(r, cur));
     const older = times.filter((r) => isOldRun(r, cur));
+    const wx = showsWeather(times);
     const row = (r: RunRecord, i: number) => {
       const old = isOldRun(r, cur);
-      return `<tr${old ? ' class="old"' : ''}${r.date ? ` data-date="${r.date}"` : ''}><td>${old ? oldRunLabel(r, cur) : i + 1}</td><td>${formatTime(r.time)}${r.penalty ? ` <span class="pen">(+${r.penalty}s)</span>` : ''}</td><td>${carName(r.car)}<small class="when">${runConditions(r, m.environment.timeOfDay)}</small></td><td class="set">${isTyreId(r.tyre) ? TYRES[r.tyre].name : '–'}</td><td>${!old && i ? `+${(r.time - rows[0].time).toFixed(2)}` : ''}</td></tr>`;
+      return `<tr${old ? ' class="old"' : ''}${r.date ? ` data-date="${r.date}"` : ''}><td>${old ? oldRunLabel(r, cur) : i + 1}</td><td>${formatTime(r.time)}${r.penalty ? ` <span class="pen">(+${r.penalty}s)</span>` : ''}</td><td>${carName(r.car)}<small class="when">${runConditions(r, m.environment.timeOfDay)}</small></td>${wx ? weatherCell(r, m.environment.timeOfDay) : ''}<td class="set">${isTyreId(r.tyre) ? TYRES[r.tyre].name : '–'}</td><td>${!old && i ? `+${(r.time - rows[0].time).toFixed(2)}` : ''}</td></tr>`;
     };
     const card = div('menu-times-card');
     card.innerHTML = `<h2>${m.name}</h2>
       <div class="menu-board">${
         times.length
-          ? `<table><thead><tr><th>#</th><th>Time</th><th>Car</th><th>Tyres</th><th>Gap</th></tr></thead>${rows
+          ? `<table><thead><tr><th>#</th><th>Time</th><th>Car</th>${wx ? '<th class="wx">Weather</th>' : ''}<th>Tyres</th><th>Gap</th></tr></thead>${rows
               .slice(0, 10)
               .map(row)
               .join('')}${
               older.length
-                ? `<tr class="divider"><td colspan="5">Older versions · set before a physics update</td></tr>${older
+                ? `<tr class="divider"><td colspan="${wx ? 6 : 5}">Older versions · set before a physics update</td></tr>${older
                     .slice(0, Math.max(3, 10 - rows.length))
                     .map(row)
                     .join('')}`
@@ -1226,6 +1227,7 @@ class MainMenu {
     let showTemps = () => {};
     weatherRow.select.addEventListener('change', (e) => {
       this.weather = (e.target as HTMLSelectElement).value as Weather;
+      saveSettings({ weather: this.weather });
       showTemps();
     });
     const weatherRows = weathers.length > 1 ? [weatherRow.row] : [];
@@ -1243,6 +1245,7 @@ class MainMenu {
     // Without a time of day (the test map) the season only changes the picture, the leaves and the month.
     const onSeason = (e: Event) => {
       this.season = (e.target as HTMLSelectElement).value as Season;
+      saveSettings({ season: this.season });
       this.showroom.setSeason(this.season);
       showMonth();
     };
@@ -1293,6 +1296,7 @@ class MainMenu {
     });
     timeRow.select.addEventListener('change', (e) => {
       this.time = (e.target as HTMLSelectElement).value as TimeOfDayId;
+      saveSettings({ time: this.time });
       show(this.hourFor(m) ?? hour);
     });
     picks.append(timeRow.row, ...weatherRows);
@@ -1305,9 +1309,9 @@ class MainMenu {
     this.showroom.showMap(m.id);
   }
 
-  /** Season the stage runs in: the picked one, else `?season=`, else its own. */
+  /** Season the stage runs in: the picked one, else its own. */
   private seasonFor(m: StageInfo): Season {
-    return this.season ?? this.urlSeason ?? stageSeason(m);
+    return this.season ?? stageSeason(m);
   }
 
   /** The hour a slot means on a stage: the stage's own slot keeps the stage's exact default hour. */
@@ -1330,6 +1334,7 @@ class MainMenu {
     const n = TIMES_OF_DAY.length;
     const at = TIMES_OF_DAY.findIndex((t) => t.id === slotFor(hour).id);
     this.time = TIMES_OF_DAY[(at + d + n) % n].id;
+    saveSettings({ time: this.time });
     this.show('map');
   }
 
@@ -2354,6 +2359,25 @@ const SWIPE_PX = 40;
 /** A stage that climbs less than this (m) shows no second, colder temperature on Select stage. */
 const MIN_RISE = 50;
 
+/** True when a results table gets a Weather column: this build offers more than dry, or one of the runs had it. */
+const showsWeather = (runs: readonly RunRecord[]): boolean =>
+  offeredWeathers().length > 1 ||
+  runs.some((r) => (r.weather ?? 'dry') !== 'dry');
+
+/** The Weather cell of a run (a dry night = the moon); `lines` = table rows it stands beside. */
+function weatherCell(
+  r: RunRecord,
+  ownHour: number | undefined,
+  lines = 1,
+): string {
+  const w = r.weather ?? 'dry';
+  const hour = r.hour ?? ownHour;
+  const night = hour !== undefined && slotFor(hour).id === 'night';
+  const icon = w === 'dry' && night ? TIME_ICONS.night : WEATHER_ICONS[w];
+  const name = WEATHER_LABELS[w];
+  return `<td class="wx${w === 'dry' ? ' dry' : ''}"${lines > 1 ? ` rowspan="${lines}"` : ''} title="${name}"><span role="img" aria-label="${name}">${icon}</span></td>`;
+}
+
 /** Livery name of a saved run (empty for a car that is gone). */
 function runLivery(r: RunRecord): string {
   const car = ALL_CARS.find((c) => c.id === r.car);
@@ -2373,6 +2397,8 @@ export function buildLeaderboard(
   ownHour?: number,
 ): HTMLElement {
   const el = div('menu-board');
+  const wx = showsWeather(board);
+  const cols = wx ? 8 : 7;
   let carOnly = false;
   const render = () => {
     const all = carOnly ? board.filter((r) => r.car === run.car) : board;
@@ -2402,13 +2428,14 @@ export function buildLeaderboard(
       return (
         `<tr${cls}><td rowspan="2">${old ? oldRunLabel(r, cur) : i + 1}</td><td>${formatTime(r.time)}${r.penalty ? ` <span class="pen">(+${r.penalty}s)</span>` : ''}</td>` +
         `<td>${r === run ? '<b>YOU</b> ' : ''}${carName(r.car)}${r.date ? ` <small>${runLivery(r)}</small>` : ''}</td>` +
+        (wx ? weatherCell(r, ownHour, 2) : '') +
         `<td class="set">${tyreCol(r)}</td><td class="set">${suspCol(r)}</td><td class="set">${gearCol(r)}</td>` +
         `<td>${i && !old ? `+${(r.time - lead).toFixed(2)}` : ''}</td></tr>` +
-        `<tr class="${r === run ? 'me ' : old ? 'old ' : ''}sec"><td colspan="6">${
+        `<tr class="${r === run ? 'me ' : old ? 'old ' : ''}sec"><td colspan="${wx ? 2 : 6}"><span>${
           sec.length
             ? sec.map((t, k) => `S${k + 1} ${t.toFixed(2)}`).join(' · ')
             : 'no sector times'
-        }<span class="when">${runConditions(r, ownHour)}</span></td></tr>`
+        }</span><span class="when">${runConditions(r, ownHour)}</span></td>${wx ? '<td colspan="4"></td>' : ''}</tr>`
       );
     };
     el.innerHTML = `
@@ -2416,13 +2443,13 @@ export function buildLeaderboard(
         <button data-f="all" class="${carOnly ? '' : 'on'}">All cars</button>
         <button data-f="car" class="${carOnly ? 'on' : ''}">${carName(run.car)}</button>
       </div>
-      <table><thead><tr><th>#</th><th>Time</th><th>Car</th><th>Tyres</th><th>Suspension</th><th>Gearing</th><th>Gap</th></tr></thead>${shown
+      <table><thead><tr><th>#</th><th>Time</th><th>Car</th>${wx ? '<th class="wx">Weather</th>' : ''}<th>Tyres</th><th>Suspension</th><th>Gearing</th><th>Gap</th></tr></thead>${shown
         .map(row)
         .join(
           '',
-        )}${rank >= MAX_ROWS ? `<tr class="gap"><td colspan="7">…</td></tr>${row(run, rank)}` : ''}${
+        )}${rank >= MAX_ROWS ? `<tr class="gap"><td colspan="${cols}">…</td></tr>${row(run, rank)}` : ''}${
         olderShown.length
-          ? `<tr class="divider"><td colspan="7">Older versions · set before a physics update</td></tr>${olderShown
+          ? `<tr class="divider"><td colspan="${cols}">Older versions · set before a physics update</td></tr>${olderShown
               .map(row)
               .join('')}`
           : ''
