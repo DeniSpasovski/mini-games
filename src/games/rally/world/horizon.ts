@@ -82,7 +82,7 @@ export class Horizon {
   /** WebGPU on High: fields and towns (engine/gpu/backdrop.ts). */
   private readonly valley: boolean;
 
-  constructor(world: World, def: HorizonDef, high = true) {
+  constructor(world: World, def: HorizonDef, high: boolean) {
     this.valley = high && !!gpuBackend() && urlParam('valley') !== '0';
     this.group.name = 'horizon';
     const map = world.map;

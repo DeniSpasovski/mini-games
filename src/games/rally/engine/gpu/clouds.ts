@@ -113,15 +113,13 @@ export const cloudLook = {
   haze: 10000,
 };
 
+/** `cloudRanks` in half floats: they take ~0.1 s, so once a page. */
+let ranks: Uint16Array<ArrayBuffer> | null = null;
+
 /** `cloudRanks` as a picture. */
 function cloudMap(): DataTexture {
-  const t = new DataTexture(
-    Uint16Array.from(cloudRanks(), (r) => DataUtils.toHalfFloat(r)),
-    MAP,
-    MAP,
-    RedFormat,
-    HalfFloatType,
-  );
+  ranks ??= Uint16Array.from(cloudRanks(), (r) => DataUtils.toHalfFloat(r));
+  const t = new DataTexture(ranks, MAP, MAP, RedFormat, HalfFloatType);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.magFilter = t.minFilter = LinearFilter;
   t.needsUpdate = true;

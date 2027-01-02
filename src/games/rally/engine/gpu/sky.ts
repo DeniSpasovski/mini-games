@@ -166,7 +166,8 @@ const view = new Vector3();
 export function skyMaterial(src: ShaderMaterial): NodeMaterial {
   const u = src.uniforms as Record<string, IUniform>;
   const v2 = !!src.defines && 'SKY_V2' in src.defines;
-  const heaps = (u.skyClouds?.value ?? null) as SkyClouds | null;
+  // (daylight only: the studio keeps the flat ones)
+  const heaps = v2 ? ((u.skyClouds?.value ?? null) as SkyClouds | null) : null;
   const num = (k: string): F =>
     uniform(0)
       .setGroup(renderGroup)

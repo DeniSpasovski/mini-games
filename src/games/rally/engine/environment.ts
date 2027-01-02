@@ -822,7 +822,12 @@ export class Environment {
     // `skyBrightness`: the dome only (the env map keeps the full sky, so the world's sky light does not change).
     patchSky(this.sky);
     const gpu = gpuBackend();
-    if (gpu?.canCompute(renderer) && quality.name === 'high' && !FLAT_CLOUDS)
+    if (
+      gpu?.canCompute(renderer) &&
+      quality.name === 'high' &&
+      !this.studio &&
+      !FLAT_CLOUDS
+    )
       this.clouds = gpu.skyClouds();
     this.sky.material.uniforms.skyClouds = { value: this.clouds };
     // The grade's vignette needs the canvas size; the sky is drawn every day frame.
@@ -1738,7 +1743,11 @@ export class Environment {
     setWorldTime(this.time);
     this.sky.material.uniforms.time.value =
       this.time * (this.def.cloudSpeed ?? 1);
-    if (this.sky.visible) this.clouds?.update(this.renderer, cameraPos);
+    const u = this.sky.material.uniforms;
+    // (a closed cloud deck hides them)
+    const closed = u.skyOvercast.value.w >= 1 && u.skyGaps.value === 0;
+    if (this.sky.visible && !this.studio && !closed)
+      this.clouds?.update(this.renderer, cameraPos);
   }
 
   /** Kept by `warmOutdoor` so its programs stay compiled (three frees a program with its last material). */

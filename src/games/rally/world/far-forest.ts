@@ -68,17 +68,19 @@ const CROWN_TILE = 8;
 const CROWN_TEX = 256;
 /**
  * The far trees (`farTrees`): one candidate tree per FAR_CELL m cell out to FAR_REACH / FAR_REACH_COMPUTE m (and FAR_MARGIN short of the
- * view distance: the shell takes over before the horizon); a cell grows its tree with chance cover x FAR_FILL.
+ * view distance: the shell takes over before the horizon; on High to the view distance, `FAR_WHOLE`); a cell grows its tree with chance cover x FAR_FILL.
  */
 const FAR_CELL = 6;
 const FAR_REACH = 1500;
-/** ... where a compute pass picks them (trees/gpu/far.ts): cheap enough to leave the shell only the haze before the horizon. */
+/** ... where a compute pass picks them (trees/gpu/far.ts): cheap enough to leave the shell only the last stretch. */
 const FAR_REACH_COMPUTE = 2200;
 const FAR_MARGIN = 200;
 /**
- * ... and with a view that goes further still (High), all the way to where the ground ends: a ridge then meets the sky with
- * trees (`?farwoods=0` off). They end over this share of their reach (else 0.85), and the little shell left is as dark as they are.
+ * ... and with a view between that and this (High), all the way to where the ground ends: a ridge then meets the sky with trees
+ * (`?farwoods=0` off). Not further: the map viewer's whole map would be more cells and trees than the pass has room for.
  */
+const FAR_WHOLE = 2600;
+/** They then end over this share of their reach (else 0.85), and the little shell left is as dark as they are. */
 const FAR_END = 0.93;
 const SHELL_TONE = 0.8;
 const FAR_FILL = 1.2;
@@ -383,6 +385,7 @@ export class FarForest {
     const whole =
       compute &&
       viewDistance > FAR_REACH_COMPUTE &&
+      viewDistance <= FAR_WHOLE &&
       urlParam('farwoods') !== '0';
     const reach = whole
       ? viewDistance

@@ -229,7 +229,7 @@ void loadMap(state.map).then(async (map) => {
   scene.add(terrain.group);
   let horizon: Horizon | undefined;
   if (map.horizon) {
-    horizon = new Horizon(world, map.horizon);
+    horizon = new Horizon(world, map.horizon, quality.name === 'high');
     horizon.setCutoff(viewDistance);
     scene.add(horizon.group);
   }
