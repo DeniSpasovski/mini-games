@@ -702,7 +702,8 @@ export function skyMaterial(src: ShaderMaterial): NodeMaterial {
             .mul(max(dir.y, 0).mul(0.5).add(0.5))
             .mul(deckClouds(dir as unknown as V3, time))
             .mul(mix(1, bank, smoothstep(0.03, 0.25, dir.y)))
-            .mul(open.mul(float(1).sub(open)).mul(0.6).add(1)),
+            // (the thin cloud left in a gap is lit through)
+            .mul(open.mul(0.7).add(1)),
           overcast.a.mul(float(1).sub(open)),
         ),
       );

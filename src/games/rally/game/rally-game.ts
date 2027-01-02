@@ -2880,7 +2880,13 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
 
     // --- car model + camera -------------------------------------------------------------
     this.model.updateFromVehicle(v, alpha);
-    this.contactShadow.update(this.model.root);
+    // (a fog layer hides the sun until the road climbs out of it; in a gap of the clouds it is back)
+    const sunny = this.env.weatherLook.sun * this.env.sunThrough;
+    const at = this.model.root.position;
+    this.contactShadow.update(
+      this.model.root,
+      (1 - sunny) * (1 - sunGapAt(at.x, at.z)),
+    );
     this.updateCarDirt();
     // In reverse gear the throttle key brakes (see Vehicle.resolvePedals), so that is the brake lamp's pedal.
     const reversing = v.drivetrain.gear === -1;
