@@ -13,6 +13,7 @@ import type { ScatterInstance } from '../../../world/scatter';
 import { Bucket, tileKey, type Frame } from '../start-row/build/kit';
 import type { MatKey } from '../start-row/build/materials';
 import { meshFence } from '../start-row/build/props';
+import type { PadDef } from '../../shared/types';
 import { Local, type V3 } from '../hilltop/build/shapes';
 
 /**
@@ -427,6 +428,36 @@ function sheetGate(d: Draw, [a, b]: Vector2[], h: number, color: string): void {
 
 /** The brick front's concrete strip reaches this far from the wall, to the road's edge (m). */
 const APRON = 3.9;
+
+/**
+ * The ground under that strip (`MapDef.terrain.pads`), from the road's edge to past the wall: the road's ditch is filled
+ * in before the wall, the concrete runs level across it (draped over the ditch it sagged 40 cm between road and wall).
+ */
+export function frontagePads(): PadDef[] {
+  return FRONTS.filter((run) => run.style === 'brick').map((run) => {
+    const k = fine(run.line);
+    const beside = (out: number): number[][] =>
+      k.map((p, i) => {
+        const d = k[Math.min(i + 1, k.length - 1)]
+          .clone()
+          .sub(k[Math.max(i - 1, 0)])
+          .normalize()
+          .multiplyScalar(run.road * out);
+        return [p.x + d.y, p.y - d.x];
+      });
+    const edge = beside(APRON - 0.3);
+    return {
+      name: `frontage_${run.style}`,
+      polygon: [...edge, ...beside(-0.4).reverse()].flat(),
+      blend: 1.2,
+      // (level with the road's edge)
+      frontage: edge.flat(),
+      lift: 0,
+      bend: true,
+      hold: true,
+    };
+  });
+}
 
 /** The pale concrete strip before the brick wall, past its gate too: laid over the verge as the car drives on it. */
 function apron(d: Draw, line: Vector2[], road: 1 | -1): void {
