@@ -317,6 +317,11 @@ Per-map settings live in `MapDef.environment`; everything has a default.
 - **Sun glare (medium, high, by day):** `engine/sun-glare.ts`, a veiling glow round the sun and faint lens ghosts, as much
   as the world leaves of the sun in view (occlusion queries on probe quads at the sun, eased: it flickers through a
   crown); weaker under clouds (`cloudCoverage`). Drawn only while the sun is near the view. `?glare=0` / `__rally.glare.enabled`.
+- **Clouds (WebGPU, High; `?clouds=0` the flat ones WebGL, Medium and the env map keep):** `engine/gpu/clouds.ts`, heaps with a flat base and a domed
+  top in a layer over the land (`cloud-map.ts` says where: `cloudCoverage` is the share of the land under cloud). A compute pass marches them into
+  a picture of the whole sky, a strip a frame (`STRIPS`), which then fades in (`FADE`); the dome looks it up where each cloud stands by now, so they
+  drift with their shadows and the car drives along under them. The picture holds shares of sun and sky light, the dome gives
+  them the hour's. The env map keeps the flat clouds: the light on the ground must not change with the look. Tune: console `__clouds` (dev).
 - **Sky / tone mapping:** drifting clouds (`cloudCoverage`; `cloudSpeed` moves them and their shadows, 1 = ~17 km/h); ACES, or `toneMapping: 'agx' | 'neutral'` per map.
   `skyBrightness` dims the visible dome only (deeper blue; the env map keeps the full sky, so the world's light is unchanged).
   `fogColor: 'sky'` takes the hue of the sky just above the horizon (a tiny half-float cube of the env scene) at the
@@ -441,6 +446,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   crown colour (`setForest`, `canopyTone`) and match the map's own forests through the far forest's canopy map. A far river (`HorizonDef.rivers`,
   `scripts/realmap/rivers.py` after horizon.py) is one flat ribbon over the finest grid (`riverGeometry`; Vodno: the Vardar). `skyline` (`SkylineBuilding`)
   adds the city's tall buildings beyond the baked area (Vodno; one draw, `skylineGeometry`).
+  WebGPU on High adds (`engine/gpu/backdrop.ts`): fields and towns on the open land (`lived`, `?valley=0`) and woods with a height: copies of the
+  wooded land lifted in `WOOD_LAYERS` steps, each keeping only the crowns that reach it, so a skyline is ragged and a slope has depth (`?farwoods=0`).
 - **Cable cars** (`aerialways`): a gondola line from a polyline - pylons on its vertices (`pylonsAtVertices`) or evenly spaced (taller
   where the slope asks), two ropes in a sag parabola, cabins running the loop (`world/aerialway.ts` pure layout + `cabinPose`, test;
   `aerialway-mesh.ts` one instanced mesh moved when drawn; asset `gondola_pylon`).

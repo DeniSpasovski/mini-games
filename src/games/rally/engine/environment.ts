@@ -52,6 +52,7 @@ import { ownValue, paramNumber } from '../../../shared/url-params';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { cubeHarmonics, SkyProbe } from './sky-probe';
 import { gpuBackend, gpuMaterial, isGpu } from './gpu/switch';
+import type { SkyClouds } from './gpu/clouds';
 import { readPixels } from './gpu/transfer';
 import { RAY_AZ, RAY_EL, type SkyRays } from '../world/sky-bake';
 import { setTreeSky } from '../trees/materials';
@@ -240,6 +241,8 @@ const LOOKS: Record<string, Partial<EnvironmentDef>> = {
  */
 /** `?haze=off`: the fog mixed in after tone mapping (the look before the aerial perspective). */
 const HAZE_OFF = urlString('haze') === 'off';
+/** `?clouds=0`: the flat clouds on WebGPU High too. */
+const FLAT_CLOUDS = urlString('clouds') === '0';
 /** How far past ~1 / density the haze keeps growing only linearly (`setAerial`): lower = clearer far ridges. */
 const HAZE_TAIL = 1.2;
 setAerial(HAZE_TAIL);
@@ -756,6 +759,8 @@ export class Environment {
   /** Daylight: the haze's light round the view (the sky's horizon). */
   private v2Horizon: Daylight['horizon'] | null = null;
   private skyLut?: DataTexture;
+  /** Clouds with a body (WebGPU, High), null = the sky shader's own flat ones. */
+  private clouds: SkyClouds | null = null;
   private nightSky: NightSky;
   /** The real night sky of a map with `nightSky` (built on its first night) and this night's light. */
   private realSky?: RealNightSky;
@@ -816,6 +821,10 @@ export class Environment {
     this.sky.renderOrder = 100;
     // `skyBrightness`: the dome only (the env map keeps the full sky, so the world's sky light does not change).
     patchSky(this.sky);
+    const gpu = gpuBackend();
+    if (gpu?.canCompute(renderer) && quality.name === 'high' && !FLAT_CLOUDS)
+      this.clouds = gpu.skyClouds();
+    this.sky.material.uniforms.skyClouds = { value: this.clouds };
     // The grade's vignette needs the canvas size; the sky is drawn every day frame.
     // The viewport drawn into (a render scale draws the scene into part of the post target).
     const size = new Vector4();
@@ -892,6 +901,7 @@ export class Environment {
       ((def.mieCoefficient ?? 0.004) * def.turbidity) / 2;
     u.skyGain.value = def.skyBrightness ?? 1;
     u.mieDirectionalG.value = 0.82;
+    if (this.clouds) this.clouds.cover = cover;
     // (r188's sky needs more to cover the same share of the sky as the ground's cloud shadows assume)
     u.cloudCoverage.value = cover && Math.min(1, 0.15 + 0.9 * cover);
     u.cloudDensity.value = def.cloudDensity ?? 0.4;
@@ -1728,6 +1738,7 @@ export class Environment {
     setWorldTime(this.time);
     this.sky.material.uniforms.time.value =
       this.time * (this.def.cloudSpeed ?? 1);
+    if (this.sky.visible) this.clouds?.update(this.renderer, cameraPos);
   }
 
   /** Kept by `warmOutdoor` so its programs stay compiled (three frees a program with its last material). */
@@ -1764,6 +1775,7 @@ export class Environment {
       this.warm.sky.dispose();
       this.warm.ground.dispose();
     }
+    this.clouds?.dispose();
     this.nightSky.dispose();
     this.realSky?.dispose();
     this.envMap?.dispose();

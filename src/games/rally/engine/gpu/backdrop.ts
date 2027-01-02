@@ -4,6 +4,7 @@ import {
   cameraPosition,
   cameraViewMatrix,
   clamp,
+  cos,
   cross,
   dFdx,
   dFdy,
@@ -11,6 +12,8 @@ import {
   Discard,
   dot,
   float,
+  floor,
+  fract,
   fwidth,
   If,
   length,
@@ -22,6 +25,7 @@ import {
   positionLocal,
   positionWorld,
   pow,
+  sin,
   smoothstep,
   varyingProperty,
   vec2,
@@ -164,6 +168,13 @@ export interface HorizonData {
   sink: number;
   fade: number;
   tintRange: number;
+  /** Fields, towns and darker ground on the open land (`?valley=0` off). */
+  valley?: boolean;
+  /**
+   * The woods have a height (`?farwoods=0` off): `at` 0 = the land under them, up to 1 = a copy of it lifted `tall` metres,
+   * which keeps only the crowns that reach that far.
+   */
+  woods?: { at: number; tall: number };
 }
 
 const grey = (c: V3): F => dot(c, vec3(0.3, 0.59, 0.11)) as unknown as F;
@@ -190,6 +201,7 @@ export function horizon(node: NodeMaterial, d: HorizonData): void {
         0,
       ),
     );
+    if (d.woods?.at) positionLocal.y.addAssign(d.woods.at * d.woods.tall);
   });
   const m = node as NodeMaterial & { vertexNode: unknown };
   m.vertexNode = uniformOf(u.uHorizonProj, 'mat4').mul(
@@ -199,12 +211,13 @@ export function horizon(node: NodeMaterial, d: HorizonData): void {
     const p = positionWorld as unknown as V3;
     // (first: most of the backdrop lies under the streamed terrain, on every map)
     Discard(inside(p).and(length(p.xz.sub(cameraPosition.xz)).lessThan(cut)));
-    if (d.land) land(p, u, d.tintRange);
+    if (d.land) land(p, u, d);
   });
 }
 
 /** 100 / 300 m cells as land: ragged woods in the stage's crown colour, mottled fields, rock on steep faces. */
-function land(p: V3, u: Uniforms, tintRange: number): void {
+function land(p: V3, u: Uniforms, d: HorizonData): void {
+  const { tintRange, woods } = d;
   const at = p.xz.toVar() as unknown as V2;
   const step = length(fwidth(at)).toVar();
   /** Noise with cells of `s` metres, its mean once they are a pixel or two wide. */
@@ -254,15 +267,28 @@ function land(p: V3, u: Uniforms, tintRange: number): void {
     0.6,
     cover.add(n2.sub(0.5).mul(0.45)).add(n3.sub(0.5).mul(0.2)),
   );
-  const trees = forest
-    .mul(mix(0.55, 0.82, smoothstep(0.2, 0.8, n1)))
-    .mul(mix(0.72, 1.12, n3))
-    .mul(mix(0.8, 1.08, n4));
+  const trees = forest.mul(mix(0.55, 0.82, smoothstep(0.2, 0.8, n1))).toVar();
+  if (woods) {
+    // How far up this crown reaches: single crowns while they are pixels wide, then the rise and fall of the stands.
+    const crown = n4
+      .mul(0.3)
+      .add(n3.mul(0.35))
+      .add(n2.mul(0.35))
+      .sub(0.5)
+      .mul(1.5)
+      .add(0.68);
+    if (woods.at) Discard(wood.mul(crown).lessThan(woods.at));
+    // Light falls on the tops; down between the crowns it is dark.
+    trees.mulAssign(0.62 + 0.62 * woods.at);
+    trees.mulAssign(mix(0.88, 1.08, n3));
+  } else trees.mulAssign(mix(0.72, 1.12, n3).mul(mix(0.8, 1.08, n4)));
   const c = diffuseColor.rgb as unknown as V3;
   const open = mix(c, vec3(grey(c)), 0.3)
     .mul(0.82)
     .mul(mix(0.88, 1.08, n2))
-    .mul(mix(0.94, 1.04, n4));
+    .mul(mix(0.94, 1.04, n4))
+    .toVar();
+  if (d.valley) lived(open as unknown as V3, at, step as unknown as F);
   const face = normalize(cross(dFdx(p), dFdy(p)));
   const rock = smoothstep(0.32, 0.5, float(1).sub(face.y.abs()))
     .mul(n3.mul(0.4).add(0.6))
@@ -274,6 +300,69 @@ function land(p: V3, u: Uniforms, tintRange: number): void {
       wood.mul(float(1).sub(rock.mul(0.7))),
     ),
   );
+}
+
+/** Open land as people use it: fields of their own colour in strips, and towns of pale roofs among dark streets and trees. */
+function lived(open: V3, at: V2, step: F): void {
+  const use = attribute('hzUse', 'vec3').toVarying('vHzUse').toVar();
+  const rand = (c: V2, k: number) =>
+    fract(
+      sin(dot(c, vec2(127.1, 311.7)).add(k * 17.13)).mul(43758.5453),
+    ) as unknown as F;
+  // Fields: blocks of 700 m, each cut its own way into strips.
+  const block = floor(at.div(700)).toVar() as unknown as V2;
+  const turn = rand(block, 0).mul(Math.PI).toVar();
+  const q = vec2(
+    at.x.mul(cos(turn)).add(at.y.mul(sin(turn))),
+    at.y.mul(cos(turn)).sub(at.x.mul(sin(turn))),
+  );
+  const field = floor(q.div(vec2(95, 260)))
+    .add(block.mul(31))
+    .toVar() as unknown as V2;
+  const kind = rand(field, 1).toVar();
+  const tone = kind
+    .lessThan(0.3)
+    .select(
+      vec3(0.45, 0.42, 0.38),
+      kind.lessThan(0.62).select(vec3(0.55, 0.78, 0.42), vec3(1.5, 1.34, 1)),
+    )
+    .mul(rand(field, 2).mul(0.4).add(0.8));
+  // (a field under a few pixels: the mean of them all)
+  const seen = float(1)
+    .sub(smoothstep(30, 90, step))
+    .toVar();
+  const fields = mix(vec3(0.87, 0.89, 0.66), tone, seen);
+  open.mulAssign(
+    mix(
+      mix(vec3(0.72), fields, clamp(use.x.mul(1.6).add(0.25), 0, 1)),
+      vec3(1),
+      smoothstep(0.2, 0.6, use.z),
+    ),
+  );
+  // Towns: roofs, and what is dark between them.
+  const near = (s: number) => float(1).sub(smoothstep(0.3, 0.9, step.div(s)));
+  const house = floor(at.div(17)).toVar() as unknown as V2;
+  const quarter = floorNoise(at.div(320) as unknown as V2).toVar();
+  const roof = smoothstep(0.58, 0.66, rand(house, 3)).toVar();
+  // (parks, rows of trees, railway land)
+  const park = smoothstep(
+    0.56,
+    0.7,
+    floorNoise(at.div(110).add(9.7) as unknown as V2),
+  );
+  // (streets of houses, blocks of flats and halls, each lighter or darker: what is left of single roofs from afar)
+  const rows = mix(0.5, floorNoise(at.div(45) as unknown as V2), near(45));
+  const built = mix(
+    vec3(0.065, 0.08, 0.048),
+    mix(
+      vec3(0.23, 0.15, 0.11),
+      vec3(0.35, 0.345, 0.32),
+      mix(float(0.55), rand(house, 4), near(17)),
+    ),
+    mix(rows.mul(0.9).sub(0.1), roof, near(17)),
+  ).mul(quarter.mul(0.9).add(0.45));
+  const roofs = mix(built, vec3(0.05, 0.065, 0.03), park.mul(0.8));
+  open.assign(mix(open, roofs, smoothstep(0.15, 0.6, use.y)));
 }
 
 /** One triangle over the screen that moves the drawn backdrop's depth to just short of the far plane. */

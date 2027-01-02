@@ -47,6 +47,7 @@ import {
   renderGroup,
 } from 'three/tsl';
 import { SKY_LUT_H, SKY_LUT_W } from '../atmosphere';
+import type { SkyClouds } from './clouds';
 import { skyDeck, type F, type V2, type V3, type V4 } from './world';
 
 /**
@@ -165,6 +166,7 @@ const view = new Vector3();
 export function skyMaterial(src: ShaderMaterial): NodeMaterial {
   const u = src.uniforms as Record<string, IUniform>;
   const v2 = !!src.defines && 'SKY_V2' in src.defines;
+  const heaps = (u.skyClouds?.value ?? null) as SkyClouds | null;
   const num = (k: string): F =>
     uniform(0)
       .setGroup(renderGroup)
@@ -368,8 +370,12 @@ export function skyMaterial(src: ShaderMaterial): NodeMaterial {
     }
     const out = vec3(base).toVar('skyColor');
 
-    // --- clouds: a slab between two shells, four steps through it ---
-    If(dir.y.greaterThan(0).and(coverage.greaterThan(0)), () => {
+    // --- clouds: with a body (clouds.ts), or a slab between two shells, four steps through it ---
+    if (heaps)
+      If(dir.y.greaterThan(0), () => {
+        out.assign(heaps.over(out, inscatter, dir, sunE, ambient));
+      });
+    else If(dir.y.greaterThan(0).and(coverage.greaterThan(0)), () => {
       const elevation = mix(1, 0.1, elevationK).toVar();
       const thick = mix(0.45, 1, smoothstep(0.02, 0.2, dir.y)).mul(0.26);
       const y2 = dir.y.mul(dir.y).toVar();

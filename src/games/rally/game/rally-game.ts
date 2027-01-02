@@ -783,7 +783,11 @@ export class RallyGame {
     this.scene.add(this.terrain.group);
     // Far land beyond the streamed terrain (real maps): a backdrop drawn behind everything, ~2 draws.
     if (map.horizon) {
-      const horizon = new Horizon(this.world, map.horizon);
+      const horizon = new Horizon(
+        this.world,
+        map.horizon,
+        q.name === 'high',
+      );
       horizon.setCutoff(q.viewDistance);
       this.scene.add(horizon.group);
       this.horizonGroup = horizon.group;
