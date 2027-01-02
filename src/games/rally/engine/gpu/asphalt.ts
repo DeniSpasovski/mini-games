@@ -313,6 +313,7 @@ export function asphalt(node: NodeMaterial, d: AsphaltData): void {
     const w = wear(d.wear, c as unknown as V3 & Settable, p, at.y as F);
     diffuseColor.rgb.assign(c);
     const wet = ws.wet.x;
+    diffuseColor.rgb.mulAssign(inv(wet.mul(w.litter).mul(0.45)));
     rough.assign(
       mix(
         rough,
@@ -557,7 +558,7 @@ function wear(
       ),
     );
     out.thick.assign(thick.mul(mud));
-    c.mulAssign(inv(ws.wet.x.mul(0.35).mul(out.cover)));
+    c.mulAssign(inv(ws.wet.x.mul(0.45).mul(out.cover)));
     // Rubber under each wheel of the driven line: a few cars' tyre lines side by side, each coming and going.
     const rubber = b.z as unknown as F;
     If(rubber.greaterThan(0.004), () => {

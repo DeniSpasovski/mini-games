@@ -54,6 +54,14 @@ test('a livery is remembered per car; anything but a whole number is dropped', (
   expect(sanitizeSettings({ livery: 3 }).liveries).toEqual({});
 });
 
+test("the season, time and weather picks are remembered; an unknown one is the stage's own / dry", () => {
+  const picks = { season: 'autumn', time: 'evening', weather: 'rain_heavy' };
+  expect(sanitizeSettings(picks)).toMatchObject(picks);
+  expect(
+    sanitizeSettings({ season: 'monsoon', time: 17.5, weather: 'hail' }),
+  ).toMatchObject({ season: '', time: '', weather: 'dry' });
+});
+
 test('non-objects give defaults', () => {
   expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
   expect(sanitizeSettings('x')).toEqual(DEFAULT_SETTINGS);

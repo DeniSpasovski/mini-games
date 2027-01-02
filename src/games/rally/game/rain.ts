@@ -20,11 +20,15 @@ const RAIN_SEED = 0x7a1d;
 /** The box of rain around the camera (m): drops further out are the fog's job. */
 const BOX = new Vector3(32, 20, 32);
 
+/** Drops nearer to the eye than this (m) fade out: in the open, and behind a windscreen. */
+const NEAR = 0.6;
+const NEAR_INSIDE = 1.8;
+
 /** Rain drops around the camera per quality tier. */
 export const RAIN_DROPS: Record<QualityName, number> = {
-  low: 3000,
-  medium: 6000,
-  high: 12000,
+  low: 4000,
+  medium: 9000,
+  high: 20000,
 };
 
 /**
@@ -36,6 +40,8 @@ export const RAIN_DROPS: Record<QualityName, number> = {
  */
 export class Rain {
   readonly mesh: Mesh;
+  /** Off: no rain falls (the perf panel's switch). */
+  enabled = true;
   private material: ShaderMaterial;
   /** Rain beyond the drop box (`curtainMaterial`); shares the drops' uniforms. */
   private curtainMat: ShaderMaterial;
@@ -81,7 +87,8 @@ export class Rain {
           uWind: { value: new Vector2(1.2, 0.6) },
           uDensity: { value: density },
           uColor: { value: sky.clone() },
-          uAlpha: { value: 0.35 + 0.2 * Math.min(1, rate / 8) },
+          uAlpha: { value: 0.45 + 0.3 * Math.min(1, rate / 8) },
+          uNear: { value: NEAR },
           wsHead: worldUniforms.wsHead,
           wsHeadPos: worldUniforms.wsHeadPos,
           wsHeadDir: worldUniforms.wsHeadDir,
@@ -96,6 +103,7 @@ export class Rain {
         uniform float uFall;
         uniform vec2 uWind;
         uniform float uDensity;
+        uniform float uNear;
         uniform vec3 wsHead;
         uniform vec3 wsHeadPos;
         uniform vec3 wsHeadDir;
@@ -111,9 +119,9 @@ export class Rain {
           vec3 vel = vec3( uWind.x, - uFall * ( 0.8 + 0.4 * fract( aDrop.w * 7.31 ) ), uWind.y );
           vec3 p = aDrop.xyz * uBox + vel * uTime;
           vec3 head = uCam + mod( p - uCam + 0.5 * uBox, uBox ) - 0.5 * uBox;
-          // The streak: where the drop was, seen from a camera that moved, over a 1/25 s exposure.
+          // The streak: where the drop was, seen from a camera that moved, over a 1/50 s exposure.
           vec3 rel = vel - uCamVel;
-          vec3 tail = head - rel * 0.04;
+          vec3 tail = head - rel * 0.02;
           vec3 at = mix( head, tail, aCorner.y );
           vec3 dir = head - tail;
           vec3 toCam = uCam - at;
@@ -121,12 +129,12 @@ export class Rain {
           vec3 side = cross( dir, toCam );
           float sl = length( side );
           side = sl > 1e-5 ? side / sl : vec3( 1.0, 0.0, 0.0 );
-          // ~1.5 mm drops, never thinner than about a pixel far away (fainter instead).
-          float width = max( 0.0015, dist * 0.0018 );
+          // ~1.2 mm drops, never thinner than about a pixel far away (fainter instead).
+          float width = max( 0.0012, dist * 0.0012 );
           at += side * aCorner.x * width;
           // Drops differ in size and catch the light differently: some faint, some bright.
-          vAlpha = ( 0.35 + 0.65 * fract( aDrop.w * 13.7 + aDrop.x * 5.3 ) ) * smoothstep( 0.6, 2.5, dist ) * ( 1.0 - smoothstep( 0.3 * uBox.x, 0.5 * uBox.x, length( head.xz - uCam.xz ) ) )
-            * min( 1.0, 0.006 / width );
+          vAlpha = ( 0.35 + 0.65 * fract( aDrop.w * 13.7 + aDrop.x * 5.3 ) ) * smoothstep( uNear, uNear + 1.9, dist ) * ( 1.0 - smoothstep( 0.3 * uBox.x, 0.5 * uBox.x, length( head.xz - uCam.xz ) ) )
+            * min( 1.0, 0.005 / width );
           // Glint in the low beam (night, rain): in the cone ahead of the lamps, fading with distance.
           vec3 toDrop = at - wsHeadPos;
           float ld = length( toDrop );
@@ -191,6 +199,11 @@ export class Rain {
     u.uTime.value = this.t;
     u.uCam.value.copy(cam);
     u.uCamVel.value.copy(this.camVel);
+  }
+
+  /** The camera sits behind a windscreen: no drops this side of it. */
+  setInside(inside: boolean): void {
+    this.material.uniforms.uNear.value = inside ? NEAR_INSIDE : NEAR;
   }
 
   /** Sky light on the drops (linear colour). */

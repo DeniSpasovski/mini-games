@@ -219,6 +219,8 @@ const DROPS = /* glsl */ `
   uniform float amount;
   uniform float speed;
   uniform float aspect;
+  // What the picture is still to be multiplied by (1 = it is exposed already).
+  uniform float exposure;
   varying vec2 vUv;
   float h( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
   vec3 drop( vec2 uv, float cells, float seed, float size ) {
@@ -235,9 +237,12 @@ const DROPS = /* glsl */ `
     float rad = size * ( 0.6 + 0.4 * r3 / max( amount, 1e-3 ) );
     vec2 d = ( f - c ) / rad;
     d.y *= 1.0 + 0.6 * smoothstep( 0.3, 1.0, t );
+    // No drop is a circle: a few slow waves round its edge, its own.
+    float a = atan( d.y, d.x + 1e-5 );
+    d *= 1.0 + 0.17 * sin( 2.0 * a + 6.3 * r1 ) + 0.1 * sin( 3.0 * a + 19.0 * r2 ) + 0.05 * sin( 5.0 * a + 31.0 * r1 );
     float l = length( d );
     float fade = smoothstep( 0.0, 0.04, t ) * ( 1.0 - smoothstep( 0.6, 1.0, t ) );
-    return vec3( d, ( 1.0 - smoothstep( 0.8, 1.0, l ) ) * fade );
+    return vec3( d, ( 1.0 - smoothstep( 0.7, 1.0, l ) ) * fade );
   }
   void main() {
     vec3 a = drop( vUv, 7.0, 0.0, 0.2 );
@@ -246,11 +251,13 @@ const DROPS = /* glsl */ `
     vec4 c = texture2D( tDiffuse, vUv );
     if ( d.z <= 0.0 ) { gl_FragColor = c; return; }
     float l = length( d.xy );
-    // A water lens: the view behind it flipped and squeezed, darker towards the rim (refraction out of the frame).
-    vec2 uvR = vUv - d.xy * vec2( 1.0 / aspect, 1.0 ) * 0.012;
-    vec3 r = texture2D( tDiffuse, uvR ).rgb * ( 1.0 - 0.18 * smoothstep( 0.6, 1.0, l ) );
-    // The sky's light caught at the top of the drop.
-    r += 0.05 * smoothstep( 0.35, 0.0, length( d.xy - vec2( -0.25, 0.45 ) ) );
+    // A water lens: the view behind it flipped and squeezed; only its upper edge is darker (no even ring: a bubble has one).
+    vec2 uvR = clamp( vUv - d.xy * vec2( 1.0 / aspect, 1.0 ) * ( a.z >= b.z ? 0.05 : 0.02 ), 0.002, 0.998 );
+    vec3 r = texture2D( tDiffuse, uvR ).rgb * ( 1.0 - 0.28 * smoothstep( 0.45, 1.0, l ) * clamp( 0.3 + d.y / max( l, 1e-3 ), 0.0, 1.0 ) );
+    // The light above the view caught at the top of the drop: dark at night (a fixed glint glowed like snow).
+    vec3 sky = texture2D( tDiffuse, vec2( uvR.x, min( uvR.y + 0.3, 0.97 ) ) ).rgb;
+    float up = min( dot( sky, vec3( 0.2126, 0.7152, 0.0722 ) ) * exposure, 0.4 );
+    r += ( 0.004 + 0.3 * up ) / exposure * smoothstep( 0.35, 0.0, length( d.xy - vec2( -0.25, 0.45 ) ) );
     gl_FragColor = vec4( mix( c.rgb, r, 0.85 * d.z ), c.a );
   }`;
 
@@ -417,6 +424,8 @@ export interface PostFxOptions {
   photo: PhotoLens | null;
   /** Motion blur while driving (engine/motion-blur.ts): the shutter time in s, 0 = off. Not in photo mode. */
   motion: number;
+  /** WebGPU, rain: puddles and wet roads mirror what stands round them (engine/gpu/wet-mirror.ts). */
+  wetMirror?: boolean;
   /** The `WebGPURenderer` realism effects' test flags (real-fx.ts). */
   real?: RealFx;
 }
@@ -502,6 +511,7 @@ export class PostFx {
     amount: { value: 0 },
     speed: { value: 0 },
     aspect: { value: 1 },
+    exposure: { value: 1 },
   });
   private readonly lens = quadMaterial(PHOTO, {
     tDiffuse: { value: null },
@@ -743,16 +753,6 @@ export class PostFx {
     this.quad.render(this.renderer);
   }
 
-  /**
-   * The world into the bound target; as scene light its programs do the aerial perspective themselves (dusk and rain with
-   * the lamps on: the plain fog's colour is the finished picture's, and the exposure would turn far land white).
-   */
-  private drawScene(): void {
-    worldUniforms.wsLinearOut.value = this.display ? 0 : 1;
-    this.renderer.render(this.world, this.camera);
-    worldUniforms.wsLinearOut.value = 0;
-  }
-
   private swap(): void {
     [this.a, this.b] = [this.b, this.a];
   }
@@ -797,7 +797,7 @@ export class PostFx {
         sh.pose((k + 0.5) / total - 0.5);
         r.autoClear = autoClear;
         r.setRenderTarget(this.scene);
-        this.drawScene();
+        r.render(this.world, this.camera);
         r.autoClear = false;
         this.pass(this.sanitizeAdd, this.b);
       }
@@ -838,7 +838,7 @@ export class PostFx {
     if (shutter && shutter.samples > 1) this.renderShutter(shutter, autoClear);
     else {
       r.setRenderTarget(this.scene);
-      this.drawScene();
+      r.render(this.world, this.camera);
       r.autoClear = false;
       this.pass(this.sanitize, this.a);
     }
@@ -916,6 +916,10 @@ export class PostFx {
       u.time.value = worldUniforms.wsTime.value;
       u.amount.value = this.opts.drops;
       u.speed.value = this.opts.dropSpeed;
+      // A linear picture is still to be exposed (OutputPass).
+      u.exposure.value = this.display
+        ? 1
+        : Math.max(r.toneMappingExposure, 1e-3);
       u.aspect.value = this.a.width / this.a.height;
       this.pass(this.drops, this.b);
       this.swap();
