@@ -1022,9 +1022,17 @@ function nose(k: Kit): void {
       0.003,
     );
     const ribs = { along: 'b' as const, pitch: 0.008, amp: 0.001 };
+    // Its reflector's UVs run 0..1 across it, for the painted lens section.
+    const fitted = {
+      ...n,
+      uv: ([x, py]: V3): P2 => [
+        (x - ix + 0.03) / 0.06,
+        ((py - 0.6) / Math.cos(B.NOSE_LEAN) - gC + 0.054) / 0.108,
+      ],
+    };
     slab(
       k.amberRefl,
-      n,
+      fitted,
       ix - 0.03,
       ix + 0.03,
       gC - 0.054,

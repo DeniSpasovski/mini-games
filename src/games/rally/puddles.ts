@@ -4,8 +4,9 @@
  * physics/vehicle.ts), so a car hits the water it drives through. The field is two octaves of value noise over world
  * x / z, pulled out of line by a slow domain warp so the pools have ragged, bent outlines, on an integer hash (the
  * `permute` of Ashima's GLSL noise: exact in 32-bit floats), the same on the CPU and the GPU. More of it fills as the
- * ground gets wetter (weather.ts `wet`): a few dips after light rain, long pools in a downpour. Keep the two copies in
- * step.
+ * ground gets wetter (weather.ts `wet`): a few dips after light rain, long pools in a downpour. On paving the water runs
+ * off a slope (the grade and the camber together): deep pools stand where the road is level, a climb keeps a few shallow
+ * ones (`runsOff`). Keep the two copies in step.
  */
 
 /** Size (m) of the large and the small noise cell. */
@@ -17,8 +18,15 @@ const WARP = 7;
 /** Noise level where water starts at wet = 0.5 / 1 (lower = more puddles). */
 const DRY_EDGE = 0.8;
 const WET_EDGE = 0.68;
-/** Deepest water (m) a puddle holds: a few cm in a road dip. */
+/** Deepest water (m) a puddle holds: a few cm in a hole in gravel or dirt. */
 export const PUDDLE_DEPTH = 0.03;
+/** The same on a paved road: pavement surveys call ruts of 13-25 mm medium, deeper ones a wrecked road. */
+export const PAVED_PUDDLE_DEPTH = 0.02;
+/** Paving: the slope its water starts to run off at, the one it has gone at, and the noise level / depth that takes. */
+const RUN_FROM = 0.03;
+const RUN_TO = 0.08;
+const RUN_LEVEL = 0.1;
+const RUN_DEPTH = 0.6;
 
 /** The same numbers for the WebGPU copy (engine/gpu/wet.ts). */
 export const PUDDLES = {
@@ -28,6 +36,10 @@ export const PUDDLES = {
   warp: WARP,
   dryEdge: DRY_EDGE,
   wetEdge: WET_EDGE,
+  runFrom: RUN_FROM,
+  runTo: RUN_TO,
+  runLevel: RUN_LEVEL,
+  runDepth: RUN_DEPTH,
 };
 
 const permute = (x: number) => ((x * 34 + 1) * x) % 289;
@@ -69,19 +81,32 @@ export function puddleField(x: number, z: number): number {
   );
 }
 
-/** Water standing on the road at x / z (m deep, 0 = none) on ground `wet` 0..1. */
-export function puddleDepth(x: number, z: number, wet: number): number {
-  const e = edge(wet);
+/** How much of its water paving with this slope (rise over run) has lost, 0..1. */
+function runsOff(slope: number): number {
+  const t = Math.min(1, Math.max(0, (slope - RUN_FROM) / (RUN_TO - RUN_FROM)));
+  return t * t * (3 - 2 * t);
+}
+
+/** Water standing at x / z (m, 0 = none) on ground `wet` 0..1; `paved` = the slope (rise over run) of a paved road there. */
+export function puddleDepth(
+  x: number,
+  z: number,
+  wet: number,
+  paved?: number,
+): number {
+  const run = paved === undefined ? 0 : runsOff(paved);
+  const e = edge(wet) + RUN_LEVEL * run;
   if (e === Infinity) return 0;
   const n = puddleField(x, z);
   if (n <= e) return 0;
-  return PUDDLE_DEPTH * Math.min(1, (n - e) / 0.1);
+  const deepest = paved === undefined ? PUDDLE_DEPTH : PAVED_PUDDLE_DEPTH;
+  return deepest * (1 - RUN_DEPTH * run) * Math.min(1, (n - e) / 0.1);
 }
 
 /**
  * GLSL twin of `puddleField` / the puddle cover, plus the rain's rings on the water.
  *
- * - `wsPuddle( xz, wet )` = vec3( cover, deep, rim ), each 0..1: the water's cover (a thin film at the shore, where
+ * - `wsPuddle( xz, wet, slope )` = vec3( cover, deep, rim ), each 0..1 (`slope` = a paved road's, else 0): the water's cover (a thin film at the shore, where
  *   `puddleDepth` starts), how deep it is (the middle of a pool: a darker, clearer mirror) and a damp ring around it.
  *   A little fine noise (cm) breaks the shore up; it is not in the CPU copy (a cm of outline, not a different pool).
  * - `wsRipples( xz, t, rate )` = the slope (x, z) of the water surface where drops fall: rings that grow and fade
@@ -101,13 +126,14 @@ float wsVNoise( vec2 p ) {
 	float d = wsHash( i + vec2( 1.0, 1.0 ) );
 	return a + ( b - a ) * u.x + ( c - a ) * u.y + ( a - b - c + d ) * u.x * u.y;
 }
-vec3 wsPuddle( vec2 xz, float wet ) {
+vec3 wsPuddle( vec2 xz, float wet, float slope ) {
 	if ( wet <= 0.3 ) return vec3( 0.0 );
-	float e = ${DRY_EDGE.toFixed(3)} + ${(WET_EDGE - DRY_EDGE).toFixed(3)} * min( 1.0, ( wet - 0.5 ) / 0.5 );
+	float run = smoothstep( ${RUN_FROM.toFixed(3)}, ${RUN_TO.toFixed(3)}, slope );
+	float e = ${DRY_EDGE.toFixed(3)} + ${(WET_EDGE - DRY_EDGE).toFixed(3)} * min( 1.0, ( wet - 0.5 ) / 0.5 ) + ${RUN_LEVEL.toFixed(3)} * run;
 	vec2 w = xz + ( vec2( wsVNoise( xz / ${WARP_CELL.toFixed(3)} + vec2( 7.3, 2.9 ) ), wsVNoise( xz / ${WARP_CELL.toFixed(3)} + vec2( 17.1, 41.7 ) ) ) - 0.5 ) * ${WARP.toFixed(3)};
 	float n = 0.62 * wsVNoise( w / ${BIG.toFixed(3)} ) + 0.38 * wsVNoise( w / ${SMALL.toFixed(3)} + vec2( 31.7, 11.3 ) );
 	n += ( wsVNoise( xz / 0.35 + vec2( 3.1, 5.7 ) ) - 0.5 ) * 0.03;
-	return vec3( smoothstep( e - 0.006, e + 0.02, n ), smoothstep( e + 0.015, e + 0.1, n ), smoothstep( e - 0.14, e, n ) );
+	return vec3( smoothstep( e - 0.006, e + 0.02, n ), smoothstep( e + 0.015, e + 0.1, n ) * ( 1.0 - ${RUN_DEPTH.toFixed(3)} * run ), smoothstep( e - 0.14, e, n ) );
 }
 vec2 wsRingLayer( vec2 p, float cell, float t, float rate, float seed ) {
 	vec2 q = p / cell;

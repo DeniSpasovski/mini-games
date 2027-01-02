@@ -30,11 +30,103 @@ export function shownIn(item: ParkItem, shot: SetupShot): boolean {
 }
 
 /**
- * Whether `item` goes round with the camera when the player turns the car: the park stays behind the car, only the
- * mechanics stay at it.
+ * Whether `item` is one of the park rather than a mechanic at the car: it keeps clear of the car, and may be left out
+ * while the camera is on top of it (`inTheWay`).
  */
-export function turnsWithView(item: ParkItem): boolean {
+export function givesWay(item: ParkItem): boolean {
   return item.asset !== 'mechanic';
+}
+
+/** The ground a thing stands on: its middle, half sizes along its own X and Z (m) and its yaw (rad). */
+export interface Footprint {
+  x: number;
+  z: number;
+  hx: number;
+  hz: number;
+  rotY: number;
+}
+
+/** The ground under `item`, whose model fills `box`. */
+export function footprint(
+  item: ParkItem,
+  box: { min: { x: number; z: number }; max: { x: number; z: number } },
+): Footprint {
+  const mx = (box.min.x + box.max.x) / 2;
+  const mz = (box.min.z + box.max.z) / 2;
+  const cos = Math.cos(item.rotY);
+  const sin = Math.sin(item.rotY);
+  return {
+    x: item.x + mx * cos + mz * sin,
+    z: item.z - mx * sin + mz * cos,
+    hx: (box.max.x - box.min.x) / 2,
+    hz: (box.max.z - box.min.z) / 2,
+    rotY: item.rotY,
+  };
+}
+
+/** Nothing stands this close to the lens (m). */
+const LENS = 1.2;
+/** Nothing is seen through these: left out while they stand between the camera and the car. */
+const SOLID = new Set(['service_truck', 'service_van', 'service_semi']);
+
+/**
+ * Whether `item`, standing on `foot`, is left out for a camera over (cx, cz). The park stays where it is however the
+ * player turns the view, and all of it is there except what stands right at the lens and a truck or van between the
+ * camera and the car.
+ */
+export function inTheWay(
+  item: ParkItem,
+  foot: Footprint,
+  cx: number,
+  cz: number,
+  car: CarSize,
+): boolean {
+  if (!givesWay(item)) return false;
+  const cos = Math.cos(foot.rotY);
+  const sin = Math.sin(foot.rotY);
+  /** A point of the ground in the thing's own frame. */
+  const local = (x: number, z: number): [number, number] => [
+    (x - foot.x) * cos - (z - foot.z) * sin,
+    (x - foot.x) * sin + (z - foot.z) * cos,
+  ];
+  const [ax, az] = local(cx, cz);
+  const off = Math.hypot(
+    Math.max(0, Math.abs(ax) - foot.hx),
+    Math.max(0, Math.abs(az) - foot.hz),
+  );
+  if (off < LENS) return true;
+  if (!SOLID.has(item.asset)) return false;
+  /** Whether the line from the camera to (x, z) on the car crosses the footprint. */
+  const crosses = (x: number, z: number): boolean => {
+    const [bx, bz] = local(x, z);
+    let t0 = 0;
+    let t1 = 1;
+    for (const [a, d, h] of [
+      [ax, bx - ax, foot.hx],
+      [az, bz - az, foot.hz],
+    ]) {
+      if (Math.abs(d) < 1e-9) {
+        if (Math.abs(a) > h) return false;
+        continue;
+      }
+      const u = (-h - a) / d;
+      const v = (h - a) / d;
+      t0 = Math.max(t0, Math.min(u, v));
+      t1 = Math.min(t1, Math.max(u, v));
+    }
+    return t0 <= t1;
+  };
+  const w = car.halfWidth;
+  const l = car.halfLength;
+  return [
+    [0, 0],
+    [w, l],
+    [-w, l],
+    [w, -l],
+    [-w, -l],
+    [w, 0],
+    [-w, 0],
+  ].some(([x, z]) => crosses(x, z));
 }
 
 export interface CarSize {
@@ -155,18 +247,20 @@ export function parkLayout(car: CarSize, team: number): ParkItem[] {
   put('jerrycan', 1, -(W + 2.05), -1.25, -0.3);
   put('generator', 0, -(W + 3.1), fz + 2.2, q);
   put('tripod_light', 0, -(W + 2.9), fz + 1.4, q);
-  put('wheelie_bin', 0, -8.4, 5.0, 0.4);
+  put('wheelie_bin', 0, -10.2, 6.4, 0.4);
+  // The camera goes round 9.5 m from the car when the player turns the view: what stands out here keeps off that circle,
+  // so nothing vanishes at the lens. Only the team's truck is on it.
   // Behind: the team's tent and truck.
   put('gazebo_long', team, -(W + 3.5), -0.5, q);
   put('table_chairs', 0, -(W + 3.9), -1.8);
   put('service_truck', team, -(W + 7.4), -1.5, q);
-  put('feather_flag', team, -6.6, 6.2, q);
-  put('feather_flag', team, -6.6, -7.2, q);
-  put('feather_flag', team, 2.6, -10.5);
+  put('feather_flag', team, -5.6, 5.2, q);
+  put('feather_flag', team, -8.2, -9, q);
+  put('feather_flag', team, 2.2, -13.6);
   // The rest of the park, far enough to sit in the blur.
   const other = (n: number) => (team + n) % TEAM_COUNT;
-  put('service_van', team, -2.5, -11.5);
-  put('gazebo', team, 4.5, -10);
+  put('service_van', team, -2.9, -12.9);
+  put('gazebo', team, 4.2, -13);
   put('gazebo_long', other(3), -9, -14, q);
   put('service_truck', other(3), -14, -13, q);
   put('service_semi', other(5), -20, 4, q);
@@ -174,21 +268,25 @@ export function parkLayout(car: CarSize, team: number): ParkItem[] {
   put('service_van', other(1), 8, -18, 0.4);
   put('gazebo', other(4), -16, 14);
   put('service_truck', other(9), -14, 18, q * 1.5);
+  // The far side of the park, behind the camera's own view: seen when the player turns round.
+  put('service_truck', other(11), 17, 1, q);
+  put('gazebo_long', other(8), 10.5, 15.5, -q / 2);
+  put('service_van', other(6), 4, 17, q);
+  put('feather_flag', other(8), 7.2, 14);
   // Guests and a photographer at the edge.
-  put('visitor', 5, -2.0, -8.2, 0.3);
-  put('visitor', 14, -1.0, -8.4, -0.6);
-  at('photographer', 0, 1.4, -7.8, 0, 0);
-  // Out of reach of the car's corners and of the kneeling mechanics' back feet, which both pass here when the player
-  // turns the car.
+  put('visitor', 5, 0.9, -11.9, 0.3);
+  put('visitor', 14, 1.7, -12.2, -0.6);
+  at('photographer', 0, 6.4, -11, 0, 0);
+  // Out of reach of the car's corners and of the kneeling mechanics' back feet.
   const clear = Math.max(
     Math.hypot(L, W) + 0.35,
     ...items
-      .filter((it) => !turnsWithView(it) && !it.gearOnly)
+      .filter((it) => !givesWay(it) && !it.gearOnly)
       .map((it) => Math.hypot(...heel(it)) + 0.45),
   );
   for (const it of items) {
     const r = Math.hypot(it.x, it.z);
-    if (turnsWithView(it) && r < clear) {
+    if (givesWay(it) && r < clear) {
       it.x *= clear / r;
       it.z *= clear / r;
     }
