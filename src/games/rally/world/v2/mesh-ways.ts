@@ -1200,6 +1200,8 @@ export function mouthSurface(
 const PAVED_MOUTH_BLEND = 5;
 /** ...at most this far out from the side road's own pavement (m): an acute corner's long thin tail stops there. */
 const PAVED_MOUTH_OUT = 6;
+/** ... and, with `StageMouth.bank`, not where the land stands this far over it (m). */
+const PAVED_MOUTH_BANK = 0.08;
 /** ... and on in under the side road's own ribbon this far past its end (m). */
 const PAVED_MOUTH_LAP = 0.5;
 /** The side road's pavement counts this far past its cut (m). */
@@ -1330,39 +1332,9 @@ function pavedMouth(
   }
   const dBand = sqDistance(band, nx, nz);
   const cut = m.start;
-  // scalar fields, each >= 0 inside the mouth: closed paving, not under the stage road past MOUTH_UNDER, not on the
-  // side road's own ribbon, not past PAVED_MOUTH_OUT from it
-  const NF = 4;
-  const fields = new Float32Array(n * NF);
-  for (let k = 0; k < n; k++) {
-    const out = Math.max(lat[k] - m.hl, -m.hr - lat[k]);
-    // (the closing, or exactly inside the side road's band or under the stage road's paving)
-    fields[k * NF] = Math.max(
-      corner[k] ? closings[lat[k] >= 0 ? 0 : 1][k] : -Infinity,
-      Math.min(m.hl - lat[k], lat[k] + m.hr),
-      -stageOff[k],
-    );
-    fields[k * NF + 1] = stageOff[k] + MOUTH_UNDER;
-    // (on in under the ribbon's end row by PAVED_MOUTH_LAP: its end follows the way's own curve, the mouth's cut a
-    // straight line - a grass sliver showed between them)
-    fields[k * NF + 2] = Math.max(cut + PAVED_MOUTH_LAP - fromEnd[k], out);
-    // (nor near the band's own end: a closing round it is no corner of the mouth)
-    fields[k * NF + 3] = Math.min(
-      PAVED_MOUTH_OUT - Math.sqrt(dBand[k]) * cell,
-      m.start + PAVED_MOUTH_BAND - PAVED_MOUTH_OUT - fromEnd[k],
-    );
-  }
-  const acc = tiles.at(
-    pavedMat(w),
-    (m.minX + m.maxX) / 2,
-    (m.minZ + m.maxZ) / 2,
-  );
   const ps: Projection = { s: 0, t: 0, i: 0, f: 0, d: 0 };
-  const ids = new Map<string, number>();
-  const vert = (x: number, z: number): number => {
-    const key = `${Math.round(x * 1000)},${Math.round(z * 1000)}`;
-    const had = ids.get(key);
-    if (had !== undefined) return had;
+  /** The mouth's own height at (x, z) and the drawn land's. */
+  const heights = (x: number, z: number): [number, number] => {
     const on = mouthOnWay(m, x, z, pr);
     const s0 = m.atEnd ? L - on.fromEnd : on.fromEnd;
     const fr = frameAt(w, Math.max(0, Math.min(L, s0)));
@@ -1392,6 +1364,52 @@ function pavedMouth(
     // (over the drawn terrain, not the exact land: its 1 m cells stand above the land between their corners and came
     // up through the asphalt in steps)
     const land = Math.max(field.ground(x, z), meshHeight(field, x, z));
+    return [yIn, land];
+  };
+  // scalar fields, each >= 0 inside the mouth: closed paving, not under the stage road past MOUTH_UNDER, not on the
+  // side road's own ribbon, not past PAVED_MOUTH_OUT from it, not up a bank
+  const NF = 5;
+  const fields = new Float32Array(n * NF);
+  const insideBy = (k: number) =>
+    Math.min(...fields.subarray(k * NF, k * NF + NF - 1));
+  for (let k = 0; k < n; k++) {
+    const out = Math.max(lat[k] - m.hl, -m.hr - lat[k]);
+    // (the closing, or exactly inside the side road's band or under the stage road's paving)
+    fields[k * NF] = Math.max(
+      corner[k] ? closings[lat[k] >= 0 ? 0 : 1][k] : -Infinity,
+      Math.min(m.hl - lat[k], lat[k] + m.hr),
+      -stageOff[k],
+    );
+    fields[k * NF + 1] = stageOff[k] + MOUTH_UNDER;
+    // (on in under the ribbon's end row by PAVED_MOUTH_LAP: its end follows the way's own curve, the mouth's cut a
+    // straight line - a grass sliver showed between them)
+    fields[k * NF + 2] = Math.max(cut + PAVED_MOUTH_LAP - fromEnd[k], out);
+    // (nor near the band's own end: a closing round it is no corner of the mouth)
+    fields[k * NF + 3] = Math.min(
+      PAVED_MOUTH_OUT - Math.sqrt(dBand[k]) * cell,
+      m.start + PAVED_MOUTH_BAND - PAVED_MOUTH_OUT - fromEnd[k],
+    );
+    // (`bank`: not up a bank - laid over a short steep one the asphalt was a lump)
+    fields[k * NF + 4] = 1;
+    if (m.bank && insideBy(k) > -2 * cell) {
+      const [y, land] = heights(
+        x0 + (k % nx) * cell,
+        z0 + Math.floor(k / nx) * cell,
+      );
+      fields[k * NF + 4] = y + PAVED_MOUTH_BANK - land;
+    }
+  }
+  const acc = tiles.at(
+    pavedMat(w),
+    (m.minX + m.maxX) / 2,
+    (m.minZ + m.maxZ) / 2,
+  );
+  const ids = new Map<string, number>();
+  const vert = (x: number, z: number): number => {
+    const key = `${Math.round(x * 1000)},${Math.round(z * 1000)}`;
+    const had = ids.get(key);
+    if (had !== undefined) return had;
+    const [yIn, land] = heights(x, z);
     const id = acc.v(x, Math.max(land + 0.02, yIn), z, x / TEX, z / TEX);
     ids.set(key, id);
     return id;

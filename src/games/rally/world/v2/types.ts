@@ -617,13 +617,15 @@ export interface NetworkDef {
    * stage road) on `side` (and on OSM edge `edge`, where given) rounds its corners off over `reach` (m back from the
    * corner along both edges: the corner before the side road along the stage road, the one after; 0 = square).
    * Measured one by one on aerial photos: some corners are square, some round off half a metre, some sweep wide.
-   * Unlisted: a gravel mouth's own MOUTH_REACH, 1 m on an asphalt one.
+   * Unlisted: a gravel mouth's own MOUTH_REACH, 1 m on an asphalt one. `bank`: an asphalt mouth stops at the foot of a
+   * bank that stands in it (else its asphalt runs up over the land).
    */
   mouthCorners?: {
     at: number;
     side: 'L' | 'R';
     edge?: string;
     reach: [number, number];
+    bank?: boolean;
     note?: string;
   }[];
   /**
