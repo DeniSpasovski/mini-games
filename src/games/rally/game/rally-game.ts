@@ -890,13 +890,16 @@ export class RallyGame {
     );
     this.farForest.renderer = this.renderer;
     this.surround = new CarSurround(this.world, this.farForest);
-    // Off on low (the sky env alone, as before); `?surround=0..1` to compare.
-    this.surround.strength = paramNumber(
-      new URLSearchParams(location.search).get('surround'),
-      0,
-      1,
-      q.name === 'low' ? 0 : 1,
-    );
+    // Off on low (the sky env alone; only a wet road mirrors them); `?surround=0..1` to compare.
+    const surround = (or: number) =>
+      paramNumber(
+        new URLSearchParams(location.search).get('surround'),
+        0,
+        1,
+        or,
+      );
+    this.surround.strength = surround(q.name === 'low' ? 0 : 1);
+    this.surround.mirror = this.env.weatherLook.wet > 0 ? surround(1) : 0;
     this.trees.group.add(this.farForest.mesh);
     if (this.farForest.farTrees) this.trees.group.add(this.farForest.farTrees);
     // The land beyond: its woods in the stage's crown colour, inside the map the canopy map's.

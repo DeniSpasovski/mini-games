@@ -34,6 +34,8 @@ const FAR_SLICE = 3;
 const EASE = 0.12;
 /** Shortest time between rebuilds (s): above ~90 fps every other frame (the easing hides the step). */
 const MIN_STEP = 1 / 90;
+/** The same where only a wet road mirrors it (low): less often, it is a phone's time. */
+const ROAD_STEP = 1 / 15;
 /** The car's reflecting surfaces: this high over its origin (m). */
 const EYE = 0.9;
 /** Blur radius (azimuth bins) per texture row: sharp clear coat .. rough paint. */
@@ -114,6 +116,8 @@ class Heights {
 export class CarSurround {
   /** 0 = the car reflects the sky alone; 1 = full. */
   strength = 1;
+  /** The same for what the puddles and the wet road mirror (`treeLine`). */
+  mirror = 1;
   private veg = new WeakMap<ScatterChunk, Float32Array>();
   /** This frame's build: transmittance per bin x band, colour sum (rgb + weight), floor transmittance. */
   private trans = new Float32Array(N * B);
@@ -158,9 +162,9 @@ export class CarSurround {
   /** Rebuild round `pos` (the car), ease by `dt` (s) and upload. */
   update(dt: number, pos: Vector3, light: SurroundLight): void {
     const on = carSurroundUniforms.wsSurroundOn.value;
-    if (this.strength <= 0) {
+    worldUniforms.wsTreeTone.value.w = this.mirror;
+    if (this.strength <= 0 && this.mirror <= 0) {
       on.set(0, 1);
-      worldUniforms.wsTreeTone.value.w = 0;
       return;
     }
     const y0 = pos.y + EYE;
@@ -170,7 +174,8 @@ export class CarSurround {
     this.at.z = pos.z;
     if (jumped) this.primed = false;
     this.wait += dt;
-    if (this.primed && this.wait < MIN_STEP) return;
+    if (this.primed && this.wait < (this.strength > 0 ? MIN_STEP : ROAD_STEP))
+      return;
     dt = this.wait;
     this.wait = 0;
     const lamb0 = light.night ? 0.012 : 0.25;
@@ -197,11 +202,13 @@ export class CarSurround {
     const cur = this.cur;
     const tgt = this.tgt;
     for (let i = 0; i < cur.length; i++) cur[i] += (tgt[i] - cur[i]) * k;
-    this.blocked += (this.blockedTarget - this.blocked) * k;
+    // (the car's own: the road's mirror alone leaves the light and the forest's echo as they are)
+    if (this.strength > 0)
+      this.blocked += (this.blockedTarget - this.blocked) * k;
     this.primed = true;
     on.set(this.strength, 1 - 0.5 * this.blocked * this.strength);
-    this.upload();
-    this.treeLine();
+    if (this.strength > 0) this.upload();
+    if (this.mirror > 0) this.treeLine();
   }
 
   /** The same for the puddles (`wsTreeLine`): how high the sky is covered in each direction, and its mean hue. */
@@ -225,7 +232,7 @@ export class CarSurround {
       PUDDLE_TREES / Math.max(1e-6, 0.2126 * r + 0.7152 * g + 0.0722 * b);
     const tone = (c: number) =>
       PUDDLE_TREES + (c * k - PUDDLE_TREES) * PUDDLE_HUE;
-    wsTreeTone.value.set(tone(r), tone(g), tone(b), this.strength);
+    wsTreeTone.value.set(tone(r), tone(g), tone(b), this.mirror);
   }
 
   private blockedTarget = 0;
