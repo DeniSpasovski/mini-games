@@ -241,11 +241,6 @@ export const worldUniforms = {
   // Where the car's wipers sweep, up to three (cars/shared/wipers.ts wiperSweep); a sweep of 0 (column 0's w) = none.
   wsCarWipe: { value: [new Matrix4(), new Matrix4(), new Matrix4()] },
   /**
-   * Dry zones under a roof (tunnels, bridge decks; `setDryZones`): capsules in x / z, a (x, z) to b (x, z) in `wsDryA`,
-   * radius and the roof's height (world y; dry below it) in `wsDryB` xy, the sky light the roof takes off in `wsDryB` z
-   * (a tunnel; 0 = only dry) and its portal ends in `wsDryB` w (`DryZone.ends`). `wsDryN` of them are set.
-   */
-  /**
    * What stands round the car, for the puddles to mirror (world/car-surround.ts): how high it covers the sky (rad) in
    * TREE_LINE directions, four a vector, and its colour against the sky's (`w` = on).
    */
@@ -253,6 +248,11 @@ export const worldUniforms = {
     value: Array.from({ length: TREE_LINE / 4 }, () => new Vector4()),
   },
   wsTreeTone: { value: new Vector4(0, 0, 0, 0) },
+  /**
+   * Dry zones under a roof (tunnels, bridge decks; `setDryZones`): capsules in x / z, a (x, z) to b (x, z) in `wsDryA`,
+   * radius and the roof's height (world y; dry below it) in `wsDryB` xy, the sky light the roof takes off in `wsDryB` z
+   * (a tunnel; 0 = only dry) and its portal ends in `wsDryB` w (`DryZone.ends`). `wsDryN` of them are set.
+   */
   wsDryA: { value: Array.from({ length: DRY_ZONES }, () => new Vector4()) },
   wsDryB: { value: Array.from({ length: DRY_ZONES }, () => new Vector4()) },
   wsDryN: { value: 0 },
@@ -1837,15 +1837,17 @@ float wsWetRuns( vec3 wp, float faceY, float far ) {
 }
 /** How much of the sky along dir the trees and the land round the car hide, 0..1 (\`treesAt\` in engine/gpu/wet.ts). */
 float wsTreesAt( vec3 dir, float soft ) {
-	float az = atan( dir.z, abs( dir.x ) + abs( dir.z ) < 1e-5 ? 1.0 : dir.x ) * ${(TREE_LINE / (2 * Math.PI)).toFixed(6)} + ${TREE_LINE.toFixed(1)};
+	// (the noise runs on a circle: it meets itself all the way round)
+	vec2 h = dir.xz / max( length( dir.xz ), 1e-4 );
+	float az = atan( h.y, h.x + 1e-6 ) * ${(TREE_LINE / (2 * Math.PI)).toFixed(6)} + ${TREE_LINE.toFixed(1)};
 	int i = int( az ) % ${TREE_LINE};
 	int j = ( i + 1 ) % ${TREE_LINE};
 	float top = mix( wsTreeLine[ i / 4 ][ i % 4 ], wsTreeLine[ j / 4 ][ j % 4 ], fract( az ) );
 	// (crowns: a ragged edge)
-	top *= 0.75 + 0.5 * ( 0.65 * wsVNoise( vec2( az * 1.9, 3.0 ) ) + 0.35 * wsVNoise( vec2( az * 6.3, 9.0 ) ) );
+	top *= 0.75 + 0.5 * ( 0.65 * wsVNoise( h * 9.7 ) + 0.35 * wsVNoise( h * 32.0 ) );
 	float el = asin( clamp( dir.y, -1.0, 1.0 ) );
 	// (sky between the leaves, more of it towards the top)
-	float leaf = smoothstep( 0.2, 0.75, wsVNoise( vec2( az * 9.0, el * 46.0 ) ) );
+	float leaf = smoothstep( 0.2, 0.75, wsVNoise( h * ( 46.0 + 46.0 * el ) ) );
 	return ( 1.0 - smoothstep( top - soft, top + soft, el ) ) * mix( 1.0, 0.45 + 0.55 * leaf, smoothstep( 0.3, 0.9, el / max( top, 0.01 ) ) );
 }
 /** 1 under a roof (a tunnel, a bridge deck: \`setDryZones\`), 0 out in the rain, soft over the last metre. */
@@ -2466,16 +2468,16 @@ const PUDDLE_SKY = /* glsl */ `
 			reflectedLight.indirectSpecular += wsSky * wsF * wsPd * mix( 0.3, 0.75, wsPdDeep ) * wsClear * wsMirror;
 		}
 	#endif
-	#if defined( STANDARD ) && ( defined( RALLY_WET ) || defined( RALLY_PUDDLES ) || defined( WS_LOW_WATER ) ) && ! defined( WS_LEVEL_WATER )
+	#if defined( STANDARD ) && ( defined( RALLY_PUDDLES ) || defined( WS_LOW_WATER ) ) && ! defined( WS_LEVEL_WATER )
 		// What stands round the car, in the puddles and smeared in the film on a wet road.
 		#ifdef RALLY_WET
-			float wsTreeK = max( wsPd, wsSheet * ( 1.0 - smoothstep( 0.2, 0.4, float( RALLY_WET ) ) ) * 0.7 );
+			float wsTreeK = max( wsPd, wsSheet * clamp( ( 0.4 - float( RALLY_WET ) ) / 0.2, 0.0, 1.0 ) * 0.7 );
 		#else
 			float wsTreeK = wsPd;
 		#endif
 		if ( wsTreeK > 0.04 && wsTreeTone.w > 0.0 ) {
 			vec3 wsRt = ( vec4( reflect( - geometryViewDir, geometryNormal ), 0.0 ) * viewMatrix ).xyz;
-			reflectedLight.indirectSpecular *= mix( vec3( 1.0 ), wsTreeTone.rgb, wsTreeK * wsTreesAt( wsRt, mix( 0.22, 0.06, wsPd ) ) );
+			reflectedLight.indirectSpecular *= mix( vec3( 1.0 ), wsTreeTone.rgb, wsTreeTone.w * wsTreeK * wsTreesAt( wsRt, mix( 0.22, 0.06, wsPd ) ) );
 		}
 	#endif
 `;

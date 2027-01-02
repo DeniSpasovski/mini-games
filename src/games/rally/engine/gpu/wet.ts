@@ -354,7 +354,9 @@ const wetRuns = Fn(([wp, faceY, far]: [V3, F, F]) => {
 
 /** How much of the sky along `dir` the trees and the land round the car hide, 0..1 (`wsTreesAt`). */
 const treesAt = Fn(([dir, soft]: [V3, F]) => {
-  const az = atan(dir.z, dir.x)
+  // (the noise runs on a circle: it meets itself all the way round)
+  const h = dir.xz.div(max(length(dir.xz), 1e-4)).toVar();
+  const az = atan(h.y, h.x.add(1e-6))
     .mul(TREE_LINE / (2 * Math.PI))
     .add(TREE_LINE)
     .toVar();
@@ -374,15 +376,19 @@ const treesAt = Fn(([dir, soft]: [V3, F]) => {
   const top = mix(high(floor(az)), high(floor(az).add(1)), fract(az)).toVar();
   // (crowns: a ragged edge)
   top.mulAssign(
-    vnoise(vec2(az.mul(1.9), 3))
+    vnoise(h.mul(9.7) as unknown as V2)
       .mul(0.65)
-      .add(vnoise(vec2(az.mul(6.3), 9)).mul(0.35))
+      .add(vnoise(h.mul(32) as unknown as V2).mul(0.35))
       .mul(0.5)
       .add(0.75),
   );
   const el = asin(clamp(dir.y, -1, 1)).toVar();
   // (sky between the leaves, more of it towards the top)
-  const leaf = smoothstep(0.2, 0.75, vnoise(vec2(az.mul(9), el.mul(46))));
+  const leaf = smoothstep(
+    0.2,
+    0.75,
+    vnoise(h.mul(el.mul(46).add(46)) as unknown as V2),
+  );
   return float(1)
     .sub(smoothstep(top.sub(soft), top.add(soft), el))
     .mul(
@@ -645,12 +651,14 @@ export function wetPhysical(node: NodeMaterial): void {
           mix(
             vec3(1),
             ws.treeTone.xyz,
-            share.mul(
-              treesAt(
-                ray as unknown as V3,
-                mix(0.22, 0.06, pool) as unknown as F,
+            share
+              .mul(ws.treeTone.w)
+              .mul(
+                treesAt(
+                  ray as unknown as V3,
+                  mix(0.22, 0.06, pool) as unknown as F,
+                ),
               ),
-            ),
           ),
         );
       });
