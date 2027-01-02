@@ -10,7 +10,8 @@ import {
   setupShot,
   shotPosition,
   shownIn,
-  turnsWithView,
+  givesWay,
+  inTheWay,
   teamForPaint,
   type ParkItem,
   type SetupShot,
@@ -75,7 +76,27 @@ describe('setup screen service park', () => {
     }
   });
 
-  test('keeps the park clear of the car when the player turns it', () => {
+  test('leaves out only a truck in the way and what is at the lens', () => {
+    const foot = { x: 4, z: 0, hx: 1, hz: 2, rotY: 0 };
+    const put = (asset: string): ParkItem => ({
+      asset,
+      variant: 0,
+      x: 4,
+      z: 0,
+      rotY: 0,
+    });
+    const truck = put('service_truck');
+    // From +X the truck is in the way, from -X it stands behind the car, and from +Z it is to one side.
+    expect(inTheWay(truck, foot, 9, 0, car)).toBe(true);
+    expect(inTheWay(truck, foot, -9, 0, car)).toBe(false);
+    expect(inTheWay(truck, foot, 0, 9, car)).toBe(false);
+    // People and tents stay, unless the camera stands on them.
+    expect(inTheWay(put('crew'), foot, 9, 0, car)).toBe(false);
+    expect(inTheWay(put('crew'), foot, 5.5, 0, car)).toBe(true);
+    expect(inTheWay(put('mechanic'), foot, 5.5, 0, car)).toBe(false);
+  });
+
+  test('keeps the kneeling mechanics out of the park', () => {
     for (const def of CARS) {
       const size = carSize(def.physics);
       const corner = Math.hypot(size.halfLength, size.halfWidth);
@@ -84,11 +105,11 @@ describe('setup screen service park', () => {
       const reach = Math.max(
         corner,
         ...layout
-          .filter((i) => !turnsWithView(i) && !i.gearOnly)
+          .filter((i) => !givesWay(i) && !i.gearOnly)
           .map((i) => Math.hypot(...heel(i))),
       );
       const hit = layout.filter(
-        (i) => turnsWithView(i) && Math.hypot(i.x, i.z) < reach + 0.3,
+        (i) => givesWay(i) && Math.hypot(i.x, i.z) < reach + 0.3,
       );
       expect(hit, def.id).toEqual([]);
     }

@@ -127,29 +127,117 @@ function cloth(tris: P3[][], color: string, under = color): BufferGeometry[] {
 
 // --- team vehicles ---------------------------------------------------------------------------------
 
-/** Half width of the baked vans' body (mirrors excluded); side stripes sit just outside it. */
+/** Half width of the baked vans' body (mirrors excluded): where the catering van's awning and counter hang. */
 const SIDE = 1.07;
 
-/** A stripe on both sides of a van or truck: `len` long at height `y`, middle at `x`. */
-const sideStripe = (
+/** How far a panel laid on a vehicle's side stands off its body (m). */
+const PROUD = 0.006;
+
+/**
+ * A panel laid on one side (`side`: 1 = +Z) of `body`, a vehicle's triangles (non-indexed): `len` long and `h` high with
+ * its middle at (x, y), following the body a few mm proud of it. The baked bodies are neither flat nor parallel to X, so
+ * a flat box there cuts through them and flickers. Where the body ends before the panel does, the panel ends with it.
+ */
+export function sidePanel(
+  body: BufferGeometry,
+  side: 1 | -1,
   len: number,
   h: number,
   x: number,
   y: number,
   color: string,
-  out = SIDE,
+): BufferGeometry {
+  const p = body.getAttribute('position').array;
+  const x0 = x - len / 2;
+  const y0 = y - h / 2;
+  const near: number[] = [];
+  for (let t = 0; t < p.length; t += 9)
+    if (
+      side * (p[t + 2] + p[t + 5] + p[t + 8]) > 0 &&
+      Math.max(p[t], p[t + 3], p[t + 6]) >= x0 - 0.1 &&
+      Math.min(p[t], p[t + 3], p[t + 6]) <= x0 + len + 0.1 &&
+      Math.max(p[t + 1], p[t + 4], p[t + 7]) >= y0 - 0.05 &&
+      Math.min(p[t + 1], p[t + 4], p[t + 7]) <= y0 + h + 0.05
+    )
+      near.push(t);
+  /** How far out the body reaches at (u, v); -Infinity where there is none. */
+  const reach = (u: number, v: number): number => {
+    let best = -Infinity;
+    for (const t of near) {
+      const ax = p[t];
+      const ay = p[t + 1];
+      const bx = p[t + 3];
+      const by = p[t + 4];
+      const cx = p[t + 6];
+      const cy = p[t + 7];
+      const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+      if (Math.abs(d) < 1e-9) continue;
+      const a = ((by - cy) * (u - cx) + (cx - bx) * (v - cy)) / d;
+      const b = ((cy - ay) * (u - cx) + (ax - cx) * (v - cy)) / d;
+      if (a < -1e-6 || b < -1e-6 || a + b > 1 + 1e-6) continue;
+      const z = side * (a * p[t + 2] + b * p[t + 5] + (1 - a - b) * p[t + 8]);
+      best = Math.max(best, z);
+    }
+    return best;
+  };
+  // (the sides are near flat: a few columns follow them, and the triangle budgets are small)
+  const cols = Math.ceil(len / 0.35);
+  const rows = Math.ceil(h / 0.25);
+  const dx = len / cols;
+  const dy = h / rows;
+  // A point takes the furthest the body reaches half way to its neighbours, so a ridge between two doesn't show through.
+  const grid = Array.from({ length: cols + 1 }, (_, i) =>
+    Array.from({ length: rows + 1 }, (_r, j): P3 => {
+      const u = x0 + i * dx;
+      const v = y0 + j * dy;
+      let z = reach(u, v);
+      if (z > -Infinity)
+        for (const a of [-0.5, -0.25, 0, 0.25, 0.5])
+          for (const b of [-0.5, 0, 0.5])
+            z = Math.max(z, reach(u + a * dx, v + b * dy));
+      return [u, v, side * (z + PROUD)];
+    }),
+  );
+  const pos: number[] = [];
+  for (let i = 0; i < cols; i++)
+    for (let j = 0; j < rows; j++) {
+      const [a, b, c, d] = [
+        grid[i][j],
+        grid[i + 1][j],
+        grid[i + 1][j + 1],
+        grid[i][j + 1],
+      ];
+      if (![a, b, c, d].every((q) => Number.isFinite(q[2]))) continue;
+      for (const q of side > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c])
+        pos.push(...q);
+    }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return solid(g, color);
+}
+
+/** A stripe on both sides of a van or truck: `len` long and `h` high with its middle at (x, y). */
+const sideStripe = (
+  body: BufferGeometry,
+  len: number,
+  h: number,
+  x: number,
+  y: number,
+  color: string,
 ): BufferGeometry[] =>
-  [1, -1].map((side) => box(len, h, 0.03, x, y, side * (out + 0.012), color));
+  ([1, -1] as const).map((side) => sidePanel(body, side, len, h, x, y, color));
 
 /** Box truck (8 m, the background box truck) in team colours with a side awning on +Z (4.6 x 3.8 m, two legs). */
 export const serviceTruck: AssetBuilder = ({ variant, lod }) => {
   const t = team(variant);
   const d = teamDress(t);
+  const body = serviceVehicleModel('box_truck', lod).geometry(d.main);
   const parts: BufferGeometry[] =
     lod <= EXTRAS_LOD
       ? [
-          ...sideStripe(4.6, 0.38, -1.65, 1.55, d.band),
-          ...sideStripe(4.6, 0.12, -1.65, 1.9, d.trim),
+          ...sideStripe(body, 4.6, 0.38, -1.65, 1.55, d.band),
+          ...sideStripe(body, 4.6, 0.12, -1.65, 1.9, d.trim),
         ]
       : [];
   // Awning: canopy sloping down to the valance, two legs.
@@ -158,10 +246,7 @@ export const serviceTruck: AssetBuilder = ({ variant, lod }) => {
     box(4.6, 0.3, 0.05, -1.65, 2.6, 4.9, t.dress),
   );
   for (const x of [-3.8, 0.5]) parts.push(post(x, 4.8, 2.7, 0.04, '#b8bcc2'));
-  return withExtras(
-    serviceVehicleModel('box_truck', lod).geometry(d.main),
-    parts,
-  );
+  return withExtras(body, parts);
 };
 
 /**
@@ -184,12 +269,13 @@ export const serviceTow: AssetBuilder = ({ variant, lod }) => ({
 export const serviceVan: AssetBuilder = ({ variant, lod }) => {
   const t = team(variant);
   const d = teamDress(t);
+  const body = serviceVehicleModel('van_high', lod).geometry(d.main);
   return withExtras(
-    serviceVehicleModel('van_high', lod).geometry(d.main),
+    body,
     lod <= EXTRAS_LOD
       ? [
-          ...sideStripe(3.4, 0.28, -1.1, 1.1, d.band),
-          ...sideStripe(3.4, 0.09, -1.1, 1.38, d.trim),
+          ...sideStripe(body, 3.4, 0.28, -1.1, 1.1, d.band),
+          ...sideStripe(body, 3.4, 0.09, -1.1, 1.38, d.trim),
         ]
       : [],
   );
@@ -269,7 +355,9 @@ export const carTrailer: AssetBuilder = ({ variant, lod }) => {
     for (const x of AXLES) {
       if (lod < 2)
         for (const g of tyreOnRim(lod))
-          parts.push(g.rotateY(Math.PI / 2).translate(x, TYRE_R, s * WZ));
+          parts.push(
+            g.rotateY((-s * Math.PI) / 2).translate(x, TYRE_R, s * WZ),
+          );
       else parts.push(box(0.6, 0.6, 0.2, x, 0.3, s * WZ, DARK));
     }
     // Loading ramp pinned upright on the back of its runway.
@@ -402,12 +490,10 @@ export const carTrailer: AssetBuilder = ({ variant, lod }) => {
 /** Double-cab pickup (5.2 m, the background pickup) in team colours with an open bed. */
 export const pickup: AssetBuilder = ({ variant, lod }) => {
   const d = teamDress(team(variant));
-  const m = streetCarModel(streetCarIndex('pickup'), lod);
+  const body = streetCarModel(streetCarIndex('pickup'), lod).geometry(d.main);
   return withExtras(
-    m.geometry(d.main),
-    lod <= EXTRAS_LOD
-      ? sideStripe(1.6, 0.14, -1.45, 0.98, d.band, m.sideZ)
-      : [],
+    body,
+    lod <= EXTRAS_LOD ? sideStripe(body, 1.6, 0.14, -1.45, 0.98, d.band) : [],
   );
 };
 
@@ -614,7 +700,7 @@ export const tyreStack: AssetBuilder = ({ variant, lod }) => {
   const n = 2 + (variant % 3);
   const parts: BufferGeometry[] = [];
   for (let i = 0; i < n; i++)
-    for (const g of tyreOnRim(lod > 1 ? 0 : lod))
+    for (const g of tyreOnRim(lod, i === n - 1))
       parts.push(
         g.rotateZ(Math.PI / 2).translate(0, TYRE_W / 2 + i * TYRE_W, 0),
       );
@@ -670,11 +756,12 @@ export const groundSheet: AssetBuilder = ({ variant }) =>
 /** Catering van (variant = colour, the background low-roof van): serving hatch with an awning flap, counter. */
 export const foodTruck: AssetBuilder = ({ variant, lod }) => {
   const c = ['#e0b020', '#c8321e', '#14908c'][variant % 3];
+  const body = serviceVehicleModel('van_low', lod).geometry(c);
   return withExtras(
-    serviceVehicleModel('van_low', lod).geometry(c),
+    body,
     lod <= EXTRAS_LOD
       ? [
-          box(1.6, 0.7, 0.03, -0.9, 1.45, SIDE + 0.012, '#16181c'),
+          sidePanel(body, 1, 1.6, 0.7, -0.9, 1.45, '#16181c'),
           tilted(1.9, 0.04, 0.9, -0.9, 2.05, SIDE + 0.55, 0.35, WHITE),
           box(1.8, 0.05, 0.4, -0.9, 1.15, SIDE + 0.2, '#c8cbd0'),
         ]

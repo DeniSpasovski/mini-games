@@ -1105,7 +1105,8 @@ open it.
   (`CarModel.setStands`), higher for gearing: a mechanic lies under the gearbox end. Side and gearing shots clear the near
   crew (`ParkItem.near`); kneeling mechanics stand back by each car's own shape (`setup-clearance.ts`).
 - A mouse drag or the right stick turns the menu's car (`Showroom.turn`; touch is left to the screens) and ends its own
-  turning. Here the camera drops back to the whole park, which stays behind the car (`turnsWithView`), until a pick.
+  turning. Here the camera drops back to the whole park until a pick. The park and its people stay where they are; only a
+  truck or van between camera and car, or what stands at the lens, is left out (`inTheWay`).
 - In game: no set-up HUD; a "hold on!" line at GO for a poor tyre pick; the dash shows the four tyre temperatures
   and a disc mark per wheel (PHYSICS.md "Tyre temperature" / "Brakes"); `F2` shows tyre, set-up, per-wheel grip, tyre and disc temperature.
 

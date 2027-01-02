@@ -1,8 +1,11 @@
 import {
+  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
+  CircleGeometry,
   Color,
   LatheGeometry,
+  RingGeometry,
   Vector2,
 } from 'three';
 import type { AssetBuilder } from '../types';
@@ -13,6 +16,7 @@ import {
 import { getMaterial } from '../../engine/materials';
 import { merge } from '../../engine/geo';
 import { finish, solid } from './vehicles';
+import { wheelRim } from './wheel-rim';
 import { dataView } from '../../../../shared/data-bin';
 
 /**
@@ -204,13 +208,92 @@ function rim(seg: number): BufferGeometry {
   return new LatheGeometry(profile, seg).rotateZ(Math.PI / 2);
 }
 
-/** A rally tyre on its alloy rim (axis along X, origin in the middle): the tyres of the rack, the stack and the trailer. */
-export function tyreOnRim(lod: number): BufferGeometry[] {
-  return [
-    solid(tyre(lod ? 14 : 24), '#1c1c1e'),
-    // The alloy rim, set in from the sidewalls, its faces dished towards the hub.
-    solid(rim(lod ? 8 : 16), '#c4c8ce'),
+/** A gravel tyre (axis along X) close up: a carcass with a rib on each sidewall, and the tread blocks standing on it. */
+function treadTyre(): BufferGeometry[] {
+  const h = TYRE_W / 2;
+  const depth = 0.012;
+  // (round the section and back along the inside, which shows between the beads and the rim)
+  const profile = [
+    [0.198, -h + 0.012],
+    [0.225, -h + 0.002],
+    [0.258, -h],
+    [TYRE_R - 0.024, -h + 0.004],
+    [TYRE_R - depth, -h + 0.014],
+    [TYRE_R - depth, h - 0.014],
+    [TYRE_R - 0.024, h - 0.004],
+    [0.258, h],
+    [0.225, h - 0.002],
+    [0.198, h - 0.012],
+    [0.198, -h + 0.012],
+  ].map(([r, y]) => new Vector2(r, y));
+  const parts = [
+    solid(new LatheGeometry(profile, 24).rotateZ(Math.PI / 2), '#161618'),
   ];
+  // The rib on each sidewall, where the lettering would sit.
+  for (const side of [1, -1])
+    parts.push(
+      solid(
+        new RingGeometry(0.236, 0.252, 24)
+          .rotateY((side * Math.PI) / 2)
+          .translate(side * (h + 0.0015), 0, 0),
+        '#2c2c30',
+      ),
+    );
+  // Blocks: two staggered rows down the middle and one along each shoulder: [x, width, stagger]. Their undersides are
+  // on the carcass and left out.
+  const blocks = 22;
+  const length = 0.06;
+  for (const [x, w, shift] of [
+    [-0.028, 0.046, 0],
+    [0.028, 0.046, 0.5],
+    [-0.074, 0.032, 0.25],
+    [0.074, 0.032, 0.75],
+  ])
+    for (let i = 0; i < blocks; i++) {
+      const block = new BoxGeometry(w, depth + 0.002, length);
+      // (a box's faces in order: +x -x +y -y +z -z, six indices each)
+      const index = Array.from(block.index!.array);
+      index.splice(18, 6);
+      block.setIndex(index);
+      parts.push(
+        solid(
+          block
+            .translate(x, TYRE_R - (depth + 0.002) / 2, 0)
+            .rotateX(((i + shift) / blocks) * Math.PI * 2),
+          '#222225',
+        ),
+      );
+    }
+  return parts;
+}
+
+/**
+ * A rally tyre on its alloy rim (axis along X, origin in the middle): the tyres of the rack, the stack and the trailer.
+ * Close up (`lod` 0) it has a tread; `face`: with a car's own rim, its face towards +X (heavy: only where one looks
+ * into it from near), else the plain dished one.
+ */
+export function tyreOnRim(lod: number, face = false): BufferGeometry[] {
+  if (lod)
+    return [
+      solid(tyre(14), '#1c1c1e'),
+      // The alloy rim, set in from the sidewalls, its faces dished towards the hub.
+      solid(rim(8), '#c4c8ce'),
+    ];
+  const parts = treadTyre();
+  if (!face) parts.push(solid(rim(12), '#b9bbb4'));
+  else
+    parts.push(
+      // (the rim mesh's flange comes out at 0.644 of the radius it is scaled by)
+      solid(wheelRim(TYRE_W * 0.86, 0.2 / 0.644), '#b9bbb4'),
+      // The dark of the barrel behind the spokes.
+      solid(
+        new CircleGeometry(0.196, 24)
+          .rotateY(Math.PI / 2)
+          .translate(-0.03, 0, 0),
+        '#0d0d0f',
+      ),
+    );
+  return parts;
 }
 
 /** Wire tyre rack with rally tyres standing in its two cradles (variant = how full, `FILL`). */

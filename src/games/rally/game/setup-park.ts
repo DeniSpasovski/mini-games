@@ -26,11 +26,14 @@ import {
   type ParkItem,
   type SetupShot,
   shownIn,
-  turnsWithView,
+  givesWay,
+  inTheWay,
+  type Footprint,
 } from './setup-park-layout';
 
 const Y = new Vector3(0, 1, 0);
 const ONE = new Vector3(1, 1, 1);
+const GONE = new Matrix4().makeScale(0, 0, 0);
 /** Further from the car than this (m), the park is background. */
 const FAR = 7.5;
 const isFar = (it: ParkItem): boolean => Math.hypot(it.x, it.z) > FAR;
@@ -51,8 +54,16 @@ export class SetupPark {
   private standGeometries: BufferGeometry[] = [];
   private standTop = 1;
   private instanced: InstancedMesh[] = [];
-  /** The park round the car's mechanics: behind the car from the camera, however the car is turned (`setSpin`). */
-  private around = new Group();
+  /** What is left out while it stands in the camera's way (`setView`). */
+  private movable: {
+    item: ParkItem;
+    foot: Footprint;
+    at: Matrix4;
+    meshes: InstancedMesh[];
+    index: number;
+    hidden: boolean;
+  }[] = [];
+  private view?: [number, number];
   /** One group per kind of item that comes and goes with the shot (`setShot`), by `ParkItem` flags. */
   private groups = new Map<string, { group: Group; like: ParkItem }>();
   private shot: SetupShot = 'park';
@@ -65,9 +76,14 @@ export class SetupPark {
   readonly standSpots: [number, number][];
 
   /** `full`: with the crew, kit and trucks; else only the mat and the stands. */
-  constructor(car: CarSize, team: number, full: boolean, anisotropy: number) {
+  constructor(
+    private car: CarSize,
+    team: number,
+    full: boolean,
+    anisotropy: number,
+  ) {
     this.mat = createServiceMat(car, anisotropy);
-    this.group.add(this.mat, this.around);
+    this.group.add(this.mat);
     const x = car.halfTrack - 0.2;
     this.standSpots = [car.frontZ - 0.55, car.rearZ + 0.55].flatMap(
       (z): [number, number][] => [
@@ -137,6 +153,7 @@ export class SetupPark {
         meshes.push(mesh);
         into.add(mesh);
       }
+      if (givesWay(list[0])) this.addMovable(list, meshes);
       if (asset === 'mechanic' && !list[0].gearOnly) {
         const kneeler = { items: list, meshes };
         this.kneelers.push(kneeler);
@@ -205,14 +222,52 @@ export class SetupPark {
     }
   }
 
+  private addMovable(list: ParkItem[], meshes: InstancedMesh[]): void {
+    // The first part is the thing itself: a truck's awning and stripes come after it, and one sees under an awning.
+    const { geometry } = meshes[0];
+    geometry.computeBoundingBox();
+    const box = geometry.boundingBox!;
+    const mid = box.getCenter(new Vector3());
+    const size = box.getSize(new Vector3());
+    list.forEach((it, index) => {
+      const at = placed(it);
+      const c = mid.clone().applyMatrix4(at);
+      const m = {
+        item: it,
+        foot: {
+          x: c.x,
+          z: c.z,
+          hx: size.x / 2,
+          hz: size.z / 2,
+          rotY: it.rotY,
+        },
+        at,
+        meshes,
+        index,
+        hidden: false,
+      };
+      this.movable.push(m);
+      if (this.view) this.give(m, ...this.view);
+    });
+  }
+
+  private give(m: SetupPark['movable'][number], x: number, z: number): void {
+    const hidden = inTheWay(m.item, m.foot, x, z, this.car);
+    if (hidden === m.hidden) return;
+    m.hidden = hidden;
+    for (const mesh of m.meshes) {
+      mesh.setMatrixAt(m.index, hidden ? GONE : m.at);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   private groupOf(it: ParkItem): Group {
-    const turns = turnsWithView(it);
-    const key = [turns, it.near, it.gearOnly].join();
+    const key = [it.near, it.gearOnly].join();
     let g = this.groups.get(key);
     if (!g) {
       g = { group: new Group(), like: it };
       g.group.visible = shownIn(it, this.shot);
-      (turns ? this.around : this.group).add(g.group);
+      this.group.add(g.group);
       this.groups.set(key, g);
     }
     return g.group;
@@ -249,9 +304,10 @@ export class SetupPark {
       group.visible = shownIn(like, shot);
   }
 
-  /** The camera has gone `yaw` (rad) round from the shot's own view: the park goes with it. */
-  setSpin(yaw: number): void {
-    this.around.rotation.y = yaw;
+  /** The camera stands over (x, z): what is now between it and the car is left out. */
+  setView(x: number, z: number): void {
+    this.view = [x, z];
+    for (const m of this.movable) this.give(m, x, z);
   }
 
   /** Stand `i` (`standSpots`) stands `heights[i]` m tall (0 = put away: the car is on its wheels). */
