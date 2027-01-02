@@ -16,6 +16,7 @@ import {
   wallOff,
   type Way,
   worldT,
+  WALK_WALL_W,
 } from './network';
 import {
   CAP_REACH,
@@ -497,8 +498,7 @@ export function fenceBeside(net: Network, field: NetField, parts: Parts): void {
     chainLink(parts.at(run[0].x, run[0].z), run, 0, 0, SIDE_FENCE_H);
 }
 
-/** A sidewalk's stone wall (m): its thickness, its coping's height and overhang, a point at least this often. */
-const WALK_WALL_W = 0.45;
+/** A sidewalk's stone wall (m): its coping's height and overhang, a point at least this often. */
 const WALK_COPE_H = 0.22;
 const WALK_COPE_OUT = 0.05;
 const WALK_WALL_STEP = 2;

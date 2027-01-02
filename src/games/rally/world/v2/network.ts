@@ -650,6 +650,8 @@ const DIVIDE_MIN = 8;
 const SURVEY_GAP = 10;
 /** A cut wall's top rises from its least height at an open end by this much per metre along it. */
 const WALL_END_SLOPE = 0.35;
+/** The thickness (m) of a map's `sidewalkWalls`. */
+export const WALK_WALL_W = 0.45;
 /** A street's edge this near (m) a map's `sidewalkWalls` line is held by that wall. */
 const WALK_WALL_NEAR = 1.5;
 /** A fill wall ending within this of a deck end on its side (m) runs on to the deck. */

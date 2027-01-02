@@ -40,6 +40,7 @@ import {
   hostCut,
   type Network,
   runsOf,
+  WALK_WALL_W,
   ST_DECK,
   ST_GROUND,
   WALL_CUT,
@@ -806,6 +807,24 @@ export function netColliders(net: Network, field: NetField): StaticCollider[] {
     for (let k = 1; k < rows.length; k++) {
       const [a, b] = [rows[k - 1], rows[k]];
       push(boxAlong(a.x, a.z, b.x, b.z, Math.min(a.y, b.y) - 0.1, 1.5, 0.15));
+    }
+  // the map's own walls along a sidewalk (`NetworkDef.sidewalkWalls`), as drawn (mesh-walls.ts `sidewalkWalls`)
+  for (const { at, height } of net.sidewalkWalls)
+    for (let k = 2; k < at.length; k += 2) {
+      const [ax, az, bx, bz] = at.slice(k - 2, k + 2);
+      const d = Math.hypot(bx - ax, bz - az) || 1;
+      // (out over the land below: left of the line)
+      const nx = (bz - az) / d;
+      const nz = -(bx - ax) / d;
+      const walk = [
+        [ax, az],
+        [bx, bz],
+      ].flatMap(([x, z]) => field.top(x - nx * 0.3, z - nz * 0.3)?.h ?? []);
+      if (!walk.length) continue;
+      const [ox, oz] = [(nx * WALK_WALL_W) / 2, (nz * WALK_WALL_W) / 2];
+      const y = Math.min(...walk) - 0.1;
+      const h = Math.max(...walk) + height - y;
+      push(boxAlong(ax + ox, az + oz, bx + ox, bz + oz, y, h, WALK_WALL_W));
     }
   for (const w of net.ways) {
     // (`NetworkDef.stageKept`: nothing solid of the network's along the v1 stage road)

@@ -891,6 +891,24 @@ describe.each(NET_STAGES)('v2 stage %s', (_id, base, stage) => {
     expect(bad).toBeLessThanOrEqual(Math.ceil(cols.length * 0.01));
   });
 
+  test("the map's own walls along a sidewalk are solid all along", () => {
+    const cols = netColliders(net, field).filter((c) => c.kind === 'box');
+    for (const { at } of net.sidewalkWalls)
+      for (let k = 2; k < at.length; k += 2) {
+        const x = (at[k - 2] + at[k]) / 2;
+        const z = (at[k - 1] + at[k + 1]) / 2;
+        const h = field.top(x, z)?.h ?? field.ground(x, z);
+        expect(
+          cols.some(
+            (c) =>
+              Math.hypot(c.x - x, c.z - z) < 0.5 &&
+              c.y < h + 0.2 &&
+              c.y + c.h > h + 0.8,
+          ),
+        ).toBe(true);
+      }
+  });
+
   test('parkway cut walls have a concrete barrier at their foot (drive videos)', () => {
     const w = net.stage;
     if (!w.tpl.cutBarrier) return;
