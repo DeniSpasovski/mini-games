@@ -109,6 +109,8 @@ export interface Fogged {
   first?: boolean;
   /** A plant, or land that can be green: colour comes off it (`applyPlants`). A tree's leaves: `applyTreeLook`. */
   plant?: 'leaf' | 'land' | 'tree';
+  /** A tree's picture: 1 leaf .. 0 bark. */
+  leaf?: F;
 }
 
 const done = new WeakSet<Material>();
@@ -146,7 +148,7 @@ export function finish(node: NodeMaterial, fog?: Fogged): void {
     };
     if (fog?.first) lay();
     // (all in the scene's light and on every target: with the lamps lit by day, rain or dusk, the effects tone map later)
-    if (fog?.plant === 'tree') set(applyTreeLook(rgb(), !screen));
+    if (fog?.plant === 'tree') set(applyTreeLook(rgb(), !screen, fog.leaf));
     else if (fog?.plant) set(applyPlants(rgb(), fog.plant === 'land'));
     if (on) {
       set(applyHaze(rgb(), at, depth, fog.additive));

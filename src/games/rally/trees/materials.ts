@@ -95,6 +95,8 @@ export const treeUniforms = {
   tlPx: { value: 0.87 },
   tlSky: { value: Array.from({ length: 9 }, () => new Vector3()) },
   tlSkyOn: { value: 0 },
+  /** The fixed fills in leaves and wood (`TREE_LEAF_FILL`, `TREE_WOOD_FILL`) x this: the scene's light over a day's (`setTreeFill`). */
+  tlFill: { value: 1 },
   /** Trees cast shadows within this horizontal distance of `tlCam` (m): decided per instance here, so the shadow
    * distance never makes a tree re-selected on the CPU (trees/Lod.md#active-set). */
   tlShadowD: { value: 1e9 },
@@ -168,6 +170,11 @@ export function setTreeSky(coefficients: Vector3[], intensity: number): void {
     treeUniforms.tlSky.value[i].copy(c).multiplyScalar(intensity),
   );
   treeUniforms.tlSkyOn.value = 1;
+}
+
+/** The trees' fixed fills stand for light thrown about among the leaves: `share` of a day's at night. */
+export function setTreeFill(share: number): void {
+  treeUniforms.tlFill.value = share;
 }
 
 /** Ambient boost while the sky SH is not computed yet (the IBL's share of the ambient). */
@@ -464,6 +471,7 @@ varying float vTreeUnder;
 uniform float tlDebug;
 uniform vec3 tlSky[ 9 ];
 uniform float tlSkyOn;
+uniform float tlFill;
 varying vec2 vTreeKeep;
 varying vec2 vTreeTint;
 varying float vTreeAO;
@@ -550,10 +558,10 @@ const FRAGMENT_AMBIENT = /* glsl */ `
 				// leaves, and the ground), so the sky normal leans up and a little light is always there.
 				#ifdef TREE_IMPOSTOR
 					tSkyN = normalize( tSkyN + vec3( 0.0, TREE_SKY_LEAN * tiLeaf, 0.0 ) );
-					reflectedLight.indirectDiffuse += material.diffuseColor * ( TREE_LEAF_FILL * tlAO * tiLeaf );
+					reflectedLight.indirectDiffuse += material.diffuseColor * ( TREE_LEAF_FILL * tlFill * tlAO * tiLeaf );
 				#else
 					tSkyN = normalize( tSkyN + vec3( 0.0, TREE_SKY_LEAN, 0.0 ) );
-					reflectedLight.indirectDiffuse += material.diffuseColor * ( TREE_LEAF_FILL * tlAO );
+					reflectedLight.indirectDiffuse += material.diffuseColor * ( TREE_LEAF_FILL * tlFill * tlAO );
 				#endif
 			#endif
 			reflectedLight.indirectDiffuse += shGetIrradianceAt( tSkyN, tlSky ) * BRDF_Lambert( material.diffuseColor ) * tlAO
@@ -573,7 +581,7 @@ const FRAGMENT_AMBIENT = /* glsl */ `
 		#endif
 		// Wood in a crown's shade is dark grey-brown, never black: leaves, trunks and the ground bounce light into it (the
 		// baked AO is for the leaves' own shading), so its ambient keeps a floor and a little fill.
-		reflectedLight.indirectDiffuse += material.diffuseColor * ( TREE_WOOD_FILL );
+		reflectedLight.indirectDiffuse += material.diffuseColor * ( TREE_WOOD_FILL * tlFill );
 		// Wood sees the ground and the leaves round it as much as the sky (a trunk stands upright), and under a canopy
 		// mostly those: that share of its ambient loses the sky's tint (a trunk in the shade reads grey-brown, not blue).
 		vec3 tAmb = reflectedLight.indirectDiffuse;

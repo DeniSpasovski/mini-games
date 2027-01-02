@@ -29,10 +29,30 @@ export const NIGHT = {
   hemiSky: '#1a2744',
   hemiGround: '#0b0c10',
   hemiIntensity: 0.07,
+  /** The least light on open ground (irradiance), and the share of it on a face that looks down. */
+  floor: 0.15,
+  floorUnder: 0.3,
+  /** The colour of that light under a cloud deck (`hemiSky` at this strength turned a white car and the road blue). */
+  floorDeck: '#c3c7cd',
+  /** Share of the trees' fixed fills per unit of that light: a crown gets about half of what open ground does. */
+  leafFill: 2.7,
   /** Tone-mapping exposure (replaces the map's day exposure; AgX keeps lamp colours). */
   exposure: 1.25,
   envIntensity: 0.25,
 } as const;
+
+/**
+ * Open ground that gets `light` (irradiance) at night: what it lacks of `NIGHT.floor`, and how much of the trees' fixed
+ * fills (set for the day) belongs to that little light.
+ */
+export function nightGround(light: number): {
+  missing: number;
+  leafShare: number;
+} {
+  const missing = Math.max(0, NIGHT.floor - light);
+  const leafShare = Math.min(1, (light + missing) * NIGHT.leafFill);
+  return { missing, leafShare };
+}
 
 /** Sun height (deg) used at night: below the horizon, so nothing is sun-heated (`Environment`). */
 export const NIGHT_SUN_ELEVATION = -20;
