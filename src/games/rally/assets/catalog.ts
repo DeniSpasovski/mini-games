@@ -138,7 +138,7 @@ const GRASS_THIN = 0.45;
 const WHEAT_LODS: LodSpec[] = [{ maxDistance: 90, castShadow: false }];
 
 /**
- * Corn: plant cards baked from the model along the roads (the map's rules), row cards further into the fields, both out
+ * Corn: plant cards baked from the model (`engine/maize.ts`) along the roads (the map's rules), row cards further into the fields, both out
  * to the grass range (the parcel colour past that).
  */
 const CORN_LODS: LodSpec[] = [{ maxDistance: 110, castShadow: false }];
@@ -653,7 +653,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
     tint: 0.16,
     patches: 0.6,
   },
-  // Field crops: cards baked from the CC BY wheat / corn models (engine/crops.ts).
+  // Field crops: cards baked from the CC BY wheat model and our corn plant (engine/crops.ts).
   {
     id: 'wheat',
     name: 'Wheat (ripe)',
@@ -701,7 +701,7 @@ export const ASSET_CATALOG: AssetMeta[] = [
     category: 'vegetation',
     fade: true,
     description:
-      'Corn plant (CC BY model, cobs in husks) as a baked crossed card. Planted rows along the roads, detail layer.',
+      'Three corn plants (our own model, CC BY leaf texture, cobs in husks) as a baked crossed card. Planted rows along the roads, detail layer.',
     variants: 4,
     lods: CORN_LODS,
   },

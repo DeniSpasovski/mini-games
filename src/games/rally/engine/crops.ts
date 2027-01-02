@@ -39,12 +39,13 @@ import {
 import { readPixels } from './gpu/transfer';
 import { groundLitCard } from './world-shading';
 import { dataView } from '../../../shared/data-bin';
+import { maizePlant, SILK, TASSEL } from './maize';
 
 /**
- * Field crops from two CC BY models (`assets/builders/crop-models.data.ts`, credits: THIRD-PARTY.md): a wheat clump
- * and a corn plant, their own triangles and texture. Seasons recolour the texture (green spring wheat, dry autumn
- * corn); the corn cobs wear husks cut from the model's own leaf. In game the crops are cards: renders of the
- * models baked once per page with the game's renderer (`bakeCropCards`), so they keep the models' look.
+ * Field crops (`assets/builders/crop-models.data.ts`, credits: THIRD-PARTY.md): a CC BY wheat clump, its own triangles
+ * and texture, and corn, our own plant (`maizePlant`) in a CC BY corn model's leaf texture. Seasons recolour the texture
+ * (green spring wheat, dry autumn corn); the corn cobs wear husks cut from the leaf. In game the crops are cards: renders
+ * of the models baked once per page with the game's renderer (`bakeCropCards`), so they keep the models' look.
  */
 
 export type CropLook = 'wheat' | 'green_wheat' | 'corn' | 'dry_corn';
@@ -60,7 +61,7 @@ const MODEL_OF: Record<CropLook, 'wheat' | 'corn'> = {
 /** Spring wheat is this much of the ripe height (late April: ~0.45 m, ears still in the leaf sheaths). */
 export const SPRING_WHEAT = 0.45;
 
-/** Size of a card (m): wheat = a patch of clumps, corn = one plant, *_row = a 3 m stretch of a corn row. */
+/** Size of a card (m): wheat = a patch of clumps, corn = three plants in a row, *_row = a 3 m stretch of a corn row. */
 export const CROP_CARD_SIZE: Record<CropCard, [number, number]> = {
   wheat: [1, 1.1],
   green_wheat: [1, 0.55],
@@ -93,13 +94,12 @@ function cardLayout(card: CropCard) {
 const lookOf = (card: CropCard): CropLook =>
   card === 'corn_row' ? 'corn' : card === 'dry_corn_row' ? 'dry_corn' : card;
 
-const meshes = new Map<'wheat' | 'corn', BufferGeometry>();
+let wheatMesh: BufferGeometry | undefined;
 
-/** The model's own mesh (position, normal, uv; indexed), standing on the origin. Shared: do not modify. */
-export function cropGeometry(model: 'wheat' | 'corn'): BufferGeometry {
-  let g = meshes.get(model);
-  if (g) return g;
-  const bytes = CROP_MODELS[model].mesh;
+/** The wheat model's own mesh (position, normal, uv; indexed), standing on the origin. Shared: do not modify. */
+function wheatGeometry(): BufferGeometry {
+  if (wheatMesh) return wheatMesh;
+  const bytes = CROP_MODELS.wheat.mesh;
   const dv = dataView(bytes);
   const n = dv.getUint16(0, true);
   const lo = [0, 1, 2].map((k) => dv.getFloat32(4 + k * 4, true));
@@ -119,12 +119,12 @@ export function cropGeometry(model: 'wheat' | 'corn'): BufferGeometry {
   const count = dv.getUint32(at, true);
   const idx = new Uint16Array(count);
   for (let i = 0; i < count; i++) idx[i] = dv.getUint16(at + 4 + i * 2, true);
-  g = new BufferGeometry();
+  const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(pos, 3));
   g.setAttribute('normal', new BufferAttribute(nrm, 3));
   g.setAttribute('uv', new BufferAttribute(uv, 2));
   g.setIndex(new BufferAttribute(idx, 1));
-  meshes.set(model, g);
+  wheatMesh = g;
   return g;
 }
 
@@ -172,6 +172,14 @@ function husk(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.filter = 'brightness(1.12) saturate(0.85)';
   ctx.drawImage(ctx.canvas, 0.02 * w, 0, 0.2 * w, h, 0.23 * w, 0, 0.31 * w, h);
   ctx.restore();
+  // (the empty right half: the tassel's straw, the silk's brown)
+  for (const [[u0, , u1], color] of [
+    [TASSEL, '#b3a063'],
+    [SILK, '#8a5a38'],
+  ] as const) {
+    ctx.fillStyle = color;
+    ctx.fillRect((u0 - 0.04) * w, 0, (u1 - u0 + 0.08) * w, h);
+  }
 }
 
 function recolour(
@@ -407,7 +415,7 @@ export function setCropAntialias(on: boolean): void {
 
 // --- card bake --------------------------------------------------------------------------------------------------
 
-/** The models laid out for a card: a seeded patch of wheat clumps, one corn plant, or a 3 m stretch of a corn row. */
+/** The models laid out for a card: a seeded patch of wheat clumps, three corn plants, or a 3 m stretch of a corn row. */
 function cardScene(card: CropCard, variant: number): Group {
   const group = new Group();
   const look = lookOf(card);
@@ -416,10 +424,12 @@ function cardScene(card: CropCard, variant: number): Group {
     map: cropTexture(look),
     side: DoubleSide,
   });
-  const geo = cropGeometry(model);
   const rng = new Rng(card.length * 31 + 7 + variant * 1013);
   const add = (x: number, z: number, s: number, rot: number) => {
-    const m = new Mesh(geo, mat);
+    const m = new Mesh(
+      model === 'corn' ? maizePlant(rng) : wheatGeometry(),
+      mat,
+    );
     m.position.set(x, 0, z);
     m.scale.setScalar(s);
     m.rotation.y = rot;
@@ -445,7 +455,9 @@ function cardScene(card: CropCard, variant: number): Group {
         rng.range(0.82, 1.15),
         rng.next() * Math.PI * 2,
       );
-  } else add(0, 0, 1, 0.4 + variant * 1.3);
+  } else
+    for (const at of [-0.2, 0, 0.2])
+      add(at, at / 2, rng.range(0.88, 1.08), rng.next() * Math.PI * 2);
   return group;
 }
 
@@ -572,9 +584,10 @@ const normals = new MeshNormalMaterial({ side: DoubleSide });
 function leafShade(d: Uint8Array, n: Uint8Array, row: number) {
   for (let i = 0; i < d.length; i += 4) {
     if (d[i + 3] === 0) continue;
-    const ny = (n[i + 1] / 255) * 2 - 1;
+    // (a hanging leaf shows its underside, paler than its top: never dark)
+    const ny = Math.abs((n[i + 1] / 255) * 2 - 1);
     const nz = Math.abs((n[i + 2] / 255) * 2 - 1);
-    const k = (0.55 + 0.45 * (0.5 + 0.5 * ny) ** 1.3) * (0.8 + 0.2 * nz) * row;
+    const k = (0.62 + 0.38 * (0.5 + 0.5 * ny) ** 1.3) * (0.8 + 0.2 * nz) * row;
     d[i] *= k;
     d[i + 1] *= k;
     d[i + 2] *= k;
