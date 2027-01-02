@@ -243,7 +243,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   (`engine/atmosphere.ts`: Rayleigh, Mie from the map's `turbidity`, ozone, multiple scattering; CPU, once per apply)
   replaces `DAY_LIGHT`, `skyBrightness`, `fogColor` and all of `goldenHour` but its grade.
   - Sun and sky: the sun's colour and strength by hour; a 64 x 48 sky-view table drawn by the dome and the env map (no sun
-    disc in the env map). A cloud deck passes a share of the clear day's light. Its blue is corrected toward photos (`SKY_HUE`). Plants keep half their colour (`V2.plants`).
+    disc in the env map). Its blue is corrected toward photos (`SKY_HUE`). Plants keep half their colour (`V2.plants`).
   - Structure bounce: the v2 concrete, Jerseys and steel (`world/v2/mesh.ts`) carry a daytime bounce glow (emissive) and extra
     sky light; both fade with `Environment.lightNeed` (`setStructureNight`), else walls stay a flat pale grey at night.
   - Sky light: the env scene as a `SkyProbe` (SH9, `engine/sky-probe.ts`) for every material (Lambert trees, crops, far forest and horizon take
@@ -257,7 +257,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   - Sky light by place (medium / high, `?skygrid=off`): `world/sky-grid.ts` keeps probes 8 m apart, 1.2 and 14 m over the ground, up to 380 m away. Each holds
     what hills, woods and buildings change in the `SkyProbe`'s light (`world/sky-bake.ts`: rays in the terrain worker), read per vertex (`SKY_GRID_VERTEX`: no fragment
     sampler). There it replaces the cuts by hill and stand (`TERRAIN_SKY`, `SKY_VIS`, most of `CANOPY_FLOOR`, `wsSurroundOn.y`); `CROWN_DENSITY` sets how dark a wood gets.
-  - Haze: lit by the sky's horizon round the view (`setSkyHaze`), so far land fades into the sky behind it; at dusk and in rain with the lamps on too, not at night. A weather sets how far the camera opens up (`WeatherLook.camera`); deep in a fog layer the sun's light comes from all round (`scatterFog`).
+  - Haze: lit by the sky's horizon round the view (`setSkyHaze`), so far land fades into the sky behind it; at dusk and in rain with the lamps on too, not at night.
   - Exposure: one for the whole day like the per-map light's, scaled by the map's noon light on sunlit ground
     (`noonGroundLight`, `V2.lit`) so a sunlit surface lands where it does in the per-map light. Under trees it opens up
     like an eye, eased (`Environment.adapt`, `canopyLift`, `V2.adaptStops`): driven by the crown cover round the camera
@@ -364,8 +364,9 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     roughness beyond it. Rule: the near detail must not shift the mean, or a band shows where it fades - the roughness mean stays the flat one, the
     albedo makes up the light a tilted relief facet loses (`/ dot( normal, nonPerturbedNormal )`) and the fade starts early (`RELIEF_FADE`). Dry
     gravel keeps half its specular (`GRAVEL_SPEC`, road and verge): the full grazing sheen turned the far road grey against the brown near road. Rebake: `python3 -I scripts/ground/bake.py sources/rally/polyhaven` (scans in `<id>/`, see its `DETAILS.md`).
+- **Weather** (`weather.ts` `WEATHER_LOOKS`): a look over the map's environment (`weatherEnv`), a water film (`setWet`; WebGPU `gpu/wet.ts`: plants soak less than soil, water runs down walls and trunks; beads on the car, `CarModel.setWet`), puddles (`puddles.ts`: one seeded field for the shader and the wheels), falling rain (`game/rain.ts`, none under `roofZones`), lens drops (`post-fx.ts`, High) and, on WebGPU High, the wet road's mirror traced in the last frame (`gpu/wet-mirror.ts`). Fog is a layer with a top, lit from all round inside (`scatterFog`). Physics: `PHYSICS.md` "Wet grip".
 - **Effects:** dust, haze and water splash (`game/dust.ts`; sprites fade into the ground or water under them, `floor`), gravel spray as tumbling stones
-  (`game/gravel-stones.ts`), splash off wheels in water (`rally-game.ts` `emitSplash`; puddles `emitPuddle`), on a wet road mist off each tread and a wide veil in the wake (`emitSpray`, `emitVeil`, `sprayShare`), flying drops smeared by the camera's shutter (`setShutter`, WebGPU), tyre marks (`game/tyre-marks.ts`) and a contact shadow under the car.
+  (`game/gravel-stones.ts`), splash off wheels in water (`rally-game.ts` `emitSplash`; puddles `emitPuddle`), on a wet road mist off each tread and a veil in the wake (`emitSpray`, `emitVeil`), drops smeared by the shutter (`setShutter`, WebGPU), tyre marks (`game/tyre-marks.ts`) and a contact shadow under the car.
 - **Car lamps** (`CarModel.setBrake(level, reversing)`, `part-materials.ts` `lamp()`, `cars/shared/lamp-halo.ts`): with the lights off a lamp is dark (by day
   too); on, it moves to its `LampNight` glow and gets a soft halo plus a camera-facing corona per lit lens. Brake and reversing lamps follow the pedal and
   gear R (in R the throttle key is the brake pedal). Red glows stay low and pure red because AgX turns a bright red salmon pink. Special cases: a centre-line
@@ -1156,7 +1157,7 @@ pages/        entry points listed in game.json; debug/ = tool page shell
 - **WebGPU** (the default; `?renderer=webgl`: WebGL; `engine/gpu/`; how it works: root `DETAILS.md` "WebGPU"): `materials.ts` converts each material by its `defines` and recipe,
   `world.ts` + `lights.ts` = `world-shading.ts`, `post*.ts` = `post-fx.ts` + `motion-blur.ts`. Grass (`world/gpu-grass-field.ts` says what grows where): `turf.ts` and
   `blades.ts` near the camera, then the terrain's shader to 1 km (`sward.ts`, `crop.ts`: wheat). `blades.ts`: compute passes list the stems in view, two indirect draws show them; a stem is a hash of its cell, so it never moves. Trees: `trees/gpu/`
-  (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL. Rain: `wet.ts` (plants soak less dark than soil, `plantSoak`; water runs down walls and trunks, `wetRuns`); on High puddles and wet asphalt trace their reflection through the last frame (`wet-mirror.ts`). Lights cost only where they land: `dressModel` skips lamps, a sun of 0 is not `visible` (WebGL keeps it).
+  (`forest.ts` = `TreeRenderer`, a compute pass picks levels and fades and lists what is seen; `far.ts` = the far trees); no WebGPU: `prepareRenderer` takes WebGL. Lights cost only where they land: `dressModel` skips lamps, a sun of 0 is not `visible` (WebGL keeps it).
 
 ## Performance rules (keep these)
 
@@ -1346,50 +1347,16 @@ colder at the top. Select stage shows "At the top" for climbs of 50 m or more (`
 
 ## Screenshots
 
-README / map / car / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some; ids and every
-setting in `scripts/rally/screenshots.json`). Cars stand on their `pictureRoad`; a stage one is the WebGPU game canvas at 1536x864 (no HUD), `quality=high` (night `medium`), car on
+README / map / car / cover pictures are retaken with `scripts/rally/screenshots.mjs` (dev server up; `--only <id>` for some, `--list` for ids and files).
+Each picture's stage, car, spot, season, hour and what it shows (`note`) is its entry in `scripts/rally/screenshots.json`. Cars stand on their `pictureRoad`; a stage one is the WebGPU game canvas at 1536x864 (no HUD), `quality=high` (night `medium`), car on
 the road at `?spawn=<m>` (`start` = the stage start) in free drive, chase camera, dry, default livery, the stage's
-own season and hour unless the row says otherwise. The same link plays the spot:
+own season and hour unless the entry says otherwise. The same link plays the spot:
 `/games/rally/?stage=<stage>&car=<car>&season=<season>&tod=<hour>&spawn=<m>&mute=1`.
 
 `scripts/rally/verify.mjs` (`npm run verify:rally`) takes the same views as evidence for a change: `--spot <id>` (any id of `screenshots.json` or `verify-spots.json`, `--list`) on the running dev server, and with `--vs <url>` also on a second one (a checkout of `main`), then prints per spot the console errors, draw calls and triangles of one frame (compare counts on road spots: at a `start` they vary by load), the megabytes of geometry and textures on the graphics card (`gpu-memory.mjs`; whole on WebGL, on WebGPU what the pictures so far needed) and writes a before | after sheet to `.verify/` (git-ignored; attach it to the PR thread). Exit code 1 on a console error.
 While working, `--view "<play link or its query>&at=3,1.6,-7&look=0,0.5,4"` takes any view (`at` / `look` = right, up, forward of the car in metres; none = chase camera; repeat it for more views in one go). Give several views to one call, `--size 960x540` for a quick look, `--phone` for what a phone gets (touch screen, WebGL, Low).
 
 Both scripts share a headless browser that stays open (`scripts/rally/browser.mjs`): a stage loads once, further pictures of it (same car, season, hour) skip the load, and it loads again by itself after a source file changed here (another checkout's server moved, main's `--vs` too: `--fresh`). A second run waits for the first. It closes after 20 idle minutes, or with `node scripts/rally/browser.mjs close`.
-
-| Picture                        | Stage            | Car             | Position | Season, time  | Shows                                                                    |
-| ------------------------------ | ---------------- | --------------- | -------- | ------------- | ------------------------------------------------------------------------ |
-| `ajvatovci/start-street.jpg`   | ajvatovci        | yugo_rally      | 200 m    | summer 07:30  | Start street between the warehouses                                      |
-| `ajvatovci/farmland-road.jpg`  | ajvatovci        | citroen_c4      | 1500 m   | summer 07:30  | Farmland road: wheat left, meadow right, power line ahead                |
-| `ajvatovci/hill-road.jpg`      | ajvatovci        | zastava_rally   | 2950 m   | summer 07:30  | Village edge: walled yard at the junction                                |
-| `ajvatovci/night.jpg`          | ajvatovci        | bimmer_m3       | 1500 m   | summer 01:00  | The farmland road at night, headlights on                                |
-| `galichica/livada-pass.jpg`    | galichica_west   | audi_rs6        | 14000 m  | autumn 09:00  | Climb to the Livada pass, bare slope                                     |
-| `galichica/prespa-climb.jpg`   | galichica_east   | merc_190        | 24000 m  | spring 09:00  | Climb from Lake Prespa, lake on the right                                |
-| `jackie/city-start.jpg`        | jackie           | bimmer_gt2      | start    | summer 08:00  | Start of the stage in East New York                                      |
-| `jackie/parkway.jpg`           | jackie           | ford_gt3        | 2700 m   | summer 08:00  | Parkway bend, median Jersey and stone walls                              |
-| `jackie/night.jpg`             | jackie           | audi_rs6        | 2700 m   | summer 01:00  | The parkway at night, street lamps lit                                   |
-| `jackie/kew-gardens.jpg`       | jackie           | audi_quatro_gto | 6900 m   | summer 08:00  | Kew Gardens, Union Tpke lanes beside the parkway                         |
-| `petralica/valley-road.jpg`    | petralica        | subie_22b       | 1900 m   | summer 16:30  | Tarmac valley road, open fields, farms in the distance                   |
-| `petralica/mountain-climb.jpg` | petralica        | zastava_rally   | 5500 m   | summer 16:30  | Gravel climb, forested hill ahead                                        |
-| `petralica/night.jpg`          | petralica        | yugo_rally      | 5600 m   | summer 01:00  | The gravel at night, headlights on                                       |
-| `rattler/ledge-climb.jpg`      | rattler          | subie_wrx_sti   | 300 m    | summer 15:30  | The climb on the ledge, hardwoods and birch                              |
-| `rattler/mine-meadow.jpg`      | rattler          | lancer_evo_6    | 1880 m   | summer 15:30  | Old mine meadows on the plateau                                          |
-| `rattler/finish-meadow.jpg`    | rattler          | fiesta          | 5480 m   | summer 15:30  | Wet meadow before the finish, white pines over it                        |
-| `rattler/night.jpg`            | rattler          | citroen_c4      | 1880 m   | summer 01:00  | The mine meadows at night, headlights on                                 |
-| `glasbach/village.jpg`         | glasbach         | porsche_911_930 | 1060 m   | summer 14:00  | Past the village edge: rails, stone wall, houses, a fire engine and fans |
-| `glasbach/chicane.jpg`         | glasbach         | bimmer_gt2      | 2322 m   | summer 14:00  | The tyre chicane by the meadow, race-day crowd                           |
-| `glasbach/hairpin.jpg`         | glasbach         | norma_m20_fc    | 4230 m   | summer 14:00  | The long hairpin in the spruce and beech, gazebos on the bank            |
-| `test/forest-stage.jpg`        | test             | skoda_rally     | 600 m    | summer 15:48  | Forest gravel between the pines, white marker posts                      |
-| `test/run-up.jpg`              | test             | citroen_c4      | 230 m    | summer 15:48  | The run-up through the pines, hills behind                               |
-| `test/corner.jpg`              | test             | fiesta          | 770 m    | summer 15:48  | A wide corner with tape, marker posts and fans                           |
-| `vodno/start-line.jpg`         | vodno            | norma_m20_fc    | start    | summer 10:00  | Car just short of the VODNO HILLCLIMB arch                               |
-| `vodno/hairpins.jpg`           | vodno            | yugo_rally      | 1325 m   | summer 10:00  | Left-hand hairpin with the two-tier steel guard rail                     |
-| `vodno/cross-ridge.jpg`        | vodno            | skoda_rally     | 4400 m   | summer 08:30  | Free camera over the north slope: mast, cable car, Millennium Cross      |
-| `start.jpg`                    | ajvatovci        | zastava_rally   | start    | summer 07:30  | Zastava 101 Rally (blue) at Ajvatovci Hill start                         |
-| `ui-stage.jpg`                 | menu             | -               | -        | stage default | Start rally, Select stage: first stage highlighted, 1280x720             |
-| `ui-setup.jpg`                 | menu             | skoda_rally     | -        | stage default | Setup car, wide view: the service park, 1280x720                         |
-| `thumbnail.jpg`                | jackie           | zastava_rally   | 3500 m   | summer 08:00  | Portal cover, with thumbnail-640.jpg                                     |
-| `public/og-image.jpg`          | portal home page | -               | -        | -             | link preview 1200x630, taken after the cover                             |
 
 ## Known limitations
 
