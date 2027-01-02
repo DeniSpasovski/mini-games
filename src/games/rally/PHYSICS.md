@@ -77,7 +77,9 @@ it; a grip-aware steering limit and a grip / diff retune were tried first and dr
 speed, not wheel speed; the handbrake declutches the rear; flimsy props must not be solid colliders; rear-biased AWD at
 full throttle mid-corner power-oversteers (the stability part of TC handles keyboard play); crests in corners unload the
 tyres (loads drop to ~40 %) - place jumps on straights; short surface bumps become damper spikes (wheels are single rays
-with no unsprung mass) - keep `bump` wavelengths long.
+with no unsprung mass) - keep `bump` wavelengths long. Softer springs do not keep the nose down after braking (it is back about 0.1 s
+after the pedal is released; holding it longer takes about 1/9 of the spring rate), and the front / rear anti-roll split
+barely moves the balance at the limit (weight split and axle grip do).
 
 **Water** (canals / rivers, `GroundProvider.waterLevel` -> `World.waterLevel` -> `gen.waterSurfaceAt`): `Vehicle.waterPass`
 adds hydrodynamic drag `0.5 * rho * Cd * A * v^2` per tyre (A = tyre width x depth) and on the submerged body (width /
@@ -546,7 +548,7 @@ cars short stubby coil-overs with a piggyback reservoir, adjuster knob and helpe
       `buildCoilover` so the chosen set-up's spring colour shows through the open arches in game (`CarModel` option
       `{ setup }` + `setSetup`, spring length from the live compression). Bimmer / Zastava stay without (closed wells / none).
 - [ ] **Asset debugger**: tyre + set-up pickers for `car:<id>` in `pages/asset-debug.ts`; `?susp=` in the car viewer.
-- [ ] **Tyre look in motion**: the tread band is displaced geometry plus normal / groove maps (11-13k triangles a tyre); planned: a speed-blur swap (low-poly
-      tyre + motion-blurred tread texture, crossfade ~20-40 km/h, no strobing) and a distance LOD; mud / wear colours.
+- [ ] **Tyre look in motion**: the tread band is displaced geometry plus normal / groove maps (11-13k triangles a tyre); speed blur and a distance LOD are built; left: mud / wear
+      colours.
 - [ ] **Optional extras**: audio layers (tarmac squeal near the limit, gravel-tread hum on asphalt), co-driver style
       lines, tyre / set-up choice in the pause menu.

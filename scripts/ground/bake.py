@@ -2,7 +2,7 @@
 
 usage: python3 -I scripts/ground/bake.py <dir with <id>/<id>_diff_1k.jpg (+ _nor_gl_1k.jpg, _rough_1k.jpg)> [out dir [tile names]]
 (the scans live in sources/rally/polyhaven/<id>/; a flat dir with <id>_diff_1k.jpg or <id>.jpg works too)
-The asphalt is an ambientCG scan (CC0, sources/textures/ambientcg/<id>/<id>_1K-JPG_Color.jpg ...): only baked when named, `<that dir> <out dir> asphalt`.
+The asphalt is an ambientCG scan (CC0, sources/rally/textures/ambientcg/<id>/<id>_1K-JPG_Color.jpg ...): only baked when named, `<that dir> <out dir> asphalt`.
 
 Two tiles per layer, `<name>.webp` of 512 px (Medium, Low) and `<name>.1024.webp` (High: the scan's own size), the whole scan (its size in metres is `SCAN` in engine/ground-textures.ts). The meadow tiles
 are only a luminance / structure source: the terrain shader tints them to the season's grass colour, so they are

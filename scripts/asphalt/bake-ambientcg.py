@@ -8,7 +8,7 @@ beside it too.
 
 usage: python3 -I scripts/asphalt/bake-ambientcg.py [dir with <id>/<id>_1K-JPG_<map>.jpg] [out dir]
 
-The default input is sources/textures/ambientcg/ (git-ignored). Each id is the "1K-JPG" zip of
+The default input is sources/rally/textures/ambientcg/ (git-ignored). Each id is the "1K-JPG" zip of
 https://ambientcg.com/view?id=<id> unpacked into its own folder:
 Asphalt023L Asphalt033 Road009B Road009C AsphaltDamageSet001 AsphaltDamageSet002 RoadLines007 ManholeCover007
 ManholeCover009 Concrete047A

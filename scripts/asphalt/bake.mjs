@@ -29,11 +29,11 @@ const page = await browser.newPage();
 await page.setContent('<html><body></body></html>');
 /**
  * Scanned bases for presets with `photo`, kept out of git. Poly Haven (CC0, https://polyhaven.com/a/<id>):
- * sources/textures/<id>/<id>_{diff,disp,rough}.png, the 2k maps saved as 8-bit PNG (disp and rough as grey).
- * ambientCG (CC0, https://ambientcg.com/view?id=<id>): its "1K-JPG" zip unpacked into sources/textures/ambientcg/<id>/.
+ * sources/rally/textures/<id>/<id>_{diff,disp,rough}.png, the 2k maps saved as 8-bit PNG (disp and rough as grey).
+ * ambientCG (CC0, https://ambientcg.com/view?id=<id>): its "1K-JPG" zip unpacked into sources/rally/textures/ambientcg/<id>/.
  */
 const PHOTOS = ['asphalt_04', 'Asphalt023L'];
-const photoDir = path.resolve(here, '../../sources/textures');
+const photoDir = path.resolve(here, '../../sources/rally/textures');
 const AMBIENT = { diff: 'Color', disp: 'Displacement', rough: 'Roughness' };
 const photoFile = (id, map) =>
   /^[A-Z]/.test(id)
