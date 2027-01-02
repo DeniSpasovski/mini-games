@@ -113,7 +113,7 @@ export const WEATHER_LOOKS: Readonly<Record<Weather, WeatherLook>> = {
     // (a dark deck about to break: clearly darker than the overcast)
     sun: 0.1,
     gaps: { sun: 0.8, level: 0.37, far: true },
-    camera: 1.95,
+    camera: 1.4,
     visibility: 2500,
     wet: 0,
     rain: 0,

@@ -486,8 +486,8 @@ const GAP_GLSL = /* glsl */ `float wsGap( float n, float far ) {
 /**
  * The cloud deck along a view ray (WebGPU: `skyDeck` in engine/gpu/world.ts): x how open it is, y how thick. The clouds
  * over the camera at the height whose shadows fall on the land, so a gap stands above the patch of sun it makes, their
- * edges broken up by finer billows (`deckNoise`, engine/environment.ts). No gap low over the horizon, where a deck hides
- * its own.
+ * edges broken up by finer billows (`deckNoise`, engine/environment.ts). The gaps close towards the horizon: seen from the
+ * side, a deck's own thickness hides them.
  */
 export const SKY_GAP = /* glsl */ `
 uniform sampler2D wsMacro;
@@ -505,7 +505,7 @@ vec2 skyDeck( vec3 dir ) {
 	float near = smoothstep( 0.08, 0.3, dir.y );
 	n += near * ( 0.16 * ( deckNoise( at / 300.0 ) - 0.5 ) + 0.1 * ( deckNoise( at / 140.0 + 3.1 ) - 0.5 ) + 0.06 * ( deckNoise( at / 70.0 + 1.7 ) - 0.5 ) );
 	return vec2(
-		wsGap( n, length( reach - wsSunDir.xz / max( wsSunDir.y, 0.2 ) * wsCloud.w ) ) * smoothstep( 0.05, 0.2, dir.y ),
+		wsGap( n, length( reach - wsSunDir.xz / max( wsSunDir.y, 0.2 ) * wsCloud.w ) ) * smoothstep( 0.06, 0.42, dir.y ),
 		smoothstep( 0.3, 0.72, n )
 	);
 }`;

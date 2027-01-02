@@ -582,7 +582,7 @@ function patchSky(sky: Sky): Sky {
 				vec2 deck = skyDeck( direction );
 				float skyOpen = skyGaps * deck.x;
 				float bank = mix( 1.0, mix( 1.24, 0.74, deck.y ), smoothstep( 0.03, 0.25, direction.y ) );
-				texColor = mix( texColor, skyOvercast.rgb * ( 0.5 + 0.5 * max( direction.y, 0.0 ) ) * deckClouds( direction ) * bank * ( 1.0 + 0.6 * skyOpen * ( 1.0 - skyOpen ) ), skyOvercast.a * ( 1.0 - skyOpen ) );
+				texColor = mix( texColor, skyOvercast.rgb * ( 0.5 + 0.5 * max( direction.y, 0.0 ) ) * deckClouds( direction ) * bank * ( 1.0 + 0.7 * skyOpen ), skyOvercast.a * ( 1.0 - skyOpen ) );
 			}
 			gl_FragColor = vec4( texColor * skyGain, 1.0 );
 ` + SKY_FOG_LAYER,
@@ -903,8 +903,8 @@ export class Environment {
     // A solid cloud deck (rain, overcast): the dome turns the deck's grey.
     const w = this.weatherLook;
     u.skyOvercast.value.set(w.deck, w.deck, w.deck * 1.04, w.deck > 0 ? 1 : 0);
-    // (the far gaps of a rain sky only thin the cloud: blue holes would make it a fair one)
-    u.skyGaps.value = w.gaps ? (w.gaps.far ? 0.35 : 1) : 0;
+    // (a gap is still veiled by thin cloud, a rain sky's most: clear blue holes would make it a fair day)
+    u.skyGaps.value = w.gaps ? (w.gaps.far ? 0.35 : 0.55) : 0;
 
     // Time of day (map default, `?tod=` to try others) or the fixed angles. Night: the moon is the light.
     let elevation = def.sunElevation;
