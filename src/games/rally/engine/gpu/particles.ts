@@ -230,7 +230,11 @@ export class GpuParticles implements Particles {
             .mul(exp(k.mul(age).negate()))
             .add(fall)
             .sub(u.camera);
-          const over = cameraViewMatrix.mul(vec4(v, 0)).xy.toVar();
+          const seen = cameraViewMatrix.mul(vec4(v, 0)).toVar();
+          // (a drop that nears the camera also runs away from the picture's middle)
+          const over = seen.xy
+            .add(eye.xy.mul(seen.z).div(max(eye.z.negate(), 0.5)))
+            .toVar();
           const fast = length(over).toVar();
           If(fast.greaterThan(0.1), () => {
             along.assign(over.div(fast));
