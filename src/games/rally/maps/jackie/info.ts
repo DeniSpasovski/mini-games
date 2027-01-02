@@ -21,7 +21,8 @@ export const jackieInfo: MapInfo = {
     'Roadside look: YouTube drive videos of the parkway - reference only, nothing copied',
     'Houses along the service road at the start: Google Street View and aerial pictures - reference only, nothing copied',
     'Row houses and shops on 82nd Avenue: Google Street View and aerial pictures - reference only, nothing copied',
-    'Tudor houses at Kew Gardens: Google Street View and aerial pictures - reference only, nothing copied',
+    "Tudor houses and the parkway's stone walls at Kew Gardens: Google Street View and aerial pictures - reference only, nothing copied",
+    'Towers, apartment blocks and the school at Kew Gardens: street photos on Wikimedia Commons - reference only, nothing copied',
   ],
   sources: [
     {
@@ -38,7 +39,7 @@ export const jackieInfo: MapInfo = {
     {
       label: 'USGS 3D Elevation Program (3DEP)',
       url: 'https://www.usgs.gov/3d-elevation-program',
-      note: 'bare-earth lidar elevation; at the Kew Gardens end 1 m ground and road heights from the 2013-14 New York City lidar point cloud; house roof shapes from the same point cloud - US public domain',
+      note: 'bare-earth lidar elevation; at the Kew Gardens end 1 m ground and road heights from the 2013-14 New York City lidar point cloud; house roof shapes and rooftop stair houses from the same point cloud - US public domain',
     },
     {
       label: 'AWS Terrain Tiles (Terrarium)',

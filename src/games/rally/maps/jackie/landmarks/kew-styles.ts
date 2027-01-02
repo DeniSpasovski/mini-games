@@ -1,6 +1,7 @@
 /**
  * How each surveyed building at the Kew Gardens end looks (one record per building, by its city BIN): the walls,
- * windows, trim and roof details seen in the drive video (opposite lane 0:36-1:20) and the 2024 state aerial photo.
+ * windows, trim and roof details seen in the drive video (opposite lane 0:36-1:20), the 2024 state aerial photo and openly
+ * licensed street photos (Wikimedia Commons), by eye.
  * The shapes (walls and roofs) are the city's 3-D building model (kew-shapes.json); this file adds what the survey has
  * not got. Faces are picked by the compass bearing they face (0 = north, 90 = east).
  */
@@ -10,6 +11,8 @@ export interface BlockStyle {
   type: 'block';
   /** Raise (+) / lower (-) the whole building (m): where the survey's ground or roofs disagree with the lidar. */
   lift?: number;
+  /** Top of the walls (m over the ground), where the survey has them higher than the laser scan. */
+  cut?: number;
   /** Wall finish: face brick (tinted), painted render, or a glass curtain wall. */
   wall: 'brick' | 'render' | 'glass';
   /** Brick / render / glass colour. */
@@ -20,7 +23,21 @@ export interface BlockStyle {
     tint: string;
     maxWidth?: number;
     stripe?: string;
+    /** Where the band steps in lower down: the wall at world (x, z) is dark below this height. */
+    steps?: [number, number, number][];
+    /** The lobby: dark glass up to this height. */
+    lobby?: number;
+    /** Glass boxes standing `out` m proud over the entrance, on the band's walls within `r` m of world (x, z). */
+    canopy?: {
+      at: [number, number];
+      r: number;
+      from: number;
+      to: number;
+      out: number;
+    }[];
   };
+  /** Glass curtain walls: every other row of panes (half a storey each) in this lighter glass. */
+  rows?: string;
   /** Glass curtain walls: the mullion grid colour (default `frame`). */
   mullion?: string;
   /** Ground floor height (m) and the typical floor above it. */
@@ -55,49 +72,91 @@ export interface BlockStyle {
     at?: number[];
     width?: number;
   };
-  /** Full-height strips of lighter brick (no windows behind them) at `at` (0..1 of each face wider than 12 m). */
-  pilasters?: { at: number[]; width: number; color: string };
   /** Stone base over the ground floor (walls standing on the ground). */
   plinth?: string;
+  /** The top of the walls, from `from` m up, in another brick. */
+  upper?: { from: number; tint: string };
   /** Flat roof colour (tar / white coating). */
   roof: string;
   /** Pitched (hipped) roofs instead of flat ones: the eaves `rise` m under the survey height, slate / shingle colour. */
-  hip?: { rise: number; tiles: string };
+  hip?: {
+    rise: number;
+    tiles: string;
+    /** A white pediment on the wing's end within 6 m of world (x, z). */
+    gable?: [number, number];
+  };
   /** Piers (flat pilasters) between every window bay. */
   piers?: { width: number; color: string };
   /** A lantern cupola on the roof over world (x, z). */
   cupola?: { x: number; z: number; color: string; roof: string };
+  /** Window frame width (m, default 0.055). */
+  frameWidth?: number;
+  /** Sliding windows, two panes side by side: what each pane shows (sky, blinds), one picked per pane. */
+  panes?: string[];
+  /** A strip of lighter brick `h` m high over each row of windows. */
+  stripe?: { h: number; color: string };
+  /** Blank wall over the top row of windows (m, default 0.5). */
+  attic?: number;
+  /** Windows as one unbroken ribbon a floor (`win.bay` = its posts), ending this far from the ends of long faces (m). */
+  ribbon?: number;
+  /** The parapet's height all round (m), where the survey has part of it up to 4.5 m lower. */
+  parapet?: number;
+  /** Round openings at world (x, z), `y` m up, in the face of this bearing. */
+  rounds?: { at: [number, number]; y: number; face: number }[];
+  /** No windows. */
+  blind?: boolean;
+  /**
+   * The street front as layers, bottom to top, on walls standing on the ground (no windows cut behind them): a glazed
+   * shop front, brick (`slits` = dark grooves every so many m) or a stone / metal band standing `out` m proud. The last
+   * one may go to the top of the wall (no `to`).
+   */
+  front?: {
+    from: number;
+    to?: number;
+    of: 'glass' | 'brick' | 'band';
+    color: string;
+    out?: number;
+    slits?: number;
+    /** Columns every so many m standing on the layer, and blind round-headed arches between them. */
+    columns?: { every: number; width: number; color: string; arch?: boolean };
+  }[];
+  /** Glass fins on the roof edge: a quarter arch, `top` m high at world `from`, down to 0.38 of it at `to`, on legs from
+   *  the roof line (`base` m). */
+  fins?: {
+    from: [number, number];
+    to: [number, number];
+    base: number;
+    top: number;
+  }[];
+  /** Phone antennas on the roof edge: `n` panels from world (x, z) to (x, z). */
+  antennas?: { from: [number, number]; to: [number, number]; n: number }[];
   /** Far off the road: windows as panes on the wall face (no holes, reveals or trim). */
   far?: boolean;
   /**
-   * Parts with their own windows / trim: walls whose top is at least `minTop` m and, with `near`, whose middle lies
+   * Parts with their own windows / trim: walls whose top is at least `minTop` (at most `maxTop`) m and, with `near`, whose middle lies
    * within `near[2]` m of world (`near[0]`, `near[1]`) (first match).
    */
   parts?: {
     minTop: number;
+    maxTop?: number;
     near?: [number, number, number];
     style: Partial<BlockStyle>;
   }[];
 }
 
-/** Detached / semi-detached Tudor houses: brick ground floor, half-timbered upper floor, red tile roofs. */
+/** Tudor houses (tudor-houses.ts): of a pair under one roof the lower BIN's colours count. */
 export interface HouseStyle {
   type: 'house';
   lift?: number;
   /** Ground floor brick colour. */
   brick: string;
-  /** Upper floor: brick, or stucco with dark timbers. */
-  upper: 'brick' | 'timber';
   stucco: string;
-  timber: string;
-  /** Eaves height above ground (m); the ridge is the survey height. */
-  eaves: number;
   /** Roof tiles. */
   tiles: string;
-  /** Window frames. */
-  frame: string;
-  /** The front cross gable faces this bearing (the street side). */
+  /** The bearing its front faces (the street side). */
   front: number;
+  /** A house of the Burns Street row with a gable through its roof. */
+  gabled?: boolean;
 }
 
 /** A house of a pair on 82nd Avenue (row-houses.ts `buildRow`). */
@@ -152,35 +211,101 @@ const PREWAR: BlockStyle = {
 // Four-storey walk-ups (C1) of the same years: the same brick and trim, lower.
 const WALKUP: BlockStyle = { ...PREWAR, tint: '#b3a592', ground: 3.4 };
 
-// The two 20-storey buff-brick towers of 1973-74 (118-17 / 118-18 Union Tpke): small punched windows in dark frames,
-// balcony stacks with white rails on the ends and the wide faces, lighter brick piers between the window columns, the
-// machine room on top (frames t1-03 .. t1-06).
+// The two 20-storey tan brick towers of 1973-74 (118-17 / 118-18 Union Tpke): plain ends with a few columns of
+// small windows and a fine line at each floor, balcony stacks with pale rails at both ends of the long sides, the
+// machine room on top (openly licensed photo of 118-17 from Queens Blvd, frames t1-03 .. t1-06).
 const TOWER: BlockStyle = {
   type: 'block',
   wall: 'brick',
-  tint: '#d9c6a2',
+  tint: '#ae9f8a',
   ground: 4,
   floor: 2.75,
-  win: { w: 1.25, h: 1.45, sill: 0.75, bay: 3.4 },
-  frame: '#5b5750',
-  coping: '#ece8df',
+  win: { w: 1.05, h: 1.35, sill: 0.75, bay: 4.6 },
+  frame: '#d9d8d2',
+  stripe: { h: 0.12, color: '#8f826d' },
+  coping: '#cfccc4',
   ac: 0.08,
   roof: '#77756f',
-  pilasters: { at: [0.33, 0.67], width: 1.2, color: '#e8dcc2' },
+  balconies: {
+    faces: [145, 325],
+    from: 2,
+    rail: '#c9cfd2',
+    at: [0.12, 0.88],
+    width: 4.2,
+  },
 };
 
 // Kew Gardens' Tudor houses on Union Tpke and Markwood Pl (1920-25): brick ground floor, stucco and dark timber
 // upstairs, steep clay tile roofs with a timbered gable to the street (aerial photo, frames t1-12 .. t1-20).
 const TUDOR: HouseStyle = {
   type: 'house',
-  brick: '#8f6a5c',
-  upper: 'timber',
-  stucco: '#e6dfcf',
-  timber: '#4a3a30',
-  eaves: 5.6,
-  tiles: '#93543f',
-  frame: '#8a6a52',
+  brick: '#86695a',
+  stucco: '#e9e4d9',
+  tiles: '#a05f4e',
   front: 135,
+};
+
+// The tower of Boulevard Towers: brown brick with a lighter stripe over each row of windows.
+const STRIPED: Partial<BlockStyle> = {
+  tint: '#847665',
+  stripe: { h: 0.8, color: '#a39781' },
+  ground: 9.3,
+  floor: 2.62,
+  win: { w: 1.6, h: 1.25, sill: 0.35, bay: 3.1 },
+  frameWidth: 0.15,
+  panes: ['#6b7278', '#7c8387', '#596168', '#3d444b'],
+  ac: 0,
+  front: undefined,
+};
+
+// The Kew-Forest School's hall: brick bays between white pilasters under a white entablature and a row of high windows;
+// three blind arches on the end.
+const PILASTERS = { width: 0.75, color: '#f1efe8' };
+const HALL_BRICK = '#6b5049';
+const HALL: Partial<BlockStyle> = {
+  wall: 'render',
+  tint: '#f1efe8',
+  ground: 8.2,
+  floor: 3,
+  win: { w: 1.25, h: 1.7, sill: 0.2, bay: 7, pair: 4 },
+  front: [
+    {
+      from: 0,
+      to: 4.2,
+      of: 'brick',
+      color: HALL_BRICK,
+      columns: { every: 7, ...PILASTERS },
+    },
+    {
+      from: 4.2,
+      to: 6.3,
+      of: 'glass',
+      color: '#727a84',
+      columns: { every: 7, ...PILASTERS },
+    },
+    { from: 6.3, to: 7.3, of: 'band', color: '#f4f2ec', out: 0.35 },
+    {
+      from: 7.3,
+      to: 8.2,
+      of: 'brick',
+      color: HALL_BRICK,
+      columns: { every: 7, ...PILASTERS },
+    },
+  ],
+};
+const HALL_END: Partial<BlockStyle> = {
+  ...HALL,
+  blind: true,
+  front: [
+    {
+      from: 0,
+      to: 6.3,
+      of: 'brick',
+      color: HALL_BRICK,
+      columns: { every: 5.6, ...PILASTERS, arch: true },
+    },
+    { from: 6.3, to: 7.3, of: 'band', color: '#f4f2ec', out: 0.35 },
+  ],
 };
 
 // Tan concrete office slabs: long dark ribbon windows between deep spandrels (frames t0-27 .. t0-31).
@@ -240,42 +365,53 @@ const SHOP: ShopRowStyle = { type: 'shop', brick: '#8a5546', sign: '#55504a' };
 const WHITE_SIGN = '#e6e3dc';
 
 export const KEW_STYLES: Record<number, KewStyle> = {
-  // 118-17 Union Tpke: buff brick tower, balconies down its north-west end
-  4079634: {
-    ...TOWER,
-    balconies: {
-      faces: [325, 55, 235],
-      from: 2,
-      rail: '#f0eee8',
-      at: [0.15, 0.85],
-      width: 4.2,
-    },
-  },
-  // 118-18 Union Tpke: its twin across the parkway, a touch paler
+  // 118-17 Union Tpke
+  4079634: TOWER,
+  // 118-18 Union Tpke: its twin across the parkway, pale floor lines and dark balconies (same photo set)
   4079667: {
     ...TOWER,
-    tint: '#e0cfac',
-    balconies: {
-      faces: [145, 55, 235],
-      from: 2,
-      rail: '#f0eee8',
-      at: [0.15, 0.85],
-      width: 4.2,
-    },
+    stripe: { h: 0.14, color: '#cfc4ae' },
+    balconies: { ...TOWER.balconies!, rail: '#4a4441' },
   },
-  // 80-02 Kew Gardens Rd (80-02 Queens Blvd): dark blue glass office tower of 1989, a stepped band of pale blue
-  // glass down its east corner (frames t0-36 .. t0-47)
+  // 80-02 Kew Gardens Rd (80-02 Queens Blvd): glass office tower of 1989: rows of near-black panels and lighter grey
+  // glass in turn, a band of that lighter glass stepping down its east corner (frames t0-36 .. t0-47)
   4312089: {
     type: 'block',
     wall: 'glass',
-    tint: '#2a3a5c',
+    tint: '#b09a98',
+    rows: '#656a68',
     light: {
       bearings: [20, 75, 200, 260],
-      tint: '#a7bfd3',
+      tint: '#656a68',
       maxWidth: 4,
-      stripe: '#eef2f4',
+      stripe: '#2c3135',
+      steps: [
+        // the entrance corner (photo)
+        [2708.5, -1746.6, 37],
+        [2699, -1757.4, 37],
+        [2706.5, -1748.8, 25],
+        [2699.6, -1756.1, 25],
+      ],
+      lobby: 5.3,
+      canopy: [
+        { at: [2703.6, -1752.5], r: 5.2, from: 9.2, to: 13.2, out: 0.6 },
+        { at: [2703.6, -1752.5], r: 9.5, from: 5.3, to: 9.2, out: 1.2 },
+      ],
     },
-    mullion: '#6c7684',
+    fins: [
+      { from: [2709.4, -1744.5], to: [2711.2, -1736.9], base: 51, top: 57.6 },
+      { from: [2696, -1758.9], to: [2688.4, -1762.1], base: 51, top: 57.6 },
+    ],
+    // the low white annexe on the parkway side
+    parts: [
+      {
+        minTop: 0,
+        maxTop: 9,
+        near: [2640, -1748, 17],
+        style: { wall: 'render', tint: '#d9d8d2', blind: true },
+      },
+    ],
+    mullion: '#6e7680',
     ground: 4.5,
     floor: 3.9,
     win: { w: 1.5, h: 3.9, sill: 0, bay: 1.5 },
@@ -283,114 +419,170 @@ export const KEW_STYLES: Record<number, KewStyle> = {
     coping: '#b9bcc0',
     roof: '#8d8b86',
   },
-  // 78-14 Austin St (1932): six storeys, fire escapes on the parkway side
-  4079633: { ...PREWAR, fire: [{ face: 140, at: [0.3, 0.75] }] },
-  // 117-14 Union Tpke (1923)
+  // 78-14 Austin St (1932): six storeys of dark liver brick, a fine string course under the roof, fire escapes on the
+  // parkway side (openly licensed photo from Queens Blvd)
+  4079633: {
+    ...PREWAR,
+    tint: '#82706b',
+    cornice: undefined,
+    coping: '#8f857b',
+    bands: { at: [3.3, 21.8], color: '#a99d8d' },
+    fire: [{ face: 140, at: [0.3, 0.75] }],
+  },
+  // 117-14 Union Tpke (1923): colours and openings guessed
   4079199: { ...PREWAR, tint: '#907468', fire: [{ face: 320, at: [0.5] }] },
-  // 80-15 Grenfell St (1930)
-  4079666: { ...PREWAR, tint: '#998073', fire: [{ face: 320, at: [0.35] }] },
-  // 119-40 Union Tpke (1926): six storeys at the parkway
+  // 80-15 Grenfell St (1930): dark red-brown brick (seen far off in the photo; openings guessed)
+  4079666: { ...PREWAR, tint: '#7f6158', fire: [{ face: 320, at: [0.35] }] },
+  // 119-40 Union Tpke (1926): six storeys of dark red-brown brick at the parkway, a broad cream course under the top
+  // floor, which is of lighter grey brick, fine ones under the parapet and over the ground floor, the parapet painted
+  // red, three fire escapes on the parkway side and one on the Queens Blvd side (openly licensed photo from the overpass)
   4080004: {
     ...PREWAR,
-    tint: '#9a8a7c',
-    plinth: '#cfc6b4',
-    fire: [{ face: 320, at: [0.4] }],
+    tint: '#6c554d',
+    win: { w: 0.95, h: 1.7, sill: 0.75, bay: 3.1 },
+    frame: '#8b8780',
+    sill: '#5d4a43',
+    lintel: undefined,
+    upper: { from: 15.9, tint: '#807c79' },
+    bands: { at: [3.4, 15.5, 15.7, 15.9, 19.3], color: '#c9c1b0' },
+    cornice: '#7d4134',
+    coping: '#7d4134',
+    fire: [
+      { face: 320, at: [0.2, 0.5, 0.8] },
+      { face: 50, at: [0.3] },
+    ],
   },
-  // 119-14 / 119-20 Union Tpke (1923-26): four-storey walk-ups
+  // 119-14 / 119-20 Union Tpke (1923-26): four-storey walk-ups, the eastern one pale grey-green stucco, the western one
+  // taupe brick (same photo; openings guessed)
   4080002: {
     ...WALKUP,
-    tint: '#ddd3c2',
+    tint: '#95887b',
     lift: -0.6,
     fire: [{ face: 320, at: [0.5] }],
   },
-  4080003: { ...WALKUP, tint: '#d8cbb6', fire: [{ face: 320, at: [0.5] }] },
-  // 80-04 Austin St (1930): two four-storey wings
+  4080003: {
+    ...WALKUP,
+    wall: 'render',
+    tint: '#b7b3a1',
+    fire: [{ face: 320, at: [0.5] }],
+  },
+  // 80-04 Austin St (1930): two four-storey wings (colours and openings guessed)
   4434543: { ...WALKUP, tint: '#a08a7a' },
   4434541: { ...WALKUP, tint: '#a08a7a' },
-  // By the tunnel portal (no lot record): a 12-storey tower of brown-buff brick, its north wing with bands of three
-  // dark windows and blank brick bays, over a six-storey tan wing with tall paired windows (frames t0-45 .. t0-58)
+  // Boulevard Towers by the tunnel portal (no lot record): a ten-storey tower of two browns of brick in stripes with
+  // single dark-framed windows, over a podium (shop front, dark brick, cream band), and a lower office wing with rows of
+  // narrow windows over a blank base. Seen from the south-east (openly licensed photos); the sides away from the road
+  // are guessed.
   4312087: {
     type: 'block',
     wall: 'brick',
-    tint: '#cdb48f',
-    ground: 3.6,
+    tint: '#655948',
+    ground: 3.4,
     floor: 3.0,
-    win: { w: 0.75, h: 1.9, sill: 0.7, bay: 2.6, pair: 2 },
-    frame: '#3d3b38',
-    sill: '#d6ccb8',
-    coping: '#cfc6b6',
-    ac: 0.05,
+    win: { w: 1, h: 1.5, sill: 0.8, bay: 3 },
+    frame: '#2b2927',
+    coping: '#b9b2a4',
     roof: '#8a8884',
+    front: [
+      { from: 0.3, to: 2.9, of: 'glass', color: '#6a7078' },
+      { from: 2.9, to: 3.45, of: 'band', color: '#8f8270', out: 0.5 },
+      { from: 3.45, to: 7.5, of: 'brick', color: '#655948', slits: 4.4 },
+      { from: 7.5, of: 'band', color: '#918b7e', out: 0.3 },
+    ],
+    antennas: [
+      { from: [2629.6, -1806.2], to: [2632.6, -1808.3], n: 4 },
+      { from: [2618.8, -1798.6], to: [2624, -1802.2], n: 5 },
+    ],
     parts: [
+      // the blank bay at the north-east corner
       {
         minTop: 25,
+        near: [2634, -1815.4, 2.5],
+        style: { ...STRIPED, blind: true },
+      },
+      { minTop: 25, style: STRIPED },
+      {
+        minTop: 12,
         style: {
-          tint: '#b49c80',
-          floor: 2.95,
-          win: { w: 1.7, h: 1.25, sill: 0.85, bay: 2.1 },
-          frame: '#2f2d2b',
-          sill: undefined,
+          tint: '#948875',
+          ground: 6,
+          floor: 3.9,
+          win: { w: 0.75, h: 2.2, sill: 0.7, bay: 1.85 },
+          front: [
+            { from: 0, to: 5.4, of: 'brick', color: '#655948', slits: 3.7 },
+          ],
         },
       },
     ],
   },
-  // 119-17 Union Tpke (Kew-Forest School) on the cut's north rim: a long white front, tall windows between flat
-  // pilasters, grey slate hipped roofs; the red brick wing at the west end under a white cupola (frames t0-59 .. t1-04,
-  // aerial photo)
+  // 119-17 Union Tpke (Kew-Forest School) on the cut's north rim: one-storey classrooms of brick with tall white
+  // windows under grey slate hips, a two-storey brick wing at the west end under a white cupola, the hall at the east
+  // end (openly licensed photos from Union Tpke, aerial photo; the north sides are guessed)
   4079979: {
     type: 'block',
-    wall: 'render',
-    tint: '#f1efe8',
+    wall: 'brick',
+    tint: '#80594d',
     ground: 4.0,
     floor: 3.9,
-    win: { w: 1.25, h: 2.3, sill: 0.8, bay: 2.6 },
-    frame: '#4f5357',
+    win: { w: 1.35, h: 2.5, sill: 0.8, bay: 2.3 },
+    frame: '#f2f0ea',
     sill: '#e4e1d8',
+    lintel: '#e4e1d8',
+    frameWidth: 0.12,
     coping: '#f4f2ec',
     roof: '#7d8085',
-    hip: { rise: 2.6, tiles: '#80848a' },
-    piers: { width: 0.7, color: '#fbfaf6' },
+    hip: { rise: 2.6, tiles: '#80848a', gable: [2556.6, -1760.2] },
     cupola: { x: 2481.2, z: -1705.1, color: '#f6f5f0', roof: '#6f7378' },
     parts: [
+      {
+        minTop: 10.5,
+        near: [2556.6, -1760.2, 2.5],
+        style: HALL_END,
+      },
+      { minTop: 10.5, near: [2541, -1752, 24], style: HALL },
       {
         minTop: 0,
         near: [2481, -1705, 14],
         style: {
-          wall: 'brick',
-          tint: '#9a5f4c',
           win: { w: 1.1, h: 1.9, sill: 0.9, bay: 2.6 },
-          frame: '#f2f0ea',
-          piers: undefined,
         },
       },
     ],
   },
-  // 112-09 Queens Blvd (1983): 16-storey office tower of tan brick north of the interchange, rows of paired windows
-  // (frames t0-38 .. t0-44)
+  // 112-09 (118-35) Queens Blvd (1983): office tower of tan precast concrete, an unbroken ribbon of dark glass at each
+  // floor, a tall blank top with a round opening at each end of the long face (openly licensed photo from Queens Blvd;
+  // the sides away from it are guessed)
   4052811: {
     type: 'block',
-    wall: 'brick',
-    tint: '#c9ad88',
+    wall: 'render',
+    tint: '#beb09a',
     ground: 4.5,
     floor: 3.6,
-    win: { w: 1.2, h: 1.5, sill: 0.9, bay: 3.2, pair: 2 },
-    frame: '#3a3936',
-    coping: '#d8cfbe',
+    win: { w: 1.5, h: 1.5, sill: 0.9, bay: 1.6 },
+    ribbon: 4.5,
+    parapet: 71.2,
+    frame: '#2c2b2a',
+    coping: '#c8baa2',
     roof: '#85837e',
+    parts: [{ minTop: 60, style: { attic: 7 } }],
+    rounds: [
+      { at: [2726.9, -1883.9], y: 66.4, face: 136 },
+      { at: [2758.9, -1915.6], y: 66.4, face: 136 },
+    ],
   },
-  // 118-01 Queens Blvd (1963): six-storey office block at the Union Tpke corner, pale buff brick with long bands of
-  // windows, a machine room on the white roof (aerial photo)
+  // 118-01 (118-29) Queens Blvd (1963): office block at the Union Tpke corner, pale grey with a ribbon of white-framed
+  // windows at each floor, a machine room on the white roof (openly licensed photo, aerial photo)
   4052809: {
     type: 'block',
     lift: -0.6,
-    wall: 'brick',
-    tint: '#d6c7ac',
+    wall: 'render',
+    tint: '#c3c1ba',
     ground: 4.8,
     floor: 3.9,
-    win: { w: 1.6, h: 1.7, sill: 1.0, bay: 1.75 },
-    frame: '#45474a',
-    sill: '#ddd5c4',
-    coping: '#e6e1d6',
+    win: { w: 1.5, h: 1.7, sill: 1.0, bay: 1.75 },
+    ribbon: 1.5,
+    frame: '#e6e6e2',
+    coping: '#d9d7d0',
     roof: '#c9c7c1',
   },
   // 78-11 Kew Forest Ln (1920): four-storey walk-up on the cut's north rim
@@ -533,47 +725,49 @@ export const KEW_STYLES: Record<number, KewStyle> = {
   4079660: { ...PREWAR, tint: '#97786b' },
   4434542: { ...WALKUP, tint: '#a08a7a' },
   // More Tudor houses seen from the road: 116-45 Union Tpke, 52 Markwood Pl, 2 Upshaw Rd, 78-18 Burns St's garage
-  4079071: { ...TUDOR, tiles: '#9a5d46' },
-  4079192: { ...TUDOR, brick: '#866254' },
+  4079071: { ...TUDOR, tiles: '#a96753' },
+  4079192: TUDOR,
   4079181: { ...TUDOR, front: 225 },
-  4521557: { ...TUDOR, eaves: 3.2, upper: 'brick' },
+  4521557: TUDOR,
   // 412 - 416 Burns St (1935): brick two-family houses
-  4079639: { ...TUDOR, upper: 'brick', front: 225, tiles: '#9a5d46' },
-  4079640: { ...TUDOR, upper: 'brick', front: 225 },
-  4079641: { ...TUDOR, upper: 'brick', front: 225, brick: '#866254' },
+  4079639: { ...TUDOR, front: 225, tiles: '#a96753' },
+  4079640: { ...TUDOR, front: 225, gabled: true },
+  4079641: { ...TUDOR, front: 225, brick: '#7d6053' },
   // 418 - 422 Burns St (1935): brick two-family houses like 424, tile roofs
-  4079636: { ...TUDOR, upper: 'brick', front: 225 },
-  4079637: { ...TUDOR, upper: 'brick', front: 225, tiles: '#84483a' },
-  4079638: { ...TUDOR, upper: 'brick', front: 225, brick: '#866254' },
+  4079636: { ...TUDOR, front: 225 },
+  4079637: { ...TUDOR, front: 225, tiles: '#965646' },
+  4079638: { ...TUDOR, front: 225, brick: '#7d6053' },
   // 116-23 .. 116-45 Union Tpke (1920-25): the row of Tudor houses at the west end of the stretch
   4079072: TUDOR,
-  4079073: { ...TUDOR, brick: '#866254' },
-  4079074: { ...TUDOR, tiles: '#84483a' },
-  4079075: { ...TUDOR, upper: 'brick' },
-  4079076: { ...TUDOR, tiles: '#9a5d46' },
-  4079077: { ...TUDOR, brick: '#866254', tiles: '#84483a' },
+  4079073: { ...TUDOR, brick: '#7d6053' },
+  4079074: { ...TUDOR, tiles: '#965646' },
+  4079075: TUDOR,
+  4079076: { ...TUDOR, tiles: '#a96753' },
+  4079077: TUDOR,
   4079078: TUDOR,
-  4079079: { ...TUDOR, eaves: 3.2, upper: 'brick', lift: -1.5 },
+  // (the lift is for its solid walls: the house itself stands on the scan's ground)
+  4079079: { ...TUDOR, lift: -1.5 },
   // 424 Burns St (1935): a brick two-family house, tile roof
-  4079635: { ...TUDOR, upper: 'brick', front: 225 },
+  4079635: { ...TUDOR, front: 225, gabled: true },
   // Tudor houses on the north side of Union Tpke and Markwood Pl
   4079189: TUDOR,
-  4079186: { ...TUDOR, tiles: '#84483a' },
-  4079183: { ...TUDOR, brick: '#866254' },
-  4079182: { ...TUDOR, tiles: '#84483a', front: 225 },
-  4079190: { ...TUDOR, upper: 'brick' },
-  4079070: { ...TUDOR, brick: '#866254' },
-  4079188: { ...TUDOR, tiles: '#9a5d46' },
-  4521553: { ...TUDOR, eaves: 3.2 },
-  4079187: { ...TUDOR, upper: 'brick', tiles: '#84483a' },
+  4079186: { ...TUDOR, tiles: '#965646' },
+  4079183: TUDOR,
+  4079182: { ...TUDOR, tiles: '#965646' },
+  4079190: TUDOR,
+  4079070: TUDOR,
+  4079188: TUDOR,
+  4521553: TUDOR,
+  4079187: { ...TUDOR, tiles: '#965646' },
   4079184: TUDOR,
-  4079185: { ...TUDOR, brick: '#866254' },
+  4079185: TUDOR,
   4079191: { ...TUDOR, front: 225 },
-  4079069: { ...TUDOR, tiles: '#9a5d46' },
+  4079069: { ...TUDOR, tiles: '#a96753' },
   // Mid stretch, beside Cypress Hills Cemetery (stage ~3 000 m): the cemetery's 1931 three-storey mausoleum, pale cast
   // stone walls with tall narrow stained-glass windows between piers, a dark flat roof behind a stone parapet.
   4091324: {
     type: 'block',
+    cut: 15.5,
     wall: 'render',
     tint: '#e4dac3',
     ground: 5.5,

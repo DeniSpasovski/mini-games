@@ -14,6 +14,7 @@ import {
   MeshStandardMaterial,
 } from 'three';
 import rubbleUrl from '../../engine/facades/rubble.webp';
+import ashlarMixUrl from '../../engine/facades/ashlar_mix.webp';
 import roughStoneUrl from '../../engine/facades/rough_stone.webp';
 import { gpuMaterial } from '../../engine/gpu/switch';
 import type { VergeData } from '../../engine/gpu/props';
@@ -984,6 +985,62 @@ function masonryMaterial(kind: 'rubble' | 'block'): MeshStandardMaterial {
   masonryMats.set(kind, mat);
   return mat;
 }
+/** The mixed stone wall's tile (m, scripts/facades/bake-ashlar-mix.py) and its expansion joints (m apart). */
+const MIXED_TILE = 4.8;
+const MIXED_JOINT = 6.8;
+let mixedMat: MeshStandardMaterial | undefined;
+/**
+ * The parkway's stained stone walls (`NetworkDef.stone`): long flat blocks, mostly yellow tan, with soot and rain
+ * streaks running down the face, pale lime blooms and dark expansion joints, along the walls' own uvs (2 m units).
+ */
+function mixedStone(): MeshStandardMaterial {
+  if (mixedMat) return mixedMat;
+  const map = imageTexture(ashlarMixUrl, 1024, 1024, 'v2:wall-mixed');
+  map.repeat.setScalar(2 / MIXED_TILE);
+  const m = new MeshStandardMaterial({
+    map,
+    // (measured against street photos in sun and shade: our warm daylight turns the tile orange without the blue)
+    color: new Color().setRGB(1.36, 1.44, 1.72),
+    vertexColors: true,
+    roughness: 0.95,
+    metalness: 0,
+    side: DoubleSide,
+  });
+  daylightFudge(m, 0, SHADE_SKY);
+  const every = MIXED_JOINT.toFixed(1);
+  gpuMaterial(m, 'stained stone', { joint: MIXED_JOINT });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vMsP;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvMsP = uv * 2.0;',
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec2 vMsP;\n${CW_NOISE_GLSL}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+  {
+    float run = smoothstep( 0.42, 0.8, cwNoise( vMsP * vec2( 1.9, 0.16 ) ) ) * ( 0.4 + 0.6 * cwFbm( vMsP * vec2( 0.5, 0.25 ) ) );
+    float soot = smoothstep( 0.35, 0.7, cwFbm( vMsP * vec2( 0.22, 0.3 ) + 3.0 ) );
+    float lime = smoothstep( 0.58, 0.8, cwFbm( vMsP * vec2( 0.55, 0.4 ) + 20.0 ) ) * smoothstep( 0.35, 0.7, cwNoise( vMsP * vec2( 5.0, 1.3 ) ) );
+    float px = fwidth( vMsP.x );
+    float off = abs( fract( vMsP.x / ${every} ) - 0.5 ) * ${every};
+    float joint = ( 1.0 - smoothstep( 0.012, 0.03 + px, off ) ) * ( 1.0 - smoothstep( 0.05, 0.15, px ) );
+    float seep = ( 1.0 - smoothstep( 0.0, 0.45, off ) ) * cwNoise( vMsP * vec2( 3.0, 0.5 ) + 9.0 );
+    diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.44, 0.435, 0.43 ), clamp( run * 0.7 + soot * 0.4 + seep * 0.6, 0.0, 1.0 ) );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.5, 0.47, 0.43 ), lime * 0.4 );
+    diffuseColor.rgb *= 1.0 - 0.75 * joint;
+  }`,
+      );
+  };
+  m.customProgramCacheKey = () => 'v2-stained-stone';
+  return (mixedMat = m);
+}
 /** The cast-concrete scan's size (m). */
 const CAST_SCAN_M = 2.71;
 function structureMaterials() {
@@ -1439,6 +1496,8 @@ export class Parts {
       girder: Builder;
     }
   >();
+  /** `stained`: the `stone` is the map's dirty mixed stone. */
+  constructor(private readonly stained = false) {}
   /** Name / clearance plates on portal headwalls (one mesh per texture). */
   readonly plates = new Plates();
   /** Jersey sections, W-beam panels and their posts: copies of one model each. */
@@ -1470,7 +1529,7 @@ export class Parts {
       );
     return p;
   }
-  /** The builders village masonry goes in: gathered over 2 x 2 tiles, for fewer meshes of the little there is. */
+  /** The builders village masonry and dirty stone walls go in: gathered over 2 x 2 tiles, for fewer meshes of the little there is. */
   masonryAt(x: number, z: number) {
     const s = 2 * TILE;
     return this.at(Math.floor(x / s) * s, Math.floor(z / s) * s);
@@ -1479,7 +1538,11 @@ export class Parts {
   *geometries(): Generator<[PartId, BufferGeometry]> {
     for (const p of this.map.values())
       for (const id of PART_IDS)
-        if (!p[id].empty()) yield [id, p[id].geometry()];
+        if (!p[id].empty())
+          yield [
+            id === 'stone' && this.stained ? 'mixed' : id,
+            p[id].geometry(),
+          ];
   }
 }
 
@@ -1502,7 +1565,7 @@ const PART_IDS = [
   'gfence',
   'sfence',
 ] as const;
-export type PartId = (typeof PART_IDS)[number];
+export type PartId = (typeof PART_IDS)[number] | 'mixed';
 
 const PART_MATERIALS: Record<PartId, () => MeshStandardMaterial> = {
   stone: () => structureMaterials().stone,
@@ -1511,6 +1574,7 @@ const PART_MATERIALS: Record<PartId, () => MeshStandardMaterial> = {
   block: () => masonryMaterial('block'),
   // (the bridges' cast concrete: no formwork joints, unlike the structures')
   aged: () => bridgeMaterials().concrete,
+  mixed: () => mixedStone(),
   jersey: () => jerseyMaterial(),
   metal: () => bridgeMaterials().metal,
   rail: () => (railMat ??= guardRailMaterial()),
