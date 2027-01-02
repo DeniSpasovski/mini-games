@@ -1131,7 +1131,7 @@ export class RallyGame {
     };
     this.dust = createParticles(q.particles, floor);
     this.dust.setGain(1.7);
-    this.splash = createParticles(Math.round(q.particles / 2), floor);
+    this.splash = createParticles(q.particles, floor);
     this.splash.setGain(1.7);
     this.gravel = new GravelStones(Math.round(q.particles / 6), (x, z) =>
       this.world.heightAt(x, z),
@@ -3653,9 +3653,9 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
   }
 
   /**
-   * A wheel through a puddle (puddles.ts, a few cm deep and crossed in a tenth of a second): a burst as it hits the water,
-   * then a low fan of water and loose drops pressed out to the car's side, so much a metre driven. The speed alone makes it
-   * big: at speed a small, shallow puddle splashes too.
+   * A wheel through a puddle (puddles.ts). The water lay still: the tyre throws it out to its sides and a little along, and
+   * the car drives on, so two low wings of drops trail from the front wheels and fall behind it (never a cloud that flies
+   * along). So much a metre driven, more where the water is deeper, a small burst as the wheel hits it.
    */
   private emitPuddle(
     w: Vehicle['wheels'][number],
@@ -3672,36 +3672,74 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       return;
     }
     // (the rear wheels run in the track the front ones cleared)
-    const share = (i < 2 ? 1 : 0.5) * force * quality;
+    const share =
+      (i < 2 ? 1 : 0.4) *
+      force *
+      quality *
+      Math.min(1.2, Math.sqrt(w.puddle / 0.015));
     // (exactly 0 = the wheel was out of the water)
-    if (this.splashAcc[i] === 0) this.splashAcc[i] = 56 * share;
-    this.splashAcc[i] += share * 32 * Math.min(speed, 35) * dt;
-    const out = w.isLeft ? 1 : -1; // (`right` is +X, the car's left)
+    if (this.splashAcc[i] === 0) this.splashAcc[i] = 20 * share;
+    this.splashAcc[i] += share * 75 * Math.min(speed, 35) * dt;
     const color = this.puddleColor
       .copy(w.surface.loose > 0.2 ? this.sprayTint(i) : this.splashColor)
       .multiplyScalar(0.9);
-    const r = () => (Math.random() - 0.5) * 2;
+    const r = Math.random;
     while (this.splashAcc[i] > 1) {
       this.splashAcc[i] -= 1;
-      // Loose drops (alpha over 1: a crisp edge), and the thin body of the sheet between them, soon torn to mist.
-      const drop = Math.random() < 0.7;
-      const side = out * (0.8 + Math.random() * (drop ? 9 : 7) * force);
-      const carry = 0.72 + Math.random() * 0.25;
+      // (most of it to the outside, some under the car; `right` is +X, the car's left)
+      const out = (w.isLeft ? 1 : -1) * (r() < 0.82 ? 1 : -0.6);
+      // The flatter a drop leaves, the further out it goes.
+      const flat = r();
+      const side = out * (0.8 + speed * (0.08 + 0.26 * flat));
+      const up = 0.6 + speed * (0.06 + 0.17 * r()) * (1.15 - 0.5 * flat);
+      const along = v.speed * (0.08 + 0.34 * r());
+      // (anywhere on the wheel's way since the last frame: no clumps at speed)
       p.copy(w.contactPoint)
-        .addScaledVector(v.right, out * 0.15)
-        .addScaledVector(v.forward, r() * 0.3);
-      p.y += 0.04;
-      this.splash.emit(
-        p,
-        v.velocity.x * carry + v.right.x * side + r() * 0.5,
-        1 + Math.random() * (drop ? 7 : 5) * force,
-        v.velocity.z * carry + v.right.z * side + r() * 0.5,
-        (drop ? 0.04 : 0.12) * (1 + Math.random()),
-        drop ? 0.1 : 3.2 * (1 + Math.random()),
-        0.33 * (1 + Math.random()),
-        color,
-        drop ? 2.4 : 0.26 * (1 + 0.6 * Math.random()),
-      );
+        .addScaledVector(v.right, out * (0.1 + 0.08 * r()))
+        .addScaledVector(v.forward, 0.15 - v.speed * dt * r());
+      p.y += 0.03;
+      const vx = v.forward.x * along + v.right.x * side;
+      const vz = v.forward.z * along + v.right.z * side;
+      const kind = r();
+      if (kind < 0.74)
+        // Loose drops (alpha over 1: a crisp edge).
+        this.splash.emit(
+          p,
+          vx,
+          up,
+          vz,
+          0.012 + 0.024 * r() * r(),
+          0.03,
+          0.45 + 0.5 * r(),
+          color,
+          2,
+        );
+      else if (kind < 0.91)
+        // The thin sheet between them, soon torn.
+        this.splash.emit(
+          p,
+          vx * 0.9,
+          up * 0.85,
+          vz * 0.9,
+          0.1 + 0.12 * r(),
+          1.5 + 1.5 * r(),
+          0.3 + 0.3 * r(),
+          color,
+          (0.22 + 0.16 * r()) * (0.5 + 0.5 * force),
+        );
+      // The mist it leaves in the air.
+      else
+        this.dust.emit(
+          p,
+          vx * 0.6,
+          up * 0.45,
+          vz * 0.6,
+          0.3 + 0.3 * r(),
+          1.8 + r(),
+          0.8 + 0.8 * r(),
+          color,
+          0.14 * force * force,
+        );
     }
   }
 
@@ -3760,7 +3798,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     // (loose ground holds more water than a road that drains, and the tread digs it up)
     const much = sprayShare(w.contactSpeed) * wet * (1 + 0.8 * w.surface.loose);
     if (much <= 0) return;
-    this.sprayAcc[i] += much * 150 * quality * (i >= 2 ? 1 : 0.5) * dt;
+    this.sprayAcc[i] += much * 190 * quality * (i >= 2 ? 1 : 0.5) * dt;
     if (this.sprayAcc[i] < 1) return;
     const color = this.sprayTint(i);
     const p = this.sprayPos;
@@ -3769,34 +3807,36 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       this.sprayAcc[i] -= 1;
       p.copy(w.contactPoint).addScaledVector(
         v.forward,
-        -0.3 - Math.random() * 0.5,
+        // (anywhere on its way since the last frame)
+        -0.3 - Math.random() * 0.3 - v.speed * dt * Math.random(),
       );
-      p.y += 0.1 + Math.random() * 0.2;
-      const out = (w.isLeft ? 1 : -1) * (Math.random() * 2.2 - 0.9);
-      // (drawn along in the air behind the car)
-      const carry = 0.72 + Math.random() * 0.23;
+      p.y += 0.1 + Math.random() * 0.3;
+      const out = (w.isLeft ? 1 : -1) * (Math.random() * 2.4 - 0.7);
+      // (the wake draws it along for a moment: it stays behind)
+      const carry = 0.4 + Math.random() * 0.4;
       this.dust.emit(
         p,
         v.velocity.x * carry + v.right.x * out + r() * 0.6,
-        0.5 + Math.random() * 2 * much,
+        0.6 + Math.random() * 2.4 * much,
         v.velocity.z * carry + v.right.z * out + r() * 0.6,
-        0.2 + Math.random() * 0.25,
-        2.4 + Math.random() * 1.6,
-        0.45 + Math.random() * 0.45,
+        0.4 + Math.random() * 0.4,
+        2.6 + Math.random() * 1.6,
+        0.6 + Math.random() * 0.7,
         color,
-        0.055 + 0.045 * much,
+        0.06 + 0.05 * much,
       );
       if (i < 2) continue;
+      const thrown = 0.25 + Math.random() * 0.45;
       this.splash.emit(
         p,
-        v.velocity.x * 0.7 + v.right.x * out + r() * 0.8,
-        1 + Math.random() * 3 * much,
-        v.velocity.z * 0.7 + v.right.z * out + r() * 0.8,
-        0.02 + Math.random() * 0.03,
+        v.velocity.x * thrown + v.right.x * out + r() * 0.8,
+        1 + Math.random() * 4.5 * much,
+        v.velocity.z * thrown + v.right.z * out + r() * 0.8,
+        0.01 + Math.random() * 0.016,
         0.1,
-        0.25 + Math.random() * 0.25,
+        0.3 + Math.random() * 0.35,
         color,
-        0.35,
+        0.8,
       );
     }
   }
@@ -3811,7 +3851,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
       wet *
       (1 + 0.8 * v.wheels[at].surface.loose);
     if (much <= 0) return;
-    this.veilAcc += much * 130 * quality * dt;
+    this.veilAcc += much * 190 * quality * dt;
     if (this.veilAcc < 1) return;
     const color = this.sprayTint(at);
     const p = this.sprayPos;
@@ -3819,23 +3859,26 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     while (this.veilAcc >= 1) {
       this.veilAcc -= 1;
       p.copy(v.position)
-        .addScaledVector(v.forward, -2.4 - Math.random() * 1.2)
+        .addScaledVector(
+          v.forward,
+          -2.3 - Math.random() * 0.8 - v.speed * dt * Math.random(),
+        )
         .addScaledVector(v.right, r());
       p.y =
         this.world.heightAt(p.x, p.z) +
-        0.3 +
-        Math.random() * (0.4 + 0.5 * much);
-      const carry = 0.65 + Math.random() * 0.27;
+        0.25 +
+        Math.random() * (0.5 + 0.6 * much);
+      const carry = 0.3 + Math.random() * 0.4;
       this.dust.emit(
         p,
         v.velocity.x * carry + r() * 0.9,
-        0.4 + Math.random() * 1.6 * much,
+        0.7 + Math.random() * 2.4 * much,
         v.velocity.z * carry + r() * 0.9,
         0.9 + Math.random() * 0.6,
-        2.2 + Math.random() * 1.6,
-        0.9 + Math.random() * 0.7,
+        2.4 + Math.random() * 1.6,
+        1 + Math.random() * 0.9,
         color,
-        0.09 + 0.08 * much,
+        0.17 + 0.12 * much,
       );
     }
   }
