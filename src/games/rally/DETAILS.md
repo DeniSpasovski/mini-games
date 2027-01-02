@@ -283,7 +283,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     shading's terms on every `setWet`, so it holds on every stage).
 - **Night** (`engine/night.ts`, `?tod=<hours>` from 19:30 to 04:30 on any map; not in the studio): the moon is the directional light
   (dim, blue, `moonAt`), the sky a dark dome with a town glow, moon and stars (`NightSky`), fog dark, tone mapping AgX at a fixed
-  exposure; the env map and the tree ambient (`setTreeSky`) are rebuilt from the night sky. The car's lights fade in with the dark
+  exposure; the env map and the tree ambient (`setTreeSky`) are rebuilt from the night sky. Open ground gets at least `NIGHT.floor`, and the trees' fixed
+  fills shrink with it (`setTreeFill`), so a bank outside the beam is as dark as the trees on it (`?nightfill=0`). The car's lights fade in with the dark
   (`lightNeed` from the sun height: off by day, ~0.6 at the 17:30 evening, 1 at night; scales lamps, beam, cones and dust glow):
   `CarModel.setLamps(level)` and `game/headlights.ts` (`CarDef.headlights`: strength, colour and beam shape per car) add a low-beam
   spot (one per lamp in rain / fog), a wide spill spot and two soft beam cones; dust, spray and haze glow inside the beam
@@ -298,7 +299,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   **Ambient occlusion** (default off). Bloom: the whole picture, no threshold, mixed back at a few percent, worked on an HDR
   estimate of the finished picture: off, the image is unchanged. AO: GTAO from the depth at half resolution (three's r187 pass, `engine/three-gtao/`: r188 dropped it for WebGL).
   Test: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`. WebGPU on High (`real-fx.ts`, `gpu/post-real.ts`; `?real=0` off): linear day,
-  auto exposure (the car's own paint left out, `?meter=0`), the car's sharp shadow (a map of its own, `gpu/car-shadow.ts`, `?carshadow=0`; the sun's map leaves the car out; `useCarMap` says before the first shader if it is read: one texture more, never on a card with only 16), contact shadow, rays, bounce, lit dust, sky shade (by day, less sky light in ditches, grass roots and crowns; `?shade=0`); TAA in place of MSAA also builds the full size from a lower scale and smooths the sun shadow, whose samples turn every frame.
+  auto exposure (the car's own paint left out, `?meter=0`), the car's sharp shadow (a map of its own, `gpu/car-shadow.ts`, `?carshadow=0`; the sun's map leaves the car out; `useCarMap` says before the first shader if it is read: one texture more, never on a card with only 16), contact shadow, rays, bounce, lit dust, sky shade (by day, less sky light in ditches, grass roots and crowns; `?shade=0`), dark regions brought up before the tone curve, the contrast inside them and sunlit ground left alone (`RealPasses.balance` / `lift`, a guided filter; `?local=0`); TAA in place of MSAA also builds the full size from a lower scale and smooths the sun shadow, whose samples turn every frame.
 - **Ground occlusion (medium, high):** `engine/ground-ao.ts`, height-field AO: every few metres the shadow casters in a
   64 m box round the car are drawn from straight above and below (tops and undersides) over the ground (non-instanced
   `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit

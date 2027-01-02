@@ -28,7 +28,7 @@ const PALETTES: Readonly<
   },
   // (pale new shoots at the limb tips in spring)
   Hemlock: {
-    spring: ['#34462f', '#3b4d31', '#30412d', '#4a5d36'],
+    spring: ['#3c5036', '#435838', '#374a34', '#54693e'],
   },
   'White pine': {
     spring: ['#6c8a78', '#74917d', '#66836f', '#829a74'],

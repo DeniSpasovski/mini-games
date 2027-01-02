@@ -54,7 +54,7 @@ import { cubeHarmonics, SkyProbe } from './sky-probe';
 import { gpuBackend, gpuMaterial, isGpu } from './gpu/switch';
 import { readPixels } from './gpu/transfer';
 import { RAY_AZ, RAY_EL, type SkyRays } from '../world/sky-bake';
-import { setTreeSky } from '../trees/materials';
+import { setTreeFill, setTreeSky } from '../trees/materials';
 import {
   dome,
   isNightHour,
@@ -62,6 +62,7 @@ import {
   moonAt,
   NIGHT,
   NIGHT_SUN_ELEVATION,
+  nightGround,
   NightSky,
   overcastDome,
 } from './night';
@@ -992,6 +993,7 @@ export class Environment {
     this.lightUp.copy(this.sunDir).cross(this.lightRight).normalize();
 
     let envDiffuse = 1;
+    setTreeFill(1);
     this.daylight = null;
     setSkyV2(this.sky, false);
     setAerial(HAZE_TAIL);
@@ -1011,6 +1013,7 @@ export class Environment {
       this.hemi.color.setRGB(e[0], e[1], e[2]);
       this.hemi.groundColor.set(NIGHT.hemiGround);
       this.hemi.intensity = 0;
+      this.nightFloor(luminance(e));
     } else if (this.night) {
       // Moon: dim and blue; the headlights' own shadow map (game/headlights.ts) carries the scene, so the moon casts
       // shadows on high quality only. Cool sky fill, almost no ground bounce.
@@ -1021,6 +1024,7 @@ export class Environment {
       this.hemi.color.set(NIGHT.hemiSky);
       this.hemi.groundColor.set(NIGHT.hemiGround);
       this.hemi.intensity = NIGHT.hemiIntensity;
+      this.nightFloor(0, new Color(NIGHT.floorDeck));
     } else {
       // Warmer, dimmer sun near the horizon (golden below ~25 deg), unless the map sets it.
       const low = MathUtils.clamp(1 - elevation / 40, 0, 1);
@@ -1394,6 +1398,32 @@ export class Environment {
     }
     this.skyLut.needsUpdate = true;
     return this.skyLut;
+  }
+
+  /**
+   * Night: the ground gets at least `NIGHT.floor`, light of the colour `fill` (the sky's own) making up what the moon and
+   * sky (`sky`, the env map's share) leave, and the trees' fixed fills shrink with it: they were several times all the
+   * light of the night, so trees glowed over black ground. `?nightfill=0`: neither.
+   */
+  private nightFloor(sky: number, fill = this.hemi.color.clone()): void {
+    if (urlParam('nightfill') === '0') return;
+    const { hemi, sun } = this;
+    const c = hemi.color;
+    const grey = luminance([c.r, c.g, c.b]);
+    const light =
+      sun.intensity * Math.max(0, this.sunDir.y) + sky + grey * hemi.intensity;
+    const { missing, leafShare } = nightGround(light);
+    if (grey > 0) {
+      const own = grey * hemi.intensity;
+      const most = luminance([fill.r, fill.g, fill.b]);
+      // (the colour keeps its brightness, the intensity takes the light: dust reads the colour alone)
+      c.multiplyScalar(own).add(fill.multiplyScalar((missing * grey) / most));
+      c.multiplyScalar(1 / Math.max(own + missing, 1e-6));
+      hemi.intensity = (own + missing) / grey;
+    }
+    // (what faces down sees as little of it as it does of the ground's)
+    hemi.groundColor.copy(c).multiplyScalar(NIGHT.floorUnder);
+    setTreeFill(leafShare);
   }
 
   private rebuildEnvMap(): void {

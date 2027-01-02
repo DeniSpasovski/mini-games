@@ -593,7 +593,10 @@ export class GpuPostFx implements PostEffects {
           c.addAssign(sum.mul(u.night.mul(3)));
         });
       }
-      if (this.real) c.mulAssign(this.real.gain());
+      if (this.real) {
+        const up = this.real.lift(c as unknown as V3, uv as V2).toVar();
+        c.mulAssign(this.real.gain().mul(up));
+      }
       return c as unknown as V3;
     };
     const hash = (p: V2) =>
@@ -1024,6 +1027,7 @@ export class GpuPostFx implements PostEffects {
       u.fade.value = f.fade;
       u.vignette.value = f.vignette;
     }
+    real?.balance(r, src);
     real?.expose(r, src, this.dt);
     if (glare) {
       p.last.renderUnder(r);
