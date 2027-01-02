@@ -70,7 +70,7 @@ import {
 import { skyMaterial } from './sky';
 import { terrain } from './terrain';
 import { onlyDepth, twinOf } from './depth';
-import { finish } from './output';
+import { finish, type Fogged } from './output';
 import { gpuRecipe } from './switch';
 import { cardWet, wetLambert, wetPhysical, wetStage } from './wet';
 import { windSway, ws, type F, type V3 } from './world';
@@ -273,6 +273,7 @@ function worldShading(node: NodeMaterial, cast: boolean): void {
     finish(node, {
       additive: 'RALLY_ADDITIVE' in defs,
       plant: plantOf(defs, node),
+      leaf: node.userData.leafShare as Fogged['leaf'],
     });
 }
 

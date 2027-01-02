@@ -346,7 +346,7 @@ export const skyDeck = (dir: V3, pixel: F, ragged: (p: V2, px: F) => F): V2 => {
   const sun = ws.sunDir.xz.div(max(ws.sunDir.y, 0.2)).mul(ws.cloud.w);
   return vec2(
     deckGap(n as unknown as F, length(reach.sub(sun)) as unknown as F).mul(
-      smoothstep(0.05, 0.2, dir.y),
+      smoothstep(0.06, 0.42, dir.y),
     ),
     smoothstep(0.3, 0.72, n),
   ) as unknown as V2;
@@ -862,10 +862,10 @@ export const fogScene = {
 const look = <T extends 'float' | 'vec3'>(u: { value: unknown }, type: T) =>
   uniformOf(u, type as 'float');
 /**
- * The trees' leaf colour (trees/gpu/look.ts), on the leaf's own light before the haze. Only what is green changes:
- * autumn's yellow and red stay. `dayOnly`: not at night.
+ * The trees' leaf colour (trees/gpu/look.ts), on the leaf's own light before the haze. What is green changes, and a red or
+ * brown leaf loses what blue it has too much (`dryBlue`). `dayOnly`: not at night.
  */
-export const applyTreeLook = (color: V3, dayOnly: boolean): V3 =>
+export const applyTreeLook = (color: V3, dayOnly: boolean, leaf?: F): V3 =>
   Fn(() => {
     const c = vec3(color).toVar();
     const l = dot(c, vec3(0.2126, 0.7152, 0.0722)).toVar();
@@ -898,9 +898,20 @@ export const applyTreeLook = (color: V3, dayOnly: boolean): V3 =>
       sun,
     );
     const light = mix(look(treeLook.shade, 'float'), float(1), sun);
+    // (a far tree's picture holds its bark too: `leaf` is 0 there)
+    const dry = green
+      .oneMinus()
+      .mul(leaf ?? 1)
+      .toVar();
     // (the haze's weight is 0 at night)
-    if (dayOnly) green.mulAssign(step(0.5, ws.haze.w));
+    if (dayOnly) {
+      green.mulAssign(step(0.5, ws.haze.w));
+      dry.mulAssign(step(0.5, ws.haze.w));
+    }
     c.assign(mix(c, mix(vec3(l), c.mul(tint), sat).mul(light), green));
+    c.b.assign(
+      mix(c.b, min(c.b, c.g.mul(look(treeLook.dryBlue, 'float'))), dry),
+    );
     return c;
   })() as unknown as V3;
 

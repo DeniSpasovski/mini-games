@@ -251,7 +251,7 @@ export class ViewerShell {
     this.env.apply(this.envDef);
     // Lit signs and lamp lenses glow as in the game.
     setLampGlow(this.env.lightNeed >= LIGHTS_MIN_NEED ? this.env.lightNeed : 0);
-    setStructureNight(this.env.lightNeed);
+    setStructureNight(this.env.lightNeed, this.env.weatherLook);
     this.bloom?.dispose();
     const settings = loadSettings();
     this.bloom =

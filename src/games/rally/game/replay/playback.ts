@@ -244,6 +244,7 @@ export class ReplayTrack {
       w.steerAngle = steerRad * w.axle.steer;
       w.absFactor = fl & F_ABS_ACTIVE ? 0.5 : 1;
       w.puddle = v.puddleUnder(w);
+      w.roofed = v.roofUnder(w);
       if (!w.contact) {
         w.contactSpeed = w.slideSpeed = 0;
         w.slipAngle = w.slipRatio = 0;

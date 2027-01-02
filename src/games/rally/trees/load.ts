@@ -6,6 +6,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { dropAtlases } from './leaftex';
+import { urlParam } from '../engine/url-param';
 import { DEFAULT_SEASON, type Season } from '../season';
 import { getCached, pruneCached, putCached, type CachedVariant } from './cache';
 import {
@@ -199,6 +200,24 @@ function spriteGeometry(s: SpriteData): BufferGeometry {
   g.setIndex(new BufferAttribute(s.index, 1));
   g.computeBoundingSphere();
   return g;
+}
+
+/** `?needles=0`: the hemlocks' and spruces' needles as dark as they were, under any measured needle (to compare). */
+const DARK_NEEDLES: Readonly<Record<string, string[]>> =
+  urlParam('needles') === '0'
+    ? {
+        Hemlock: ['#2e3d2f', '#334431', '#2b3a2d', '#32432f'],
+        Spruce: ['#2b3f2a', '#30472d', '#273a27', '#344a30'],
+      }
+    : {};
+const DARK_SPRING: typeof DARK_NEEDLES = {
+  Hemlock: ['#34462f', '#3b4d31', '#30412d', '#4a5d36'],
+};
+function darkNeedles(def: SpeciesDef): SpeciesDef {
+  const dark = DARK_NEEDLES[def.name];
+  const palette =
+    dark && seasonOf(def) === 'spring' ? (DARK_SPRING[def.name] ?? dark) : dark;
+  return palette ? { ...def, foliage: { ...def.foliage, palette } } : def;
 }
 
 /** Whether the worker can look `def` up itself (the registry's species in that season), so it need not be sent. */
@@ -415,7 +434,7 @@ export class TreeLibrary {
     const gen = new Generator();
     const jobs = species.flatMap((def) =>
       variantsOf(def).map((i) => ({
-        def: finer ? fineOf(def, kindOf(def, i, country)) : def,
+        def: darkNeedles(finer ? fineOf(def, kindOf(def, i, country)) : def),
         i,
       })),
     );

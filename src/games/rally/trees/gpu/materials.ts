@@ -122,6 +122,7 @@ const U = {
   forest: num(treeUniforms.tlForest),
   gaps: num(treeUniforms.tlGaps),
   skyOn: num(treeUniforms.tlSkyOn),
+  fill: num(treeUniforms.tlFill),
   sky: shared(uniformArray(treeUniforms.tlSky.value)),
   time: num(worldUniforms.wsTime),
   sunDir: shared(uniform(worldUniforms.wsSunDir.value)),
@@ -475,7 +476,9 @@ const leafSky =
       .mul(skyK);
     const total: N = select(
       U.skyOn.greaterThan(0.5),
-      base.add(albedo.mul(ao).mul(leaf).mul(TREE_LEAF_FILL)).add(sky),
+      base
+        .add(albedo.mul(ao).mul(leaf).mul(U.fill.mul(TREE_LEAF_FILL)))
+        .add(sky),
       base.mul(FALLBACK_AMBIENT),
     ).toVar();
     out.assign(mix(woodAmbient(total, albedo, ao), total, leaf));
@@ -483,7 +486,7 @@ const leafSky =
 
 /** Wood in a crown's shade: a floor, a little fill, and its ambient greyed (FRAGMENT_AMBIENT). */
 function woodAmbient(ambient: N, albedo: N, ao: N): N {
-  const a: N = ambient.add(albedo.mul(TREE_WOOD_FILL)).toVar();
+  const a: N = ambient.add(albedo.mul(U.fill.mul(TREE_WOOD_FILL))).toVar();
   return mix(vec3(dot(a, LUMA)).mul(vec3(1, 0.94, 0.8)), a, ao.mul(0.3));
 }
 
@@ -1209,6 +1212,8 @@ export function impostorNode(
     thickness: ta.x,
     leaf: saturate(ta.z).toVar(),
   };
+  // (read as the material is finished: before the next line)
+  m.userData.leafShare = surfaceOf.leaf;
   dressLeaves(m, surfaceOf, 'TREE_IMPOSTOR');
   return m;
 }

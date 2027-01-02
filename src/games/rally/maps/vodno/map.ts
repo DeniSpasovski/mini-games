@@ -165,6 +165,9 @@ const HAIRPIN_FOOT: [number, number][] = [
   [2047.8, 4.8],
   [2051.8, 3.8],
   [2055.9, 3.4],
+  // (and out to the foot of the earth bank it ends in: a step back from it was a dark hollow)
+  [2060, 3.2],
+  [2068, 1.6],
 ];
 /**
  * The rock faces of the road (m along, `road.rockCuts.stretches`; side +1 = left going up): the rock past the start
@@ -605,6 +608,45 @@ const WOOD_BANDS: [number, number | undefined, number][] = [
 
 /** Every wood cover (the bake's leaf type split, scripts/realmap/leaf_type.py): pine stands, mixed, oak coppice. */
 const WOODS = ['pine', 'mixed', 'oakwood'];
+/** What creeps over the verge past the start streets: one pattern of patches (`mask.group`) for all of it. */
+const CREEPING = (
+  [
+    ...greenInSpring({
+      asset: 'grass_tuft',
+      density: 3600,
+      minRoadDist: 0.05,
+      maxRoadDist: 1.3,
+      mask: { scale: 3.2, threshold: -0.14, group: 6 },
+      scale: [0.22, 0.5],
+      tint: [0.8, 0.8, 0.62],
+    }),
+    {
+      asset: 'grass_tuft',
+      density: 700,
+      minRoadDist: 0.5,
+      maxRoadDist: 1.9,
+      mask: { scale: 3.2, threshold: -0.02, group: 6 },
+      scale: [0.4, 0.85],
+      tint: [0.86, 0.84, 0.66],
+    },
+    {
+      asset: 'dry_grass',
+      density: 450,
+      minRoadDist: 0.35,
+      maxRoadDist: 1.9,
+      mask: { scale: 3.2, threshold: 0.02, group: 6 },
+      scale: [0.3, 0.7],
+      tint: [0.68, 0.64, 0.56],
+    },
+  ] as ScatterRule[]
+).map((r): ScatterRule => ({
+  ...r,
+  cover: [...WOODS, ...DRY, 'trees'],
+  detail: true,
+  // (over the outer part of the 0.6 m shoulder too)
+  roadGap: -0.25,
+  along: [[WIDE_TO, ROAD_LENGTH]],
+}));
 
 /**
  * The woods follow the real canopy (scripts/realmap/canopy.py): full density where it is closed (85 %), none in the
@@ -1612,32 +1654,10 @@ export const vodnoBase: MapDef = {
     ...seedingGrass({ cover: [...WOODS, 'trees', ...DRY], verge: 420 }).map(
       (r): ScatterRule => ({ ...r, along: [[0, WIDE_TO]] }),
     ),
-    // Low growth creeping over the bare strip to the asphalt in patches (not in the start streets).
-    ...greenInSpring({
-      asset: 'dry_grass',
-      cover: [...WOODS, ...DRY, 'trees'],
-      density: 600,
-      detail: true,
-      minRoadDist: 0.15,
-      roadGap: 0,
-      maxRoadDist: 1.5,
-      mask: { scale: 6, threshold: 0 },
-      along: [[WIDE_TO, ROAD_LENGTH]],
-      scale: [0.35, 0.75],
-    }),
-    {
-      asset: 'grass_tuft',
-      cover: [...WOODS, ...DRY, 'trees'],
-      density: 350,
-      detail: true,
-      minRoadDist: 0.15,
-      roadGap: 0,
-      maxRoadDist: 1.8,
-      mask: { scale: 9, threshold: 0.05 },
-      along: [[WIDE_TO, ROAD_LENGTH]],
-      scale: [0.5, 1.1],
-      tint: [0.9, 0.78, 0.6],
-    },
+    // Low growth creeping over the bare strip to the asphalt (not in the start streets): mats of short olive grass, closed
+    // enough to hide the soil, thinning out at their edges; taller tufts and old straw only in the middle of the mats and
+    // further from the road.
+    ...CREEPING,
   ],
   roadside: [
     // The finish junction (both references): mature broadleaf standing in the grass triangle between the regional road's

@@ -83,6 +83,8 @@ import {
  * - bounced light: a half-size pass gathering what lit surfaces nearby show (screen space, one bounce)
  * - anti-aliasing over time: the picture jittered by a part of a pixel and blended with the frame before, moved by the
  *   depth and the camera, and by the car's own move for what lies in its box
+ * - dark regions brought up: a guided filter (He 2013) splits the brightness into regions and detail, the last pass lifts
+ *   the dark regions alone
  * - exposure: the picture's mean brightness measured and followed on the graphics card
  */
 
@@ -129,6 +131,20 @@ const KEY = 0.09;
 const FOLLOW = 0.35;
 const DARKEST = 0.85;
 const BRIGHTEST = 1.25;
+/**
+ * Dark regions brought up (`balance`): the brightness (exposed light) under which a region counts as dark, how much of the
+ * way back to it is made up (in stops) and the most of it (stops). Over it nothing changes: what stands in the sun stays (a fleck
+ * of sun smaller than a region's pixel rises with the shade round it).
+ */
+const REGION_FROM = 0.06;
+const REGION_SHARE = 0.75;
+const REGION_MOST = 2.4;
+/** The regions' picture: its height in pixels whatever the screen's, its blur, and the step (stops, squared) that counts as an edge. */
+const REGION_ROWS = 135;
+const REGION_BLUR = 6;
+const REGION_EDGE = 1;
+/** Which of `regions` each of its passes draws: the last one may take the first's place again. */
+const REGION_TO = [0, 1, 2, 3, 0];
 
 const half = (): WebGLRenderTarget =>
   new WebGLRenderTarget(1, 1, {
@@ -220,6 +236,8 @@ export class RealPasses {
   private readonly small = half();
   private readonly bounce = half();
   private readonly bounceSoft = half();
+  /** The regions' brightness: [mean, mean square], then the filter's [slope, offset], each blurred across and down. */
+  private readonly regions = [history(), history(), history(), history()];
   private readonly history = [history(), history()];
   private at = 0;
   /** Frames blended since `reset`. */
@@ -274,11 +292,13 @@ export class RealPasses {
     restart: own(1),
     exposing: own(0),
     meter: own(0),
+    local: own(0),
   };
   private readonly exposure = new StorageBufferAttribute(2, 1);
   private readonly from = mapFor(this.history[0].texture);
   private readonly now;
   private readonly measured;
+  private readonly judged;
   private readonly passes;
   private readonly meter;
 
@@ -288,6 +308,7 @@ export class RealPasses {
   ) {
     this.now = mapFor(input.picture);
     this.measured = mapFor(input.picture);
+    this.judged = mapFor(input.picture);
     this.passes = {
       sun: this.sunMarch(),
       sunSoft: this.soften('real sun soft', this.sunPass, true),
@@ -295,6 +316,7 @@ export class RealPasses {
       bounce: this.gather(),
       bounceSoft: this.soften('real bounce soft', this.bounce, false),
       resolve: this.resolvePass(),
+      regions: this.regionPasses(),
     };
     this.meter = this.meterPass();
   }
@@ -363,6 +385,8 @@ export class RealPasses {
       Math.max(1, Math.floor(h / SMALL)),
     );
     for (const t of this.history) t.setSize(w, h);
+    for (const t of this.regions)
+      t.setSize(Math.max(1, Math.round((REGION_ROWS * w) / h)), REGION_ROWS);
     this.reset();
   }
 
@@ -1217,6 +1241,95 @@ export class RealPasses {
     u.restart.value = 0;
   }
 
+  /** The brightness of a place as the regions count it (stops, exposed). */
+  private stops(c: V3): F {
+    const exposed = this.input.estimate
+      ? float(1)
+      : (toneMappingExposure as unknown as F);
+    return log2(clamp(dot(c, LUMA).mul(exposed), 2 ** -10, 4)) as unknown as F;
+  }
+
+  /** `judged` made small, and the guided filter's two rounds of blur over it. */
+  private regionPasses(): ScreenPass[] {
+    const blur = (i: number, x: number, y: number, fit: boolean) => {
+      const src = mapFor(this.regions[i].texture);
+      return new ScreenPass(
+        `real regions ${i + 1}`,
+        Fn(() => {
+          const px = vec2(x, y).mul(
+            vec2(this.u.size.y.div(this.u.size.x), 1).div(REGION_ROWS),
+          );
+          const sum = vec2(0).toVar();
+          let all = 0;
+          for (let k = -REGION_BLUR; k <= REGION_BLUR; k++) {
+            const w = Math.exp(-2 * (k / REGION_BLUR) ** 2);
+            all += w;
+            sum.addAssign(
+              src
+                .sample(screenUV.add(px.mul(k)))
+                .level(0)
+                .rg.mul(w),
+            );
+          }
+          sum.divAssign(all);
+          if (!fit) return vec4(sum, 0, 1);
+          // Where a window holds an edge the region follows the picture (slope 1), else it is the window's mean.
+          const spread = max(sum.y.sub(sum.x.mul(sum.x)), 0);
+          const slope = spread.div(spread.add(REGION_EDGE)).toVar();
+          return vec4(slope, sum.x.mul(slope.oneMinus()), 0, 1);
+        })(),
+      );
+    };
+    const first = new ScreenPass(
+      'real regions 0',
+      Fn(() => {
+        const px = vec2(this.u.size.y.div(this.u.size.x), 1).div(REGION_ROWS);
+        const sum = vec2(0).toVar();
+        for (let y = 0; y < 4; y++)
+          for (let x = 0; x < 4; x++) {
+            const at = vec2((x - 1.5) / 4, (y - 1.5) / 4);
+            const s = this.stops(
+              this.judged.sample(screenUV.add(px.mul(at))).level(0)
+                .rgb as unknown as V3,
+            ).toVar();
+            sum.addAssign(vec2(s, s.mul(s)));
+          }
+        return vec4(sum.div(16), 0, 1);
+      })(),
+    );
+    return [
+      first,
+      blur(0, 1, 0, false),
+      blur(1, 0, 1, true),
+      blur(2, 1, 0, false),
+      blur(3, 0, 1, false),
+    ];
+  }
+
+  /** Measures the regions of `src` (the picture the last pass shows) for `lift`. */
+  balance(renderer: unknown, src: Texture): void {
+    const on = !this.input.night && this.fx.local > 0;
+    this.u.local.value = on ? this.fx.local : 0;
+    if (!on) return;
+    this.judged.value = src;
+    const r = this.regions;
+    this.passes.regions.forEach((p, i) => p.render(renderer, r[REGION_TO[i]]));
+  }
+
+  /** What a pixel of colour `c` at `uv` is brightened by: its region's share of the way out of the dark. */
+  lift(c: V3, uv: V2): F {
+    const k = float(1).toVar();
+    If(this.u.local.greaterThan(0), () => {
+      const f = mapFor(this.regions[0].texture).sample(uv).level(0);
+      const region = f.r.mul(this.stops(c)).add(f.g);
+      const under = max(float(Math.log2(REGION_FROM)).sub(region), 0);
+      // (eased in from nothing, and towards the most)
+      const up = under.mul(under).div(under.add(1)).mul(REGION_SHARE);
+      k.assign(exp2(up.div(up.div(REGION_MOST).add(1)).mul(this.u.local)));
+    });
+    return k as unknown as F;
+  }
+
   /** What the last pass multiplies the picture by. */
   gain(): F {
     const store = storage(this.exposure, 'float').toReadOnly();
@@ -1234,10 +1347,11 @@ export class RealPasses {
       this.small,
       this.bounce,
       this.bounceSoft,
+      ...this.regions,
       ...this.history,
     ])
       t.dispose();
-    for (const p of Object.values(this.passes)) p.dispose();
+    for (const p of Object.values(this.passes).flat()) p.dispose();
     (this.meter as unknown as { dispose(): void }).dispose();
     updateSunShadow(null);
     setDustLight(0);

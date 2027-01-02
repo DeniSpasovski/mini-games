@@ -2,7 +2,7 @@
   "node": 24,
   "length": 4479.31,
   "road": {
-    "Mesh": "72 meshes 71680 tris e10c7e779cbc3ce5",
+    "Mesh": "72 meshes 71680 tris 7c06fada8ff42949",
     "aerialways": "1 meshes 60 tris 911f2ebeb992d1a1",
     "barriers": "41 meshes 92604 tris 12c67b4055a1671e",
     "bridges": "4 meshes 800 tris 22972785b6127ac6",
@@ -13,7 +13,7 @@
     "paths": "31 meshes 84390 tris 75588475090dacbb",
     "railways": "12 meshes 12588 tris c6f1b71f9ae8e4e9",
     "road-markings": "5 meshes 272 tris c06f57c41b45bbc6",
-    "rock-cuts": "14 meshes 3480 tris 86384f4951477b10",
+    "rock-cuts": "14 meshes 13496 tris 12aaf44742e70e79",
     "stage-signs": "10 meshes 25272 tris 2f8588c17500006a",
     "stage:wear": "3 meshes 5750 tris ff19c2b68c48e21c",
     "street-detail": "23 meshes 18306 tris 886ae56c7e691142",
@@ -46,7 +46,7 @@
     "vodno-summit": "4 meshes 2806 tris 367cc99bf5f4d936",
     "vodno-trail-lot": "8 meshes 23422 tris 9e78c9d6917e6521"
   },
-  "ground": "416a709f906028c7",
-  "tiles": "3ecec9d0152d4a52",
-  "scatter": "f2805e80d40f40e4"
+  "ground": "fedba4aef6e08abe",
+  "tiles": "24f01c3587ed2664",
+  "scatter": "77cbfb265276e9bc"
 }

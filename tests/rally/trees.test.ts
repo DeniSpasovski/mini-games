@@ -1,4 +1,5 @@
 import { describe, expect, test } from '@rstest/core';
+import { Color } from 'three';
 import { checkBudget, summarize } from '../../src/games/rally/game/tree-bench';
 import { derive } from '../../src/games/rally/trees/grammar';
 import {
@@ -302,6 +303,19 @@ describe('trees', () => {
     expect(meanLight(v('cypress_tree').def.foliage.palette)).toBeLessThan(
       meanLight(v('beech_tree').def.foliage.palette),
     );
+    // No needle is darker than measured ones (trees/Foliage.md, the colour section): under that the tone curve makes
+    // a shaded conifer black beside a beech that reads green.
+    const luminance = (hex: string) => {
+      const c = new Color(hex);
+      return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    };
+    for (const s of SPECIES)
+      if (s.foliage.kind === 'needles')
+        expect(
+          s.foliage.palette.reduce((a, h) => a + luminance(h), 0) /
+            s.foliage.palette.length,
+          s.name,
+        ).toBeGreaterThan(0.058);
     // The hedge cypress is a 5-9 m screen tree, greener and lighter than the dark cypress.
     expect(v('hedge_cypress').info.height).toBeGreaterThan(5);
     expect(v('hedge_cypress').info.height).toBeLessThan(9.5);
