@@ -316,8 +316,9 @@ const PORTAL_ISLAND_REACH = 8;
 
 /**
  * The foot height of way w's barrier on `side` at sample i + f: the surface at its line - for the median Jersey in a
- * paved median (`Way.medianEdge`) the paving there, a plane from this edge to the far one, taken at the Jersey's lower face
- * (its base buried on the higher side, never standing over the paving) - or at its middle (`lowFace` false: the collider).
+ * paved median (`Way.medianEdge`) the paving there, a plane from this edge to the far one, taken at the Jersey's higher face
+ * (the paving never climbs its side in waves; `jerseyDrop` closes the lower one) - or at its middle (`highFace` false: the
+ * collider).
  */
 export function jerseyFoot(
   net: Network,
@@ -325,14 +326,41 @@ export function jerseyFoot(
   side: 0 | 1,
   i: number,
   f: number,
-  lowFace = true,
+  highFace = true,
 ): number {
   const off = barrierOff(w, side, i, f);
   const sg = side === 0 ? 1 : -1;
   const t = sg * ((side === 0 ? w.sec.paveL : w.sec.paveR) + off);
   const y = net.surfaceAt(w, i, f, t);
+  const m = medianSlope(net, w, side, i, f);
+  if (!m) return y;
+  const foot =
+    m.edge + m.slope * off + (highFace ? Math.abs(m.slope) * JERSEY_HALF : 0);
+  return y + (foot - y) * m.ease;
+}
+
+/** How far the paving at the lower face of way w's Jersey lies under its foot (m), < 0 where that is the far (left) face. */
+export function jerseyDrop(
+  net: Network,
+  w: Way,
+  side: 0 | 1,
+  i: number,
+  f: number,
+): number {
+  const m = medianSlope(net, w, side, i, f);
+  return m ? m.slope * 2 * JERSEY_HALF * m.ease : 0;
+}
+
+/** The paved median's plane beside way w at sample i + f: our edge's height, its slope outwards, the ease-in at its ends. */
+function medianSlope(
+  net: Network,
+  w: Way,
+  side: 0 | 1,
+  i: number,
+  f: number,
+): { edge: number; slope: number; ease: number } | undefined {
   const me = side === 0 ? w.medianEdge : undefined;
-  if (!me) return y;
+  if (!me) return undefined;
   const a = Math.min(me.gap.length - 1, Math.max(0, i));
   const b = Math.min(me.gap.length - 1, a + 1);
   // (where the paved median starts or ends between two samples - a handover from the Jersey of the carriageway beside,
@@ -343,17 +371,17 @@ export function jerseyFoot(
   const k1 = ok(b) ? b : a;
   const gap = me.gap[k0] + (me.gap[k1] - me.gap[k0]) * f;
   const fh = me.h[k0] + (me.h[k1] - me.h[k0]) * f;
-  if (!(gap > 0.1) || Number.isNaN(fh)) return y;
+  if (!(gap > 0.1) || Number.isNaN(fh)) return undefined;
   const edge = net.surfaceAt(w, i, f, w.sec.paveL);
-  const slope = (fh - edge) / gap;
-  const foot =
-    edge + slope * off - (lowFace ? Math.abs(slope) * MEDIAN_FOOT_HALF : 0);
   // (eased in from the paved median's ends, where the Jersey comes back to its own line)
-  const k = Math.min(1, Math.max(0, (off - BARRIER_OFF) / MEDIAN_FOOT_EASE));
-  return y + (foot - y) * k;
+  const ease = Math.min(
+    1,
+    Math.max(0, (barrierOff(w, side, i, f) - BARRIER_OFF) / MEDIAN_FOOT_EASE),
+  );
+  return { edge, slope: (fh - edge) / gap, ease };
 }
 /** Half the Jersey's base width (m), and the offset past BARRIER_OFF over which its foot eases onto the median paving. */
-const MEDIAN_FOOT_HALF = 0.3;
+const JERSEY_HALF = 0.3;
 const MEDIAN_FOOT_EASE = 0.3;
 
 /**
