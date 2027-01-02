@@ -9,7 +9,9 @@ import {
 import type { SurfaceId } from '../../src/games/rally/physics/surfaces';
 import {
   familyOf,
+  nearbyTyre,
   TYRE_IDS,
+  tyreChoices,
   TYRES,
   type TyreId,
 } from '../../src/games/rally/physics/tyres';
@@ -18,6 +20,24 @@ import {
 const car = (id: string) => ALL_CARS.find((c) => c.id === id)!.physics;
 
 describe('families and compounds', () => {
+  test('the closest tyre is the other one of its kind, else the next one offered', () => {
+    const dry = TYRE_IDS.map((t) => nearbyTyre(t, tyreChoices(false, false)));
+    expect(
+      Object.fromEntries(TYRE_IDS.map((t, i) => [t, dry[i]])),
+    ).toMatchObject({
+      tarmac: 'tarmac_hard',
+      tarmac_hard: 'tarmac',
+      mixed: 'gravel_hard',
+      gravel_hard: 'gravel',
+      gravel: 'gravel_hard',
+    });
+    for (const t of tyreChoices(true)) {
+      const near = nearbyTyre(t, tyreChoices(true));
+      expect(near).not.toBe(t);
+      expect(tyreChoices(true)).toContain(near);
+    }
+  });
+
   test('the ids keep their saved meaning: tarmac and gravel are the soft compounds', () => {
     expect(TYRES.tarmac.name).toBe('Tarmac Soft');
     expect(TYRES.gravel.name).toBe('Gravel Soft');

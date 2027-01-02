@@ -65,6 +65,18 @@ describe('setup screen service park', () => {
     }
   });
 
+  test('stacks the spare wheels clear of everyone, for every car', () => {
+    for (const def of CARS) {
+      const layout = parkLayout(carSize(def.physics), 0);
+      for (const s of layout.filter((i) => i.spares))
+        for (const p of layout.filter((i) => PEOPLE.has(i.asset)))
+          expect(
+            Math.hypot(s.x - p.x, s.z - p.z),
+            `${def.id}: ${s.spares} by ${p.asset} ${p.variant}`,
+          ).toBeGreaterThan(0.7);
+    }
+  });
+
   /** Distance of `it` from the sight line of a shot (on the ground), between the camera and the car. */
   const offSight = (it: ParkItem, shot: SetupShot): number => {
     const pose = setupShot(shot, car);
