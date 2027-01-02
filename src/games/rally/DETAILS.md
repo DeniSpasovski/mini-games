@@ -421,7 +421,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
 - **Ploughed fields** (`landcover.fields.ploughed`, `ploughedRound`; Ajvatovci): furrows and the rough surface `plough`; `splat()` marks them with weights adding up to 1.1. Garden beds (`terrain.tilled` polygons, Petralica's `garden-beds.ts`) are drawn the same way; only `rows` rules grow on them.
 - **Field crops** (`landcover.fields.crops`, Ajvatovci): each field parcel's palette entry names the crop standing on it per season, and scatter rules with
   `crop` grow only there (`TerrainGenerator.cropAt`, not within 0.8 m of a parcel edge). Wheat is green and short in spring, ripe in summer and gone in autumn
-  (stubble tint): cards to 90 m on WebGL, 2 m clear of the stage road. Corn (`corn`, `corn_row`; Petralica gardens) stands in rows (`rows.fields`). Both are CC BY Sketchfab models (`THIRD-PARTY.md`) baked by `scripts/crops/bake-crops.py` into `crop-models.data.ts`;
+  (stubble tint): cards to 90 m on WebGL, 2 m clear of the stage road. Corn (`corn`, `corn_row`; Petralica gardens) stands in rows (`rows.fields`). The wheat is a CC BY model, the corn our own plant (`engine/maize.ts`) in a CC BY leaf texture (`THIRD-PARTY.md`), both baked by `scripts/crops/bake-crops.py` into `crop-models.data.ts`;
   `bakeCropCards` (`engine/crops.ts`) renders the cards once per page. They are vertex-lit (`groundLitCard`, `engine/world-shading.ts`): only the shadow maps
   and the fog per pixel. Near detail is chosen by road distance, never camera distance (catalog `nearRoad`, `nearBoost`): grass is denser within
   `NEAR_BOOST_ROAD` m of the stage road.

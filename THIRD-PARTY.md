@@ -287,10 +287,10 @@ is painted by `scripts/people/skin-map.py`. Gloves and shoes are built in code; 
 
 ### Field crops (baked into `src/games/rally/assets/builders/crop-models.data.ts`)
 
-The wheat and corn in the Ajvatovci fields are two CC BY 4.0 models (their own triangles, normals, uvs and texture,
-scaled to metres and packed by `scripts/crops/bake-crops.py`; recoloured for green spring wheat and dry autumn corn, the
-corn cobs shown in their husks; the far cards are rendered from them in the game; the source files are not in the
-repository).
+The wheat in the fields is a CC BY 4.0 model (its own triangles, normals, uvs and texture, scaled to metres and packed by
+`scripts/crops/bake-crops.py`, recoloured for green spring wheat). The corn is our own plant (`engine/maize.ts`) in the leaf
+texture of a second CC BY 4.0 model (recoloured for dry autumn corn). The cards are rendered from them in the game; the
+source files are not in the repository.
 
 | Model                                                                                                  | Author                                                      | Licence   |
 | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- | --------- |

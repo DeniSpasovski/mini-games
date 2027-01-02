@@ -1,7 +1,7 @@
 """
 Bake the field crop models (CC BY 4.0, credits: THIRD-PARTY.md) into src/games/rally/assets/builders/crop-models.data.ts:
 the models' own triangles, normals, uvs and texture (re-encoded as a 512 px JPEG), scaled to metres, standing on the
-origin (y up). The sources are not in the repository (sources/maps/ajvatovci/, see the map's DETAILS.md).
+origin (y up); of the corn only its texture (the plant is built in engine/maize.ts). The sources are not in the repository (sources/maps/ajvatovci/, see the map's DETAILS.md).
 
   python scripts/crops/bake-crops.py sources/maps/ajvatovci
 
@@ -24,10 +24,10 @@ from gltfio import accessor, load_glb, node_matrix  # noqa: E402
 OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'games', 'rally', 'assets', 'builders',
                    'crop-models.data.ts')
 
-# id, file, height (m) the tallest point is scaled to.
+# id, file, height (m) the tallest point is scaled to (None = its texture only).
 MODELS = [
     ('wheat', 'realistic-wheat.glb', 0.95),
-    ('corn', 'corn-corn-corn.glb', 2.3),
+    ('corn', 'corn-corn-corn.glb', None),
 ]
 
 
@@ -99,6 +99,9 @@ def main(src):
     rows = []
     for mid, name, height in MODELS:
         g, binary = load_glb(os.path.join(src, name))
+        if height is None:
+            rows.append(f"  {mid}: {{\n    texture:\n      '{texture(g, binary)}',\n  }},\n")
+            continue
         P, N, U, I = mesh_of(g, binary)
         lo, hi = P.min(0), P.max(0)
         c = (lo + hi) / 2
@@ -118,7 +121,9 @@ def main(src):
         f.write('export interface CropModelData {\n  /** Height (m) and widest reach from the stem (m). */\n'
                 '  height: number;\n  radius: number;\n  /** Packed mesh (layout: see the baker). */\n  mesh: Uint8Array;\n'
                 '  /** The model\'s own texture (JPEG data URI). */\n  texture: string;\n}\n\n')
-        f.write('export const CROP_MODELS: Record<\'wheat\' | \'corn\', CropModelData> = {\n')
+        f.write('/** `corn`: its leaf texture only, the plant is ours (engine/maize.ts). */\n'
+                'export const CROP_MODELS: {\n  wheat: CropModelData;\n'
+                '  corn: Pick<CropModelData, \'texture\'>;\n} = {\n')
         f.write(''.join(rows))
         f.write('};\n')
     print('wrote', OUT)
