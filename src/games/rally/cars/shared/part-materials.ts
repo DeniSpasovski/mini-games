@@ -993,12 +993,15 @@ const KORAL: Record<
 const KORAL_X = 1.4;
 const KORAL_Y = [0.2, 0.5];
 
-/** The colour and glow maps of the Yugo's `kind` sections, for the parts' metre UVs (x, y seen from behind). */
+/**
+ * The colour map of the Yugo's `kind` sections and their glow map (painted on demand: the amber is never lit), laid out
+ * for the metre UVs (x, y) of the faces turned to the back; the thin side faces take the edge colour.
+ */
 function koralMaps(kind: keyof typeof KORAL): {
   map: CanvasTexture;
-  glow: CanvasTexture;
+  glow: () => CanvasTexture;
 } {
-  const [W, H] = [2048, 1024];
+  const [W, H] = [1024, 512];
   const [px, py] = [W / KORAL_X, H / KORAL_Y[1]];
   const tint = { red: RED_LENS, amber: AMBER_LENS, clear: CLEAR_LENS }[kind];
   const sheet = (
@@ -1024,7 +1027,7 @@ function koralMaps(kind: keyof typeof KORAL): {
   };
   return {
     map: sheet(tint.edge, paintLens),
-    glow: sheet('#000000', paintLensGlow),
+    glow: () => sheet('#000000', paintLensGlow),
   };
 }
 
@@ -3442,7 +3445,7 @@ const BUILDERS: Record<PartName, () => Material> = {
   koraltail: () => {
     const { map, glow } = koralMaps('red');
     return lamp(
-      koralLens(map, { emissive: 0xff0400, emissiveMap: glow }),
+      koralLens(map, { emissive: 0xff0400, emissiveMap: glow() }),
       1.1,
       undefined,
       { idle: 0.3, on: 0.75 },
@@ -3452,7 +3455,7 @@ const BUILDERS: Record<PartName, () => Material> = {
   koralamber: () => koralLens(koralMaps('amber').map),
   koralreverse: () => {
     const { map, glow } = koralMaps('clear');
-    return reverseLens(koralLens(map), glow);
+    return reverseLens(koralLens(map), glow());
   },
   /** White weave lens (reversing section of a tail lamp). */
   lensweave: () => {
