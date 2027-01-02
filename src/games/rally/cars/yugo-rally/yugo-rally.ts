@@ -270,6 +270,12 @@ export const yugoRally: CarDef = {
         'Body: "Yugo Koral 55" by 3DDomino, sketchfab.com/3d-models/yugo-koral-55-1e2dcf759a4f47f9b2832af5e3c9b85d, CC BY 4.0 (converted, rally kit added, repainted); wheel rim: "Ford Fiesta WRC" by kevin, sketchfab.com/3d-models/ford-fiesta-wrc-8b3f0c6876c74c0480ca04e698582db3, CC BY 4.0 (converted)',
       autoFit: false,
       atlas: yugoRallyLivery,
+      // Rear lamps painted section by section (deep fluted lenses) instead of the model's plain weave.
+      lampParts: {
+        tailweave: 'koraltail',
+        amberweave: 'koralamber',
+        reverselamp: 'koralreverse',
+      },
       headBowls: [0.42, 0.66, 0.48, 0.65],
       headBulbs: [
         [0.5735, 0.5635, 1.428, 0.03],

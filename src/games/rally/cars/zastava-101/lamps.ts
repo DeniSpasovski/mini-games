@@ -256,13 +256,15 @@ export function skinLens(
   dFront: number,
   ribs: number,
   amp: number,
+  fit = false,
 ): void {
   const R = ribs * 2;
   const lift = (k: number) => (k % 2 ? dFront - amp : dFront);
   const P = (c: number, k: number, l: number): Vtx => {
     const [x, y, z] = at[c](lerp(y0[c], y1[c], k / R), l);
-    // UV in metres (across the cluster, up) for fine optic patterns.
-    return vtx(s * x, y, z, [x - z, y]);
+    // UV 0..1 across the section (`fit`, for a painted lens), else metres (across the cluster, up).
+    const uv: P2 = fit ? [c / (at.length - 1), k / R] : [x - z, y];
+    return vtx(s * x, y, z, uv);
   };
   // Faces point back and out to the side (the skin wraps from the tail panel onto the wing).
   const out: V3 = [s * 0.5, 0, -1];
