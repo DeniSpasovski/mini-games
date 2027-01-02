@@ -4,7 +4,8 @@
     python3 scripts/car-model/glb-drop-hidden.py <car>/model.source.json
 
 Last step, after stl-to-glb.mjs and glb-src-parts.py: rewrites `output`. Nothing visible changes: no vertex moves, normals and
-UVs stay. From random points on each triangle rays go out in random directions; the first one that leaves the car keeps it.
+UVs stay. From random points on each triangle rays go out in random directions; the first one that leaves the car keeps it. So does
+any of the CAMERAS having it in view (a sliver seen down a narrow gap, which random rays miss).
 Glass and lamp covers let rays through (SEE_THROUGH), and so does the back of a single-sided face, which the game does not draw;
 `<part>:2s` parts block from both sides. The car's shadow stays whole: a hidden triangle is kept
 where a line to the sun meets no other shadow-casting triangle, neither above it nor as the next thing below it (NO_SHADOW_PARTS
@@ -27,6 +28,12 @@ RAYS_PER_CM2 = 100
 BATCH = 8  # rays per triangle and round
 LOW_SUN = 0.05  # sine of the lowest sun
 ROAD_BIAS = 0.35  # metres along the sun line (the map's own bias is 0.24)
+PIXELS = (2000, 1100)  # a camera's picture, over the car alone
+CAMERAS = [  # all round the car: (metres from its middle, metres up)
+    (r * np.sin(a), y, r * np.cos(a))
+    for a in np.radians(np.arange(0, 360, 5))
+    for r, y in ((2.9, 0.75), (2.9, 1.55), (5.5, 0.12), (5.5, 1.35), (4, 3.6), (9, 0.5))
+]
 STEP = 1e-4  # metres past a surface before the ray goes on
 TYPES = {5126: np.float32, 5125: np.uint32, 5123: np.uint16}
 SIZES = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
@@ -79,6 +86,39 @@ def hidden(ids):
         out.append(alive[need[alive] <= done])
         alive = alive[need[alive] > done]
     return np.concatenate(out)
+
+
+def seen(camera):
+    """The triangles a camera at `camera` (x, y, z) has in view: rays miss a sliver behind a shut line, pixels do not."""
+    from embreex import rtcore_scene
+    from embreex.mesh_construction import TriangleMesh
+
+    scene = rtcore_scene.EmbreeScene()
+    TriangleMesh(scene, V)
+    eye = np.array(camera, np.float32)
+    ahead = (V.reshape(-1, 3).min(0) + V.reshape(-1, 3).max(0)) / 2 - eye
+    ahead /= np.linalg.norm(ahead)
+    side = np.cross(ahead, (0, 1, 0))
+    side /= np.linalg.norm(side)
+    up = np.cross(side, ahead)
+    rel = V.reshape(-1, 3) - eye
+    u, v = rel @ side / (rel @ ahead), rel @ up / (rel @ ahead)  # the car's extent on the picture plane
+    u, v = np.meshgrid(np.linspace(u.min(), u.max(), PIXELS[0]), np.linspace(v.min(), v.max(), PIXELS[1]))
+    d = ahead + u.reshape(-1, 1) * side + v.reshape(-1, 1) * up
+    d = (d / np.linalg.norm(d, axis=1)[:, None]).astype(np.float32)
+    o = np.tile(eye, (len(d), 1))
+    found = np.zeros(len(V), bool)
+    for _ in range(64):
+        hit = scene.run(o, d, query='INTERSECT', output=1)
+        on = hit['primID'] >= 0
+        o, d, g, far = o[on], d[on], hit['primID'][on], hit['tfar'][on]
+        back = ~two[g] & ((N[g] * d).sum(1) > 0)
+        found[g[~back]] = True
+        go = back | ~solid[g]
+        o, d = (o[go] + d[go] * (far[go] + STEP)[:, None]).astype(np.float32), d[go]
+        if not len(d):
+            break
+    return np.flatnonzero(found)
 
 
 def shades(ids, caster, rest, dark):
@@ -135,6 +175,8 @@ if __name__ == '__main__':
         gone = np.concatenate(pool.map(hidden, np.array_split(mixed, 64), 1))
         keep = np.ones(len(V), bool)
         keep[gone] = False
+        keep[np.concatenate(pool.map(seen, CAMERAS, 4))] = True
+        gone = np.flatnonzero(~keep)
         shade = gone[casts[gone]]
         stay = (V[keep & casts], V[keep & solid], casts[keep & solid])
         keep[np.concatenate(pool.starmap(shades, [(ids, *stay) for ids in np.array_split(shade, 32) if len(ids)], 1))] = True
