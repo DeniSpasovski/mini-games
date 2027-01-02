@@ -42,9 +42,6 @@ const CUT_MARGIN = 60;
 /** ...and sunk up to SINK m over the next FADE m, so its coarse surface never pokes above the real terrain's edge. */
 const SINK = 12;
 const FADE = 700;
-/** Height of the far woods (m), and the copies of the land lifted through them (WebGPU, High). */
-const WOOD_TALL = 17;
-const WOOD_LAYERS = 4;
 /**
  * Window depth of the backdrop's pixels once it is drawn (4 steps of a 24-bit depth buffer short of the far plane):
  * behind everything the game camera draws nearer than ~2.97 km, in front of the sky, drawn last at the far plane.
@@ -82,14 +79,11 @@ export class Horizon {
   };
   private projCam = new PerspectiveCamera(60, 1, 5, FAR);
 
-  /** WebGPU on High: woods with a height, fields and towns (engine/gpu/backdrop.ts). */
-  private readonly woods: boolean;
+  /** WebGPU on High: fields and towns (engine/gpu/backdrop.ts). */
   private readonly valley: boolean;
 
   constructor(world: World, def: HorizonDef, high = true) {
-    const fine = high && !!gpuBackend();
-    this.woods = fine && urlParam('farwoods') !== '0';
-    this.valley = fine && urlParam('valley') !== '0';
+    this.valley = high && !!gpuBackend() && urlParam('valley') !== '0';
     this.group.name = 'horizon';
     const map = world.map;
     const b = map.bounds;
@@ -119,17 +113,6 @@ export class Horizon {
       mesh.renderOrder = -0.5 - k * 0.01; // the outer grid before the inner one
       mesh.onBeforeRender = (r, _s, camera) => this.project(camera, r);
       this.group.add(mesh);
-      if (!this.woods) return;
-      const wooded = woodedPart(geo, this.uniforms.uHorizonRect.value);
-      for (let n = 1; n <= WOOD_LAYERS; n++) {
-        const layer = new Mesh(wooded, this.createMaterial(true, n));
-        layer.name = `horizon woods ${g.cell} m ${n}`;
-        layer.frustumCulled = false;
-        layer.matrixAutoUpdate = false;
-        layer.renderOrder = -0.495;
-        layer.onBeforeRender = (r, _s, camera) => this.project(camera, r);
-        this.group.add(layer);
-      }
     });
     // After the inner grid: the scene is then drawn as if the backdrop were not there.
     if (def.grids.length) this.group.add(depthPush());
@@ -216,8 +199,7 @@ export class Horizon {
     this.uniforms.uHorizonProj.value.copy(c.projectionMatrix);
   }
 
-  /** `layer`: of the woods' lifted copies (1 the lowest). */
-  private createMaterial(land = false, layer = 0): MeshLambertMaterial {
+  private createMaterial(land = false): MeshLambertMaterial {
     const mat = new MeshLambertMaterial({ vertexColors: true });
     if (land) mat.defines = { HZ_LAND: '' };
     const u = this.uniforms;
@@ -228,9 +210,6 @@ export class Horizon {
       fade: FADE,
       tintRange: TINT_RANGE,
       valley: this.valley,
-      woods: this.woods
-        ? { at: layer / WOOD_LAYERS, tall: WOOD_TALL }
-        : undefined,
     });
     mat.onBeforeCompile = (shader) => {
       addWorldUniforms(shader);
@@ -363,29 +342,6 @@ function horizonPalette(
 }
 
 type GridDef = HorizonDef['grids'][number];
-
-/** The triangles of a land grid that may bear woods: those with trees, and all over the stage's own map (`rect`), whose woods are the canopy map's. */
-function woodedPart(land: BufferGeometry, rect: Vector4): BufferGeometry {
-  const tree = land.getAttribute('hzTree').array;
-  const pos = land.getAttribute('position').array;
-  const from = land.getIndex()!.array;
-  const keep: number[] = [];
-  const has = (v: number) =>
-    tree[v] > 0.2 ||
-    (pos[v * 3] > rect.x &&
-      pos[v * 3 + 2] > rect.y &&
-      pos[v * 3] < rect.z &&
-      pos[v * 3 + 2] < rect.w);
-  for (let i = 0; i < from.length; i += 3)
-    if (has(from[i]) || has(from[i + 1]) || has(from[i + 2]))
-      keep.push(from[i], from[i + 1], from[i + 2]);
-  const g = new BufferGeometry();
-  for (const [name, a] of Object.entries(land.attributes))
-    g.setAttribute(name, a);
-  g.setIndex(keep);
-  g.boundingSphere = land.boundingSphere;
-  return g;
-}
 
 function gridGeometry(
   g: GridDef,

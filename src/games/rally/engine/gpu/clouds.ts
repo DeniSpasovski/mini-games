@@ -94,14 +94,14 @@ export const cloudLook = {
   billow: 1100,
   fine: 330,
   /** How far billows eat into a cloud, at its base and its top. */
-  eatLow: 0.35,
+  eatLow: 0.8,
   eatHigh: 0.95,
   /** How quickly a cloud's edge turns solid. */
   edge: 5,
   /** Light lost a metre in a cloud's heart. */
   thick: 0.05,
-  /** The share of a cloud's spread at which it is as deep as the layer. */
-  swell: 0.36,
+  /** How much further in from its rim a cloud is as deep as the layer (share of the land; less when few clouds stand). */
+  swell: 0.6,
   /** Strength of the sun's and the sky's light in a cloud. */
   sun: 0.18,
   sky: 0.95,
@@ -312,6 +312,9 @@ export class SkyClouds {
         );
         const end = start.add(deep).toVar();
         const s = start.add(dt.mul(spin).mul(0.4)).toVar();
+        /** The step just taken, and whether it ended in a cloud. */
+        const last = float(0).toVar();
+        const inside = float(0).toVar();
         const c = dot(dir, u.sun).toVar();
         const lobe = (g: number) =>
           float(1 - g * g).div(pow(c.mul(-2 * g).add(1 + g * g), 1.5));
@@ -339,45 +342,70 @@ export class SkyClouds {
             go.mulAssign(0.4);
             const p = vec3(xz.x, up, xz.y) as unknown as V3;
             const d = this.solid(p, heap, fine as unknown as F).toVar();
-            If(d.greaterThan(0.001), () => {
-              // What stands between here and the sun.
-              const shade = float(0).toVar();
-              for (const [far, long] of SUN_STEPS) {
-                const q = vec3(
-                  xz.x.add(u.sun.x.mul(far)),
-                  up.add(u.sun.y.mul(far / DEEP)),
-                  xz.y.add(u.sun.z.mul(far)),
-                ).toVar() as unknown as V3;
-                const h = this.heap(vec2(q.x, q.z) as unknown as V2).toVar();
-                If(
-                  h.add(0.3).greaterThan(q.y.mul(q.y)).and(q.y.lessThan(1)),
-                  () => {
-                    shade.addAssign(
-                      this.solid(q, h as unknown as F, null).mul(long),
-                    );
-                  },
+            If(d.lessThanEqual(0.001), () => {
+              inside.assign(0);
+            })
+              .ElseIf(inside.equal(0), () => {
+                // Just in: back to where the cloud begins, or each texel's own start shows as stripes on its side.
+                const out = s.sub(last).toVar();
+                Loop(4, () => {
+                  const mid = s.add(out).mul(0.5).toVar();
+                  const h = dir.y.mul(mid).sub(ws.cloud.w).div(DEEP).toVar();
+                  const o = u.from.add(dir.xz.mul(mid)).toVar();
+                  const there = this.solid(
+                    vec3(o.x, h, o.y) as unknown as V3,
+                    this.heap(o as unknown as V2),
+                    fine as unknown as F,
+                  );
+                  If(there.greaterThan(0.001), () => {
+                    s.assign(mid);
+                  }).Else(() => {
+                    out.assign(mid);
+                  });
+                });
+                inside.assign(1);
+                go.assign(0);
+              })
+              .Else(() => {
+                // What stands between here and the sun.
+                const shade = float(0).toVar();
+                for (const [far, long] of SUN_STEPS) {
+                  const q = vec3(
+                    xz.x.add(u.sun.x.mul(far)),
+                    up.add(u.sun.y.mul(far / DEEP)),
+                    xz.y.add(u.sun.z.mul(far)),
+                  ).toVar() as unknown as V3;
+                  const h = this.heap(vec2(q.x, q.z) as unknown as V2).toVar();
+                  If(
+                    h.add(0.3).greaterThan(q.y.mul(q.y)).and(q.y.lessThan(1)),
+                    () => {
+                      shade.addAssign(
+                        this.solid(q, h as unknown as F, null).mul(long),
+                      );
+                    },
+                  );
+                }
+                const tau = shade.mul(k.thick).toVar();
+                // Light bent once, a few times and many times over: each goes deeper and wider (Wrenninge's octaves).
+                const sun = exp(tau.negate())
+                  .mul(p0)
+                  .mul(0.5)
+                  .add(exp(tau.mul(-0.3)).mul(p1).mul(0.35))
+                  .add(exp(tau.mul(-0.08)).mul(p2).mul(0.25));
+                const over = clamp(heap.sub(up), 0, 1);
+                const sky = mix(k.under, 1, smoothstep(0, 0.8, up)).mul(
+                  float(1).sub(over.mul(0.35)),
                 );
-              }
-              const tau = shade.mul(k.thick).toVar();
-              // Light bent once, a few times and many times over: each goes deeper and wider (Wrenninge's octaves).
-              const sun = exp(tau.negate())
-                .mul(p0)
-                .mul(0.5)
-                .add(exp(tau.mul(-0.3)).mul(p1).mul(0.35))
-                .add(exp(tau.mul(-0.08)).mul(p2).mul(0.25));
-              const over = clamp(heap.sub(up), 0, 1);
-              const sky = mix(k.under, 1, smoothstep(0, 0.8, up)).mul(
-                float(1).sub(over.mul(0.35)),
-              );
-              const pass = exp(d.mul(k.thick).mul(go).negate()).toVar();
-              const w = left.mul(float(1).sub(pass)).toVar();
-              sunlit.addAssign(w.mul(sun));
-              skylit.addAssign(w.mul(sky));
-              height.addAssign(w.mul(up));
-              left.mulAssign(pass);
-            });
+                const pass = exp(d.mul(k.thick).mul(go).negate()).toVar();
+                const w = left.mul(float(1).sub(pass)).toVar();
+                sunlit.addAssign(w.mul(sun));
+                skylit.addAssign(w.mul(sky));
+                height.addAssign(w.mul(up));
+                left.mulAssign(pass);
+              });
           });
           s.addAssign(go);
+          last.assign(go);
         });
       });
       const solid = float(1).sub(left).toVar();
@@ -401,7 +429,7 @@ export class SkyClouds {
     ).r;
     return rank
       .sub(float(1).sub(this.u.cover))
-      .div(this.u.look.swell)
+      .div(min(this.u.look.swell, this.u.cover.mul(1.2)))
       .toVar() as unknown as F;
   }
 

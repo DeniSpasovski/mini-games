@@ -446,8 +446,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   crown colour (`setForest`, `canopyTone`) and match the map's own forests through the far forest's canopy map. A far river (`HorizonDef.rivers`,
   `scripts/realmap/rivers.py` after horizon.py) is one flat ribbon over the finest grid (`riverGeometry`; Vodno: the Vardar). `skyline` (`SkylineBuilding`)
   adds the city's tall buildings beyond the baked area (Vodno; one draw, `skylineGeometry`).
-  WebGPU on High adds (`engine/gpu/backdrop.ts`): fields and towns on the open land (`lived`, `?valley=0`) and woods with a height: copies of the
-  wooded land lifted in `WOOD_LAYERS` steps, each keeping only the crowns that reach it, so a skyline is ragged and a slope has depth (`?farwoods=0`).
+  WebGPU on High adds fields and towns on the open land (`lived` in `engine/gpu/backdrop.ts`, `?valley=0` off).
 - **Cable cars** (`aerialways`): a gondola line from a polyline - pylons on its vertices (`pylonsAtVertices`) or evenly spaced (taller
   where the slope asks), two ropes in a sag parabola, cabins running the loop (`world/aerialway.ts` pure layout + `cabinPose`, test;
   `aerialway-mesh.ts` one instanced mesh moved when drawn; asset `gondola_pylon`).
@@ -1234,8 +1233,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Trees: how they are drawn, their levels, fades and shadows: the tree spec ([ProceduralTrees](../../../.claude/reference/trees/ProceduralTrees.md),
   [Drawing](../../../.claude/reference/trees/Drawing.md), [Performance](../../../.claude/reference/trees/Performance.md)). Measure with the tree
   overlay (`F6`) and `?treebench=1`.
-- Past `forestDistance` the far forest takes over (`world/far-forest.ts`: far tree impostors to `FAR_REACH`, WebGPU `FAR_REACH_COMPUTE`, then the
-  canopy shell). Its canopy map comes from the generated scatter chunks, elsewhere the tree rules (`estimate`); a map
+- Past `forestDistance` the far forest takes over (`world/far-forest.ts`: far tree impostors to `FAR_REACH`, WebGPU `FAR_REACH_COMPUTE`, on High to
+  the end of the drawn ground (`?farwoods=0` off), so ridges meet the sky with trees; then the canopy shell). Its canopy map comes from the generated scatter chunks, elsewhere the tree rules (`estimate`); a map
   with a real canopy raster (`landcover.canopy`) raises it to the real canopy share and stand height (`realCanopy`), as
   the scatter's woods are thinner than the real ones. The far trees ramp from the scatter's cover to it (`FAR_RAMP`).
 - A map can end its trees sooner (`MapDef.forestDistance`, under the quality's): a flat closed forest (Rattler, 250 m),

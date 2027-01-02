@@ -58,6 +58,10 @@ export interface ShellData {
   /** Metres of one crown tile. */
   tile: number;
   tintRange: number;
+  /** The share of the distance it starts at over which it comes in: the other side of the far trees' end. */
+  from: number;
+  /** Its brightness beside the far trees'. */
+  tone: number;
 }
 
 export function farForest(node: NodeMaterial, d: ShellData): void {
@@ -122,7 +126,7 @@ export function farForest(node: NodeMaterial, d: ShellData): void {
     const away = length(p.xz.sub(cameraPosition.xz)).toVar();
     const from = uniformOf(u.ffFrom, 'float');
     const to = uniformOf(u.ffTo, 'float');
-    const shown = smoothstep(from.mul(0.85), from, away)
+    const shown = smoothstep(from.mul(d.from), from, away)
       .mul(
         float(1).sub(
           smoothstep(to.add(d.overhang * 0.4), to.add(d.overhang), away),
@@ -152,7 +156,7 @@ export function farForest(node: NodeMaterial, d: ShellData): void {
         .mul(tint)
         .mul(d.tintRange)
         .mul(shade)
-        .mul(uniformOf(u.ffShade, 'float')),
+        .mul(uniformOf(u.ffShade, 'float').mul(d.tone)),
     );
     bent.assign(
       normalize(cameraViewMatrix.mul(vec4(n.sub(bend.mul(0.45)), 0)).xyz),
@@ -170,11 +174,6 @@ export interface HorizonData {
   tintRange: number;
   /** Fields, towns and darker ground on the open land (`?valley=0` off). */
   valley?: boolean;
-  /**
-   * The woods have a height (`?farwoods=0` off): `at` 0 = the land under them, up to 1 = a copy of it lifted `tall` metres,
-   * which keeps only the crowns that reach that far.
-   */
-  woods?: { at: number; tall: number };
 }
 
 const grey = (c: V3): F => dot(c, vec3(0.3, 0.59, 0.11)) as unknown as F;
@@ -201,7 +200,6 @@ export function horizon(node: NodeMaterial, d: HorizonData): void {
         0,
       ),
     );
-    if (d.woods?.at) positionLocal.y.addAssign(d.woods.at * d.woods.tall);
   });
   const m = node as NodeMaterial & { vertexNode: unknown };
   m.vertexNode = uniformOf(u.uHorizonProj, 'mat4').mul(
@@ -217,7 +215,7 @@ export function horizon(node: NodeMaterial, d: HorizonData): void {
 
 /** 100 / 300 m cells as land: ragged woods in the stage's crown colour, mottled fields, rock on steep faces. */
 function land(p: V3, u: Uniforms, d: HorizonData): void {
-  const { tintRange, woods } = d;
+  const { tintRange } = d;
   const at = p.xz.toVar() as unknown as V2;
   const step = length(fwidth(at)).toVar();
   /** Noise with cells of `s` metres, its mean once they are a pixel or two wide. */
@@ -267,21 +265,10 @@ function land(p: V3, u: Uniforms, d: HorizonData): void {
     0.6,
     cover.add(n2.sub(0.5).mul(0.45)).add(n3.sub(0.5).mul(0.2)),
   );
-  const trees = forest.mul(mix(0.55, 0.82, smoothstep(0.2, 0.8, n1))).toVar();
-  if (woods) {
-    // How far up this crown reaches: single crowns while they are pixels wide, then the rise and fall of the stands.
-    const crown = n4
-      .mul(0.3)
-      .add(n3.mul(0.35))
-      .add(n2.mul(0.35))
-      .sub(0.5)
-      .mul(1.5)
-      .add(0.68);
-    if (woods.at) Discard(wood.mul(crown).lessThan(woods.at));
-    // Light falls on the tops; down between the crowns it is dark.
-    trees.mulAssign(0.62 + 0.62 * woods.at);
-    trees.mulAssign(mix(0.88, 1.08, n3));
-  } else trees.mulAssign(mix(0.72, 1.12, n3).mul(mix(0.8, 1.08, n4)));
+  const trees = forest
+    .mul(mix(0.55, 0.82, smoothstep(0.2, 0.8, n1)))
+    .mul(mix(0.72, 1.12, n3))
+    .mul(mix(0.8, 1.08, n4));
   const c = diffuseColor.rgb as unknown as V3;
   const open = mix(c, vec3(grey(c)), 0.3)
     .mul(0.82)
@@ -341,7 +328,14 @@ function lived(open: V3, at: V2, step: F): void {
   );
   // Towns: roofs, and what is dark between them.
   const near = (s: number) => float(1).sub(smoothstep(0.3, 0.9, step.div(s)));
-  const house = floor(at.div(17)).toVar() as unknown as V2;
+  // (askew to the world's axes; never quite single roofs, or they show as loose squares)
+  const house = floor(
+    vec2(
+      at.x.mul(0.83).add(at.y.mul(0.56)),
+      at.y.mul(0.83).sub(at.x.mul(0.56)),
+    ).div(vec2(12, 19)),
+  ).toVar() as unknown as V2;
+  const single = near(17).mul(0.5).toVar();
   const quarter = floorNoise(at.div(320) as unknown as V2).toVar();
   const roof = smoothstep(0.58, 0.66, rand(house, 3)).toVar();
   // (parks, rows of trees, railway land)
@@ -357,9 +351,9 @@ function lived(open: V3, at: V2, step: F): void {
     mix(
       vec3(0.23, 0.15, 0.11),
       vec3(0.35, 0.345, 0.32),
-      mix(float(0.55), rand(house, 4), near(17)),
+      mix(float(0.55), rand(house, 4), single),
     ),
-    mix(rows.mul(0.9).sub(0.1), roof, near(17)),
+    mix(rows.mul(0.9).sub(0.1), roof, single),
   ).mul(quarter.mul(0.9).add(0.45));
   const roofs = mix(built, vec3(0.05, 0.065, 0.03), park.mul(0.8));
   open.assign(mix(open, roofs, smoothstep(0.15, 0.6, use.y)));

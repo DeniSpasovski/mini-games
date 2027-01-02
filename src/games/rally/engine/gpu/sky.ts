@@ -375,7 +375,8 @@ export function skyMaterial(src: ShaderMaterial): NodeMaterial {
       If(dir.y.greaterThan(0), () => {
         out.assign(heaps.over(out, inscatter, dir, sunE, ambient));
       });
-    else If(dir.y.greaterThan(0).and(coverage.greaterThan(0)), () => {
+    const flat = (heaps ? () => null : If) as typeof If;
+    flat(dir.y.greaterThan(0).and(coverage.greaterThan(0)), () => {
       const elevation = mix(1, 0.1, elevationK).toVar();
       const thick = mix(0.45, 1, smoothstep(0.02, 0.2, dir.y)).mul(0.26);
       const y2 = dir.y.mul(dir.y).toVar();
