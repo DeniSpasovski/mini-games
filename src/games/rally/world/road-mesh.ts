@@ -1320,6 +1320,9 @@ function* stageRoadJob(world: World, group: Group): Generator<void> {
             const v = (r * cols + c) * 3;
             return [pos[v], pos[v + 1], pos[v + 2]];
           },
+          // (a road whose cars leave no line: far off, never dry)
+          line: (s) =>
+            worn ? line[Math.min(last, Math.max(0, Math.round(s)))] : 99,
         },
         here,
       );

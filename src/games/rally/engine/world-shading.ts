@@ -1133,12 +1133,20 @@ ${WORLD_SHADING_DECL}
 	varying float vFogDepth;
 	varying vec3 vFogWorld;
 #endif
+#ifdef RALLY_DRIVEN_MESH
+	// (a patch on the road: the driven line under it, world/stage-wear.ts)
+	attribute vec3 rwA;
+	varying vec3 vRwA;
+#endif
 `;
 
 const FOG_VERTEX = /* glsl */ `
 #ifdef USE_FOG
 	vFogDepth = - mvPosition.z;
 	vFogWorld = ${WORLD_FROM_VIEW.replace('%v', 'mvPosition.xyz')};
+#endif
+#ifdef RALLY_DRIVEN_MESH
+	vRwA = rwA;
 #endif
 #ifdef RALLY_CAR_WET
 	wsObjPos = transformed;
@@ -1148,6 +1156,10 @@ const FOG_VERTEX = /* glsl */ `
 `;
 
 const FOG_PARS_FRAGMENT = /* glsl */ `
+#ifdef RALLY_DRIVEN_MESH
+	#define RW_DRIVEN
+	varying vec3 vRwA;
+#endif
 #ifdef USE_FOG
 ${WORLD_SHADING_DECL}
 	uniform vec3 fogColor;
@@ -2297,7 +2309,13 @@ const WET_PHYSICAL = /* glsl */ `
 	if ( wsWet.w > 0.5 ) wsWetAmt *= 1.0 - smoothstep( wsWet.z - 15.0, wsWet.z + 5.0, wsPw.y );
 	if ( wsWetAmt > 0.0 && wsDryN > 0 ) wsWetAmt *= 1.0 - wsDryAt( wsPw );
 	#ifdef RW_DRIVEN
-		if ( wsDrying > 0.0 ) wsWetAmt *= 1.0 - wsDrying * wsDryTrack( vRwA.x - vRwA.z, wsPw.xz );
+		// (the film goes first: a half dry edge is dark and matt)
+		float wsFilmLeft = 1.0;
+		if ( wsDrying > 0.0 ) {
+			float wsTrack = wsDrying * wsDryTrack( vRwA.x - vRwA.z, wsPw.xz );
+			wsWetAmt *= 1.0 - wsTrack;
+			wsFilmLeft = 1.0 - smoothstep( 0.03, 0.3, wsTrack );
+		}
 	#endif
 	if ( wsWetAmt > 0.0 ) {
 		#ifdef RALLY_WET
@@ -2337,8 +2355,12 @@ const WET_PHYSICAL = /* glsl */ `
 			float wsPlants = 0.0;
 			diffuseColor.rgb *= 1.0 - 0.55 * wsPorous * wsW;
 		#endif
-		roughnessFactor = mix( roughnessFactor, min( roughnessFactor, mix( 0.6, wsGloss, wsUp ) ), wsW * ( 1.0 - 0.6 * wsPlants ) );
-		wsSheet = ( 1.0 - wsGloss ) * 0.8 * wsW * wsUp * ( 1.0 - 0.8 * wsPlants );
+		float wsShine = wsW;
+		#ifdef RW_DRIVEN
+			wsShine *= wsFilmLeft;
+		#endif
+		roughnessFactor = mix( roughnessFactor, min( roughnessFactor, mix( 0.6, wsGloss, wsUp ) ), wsShine * ( 1.0 - 0.6 * wsPlants ) );
+		wsSheet = ( 1.0 - wsGloss ) * 0.8 * wsShine * wsUp * ( 1.0 - 0.8 * wsPlants );
 		normal = normalize( mix( normal, wsFaceN, wsSheet ) );
 		#ifdef RALLY_CAR_WET
 			// Water beading on the paint (\`wetCar\`): domed drops 2-6 mm on a ~1.4 cm grid in the car's own space (they ride

@@ -8,7 +8,9 @@ import type { RoadSample } from './road';
  */
 
 /** The middle of a strip from the driven line, its half width and the soft damp edge beside it (m). */
-export const DRY_TRACK = { at: 0.78, half: 0.3, soft: 0.2 };
+export const DRY_TRACK = { at: 0.78, half: 0.27, soft: 0.22 };
+/** Its edges wander this far (m) over `size` m; only drawn: they fray this far over `fine` m. */
+export const DRY_EDGE_WANDER = { by: 0.3, size: 2.6, fray: 0.16, fine: 0.28 };
 /** Damp stretches in it: size (m) and how dry it stays there at least. */
 export const DRY_BREAK = { size: 7, least: 0.55 };
 
@@ -20,7 +22,10 @@ const smooth = (a: number, b: number, v: number) => {
 /** How dry the road is, 0..1, `off` m from the driven line at world x / z. */
 export function dryTrack(off: number, x: number, z: number): number {
   const { at, half, soft } = DRY_TRACK;
-  const d = Math.abs(Math.abs(off) - at);
+  const { by, size } = DRY_EDGE_WANDER;
+  const d =
+    Math.abs(Math.abs(off) - at) +
+    by * (valueNoise(x / size + 5.3, z / size + 1.9) - 0.5);
   if (d >= half + soft) return 0;
   const n = valueNoise(x / DRY_BREAK.size, z / DRY_BREAK.size);
   return (
@@ -32,7 +37,8 @@ export function dryTrack(off: number, x: number, z: number): number {
 /** GLSL twin of `dryTrack` (needs `wsVNoise`). */
 export const DRY_TRACK_GLSL = /* glsl */ `
 float wsDryTrack( float off, vec2 xz ) {
-	float d = abs( abs( off ) - ${DRY_TRACK.at.toFixed(3)} );
+	float d = abs( abs( off ) - ${DRY_TRACK.at.toFixed(3)} ) + ${DRY_EDGE_WANDER.by.toFixed(3)} * ( wsVNoise( xz / ${DRY_EDGE_WANDER.size.toFixed(3)} + vec2( 5.3, 1.9 ) ) - 0.5 );
+	d += ${DRY_EDGE_WANDER.fray.toFixed(3)} * ( wsVNoise( xz / ${DRY_EDGE_WANDER.fine.toFixed(3)} ) - 0.5 );
 	return ( 1.0 - smoothstep( ${DRY_TRACK.half.toFixed(3)}, ${(DRY_TRACK.half + DRY_TRACK.soft).toFixed(3)}, d ) ) * mix( ${DRY_BREAK.least.toFixed(3)}, 1.0, smoothstep( 0.25, 0.55, wsVNoise( xz / ${DRY_BREAK.size.toFixed(3)} ) ) );
 }`;
 
