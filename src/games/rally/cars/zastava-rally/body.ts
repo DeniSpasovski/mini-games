@@ -90,59 +90,46 @@ export const MUD_FLAPS: [z: number, y0: number, y1: number][] = [
   [-1.875, 0.1, 0.316],
 ];
 
-/** A point of a flare's outer edge (z, y); `box` = how much of a box it is there (0 = blends into the body, 1 = stands off it). */
-type EdgePoint = [z: number, y: number, box: number];
 /** Bolt-on arch: outer edge on the body side, front bottom -> rear bottom, and the opening's radius. */
 interface Flare {
   z: number;
   r: number;
-  /** Smooth runs of the edge; they meet at corners. */
-  edge: EdgePoint[][];
+  /** The edge, a smooth line. */
+  edge: P2[];
 }
 const FLARES: Flare[] = [
   {
     z: B.AXLE_F,
     r: 0.335,
     edge: [
-      [
-        [1.4, 0.24, 0],
-        [1.385, 0.42, 0],
-        [1.325, 0.585, 0],
-        [1.205, 0.695, 0],
-        [1.05, 0.738, 0],
-        [0.9, 0.735, 0],
-        [0.77, 0.675, 0],
-        [0.65, 0.53, 0],
-        [0.575, 0.37, 0],
-        [0.54, 0.2, 0],
-      ],
+      [1.4, 0.24],
+      [1.385, 0.42],
+      [1.325, 0.585],
+      [1.205, 0.695],
+      [1.05, 0.738],
+      [0.9, 0.735],
+      [0.77, 0.675],
+      [0.65, 0.53],
+      [0.575, 0.37],
+      [0.54, 0.2],
     ],
   },
   {
+    // The front arch's shape again, ending where the bumper comes out from under it.
     z: B.AXLE_R,
     r: 0.318,
     edge: [
-      [
-        [-1.015, 0.2, 0],
-        [-1.05, 0.37, 0],
-        [-1.12, 0.53, 0],
-        [-1.225, 0.66, 0],
-        [-1.36, 0.72, 0],
-        [-1.52, 0.735, 0],
-      ],
-      // Behind the wheel it runs on to the tail lamps as a box, open at the back.
-      [
-        [-1.52, 0.735, 0],
-        [-1.7, 0.735, 0.4],
-        [-1.86, 0.722, 0.9],
-        [-1.915, 0.7, 1],
-        [-1.94, 0.65, 1],
-        [-1.945, 0.57, 1],
-        [-1.93, 0.49, 0.95],
-        [-1.89, 0.41, 0.5],
-        [-1.85, 0.33, 0.1],
-        [-1.835, 0.25, 0],
-      ],
+      [-1.015, 0.2],
+      [-1.05, 0.37],
+      [-1.12, 0.53],
+      [-1.225, 0.66],
+      [-1.38, 0.728],
+      [-1.53, 0.733],
+      [-1.67, 0.695],
+      [-1.78, 0.61],
+      [-1.855, 0.49],
+      [-1.89, 0.38],
+      [-1.895, 0.31],
     ],
   },
 ];
@@ -158,11 +145,11 @@ function smoothLine(pts: V3[], n: number): V3[] {
 }
 
 const UP = new Vector3(0, 1, 0);
-/** Round tube (or rod) from a to b. */
-function tube(a: V3, b: V3, r: number, segs = 8): BufferGeometry {
+/** Round tube (or rod) from a to b; `open` leaves out its ends (where another part hides them). */
+function tube(a: V3, b: V3, r: number, segs = 8, open = false): BufferGeometry {
   const d = new Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   const len = d.length();
-  const g = new CylinderGeometry(r, r, len, segs, 1);
+  const g = new CylinderGeometry(r, r, len, segs, 1, open);
   g.applyQuaternion(new Quaternion().setFromUnitVectors(UP, d.normalize()));
   g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
   const out = g.toNonIndexed();
@@ -305,37 +292,23 @@ function skirtOff(z: number, y: number): number {
     ) - under
   );
 }
-/** The open vent in the back of the rear arches: its height there, and the height and inner side of its duct at the wheel. */
-const VENT = { y: [0.494, 0.674], in: [0.405, 0.59], inner: 0.67 } as const;
-
 function arches(k: Kit): void {
   for (const f of FLARES) {
     /** Is (z, y) on the skirt's side of this wheel? */
     const bySkirt = (z: number) => (f.z > 0 ? z < f.z - 0.2 : z > f.z + 0.2);
-    const runs = f.edge.map((run) =>
-      smoothLine(
-        run.map(([z, y, box]): V3 => [z, y, box]),
-        run.length * 7,
-      ),
-    );
+    const edge = f.edge.map(([z, y]): V3 => [z, y, 0]);
+    const line = smoothLine(edge, f.edge.length * 5);
     for (const s of [1, -1]) {
-      const section = ([z, y, box]: V3) => {
+      const section = ([z, y]: V3) => {
         const dz = z - f.z;
         const dy = y - B.WHEEL_R;
         const d = Math.hypot(dz, dy);
         const lip: P2 = [f.z + (dz / d) * f.r, B.WHEEL_R + (dy / d) * f.r];
         const x0 = skin(z, y);
         const pts = RISE.map(([t, h]): V3 => {
-          // A box starts high and only leans out a little more towards the wheel.
-          const up = lerp(
-            h,
-            0.68 + 0.32 * Math.sqrt(1 - (1 - Math.min(1, t * 2.4)) ** 2),
-            box,
-          );
-          const over = h * (1 - box);
-          const px = lerp(x0, FLARE_X, up) + (h > 0.9 ? 0 : 0.002 * over);
           const pz = lerp(z, lip[0], t);
           const py = lerp(y, lip[1], t);
+          const px = lerp(x0, FLARE_X, h) + (h > 0.9 ? 0 : 0.002 * h);
           return [s * px, bySkirt(pz) ? Math.max(py, SKIRT_Y) : py, pz];
         });
         const foot: V3 = [s * (x0 - 0.004), y, z];
@@ -347,75 +320,54 @@ function arches(k: Kit): void {
         return { pts, foot, back };
       };
       const uvAt = ([x, y, z]: V3) => vtx(x, y, z, uvSide(s, z, y));
-      const all = runs.map((run) => run.map(section));
-      for (const secs of all) {
-        k.paint.grid(
-          secs.map(({ pts }) => pts.map(uvAt)),
-          [s, 0.2, 0],
+      const secs = line.map(section);
+      k.paint.grid(
+        secs.map(({ pts }) => pts.map(uvAt)),
+        [s, 0.2, 0],
+      );
+      // The edge's own thickness, down to the body.
+      for (let i = 0; i + 1 < secs.length; i++) {
+        const [a, b] = [secs[i], secs[i + 1]];
+        const out: V3 = [
+          0,
+          a.foot[1] - B.WHEEL_R + (b.foot[1] - B.WHEEL_R),
+          a.foot[2] - f.z + (b.foot[2] - f.z),
+        ];
+        k.paint.quad(
+          uvAt(a.foot),
+          uvAt(b.foot),
+          uvAt(b.pts[0]),
+          uvAt(a.pts[0]),
+          out,
         );
-        // The edge's own thickness, or the box's wall, down to the body.
-        const vented = (y: number, z: number) =>
-          z < -1.9 && y > VENT.y[0] - 0.02 && y < VENT.y[1] + 0.012;
-        const wall = secs.filter(({ foot }) => vented(foot[1], foot[2]));
-        if (wall.length) vent(k, s, f, wall);
-        for (let i = 0; i + 1 < secs.length; i++) {
-          const [a, b] = [secs[i], secs[i + 1]];
-          if (wall.includes(a) && wall.includes(b)) continue;
-          const out: V3 = [
-            0,
-            a.foot[1] - B.WHEEL_R + (b.foot[1] - B.WHEEL_R),
-            a.foot[2] - f.z + (b.foot[2] - f.z),
-          ];
-          k.paint.quad(
-            uvAt(a.foot),
-            uvAt(b.foot),
-            uvAt(b.pts[0]),
-            uvAt(a.pts[0]),
-            out,
-          );
-        }
-        // Underside of the lip, open where the vent's duct comes through.
-        const d0 = wall.length ? VENT.inner : 0;
-        const d1 = wall.length ? ductX(wall)[1] : 0;
-        const under = secs.map(({ pts, back }) => {
-          const at = (x: number) => vtx(s * x, back[1], back[2]);
-          const [x, y, z] = pts[pts.length - 1];
-          return [vtx(x, y, z), at(d1 || 0.8), at(d0 || 0.75), vtx(...back)];
-        });
-        for (let i = 0; i + 1 < secs.length; i++) {
-          const [a, b] = [secs[i].back, secs[i + 1].back];
-          const duct =
-            wall.length > 0 &&
-            a[2] < f.z &&
-            a[1] < VENT.in[1] &&
-            b[1] > VENT.in[0];
-          k.lining.grid(
-            [under[i], under[i + 1]],
-            [0, B.WHEEL_R - (a[1] + b[1]) / 2, f.z - (a[2] + b[2]) / 2],
-            (_, j) => duct && j === 1,
-          );
-        }
+      }
+      // Underside of the lip.
+      const under = secs.map(({ pts, back }) => {
+        return [vtx(...pts[pts.length - 1]), vtx(...back)];
+      });
+      for (let i = 0; i + 1 < secs.length; i++) {
+        const [a, b] = [secs[i].back, secs[i + 1].back];
+        k.lining.grid(
+          [under[i], under[i + 1]],
+          [0, B.WHEEL_R - (a[1] + b[1]) / 2, f.z - (a[2] + b[2]) / 2],
+        );
       }
       // The two lower ends.
-      const ends = all.flat();
-      for (const e of [ends[0], ends[ends.length - 1]])
+      for (const e of [secs[0], secs[secs.length - 1]])
         for (let j = 0; j + 1 < e.pts.length; j++)
           k.trim.tri(vtx(...e.back), vtx(...e.pts[j]), vtx(...e.pts[j + 1]));
       // Rivets along the flange.
-      const line = runs
-        .flat()
-        .filter(
-          ([z, y, box]) =>
-            box < 0.05 && y > (bySkirt(z) ? skirtAt(z).foot + 0.02 : 0.36),
-        );
-      for (let i = 2; i < line.length; i += 4) {
-        const { pts } = section(line[i]);
+      const riveted = smoothLine(edge, f.edge.length * 7).filter(
+        ([z, y]) => y > (bySkirt(z) ? skirtAt(z).foot + 0.02 : 0.36),
+      );
+      for (let i = 2; i < riveted.length; i += 4) {
+        const { pts } = section(riveted[i]);
         const [a, b] = [pts[0], pts[1]];
         // A domed head.
         const head = new SphereGeometry(
           0.0062,
           8,
-          3,
+          2,
           0,
           Math.PI * 2,
           0,
@@ -432,157 +384,6 @@ function arches(k: Kit): void {
       }
     }
   }
-}
-
-/** One cross-section of an arch: over it from the edge to the wheel opening, its foot on the body, its inner end. */
-interface ArchSection {
-  pts: V3[];
-  foot: V3;
-  back: V3;
-}
-/** The vent's inner and outer edge (half widths) in the box's back wall. */
-const ductX = (wall: ArchSection[]): P2 => [
-  Math.max(...wall.map(({ foot }) => Math.abs(foot[0]))) + 0.01,
-  Math.min(...wall.map(({ pts }) => Math.abs(pts[0][0]))) - 0.006,
-];
-
-/**
- * The back wall of a rear arch's box, with an open slot in it: a rolled lip and a wire mesh, behind it a
- * duct in body colour down to the wheel opening, so the tyre and the arch show through.
- */
-function vent(k: Kit, s: number, f: Flare, wall: ArchSection[]): void {
-  const [x0, x1] = ductX(wall);
-  const [y0, y1] = VENT.y;
-  /** z of the wall at height y (its sections run from the top down). */
-  const zAt = (y: number) => {
-    const i = clamp(
-      wall.findIndex(({ foot }) => foot[1] <= y),
-      1,
-      wall.length - 1,
-    );
-    const [a, b] = [wall[i - 1].foot, wall[i].foot];
-    return lerp(a[2], b[2], (y - a[1]) / (b[1] - a[1]));
-  };
-  const at = (x: number, y: number, d = 0) =>
-    vtx(s * x, y, zAt(y) + d, uvSide(s, zAt(y) + d, y));
-  // The wall is curved: short steps down the hole's sides, and a row of the wall for each.
-  const hole = roundedPoly(
-    [
-      [x0, y0],
-      [x1, y0],
-      [x1, y1],
-      [x0, y1],
-    ],
-    0.026,
-    6,
-  ).flatMap((p, i, all): P2[] => {
-    const q = all[(i + 1) % all.length];
-    const n = Math.max(1, Math.round(Math.abs(q[1] - p[1]) / 0.02));
-    return Array.from({ length: n }, (_, j) => [
-      lerp(p[0], q[0], j / n),
-      lerp(p[1], q[1], j / n),
-    ]);
-  });
-  const edges = wall.map(({ foot, pts }): V3 => [
-    foot[1],
-    Math.abs(foot[0]),
-    Math.abs(pts[0][0]),
-  ]);
-  const heights = [...edges.map(([y]) => y), ...hole.map(([, y]) => y)]
-    .sort((a, b) => a - b)
-    .filter((y, i, all) => !i || y - all[i - 1] > 1e-4);
-  const inHole = (y: number) => y > y0 - 1e-4 && y < y1 + 1e-4;
-  k.paint.grid(
-    heights.map((y) => {
-      const i = clamp(
-        edges.findIndex((e) => e[0] <= y + 1e-6),
-        1,
-        edges.length - 1,
-      );
-      const [a, b] = [edges[i - 1], edges[i]];
-      const t = clamp((y - a[0]) / (b[0] - a[0]), 0, 1);
-      const [from, to] = across(
-        hole,
-        [(x0 + x1) / 2, clamp(y, y0 + 1e-4, y1 - 1e-4)],
-        [1, 0],
-      )!;
-      return [
-        at(lerp(a[1], b[1], t), y),
-        at(Math.min(from[0], to[0]), y),
-        at(Math.max(from[0], to[0]), y),
-        at(lerp(a[2], b[2], t), y),
-      ];
-    }),
-    [0, 0, -1],
-    (i, j) => j === 1 && inHole(heights[i]) && inHole(heights[i + 1]),
-  );
-  const c: P2 = [(x0 + x1) / 2, (y0 + y1) / 2];
-  hole.forEach((p, i) => {
-    const q = hole[(i + 1) % hole.length];
-    const into: V3 = [s * (2 * c[0] - p[0] - q[0]), 2 * c[1] - p[1] - q[1], 0];
-    const l = Math.hypot(...into);
-    into[0] /= l;
-    into[1] /= l;
-    k.paint.quad(at(...p), at(...q), at(...q, 0.012), at(...p, 0.012), into);
-    const inner = ([x, y]: P2) => {
-      const yy = lerp(...VENT.in, (y - y0) / (y1 - y0));
-      const zz = f.z - Math.sqrt(f.r ** 2 - (yy - B.WHEEL_R) ** 2);
-      // It opens inwards to the tyre (`opened` cuts the road car's arch out of its way).
-      const xx = lerp(VENT.inner, x1, (x - x0) / (x1 - x0));
-      return vtx(s * xx, yy, zz, uvPlain);
-    };
-    const lip = (v: P2) => {
-      const { p: at3 } = at(...v, 0.012);
-      return vtx(...at3, uvPlain);
-    };
-    // Painted where it catches the light, dark underseal towards the wheel.
-    const [a, b, c1, d1] = [lip(p), lip(q), inner(q), inner(p)];
-    const half = (u: Vtx, v: Vtx) =>
-      vtx(
-        lerp(u.p[0], v.p[0], 0.55),
-        lerp(u.p[1], v.p[1], 0.55),
-        lerp(u.p[2], v.p[2], 0.55),
-        uvPlain,
-      );
-    k.paint.quad(a, b, half(b, c1), half(a, d1), into);
-    k.lining.quad(half(a, d1), half(b, c1), c1, d1, into);
-  });
-  // The mesh: two layers of wires across each other, cut to the hole.
-  const W = 0.0011;
-  const reach = x1 - x0 + y1 - y0;
-  for (const dir of [1, -1])
-    for (let u = -reach; u < reach; u += 0.0135) {
-      const o: P2 = [c[0] + u, c[1]];
-      const run = across(hole, o, [Math.SQRT1_2 * dir, Math.SQRT1_2]);
-      if (!run) continue;
-      const [a, b] = run;
-      const d = 0.005 + 0.0012 * dir;
-      const N = 6; // the wall is curved
-      k.trim.grid(
-        Array.from({ length: N + 1 }, (_, i) => {
-          const [x, y] = [lerp(a[0], b[0], i / N), lerp(a[1], b[1], i / N)];
-          return [at(x - W * 1.4, y, d), at(x + W * 1.4, y, d)];
-        }),
-        [0, 0, -1],
-      );
-    }
-}
-
-/** The piece of the line through `o` along `d` that lies inside a convex outline. */
-function across(poly: P2[], o: P2, d: P2): [P2, P2] | undefined {
-  const hits: number[] = [];
-  poly.forEach((p, i) => {
-    const q = poly[(i + 1) % poly.length];
-    const e: P2 = [q[0] - p[0], q[1] - p[1]];
-    const det = e[0] * d[1] - e[1] * d[0];
-    if (Math.abs(det) < 1e-12) return;
-    const w: P2 = [o[0] - p[0], o[1] - p[1]];
-    const v = (w[0] * d[1] - w[1] * d[0]) / det;
-    if (v >= 0 && v < 1) hits.push((w[0] * e[1] - w[1] * e[0]) / det);
-  });
-  if (hits.length < 2) return undefined;
-  const at = (t: number): P2 => [o[0] + d[0] * t, o[1] + d[1] * t];
-  return [at(Math.min(...hits)), at(Math.max(...hits))];
 }
 
 function skirts(k: Kit): void {
@@ -945,7 +746,7 @@ function rearEnd(k: Kit): void {
   );
   for (const x of [0.056, -0.056]) {
     k.chrome.push(cyl(0.046, 0.15, 24, x, 0.272, -2.19, 'z', true));
-    const rim = new TorusGeometry(0.043, 0.005, 8, 28);
+    const rim = new TorusGeometry(0.043, 0.005, 6, 28);
     rim.translate(x, 0.272, -2.265);
     k.chrome.push(flat(rim));
     // Inside: bare metal just behind the rim, then soot down to the bend.
@@ -1388,11 +1189,15 @@ function topSide(k: Kit): void {
 
 function cabin(k: Kit): void {
   const R = 0.021;
+  const joints = new Set<string>();
   const run = (...pts: V3[]) => {
     for (let i = 0; i + 1 < pts.length; i++)
-      k.cage.push(tube(pts[i], pts[i + 1], R));
+      k.cage.push(tube(pts[i], pts[i + 1], R, 8, true));
+    // A ball closes the bars at each joint, once; the feet are under the floor.
     for (const p of pts) {
-      const g = new SphereGeometry(R, 8, 6);
+      if (joints.has(String(p)) || p[1] < 0.4) continue;
+      joints.add(String(p));
+      const g = new SphereGeometry(R, 8, 4);
       g.translate(...p);
       k.cage.push(flat(g));
     }
@@ -1420,17 +1225,21 @@ function cabin(k: Kit): void {
   // Bucket seats, as low as the road car's rally fit, with harness straps.
   for (const x of [0.34, -0.34]) {
     const d = SEAT_DROP;
-    k.interiorParts.push(
+    const seat = [
       rbox(0.4, 0.11, 0.46, 0.04, x, 0.49 - d, -0.16),
       rbox(0.4, 0.62, 0.08, 0.035, x, 0.81 - d, -0.46, -0.2),
       rbox(0.22, 0.19, 0.08, 0.035, x, 1.17 - d, -0.53, -0.2),
-    );
+    ];
     for (const e of [1, -1])
-      k.interiorParts.push(
+      seat.push(
         rbox(0.07, 0.16, 0.44, 0.03, x + e * 0.21, 0.53 - d, -0.15),
         rbox(0.075, 0.46, 0.15, 0.035, x + e * 0.2, 0.8 - d, -0.42, -0.2),
         rbox(0.055, 0.2, 0.13, 0.025, x + e * 0.13, 1.15 - d, -0.49, -0.2),
       );
+    // Nothing shows a seat's underside.
+    const low = ({ y }: Vector3) => y < 0.366;
+    for (const g of seat)
+      k.interiorParts.push(without(g, (a, b, c) => low(a) && low(b) && low(c)));
     for (const e of [0.075, -0.075])
       k.paintParts.push(
         oneColour(
@@ -1470,10 +1279,13 @@ function mudFlap(k: Kit, s: number, [z, y0, y1]: (typeof MUD_FLAPS)[0]): void {
       uvFlap(u, v),
     );
   };
+  // The plain front needs no vertices between the ribs.
   for (const side of [0, 1])
     rubber.grid(
       Array.from({ length: rows + 1 }, (_, j) =>
-        Array.from({ length: cols + 1 }, (_, i) => at(i, j, side)),
+        Array.from({ length: (side ? cols : RIBS) + 1 }, (_, i) =>
+          at(side ? i : i * 4, j, side),
+        ),
       ),
       [0, 0, side ? -1 : 1],
     );
@@ -1487,11 +1299,11 @@ function mudFlap(k: Kit, s: number, [z, y0, y1]: (typeof MUD_FLAPS)[0]): void {
         0,
         0,
       ]);
-  for (let i = 0; i < cols; i++)
+  for (let i = 0; i < cols; i += 4)
     rubber.quad(
       at(i, rows, 0),
-      at(i + 1, rows, 0),
-      at(i + 1, rows, 1),
+      at(i + 4, rows, 0),
+      at(i + 4, rows, 1),
       at(i, rows, 1),
       [0, -1, 0],
     );
@@ -1502,36 +1314,17 @@ function mudFlap(k: Kit, s: number, [z, y0, y1]: (typeof MUD_FLAPS)[0]): void {
     k.trimParts.push(cyl(0.006, 0.006, 6, s * X + e, top, z - 0.016, 'z'));
 }
 
-/** Body colour, clear of stripes and dust. */
-const uvPlain = uvRear(0, 0.6);
-
-/** The shell without the pieces of the road car's rear arches that stand in the vents' way, under the wide ones. */
-function opened(g: BufferGeometry, well: boolean): BufferGeometry {
+/** `g` without the triangles for which `hidden` is true of their three corners. */
+function without(
+  g: BufferGeometry,
+  hidden: (a: Vector3, b: Vector3, c: Vector3) => boolean,
+): BufferGeometry {
   const src = flat(g);
   const pos = src.getAttribute('position');
+  const at = (i: number) => new Vector3().fromBufferAttribute(pos, i);
   const keep: number[] = [];
-  /** Is the triangle at `t` in the way? By its middle: the wide arch hides the ragged edge. */
-  const inWay = (t: number) => {
-    const mid = (get: (i: number) => number) =>
-      (get(t) + get(t + 1) + get(t + 2)) / 3;
-    const x = mid((i) => Math.abs(pos.getX(i)));
-    const y = mid((i) => pos.getY(i));
-    const z = mid((i) => pos.getZ(i));
-    const d = Math.hypot(y - B.WHEEL_R, z - B.AXLE_R);
-    // The old lip and lining, all the way round: the wide arch has its own.
-    if (x > (well ? 0.56 : 0.68) && y > 0.25 && d > 0.29 && d < 0.345)
-      return true;
-    if (
-      y < (well ? 0.36 : 0.33) ||
-      y > (z > -1.84 ? 0.7 : 0.655) ||
-      z < -1.91 ||
-      z > B.AXLE_R - 0.1
-    )
-      return false;
-    return well ? d < 0.34 && x > 0.4 : d > 0.29 && x > 0.68;
-  };
   for (let t = 0; t < pos.count; t += 3)
-    if (!inWay(t)) keep.push(t, t + 1, t + 2);
+    if (!hidden(at(t), at(t + 1), at(t + 2))) keep.push(t, t + 1, t + 2);
   const out = src.clone();
   for (const name of Object.keys(src.attributes)) {
     const a = src.getAttribute(name);
@@ -1539,17 +1332,22 @@ function opened(g: BufferGeometry, well: boolean): BufferGeometry {
     keep.forEach((from, i) => {
       for (let c = 0; c < a.itemSize; c++)
         data[i * a.itemSize + c] = a.getComponent(from, c);
-      // The last pieces of the side above a duct end over its roof instead of hanging into it.
-      if (name === 'position' && !well) {
-        const [x, y, z] = data.slice(i * 3, i * 3 + 3);
-        if (y > 0.5 && y < 0.66 && z < -1.82 && z > -1.88 && Math.abs(x) > 0.68)
-          data[i * 3 + 1] = 0.66;
-      }
     });
     out.setAttribute(name, new BufferAttribute(data, a.itemSize));
   }
   return out;
 }
+
+/** The shell without the road car's rear arch lip and lining: the wide arch has its own. */
+const opened = (g: BufferGeometry, well: boolean): BufferGeometry =>
+  // By the triangle's middle: the wide arch hides the ragged edge.
+  without(g, (a, b, c) => {
+    const x = (Math.abs(a.x) + Math.abs(b.x) + Math.abs(c.x)) / 3;
+    const y = (a.y + b.y + c.y) / 3;
+    const z = (a.z + b.z + c.z) / 3;
+    const d = Math.hypot(y - B.WHEEL_R, z - B.AXLE_R);
+    return x > (well ? 0.56 : 0.68) && y > 0.25 && d > 0.29 && d < 0.345;
+  });
 
 export function buildZastavaRallyBody(): {
   paint: BufferGeometry;

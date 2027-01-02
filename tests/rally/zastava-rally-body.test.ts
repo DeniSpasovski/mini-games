@@ -25,7 +25,7 @@ test('Zastava Rally Edition body: wide arches, clear of the ground, within its t
   expect(maxX * 2).toBeLessThan(1.71);
   expect(minY).toBeGreaterThan(0.2);
   console.info(`[zastava_rally] body ${Math.round(tris)} triangles`);
-  expect(tris).toBeLessThan(85000);
+  expect(tris).toBeLessThan(75000);
 });
 
 test('Zastava Rally Edition: the tyres stay under the arches with the suspension fully compressed', () => {
