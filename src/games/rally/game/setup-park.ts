@@ -17,9 +17,12 @@ import { jackStand, loadSimready } from '../assets/builders/simready';
 import { loadVehicles, VEHICLE_ASSETS } from '../assets/builders/vehicle-data';
 import { getAssetMeta } from '../assets/catalog';
 import { getAsset, hasAsset, requestAsset } from '../assets/library';
+import { getMaterial } from '../engine/materials';
 import { canRequestPerson } from '../assets/people-pool';
+import type { TyreId } from '../physics/tyres';
 import { createServiceMat } from './service-mat';
 import { SideProfile } from './setup-clearance';
+import type { SpareWheel, SpareWheels } from './spare-wheels';
 import {
   parkLayout,
   type CarSize,
@@ -33,6 +36,8 @@ import {
 } from './setup-park-layout';
 
 const Y = new Vector3(0, 1, 0);
+/** A wheel (axle X, face +X) lying face up. */
+const LYING = new Matrix4().makeRotationZ(Math.PI / 2);
 const ONE = new Vector3(1, 1, 1);
 const GONE = new Matrix4().makeScale(0, 0, 0);
 /** Further from the car than this (m), the park is background. */
@@ -59,7 +64,8 @@ export class SetupPark {
   private movable: {
     item: ParkItem;
     foot: Footprint;
-    at: Matrix4;
+    /** Where its instances go, from `index` on. */
+    at: Matrix4[];
     meshes: InstancedMesh[];
     index: number;
     hidden: boolean;
@@ -72,6 +78,9 @@ export class SetupPark {
   /** The mechanics kneeling at the car, and the car they make way for (`clearCar`). */
   private kneelers: { items: ParkItem[]; meshes: InstancedMesh[] }[] = [];
   private profile?: SideProfile;
+  /** The wheel in the crew's hands (`carry`): its meshes, and where its inner side is (figure space). */
+  private held?: { meshes: InstancedMesh[]; back: Vector3 };
+  private carried: TyreId;
 
   /** Where the stands go: under the sills, inboard of each wheel and towards the middle of the car. */
   readonly standSpots: [number, number][];
@@ -82,7 +91,11 @@ export class SetupPark {
     team: number,
     full: boolean,
     anisotropy: number,
+    /** The car's spare wheels, and the stage's tyre and the one closest to it that they are stacked on. */
+    private wheels: SpareWheels,
+    private spares: Record<'recommended' | 'nearby', TyreId>,
   ) {
+    this.carried = spares.recommended;
     this.mat = createServiceMat(car, anisotropy);
     this.group.add(this.mat);
     const x = car.halfTrack - 0.2;
@@ -97,6 +110,7 @@ export class SetupPark {
 
   private async build(items: ParkItem[]): Promise<void> {
     await Promise.all([
+      this.wheels.ready,
       loadSimready(
         ...(items.length ? (['park', 'yard'] as const) : (['park'] as const)),
       ),
@@ -112,6 +126,7 @@ export class SetupPark {
         it.variant,
         it.near,
         it.gearOnly,
+        it.spares,
         isFar(it),
       ].join();
       const g = groups.get(key);
@@ -130,6 +145,10 @@ export class SetupPark {
       const far = isFar(list[0]);
       const lod = far ? Math.min(1, getAssetMeta(asset).lods.length - 1) : 0;
       const into = this.groupOf(list[0]);
+      if (list[0].spares) {
+        for (const it of list) this.stackWheels(it, this.spares[it.spares!]);
+        continue;
+      }
       // People build in their worker where there is one: a dozen of them would stall the menu for a second.
       await new Promise<void>((done) => {
         if (
@@ -140,27 +159,116 @@ export class SetupPark {
       });
       if (this.disposed) return;
       const meshes: InstancedMesh[] = [];
-      for (const part of getAsset(asset, variant, lod).parts) {
+      let parts: SpareWheel['parts'] = getAsset(asset, variant, lod).parts;
+      const own = list[0].carries
+        ? parts.find((p) => p.material === getMaterial('people'))
+        : undefined;
+      if (own) {
+        // The figure's own wheel, all it has besides its body: the car's takes its place.
+        own.geometry.computeBoundingBox();
+        const box = own.geometry.boundingBox!;
+        const back = box.getCenter(new Vector3()).setZ(box.min.z);
+        parts = [...parts.filter((p) => p !== own), ...this.heldWheel(back)];
+        this.held = { back, meshes: [] };
+      }
+      for (const part of parts) {
         const mesh = new InstancedMesh(
           part.geometry,
           part.material,
           list.length,
         );
         list.forEach((it, i) => mesh.setMatrixAt(i, placed(it)));
-        mesh.computeBoundingSphere();
         mesh.castShadow = !far;
-        mesh.receiveShadow = true;
-        this.instanced.push(mesh);
-        meshes.push(mesh);
-        into.add(mesh);
+        meshes.push(this.place(mesh, into));
       }
-      if (givesWay(list[0])) this.addMovable(list, meshes);
+      if (this.held && own) this.held.meshes = meshes.slice(-2);
+      if (givesWay(list[0])) {
+        // The first part is the thing itself: a truck's awning and stripes come after it, and one sees under an awning.
+        const { geometry } = meshes[0];
+        geometry.computeBoundingBox();
+        this.addMovable(
+          list.map((item, index) => ({ item, index, at: [placed(item)] })),
+          meshes,
+          geometry.boundingBox!,
+        );
+      }
       if (asset === 'mechanic' && !list[0].gearOnly) {
         const kneeler = { items: list, meshes };
         this.kneelers.push(kneeler);
         this.standBack(kneeler);
       }
     }
+  }
+
+  private place(mesh: InstancedMesh, into: Group): InstancedMesh {
+    mesh.computeBoundingSphere();
+    mesh.receiveShadow = true;
+    this.instanced.push(mesh);
+    into.add(mesh);
+    return mesh;
+  }
+
+  /** The car's wheels on `tyre` lying on each other at `it`, as many as the `tyre_stack` has (variant + 2). */
+  private stackWheels(it: ParkItem, tyre: TyreId): void {
+    const wheel = this.wheels.get(tyre);
+    const at = Array.from({ length: it.variant + 2 }, (_, i) =>
+      placed(it)
+        .multiply(new Matrix4().makeTranslation(0, (i + 0.5) * wheel.width, 0))
+        // (put down as they came: no two prints over each other)
+        .multiply(new Matrix4().makeRotationY(i * 2.1 + it.variant))
+        .multiply(LYING),
+    );
+    const into = this.groupOf(it);
+    // From the top: the rims further down than the second can't be seen.
+    at.reverse();
+    const [rubber, rim] = wheel.parts;
+    const meshes = [
+      {
+        ...rubber,
+        geometry: it.near ? rubber.geometry : wheel.low,
+        n: at.length,
+      },
+      { ...rim, n: 2 },
+    ].map(({ geometry, material, n }) => {
+      const mesh = new InstancedMesh(
+        geometry,
+        material,
+        Math.min(n, at.length),
+      );
+      at.forEach((m, i) => i < mesh.count && mesh.setMatrixAt(i, m));
+      mesh.castShadow = true;
+      return this.place(mesh, into);
+    });
+    const r = wheel.radius;
+    this.addMovable([{ item: it, index: 0, at }], meshes, {
+      min: { x: -r, z: -r },
+      max: { x: r, z: r },
+    });
+  }
+
+  /** The tyre that goes on the car: the crew brings a wheel on it. The stacks stay as they are. */
+  carry(tyre: TyreId): void {
+    if (tyre === this.carried) return;
+    this.carried = tyre;
+    if (!this.held) return;
+    const parts = this.heldWheel(this.held.back);
+    this.held.meshes.forEach((mesh, i) => {
+      mesh.geometry.dispose();
+      mesh.geometry = parts[i].geometry;
+      mesh.material = parts[i].material;
+    });
+  }
+
+  /** The carried wheel in the figure's space: upright, its face forwards, `back` the middle of its inner side. */
+  private heldWheel(back: Vector3): SpareWheel['parts'] {
+    const { parts, width } = this.wheels.get(this.carried);
+    return parts.map(({ geometry, material }) => ({
+      geometry: geometry
+        .clone()
+        .rotateY(-Math.PI / 2)
+        .translate(back.x, back.y, back.z + width / 2),
+      material,
+    }));
   }
 
   /**
@@ -223,23 +331,17 @@ export class SetupPark {
     }
   }
 
-  private addMovable(list: ParkItem[], meshes: InstancedMesh[]): void {
-    // The first part is the thing itself: a truck's awning and stripes come after it, and one sees under an awning.
-    const { geometry } = meshes[0];
-    geometry.computeBoundingBox();
-    const box = geometry.boundingBox!;
-    list.forEach((it, index) => {
-      const m = {
-        item: it,
-        foot: footprint(it, box),
-        at: placed(it),
-        meshes,
-        index,
-        hidden: false,
-      };
+  private addMovable(
+    list: { item: ParkItem; index: number; at: Matrix4[] }[],
+    meshes: InstancedMesh[],
+    box: Parameters<typeof footprint>[1],
+  ): void {
+    for (const it of list) {
+      const foot = footprint(it.item, box);
+      const m = { ...it, foot, meshes, hidden: false };
       this.movable.push(m);
       if (this.view) this.give(m, ...this.view);
-    });
+    }
   }
 
   private give(m: SetupPark['movable'][number], x: number, z: number): void {
@@ -247,7 +349,9 @@ export class SetupPark {
     if (hidden === m.hidden) return;
     m.hidden = hidden;
     for (const mesh of m.meshes) {
-      mesh.setMatrixAt(m.index, hidden ? GONE : m.at);
+      m.at.forEach((at, i) => {
+        if (i < mesh.count) mesh.setMatrixAt(m.index + i, hidden ? GONE : at);
+      });
       mesh.instanceMatrix.needsUpdate = true;
     }
   }
@@ -314,6 +418,8 @@ export class SetupPark {
     this.group.removeFromParent();
     // (the props' geometries and materials are the asset library's, shared with the stages)
     for (const m of this.instanced) m.dispose();
+    for (const m of this.held?.meshes ?? []) m.geometry.dispose();
+    this.wheels.dispose();
     for (const g of this.standGeometries) g.dispose();
     this.mat.geometry.dispose();
     const material = this.mat.material as import('three').MeshStandardMaterial;

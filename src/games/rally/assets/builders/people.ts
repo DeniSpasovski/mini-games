@@ -1052,26 +1052,32 @@ function camera(
   return out;
 }
 
+/** The helmet's chin bar (its own space), and how far it tips over when it hangs by that: its weight comes under it. */
+const CHIN = new Vector3(0, -0.08, 0.175);
+const HANG = -2.1;
+
 /**
- * The crew's full-face helmet (crew-helmet.ts, as in the cars) carried in a hand, turned to face a little outwards. Far
- * off, a ball in the shell's colour.
+ * The crew's full-face helmet (crew-helmet.ts, as in the cars) as drivers carry it: hung by the chin bar from the
+ * fingers at `hand`, the visor up and away from the leg. Far off, a ball in the shell's colour.
  */
 function heldHelmet(
-  at: Vector3,
+  hand: Vector3,
   livery: CrewLivery,
   hi: boolean,
   near: boolean,
 ): BufferGeometry[] {
+  const hang = new Matrix4()
+    .makeTranslation(hand.x, hand.y, hand.z)
+    .multiply(new Matrix4().makeRotationY(Math.PI / 2))
+    .multiply(new Matrix4().makeRotationX(HANG))
+    .multiply(new Matrix4().makeTranslation(-CHIN.x, -CHIN.y, -CHIN.z));
   if (!hi && !near) {
-    const ball = new SphereGeometry(0.14, 8, 5);
-    ball.translate(at.x, at.y, at.z);
+    const ball = new SphereGeometry(0.14, 8, 5).applyMatrix4(hang);
     return [tag(paint(ball, livery.second), SKIN)];
   }
   // (the lighter mesh, also close up: nobody is inside it, and every team's driver carries one)
   const { shell, trim } = helmet(livery, false);
-  return [shell, trim].map((g) =>
-    propPart(g.rotateY(-0.5).translate(at.x, at.y, at.z)),
-  );
+  return [shell, trim].map((g) => propPart(g.applyMatrix4(hang)));
 }
 
 /** The rally wheel the crew carries: a car's rim (its own mesh) in a gravel tyre, 15 in. */
@@ -1367,14 +1373,8 @@ function propParts(
         ),
       );
   } else if (prop === 'helmet') {
-    // Hung from the fingers, clear of the thigh.
     out.push(
-      ...heldHelmet(
-        hr.clone().add(v(-0.045, -0.15, 0.02)),
-        paintOfHelmet,
-        hi,
-        near,
-      ),
+      ...heldHelmet(hr.clone().add(v(0, 0, 0.02)), paintOfHelmet, hi, near),
     );
   } else if (prop === 'video') {
     const at = videoAt(S, R);

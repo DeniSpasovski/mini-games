@@ -21,6 +21,10 @@ export interface ParkItem {
   near?: boolean;
   /** There only while the gearing is being changed. */
   gearOnly?: boolean;
+  /** A `tyre_stack` of the car's own wheels: on the stage's recommended tyre, or on the one closest to it. */
+  spares?: 'recommended' | 'nearby';
+  /** Carries one of the car's own wheels. */
+  carries?: boolean;
 }
 
 /** Whether `item` is in the picture while the camera is on `shot`. */
@@ -231,16 +235,22 @@ export function parkLayout(car: CarSize, team: number): ParkItem[] {
   items[items.length - 1].gearOnly = true;
   // The rest of the team: a tyre carried in, the engineer with the laptop, the manager, the two drivers.
   at('crew', team, W + 0.75, rz - 1.0, hub, fz);
-  items[items.length - 1].near = true;
+  Object.assign(items[items.length - 1], { near: true, carries: true });
   at('crew', team + TEAM_COUNT, -(W + 1.0), 0.15, 0, 0.15);
   at('crew', team + 2 * TEAM_COUNT, -(W + 1.4), -2.3, 0, 0);
-  at('driver', team, -(W + 1.9), 1.7, 0, 1.2);
-  at('driver', team + TEAM_COUNT, -(W + 2.3), 1.0, -0.5, 2);
+  at('driver', team, -(W + 1.75), fz + 0.85, 0, 1.2);
+  at('driver', team + TEAM_COUNT, -(W + 2.75), fz + 0.3, -0.5, 2);
   // Kit round the mat.
-  put('tyre_stack', 0, -(W + 0.85), fz + 0.95);
-  put('tyre_stack', 1, -(W + 1.1), rz - 0.75);
-  put('tyre_stack', 2, W + 0.95, rz - 1.9);
-  items[items.length - 1].near = true;
+  const stack = (variant: number, x: number, z: number) => {
+    put('tyre_stack', variant, x, z);
+    return items[items.length - 1];
+  };
+  stack(0, -(W + 0.72), fz + 1.05).spares = 'nearby';
+  stack(1, -(W + 1.1), -3.05).spares = 'nearby';
+  Object.assign(stack(2, W + 0.95, rz - 2.1), {
+    near: true,
+    spares: 'recommended',
+  });
   put('trolley_jack', 0, -0.9, L + 0.95, 2.4);
   put('tool_chest', 3, -(W + 1.95), fz + 0.1, q);
   put('jerrycan', 0, -(W + 2.0), -0.9, 0.2);

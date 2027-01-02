@@ -253,6 +253,18 @@ export function wetTyre(tyre: TyreId, wet: number): TyreId {
   return tyre;
 }
 
+/** The compound closest to `tyre` among `choices`: the other one of its kind, else the one next to it. */
+export function nearbyTyre(
+  tyre: TyreId,
+  choices: readonly TyreId[] = TYRE_IDS,
+): TyreId {
+  const i = choices.indexOf(tyre);
+  const beside = [choices[i - 1], choices[i + 1]].filter(Boolean);
+  return (
+    beside.find((t) => familyOf(t) === familyOf(tyre)) ?? beside.pop() ?? tyre
+  );
+}
+
 /** The tyre's kind (sizes, brake kit, wheels, tread follow it). */
 export const familyOf = (tyre: TyreId): TyreFamily => TYRES[tyre].family;
 
