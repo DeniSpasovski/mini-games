@@ -22,7 +22,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { hash3 } from '../../../shared/rng';
 import { getAssetMeta } from '../assets/catalog';
 import { getAsset } from '../assets/library';
-import { coordinatesOf, gpuMaterial, isGpu } from '../engine/gpu/switch';
+import {
+  coordinatesOf,
+  gpuBackend,
+  gpuMaterial,
+  isGpu,
+} from '../engine/gpu/switch';
+import { urlParam } from '../engine/url-param';
 import { addWorldUniforms } from '../engine/world-shading';
 import type { HorizonDef } from '../maps/shared/types';
 import { TINT_RANGE } from './far-forest';
@@ -73,7 +79,11 @@ export class Horizon {
   };
   private projCam = new PerspectiveCamera(60, 1, 5, FAR);
 
-  constructor(world: World, def: HorizonDef) {
+  /** WebGPU on High: fields and towns (engine/gpu/backdrop.ts). */
+  private readonly valley: boolean;
+
+  constructor(world: World, def: HorizonDef, high: boolean) {
+    this.valley = high && !!gpuBackend() && urlParam('valley') !== '0';
     this.group.name = 'horizon';
     const map = world.map;
     const b = map.bounds;
@@ -199,6 +209,7 @@ export class Horizon {
       sink: SINK,
       fade: FADE,
       tintRange: TINT_RANGE,
+      valley: this.valley,
     });
     mat.onBeforeCompile = (shader) => {
       addWorldUniforms(shader);
@@ -347,6 +358,7 @@ function gridGeometry(
   const pos = new Float32Array(n * 3);
   const col = new Float32Array(n * 3);
   const treeAt = new Float32Array(n);
+  const use = new Float32Array(n * 3);
   const c = new Color();
   for (let j = 0; j < rows; j++)
     for (let i = 0; i < cols; i++) {
@@ -363,6 +375,7 @@ function gridGeometry(
       const water = ((v >> 12) & 15) / 15;
       // The trees are the shader's (LAND_DETAIL: their colour, edges, crowns); the colour is the ground under them.
       treeAt[k] = tree;
+      use.set([crop, built, water], k * 3);
       const grass = Math.max(0, 1 - crop - built - water);
       c.setRGB(0, 0, 0);
       for (const [p, w] of [
@@ -399,6 +412,7 @@ function gridGeometry(
   geo.setAttribute('position', new BufferAttribute(pos, 3));
   geo.setAttribute('color', new BufferAttribute(col, 3));
   geo.setAttribute('hzTree', new BufferAttribute(treeAt, 1));
+  geo.setAttribute('hzUse', new BufferAttribute(use, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   geo.computeBoundingSphere();

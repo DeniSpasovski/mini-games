@@ -28,6 +28,7 @@ import {
 import { gpuBackend, gpuMaterial } from '../engine/gpu/switch';
 import { copyPart } from '../engine/gpu/transfer';
 import { hash3 } from '../../../shared/rng';
+import { urlParam } from '../engine/url-param';
 import { addWorldUniforms } from '../engine/world-shading';
 import { impostorQuad } from '../trees/draw';
 import { impostorMaterial } from '../trees/materials';
@@ -67,13 +68,21 @@ const CROWN_TILE = 8;
 const CROWN_TEX = 256;
 /**
  * The far trees (`farTrees`): one candidate tree per FAR_CELL m cell out to FAR_REACH / FAR_REACH_COMPUTE m (and FAR_MARGIN short of the
- * view distance: the shell takes over before the horizon); a cell grows its tree with chance cover x FAR_FILL.
+ * view distance: the shell takes over before the horizon; on High to the view distance, `FAR_WHOLE`); a cell grows its tree with chance cover x FAR_FILL.
  */
 const FAR_CELL = 6;
 const FAR_REACH = 1500;
-/** ... where a compute pass picks them (trees/gpu/far.ts): cheap enough to leave the shell only the haze before the horizon. */
+/** ... where a compute pass picks them (trees/gpu/far.ts): cheap enough to leave the shell only the last stretch. */
 const FAR_REACH_COMPUTE = 2200;
 const FAR_MARGIN = 200;
+/**
+ * ... and with a view between that and this (High), all the way to where the ground ends: a ridge then meets the sky with trees
+ * (`?farwoods=0` off). Not further: the map viewer's whole map would be more cells and trees than the pass has room for.
+ */
+const FAR_WHOLE = 2600;
+/** They then end over this share of their reach (else 0.85), and the little shell left is as dark as they are. */
+const FAR_END = 0.93;
+const SHELL_TONE = 0.8;
 const FAR_FILL = 1.2;
 /**
  * The far trees go from the scatter's own cover (where the trees end) to the far cover (the real canopy, `realCanopy`)
@@ -207,6 +216,8 @@ export class FarForest {
   /** With WebGPU: grows them in a compute pass (trees/gpu/far.ts). */
   private gpuTrees: GpuFarTrees | null = null;
   private ftTiles: DataTexture | null = null;
+  /** The share of the far trees' reach past which they dissolve into the shell. */
+  private readonly end: number;
   /** Where the far trees start (m): just inside the forest distance. */
   private ftNear = { value: 0 };
   private shapeData: Uint16Array;
@@ -371,10 +382,18 @@ export class FarForest {
 
     // The far trees reach past the trees; the shell starts where they end.
     const compute = !!gpuBackend()?.canCompute(page);
-    const reach = Math.min(
-      compute ? FAR_REACH_COMPUTE : FAR_REACH,
-      viewDistance - FAR_MARGIN,
-    );
+    const whole =
+      compute &&
+      viewDistance > FAR_REACH_COMPUTE &&
+      viewDistance <= FAR_WHOLE &&
+      urlParam('farwoods') !== '0';
+    const reach = whole
+      ? viewDistance
+      : Math.min(
+          compute ? FAR_REACH_COMPUTE : FAR_REACH,
+          viewDistance - FAR_MARGIN,
+        );
+    this.end = whole ? FAR_END : 0.85;
     const shellFrom =
       library.impostors && reach > forestDistance ? reach : forestDistance;
     u.ffFrom.value = shellFrom;
@@ -394,6 +413,8 @@ export class FarForest {
       overhang: OVERHANG,
       tile: CROWN * CROWN_TILE,
       tintRange: TINT_RANGE,
+      from: this.end,
+      tone: whole ? SHELL_TONE : 1,
     });
     material.onBeforeCompile = (s) => {
       addWorldUniforms(s);
@@ -826,6 +847,7 @@ export class FarForest {
       base: u.ffBase,
       near: this.ftNear,
       reach,
+      end: this.end,
       cell: FAR_CELL,
       fill: FAR_FILL,
       ramp: FAR_RAMP,

@@ -56,6 +56,8 @@ export interface FarTreesData {
   /** From / to (m from the camera). */
   near: { value: number };
   reach: number;
+  /** The share of `reach` past which they dissolve. */
+  end: number;
   /** Side of a cell (m): one tree at most. */
   cell: number;
   /** A tree grows with chance cover x fill. */
@@ -231,7 +233,7 @@ export class GpuFarTrees {
         // The other side of the trees' own dither: in where those dissolve out.
         range: vec2(
           forestEdge(t.origin),
-          float(1).sub(smoothstep(d.reach * 0.85, d.reach, away)),
+          float(1).sub(smoothstep(d.reach * d.end, d.reach, away)),
         ),
         keep: float(1),
         gust: float(0),
