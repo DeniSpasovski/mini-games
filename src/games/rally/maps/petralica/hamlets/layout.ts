@@ -688,7 +688,7 @@ export const LAUREL_T = YARD_T - 1.4;
 /** Parked: x, z, colour, yaw. */
 export const CARS: [number, number, number, number][] = [
   [-338.5, 2447, 9, -0.5],
-  [-168.4, 2045.4, 3, 0.3],
+  [-166.4, 2043.9, 3, 0.3],
 ];
 /** Split wood under the eaves and by the doors. */
 export const WOOD_HEAPS: P[] = [

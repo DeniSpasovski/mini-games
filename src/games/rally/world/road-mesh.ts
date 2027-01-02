@@ -455,10 +455,27 @@ const LINE_FADE = 2;
 /** Stage road textures with painted lines. */
 const LINED = new Set<RoadTexture>(['road_tarmac_lines', 'road_tarmac_new']);
 
-/** A path's junction the network meets the stage road at too (`NetworkDef.pathsKept`): the network draws it. */
+/** A lane turning off flat leaves the stage road's edge up to this far (m) along it from where v1 had it leave. */
+const FLAT_REACH = 25;
+/**
+ * A path's junction the network meets the stage road at too (`NetworkDef.pathsKept`): the network draws it. (A lane
+ * turning off flat: the two lines lie beside each other, their points on the stage road's edge far apart along it.)
+ */
 const drawnByNet = (world: World, j: Junction): boolean =>
   !!world.gen.net?.pathsKept &&
-  world.sideMouths.some((s) => Math.hypot(s.x - j.x, s.z - j.z) < j.width + 4);
+  world.sideMouths.some((s) => {
+    const [x, z] = [s.x - j.x, s.z - j.z];
+    const near = j.width + 4;
+    const off = Math.hypot(x, z);
+    return (
+      off < near ||
+      (j.surface === 'tarmac' &&
+        s.side === j.side &&
+        off < FLAT_REACH &&
+        s.dx * j.dx + s.dz * j.dz > 0.95 &&
+        Math.abs(x * j.dz - z * j.dx) < near)
+    );
+  });
 
 /**
  * Junction mouths of plain tarmac side roads and city streets (`MOUTH_TEX`) on the stage road (not on a plaza, which

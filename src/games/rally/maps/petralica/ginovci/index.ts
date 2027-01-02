@@ -420,15 +420,16 @@ export const ginovciLandmark: Landmark = {
       });
     // Parked: the rally's rescue in the lay-by; the tractor in the yard; cars on the lot, before the shop, under the carport.
     const [shop, carport] = [streetAt(115.6, 9.6), streetAt(177.6, 7)];
-    for (const [asset, x, z, yaw, variant, over, axles] of [
+    for (const [asset, x, z, yaw, variant, over, axles, track] of [
       [
         'fire_truck_mk',
-        -1362.9,
-        mainRoadZ(-1362.9) - 6.3,
+        -1363,
+        mainRoadZ(-1363) - 7.3,
         MAIN_YAW,
         0,
         0.03,
-        4,
+        6,
+        2.2,
       ],
       ['ambulance', -1355.5, mainRoadZ(-1355.5) - 6.4, MAIN_YAW, 0, 0.03, 3.6],
       ['old_tractor', TRACTOR.x, TRACTOR.z, TRACTOR.yaw, 0, 0.03, 2],
@@ -440,7 +441,7 @@ export const ginovciLandmark: Landmark = {
     ] as const)
       put(asset, x, z, yaw, {
         variant,
-        ...standing(ground, x, z, yaw, { over, axles }),
+        ...standing(ground, x, z, yaw, { over, axles, track }),
       });
 
     for (const t of TUNNELS)
