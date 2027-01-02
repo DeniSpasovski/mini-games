@@ -120,7 +120,8 @@ const SANITIZE = /* glsl */ `
     float n = 0.0;
     for ( int i = 0; i < 4; i++ ) {
       vec2 o = i == 0 ? vec2( px.x, 0.0 ) : i == 1 ? vec2( - px.x, 0.0 ) : i == 2 ? vec2( 0.0, px.y ) : vec2( 0.0, - px.y );
-      vec3 s = texture2D( tDiffuse, uv + o ).rgb;
+      // (level 0, the only one: the early return above leaves no gradient to pick a level with)
+      vec3 s = textureLod( tDiffuse, uv + o, 0.0 ).rgb;
       if ( ok( s ) ) { sum += s; n += 1.0; }
     }
     gl_FragColor = vec4( n > 0.0 ? min( toHdr( sum / n ), vec3( 2000.0 ) ) : vec3( 0.0 ), 1.0 ) * weight;

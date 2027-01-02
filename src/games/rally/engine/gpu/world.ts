@@ -350,7 +350,7 @@ export const skyDeck = (dir: V3, pixel: F, ragged: (p: V2, px: F) => F): V2 => {
   const sun = ws.sunDir.xz.div(max(ws.sunDir.y, 0.2)).mul(ws.cloud.w);
   return vec2(
     deckGap(n as unknown as F, length(reach.sub(sun)) as unknown as F).mul(
-      smoothstep(0.05, 0.2, dir.y),
+      smoothstep(0.06, 0.42, dir.y),
     ),
     smoothstep(0.3, 0.72, n),
   ) as unknown as V2;
