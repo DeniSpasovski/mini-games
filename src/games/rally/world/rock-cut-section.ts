@@ -1,6 +1,6 @@
 import type { RockLook } from '../maps/shared/types';
 import type { Road, RoadQuery } from './road';
-import type { TerrainGenerator } from './terrain-gen';
+import { ROCK_END, type TerrainGenerator } from './terrain-gen';
 
 /** Lowest face that gets a ribbon (m). */
 export const MIN_FACE = 1.4;
@@ -66,7 +66,7 @@ export function rockCutSection(
   if (h(top) - h(foot) < (wall ? MIN_WALL : MIN_FACE)) return null;
   // The face must belong to this stretch of road (not to the other leg of a hairpin).
   const [tx, tz] = lat(top);
-  const stretch = gen.rockCutStretch(d, s);
+  const stretch = gen.rockCutStretch(d, s, ROCK_END);
   const open = stretch?.mouth;
   // Beside a side road's mouth the bank opens into earth (terrain-gen `mouthFade`): a face there would be half
   // buried in the blended bank, so it ends where the bank starts to open.

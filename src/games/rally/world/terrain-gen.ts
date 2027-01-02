@@ -195,6 +195,8 @@ export interface CutShape {
 const EARTH_OUT = 6;
 /** (m) An earth cut fades in and out over this length centred on the ends of an excluded stretch (`earthCuts.exclude`). */
 const EARTH_EXCLUDE_FADE = 12;
+/** A rock cut's carve runs out over this many metres past each end of its stretch (a hard end left a step in the bank). */
+export const ROCK_END = 6;
 /** Rise per m across of the carve behind a low retaining wall (RoadDef.rockCuts `walls`): the wall mesh stands vertical in
  * front of it (world/rock-cut-mesh.ts), the carve only has to stay behind the face. */
 const WALL_SLOPE = 5;
@@ -3530,16 +3532,26 @@ export class TerrainGenerator {
     // never taller than the land, `face` below).
     const min = wall ? Math.min(rc.minRise, wall.height * 0.55) : rc.minRise;
     if (!(rise > min)) return 0;
-    const st = this.rockCutStretch(along, side);
+    const st = this.rockCutStretch(along, side, ROCK_END);
     if (
       !wall &&
       (rc.exclude?.some(([a, b]) => along > a && along < b) ||
         (rc.stretches && !st))
     )
       return 0;
+    const ends =
+      wall || !st
+        ? 1
+        : smoothstep(
+            -ROCK_END,
+            0,
+            // (at a side road's mouth `mouthFade` ends it)
+            Math.min(st.mouth ? 0 : along - st.from, st.to - along),
+          );
     return (
       smoothstep(min, min + (wall ? 1 : 1.5), rise) *
-      this.mouthFade(x, z, st?.mouth)
+      this.mouthFade(x, z, st?.mouth) *
+      ends
     );
   }
 
@@ -3640,14 +3652,17 @@ export class TerrainGenerator {
     return st?.cover ?? ec?.cover ?? 'bare';
   }
 
-  /** The rock-cut stretch (RoadDef.rockCuts `stretches`) `along` m along the road on `side` (+1 left) lies in, if any. */
-  rockCutStretch(along: number, side: number) {
-    return this.map.road.rockCuts?.stretches?.find(
-      (st) =>
-        along >= st.from &&
-        along <= st.to &&
-        (!st.side || st.side === Math.sign(side)),
-    );
+  /** The rock-cut stretch (RoadDef.rockCuts `stretches`) `along` m along the road on `side` (+1 left) lies in, if any;
+   * with `ease` also just past its ends, where its carve runs out. */
+  rockCutStretch(along: number, side: number, ease = 0) {
+    const on = (by: number) =>
+      this.map.road.rockCuts?.stretches?.find(
+        (st) =>
+          along >= st.from - (st.mouth ? 0 : by) &&
+          along <= st.to + by &&
+          (!st.side || st.side === Math.sign(side)),
+      );
+    return on(0) ?? (ease > 0 ? on(ease) : undefined);
   }
 
   /** The low retaining wall (RoadDef.rockCuts `walls`) holding the cut `along` m along the road on `side` (+1 left), if any. */

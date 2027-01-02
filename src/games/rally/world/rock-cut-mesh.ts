@@ -29,8 +29,9 @@ import type { World } from './world';
 
 /** Road samples (m). */
 const STEP = 2;
-/** Rows across the face. */
-const ROWS = 7;
+/** The ribbon's own grid: this far apart along the road (m; `STEP` is a multiple), and rows across the face. */
+const FINE = 0.5;
+export const ROWS = 15;
 /** Longest piece of one mesh (m of road): culled in pieces. */
 const PIECE = 120;
 /** How far the ribbon stands proud of the ground (m) and the depth of the strata ledges. */
@@ -46,10 +47,11 @@ const RUST = [1.22, 0.8, 0.56];
 // (cream-buff, and a brown-grey slate that stays dark in full sun: the references)
 const LIMESTONE = [1.62, 1.46, 1.14];
 const DARK = [0.32, 0.29, 0.26];
-/** Tone the face fades to where it sinks into the ground at a run's end: the terrain's cool grey rock / scree beside it. */
-const GROUND_ROCK = [0.92, 0.97, 1.06];
-/** Road samples over which a run's end sinks into the ground and takes the ground's tone. */
-const END_TAPER = 5;
+/** Tone of the stone where earth has washed over it: a run's ends and its rim. */
+const EARTHY = [0.5, 0.39, 0.29];
+/** Over this much of a run's end (m) the face goes under the bank, and how deep (m). */
+const END_TAPER = 7;
+const END_SINK = 0.9;
 /** Length of a stretch of one tone along the road (m). */
 const ZONE = 70;
 /** A retaining wall (`walls`, its face `WALL_GAP` in front of the carve's foot): its stone's uv tile (m, the bridge
@@ -187,6 +189,24 @@ export function* rockCutMeshJob(
   const section = (d: number, s: number): Section | null =>
     rockCutSection(road, gen, d, s, rq);
 
+  // The ground as it is drawn up close (world/terrain-renderer.ts): straight between points 1 m apart. Laid on the land
+  // itself, the ribbon went under those triangles where the bank bends.
+  const points = new Map<string, number>();
+  const point = (x: number, z: number): number => {
+    const key = `${x},${z}`;
+    let y = points.get(key);
+    if (y === undefined) points.set(key, (y = gen.height(x, z)));
+    return y;
+  };
+  const drawn = (x: number, z: number): number => {
+    const [x0, z0] = [Math.floor(x), Math.floor(z)];
+    const [u, v] = [x - x0, z - z0];
+    return (
+      (point(x0, z0) * (1 - u) + point(x0 + 1, z0) * u) * (1 - v) +
+      (point(x0, z0 + 1) * (1 - u) + point(x0 + 1, z0 + 1) * u) * v
+    );
+  };
+
   // `open`: the run goes on before its first / after its last section (a piece boundary: no taper there).
   const build = (run: Section[], s: number, open: [boolean, boolean]): void => {
     // Smooth the foot / top lines along the run (1-2-1): no saw-tooth from the 0.5 m march.
@@ -200,22 +220,33 @@ export function* rockCutMeshJob(
     const col: number[] = [];
     const uv: number[] = [];
     const idx: number[] = [];
-    const n = run.length;
-    // Ends of a run taper into the ground, their tone easing to the ground's rock so the face has no hard edge there.
-    // (a face beside a side road's mouth ends behind the bank there: at once, or the bank shows through it in strips)
-    const taper = gen.rockCutStretch(run[0].d, s)?.mouth ? 1 : END_TAPER;
-    run.forEach((r, i) => {
+    const first = run[0].d;
+    const last = run[run.length - 1].d;
+    // (beside a side road's mouth in a few metres: the whole face stands right behind the lane there)
+    const taper = gen.rockCutStretch(first, s)?.mouth ? 3 : END_TAPER;
+    const count = Math.round((last - first) / FINE) + 1;
+    for (let i = 0; i < count; i++) {
+      const d = first + i * FINE;
+      const at0 = Math.min(run.length - 1, Math.floor((d - first) / STEP));
+      const a0 = run[at0];
+      const b0 = run[Math.min(run.length - 1, at0 + 1)];
+      const f = (d - a0.d) / STEP;
+      const mix = (key: 'x' | 'z' | 'tx' | 'tz' | 'lo' | 'hi') =>
+        a0[key] + (b0[key] - a0[key]) * f;
+      const [x, z, tx, tz] = [mix('x'), mix('z'), mix('tx'), mix('tz')];
+      const [lo, hi] = [mix('lo'), mix('hi')];
+      const { look } = a0;
+      // 0 at a run's end .. 1 where the whole face stands.
       const end = Math.min(
-        open[0] ? 1 : smoothstep(0, taper, i),
-        open[1] ? 1 : smoothstep(0, END_TAPER, n - 1 - i),
+        open[0] ? 1 : (d - first) / taper,
+        open[1] ? 1 : (last - d) / END_TAPER,
       );
       const ys: number[] = [];
       const ls: number[] = [];
-      const at = (l: number) => gen.height(r.x + r.tz * l, r.z - r.tx * l);
       for (let k = 0; k < ROWS; k++) {
-        const l = r.lo + ((r.hi - r.lo) * k) / (ROWS - 1);
+        const l = lo + ((hi - lo) * k) / (ROWS - 1);
         ls.push(l);
-        ys.push(at(l));
+        ys.push(drawn(x + tz * l, z - tx * l));
       }
       // Texture v by the distance up the face from its foot (not by height: on the gentle foot the rows lie metres
       // apart at nearly one height, and a height v stretched the stone across them into streaks).
@@ -224,8 +255,8 @@ export function* rockCutMeshJob(
         arc.push(arc[k - 1] + Math.hypot(ls[k] - ls[k - 1], ys[k] - ys[k - 1]));
       for (let k = 0; k < ROWS; k++) {
         // Outward normal of the face in the cross-section (towards the road and up).
-        const k0 = Math.max(0, k - 1);
-        const k1 = Math.min(ROWS - 1, k + 1);
+        const k0 = Math.max(0, k - 2);
+        const k1 = Math.min(ROWS - 1, k + 2);
         const dl = (ls[k1] - ls[k0]) * s;
         const dh = ys[k1] - ys[k0];
         const len = Math.hypot(dl, dh) || 1;
@@ -236,45 +267,50 @@ export function* rockCutMeshJob(
         const strata =
           0.5 +
           0.5 *
-            Math.sin(
-              y0 * 2.4 + r.d * 0.08 + noise.noise2(r.d / 9, y0 / 3) * 2.2,
-            );
-        const rough = noise.noise2(r.d / 3.5 + 40, y0 / 1.7);
-        const inner = k > 0 && k < ROWS - 1;
+            Math.sin(y0 * 2.4 + d * 0.08 + noise.noise2(d / 9, y0 / 3) * 2.2);
+        const thin = Math.sin(y0 * 7 + d * 0.3 + noise.noise2(d / 4, y0) * 2);
+        const rough = noise.noise2(d / 3.5 + 40, y0 / 1.7);
+        const top = k / (ROWS - 1);
+        // The bank lies over the ends and the rim in tongues: how much of the stone is out of it here.
+        const ragged =
+          noise.noise2(d / 3.1 + 9, y0 / 1.9) * 0.3 +
+          noise.noise2(d / 1.1 + 5, y0 / 0.8) * 0.15;
+        const out01 = Math.min(
+          end >= 1 ? 1 : smoothstep(0.05, 0.75, end + ragged * (1 - end)),
+          smoothstep(0, 0.2, 1 - top + ragged * 0.25),
+        );
+        const proud =
+          PROUD + LEDGE * strata + 0.05 * thin + 0.12 * rough * out01;
+        const inner = k > 0 && k < ROWS - 1 && end > 0;
         const out = inner
-          ? (PROUD + LEDGE * strata + 0.12 * rough) * end - 0.05 * (1 - end)
-          : -0.08;
+          ? proud - (proud + END_SINK) * (1 - out01) ** 2
+          : -END_SINK * (1 - Math.min(1, Math.max(0, end))) - 0.08;
         const l = ls[k] + nl * out;
-        pos.push(r.x + r.tz * l, y0 + ny * out, r.z - r.tx * l);
+        pos.push(x + tz * l, y0 + ny * out, z - tx * l);
         // Tone: a stretch of silver-grey schist, yellow ochre or rust (large noise along the road), warmer towards the
         // weathered top of the face, streaked by smaller noise; a little darker in the ledges' shade.
-        const shade = 0.8 + 0.2 * strata;
-        const top = k / (ROWS - 1);
+        const shade = (0.78 + 0.2 * strata) * (1 + 0.1 * thin + 0.12 * rough);
         const warm = smoothstep(
           -0.4,
           0.2,
-          noise.noise2(r.d / ZONE + 3, 0.5) +
+          noise.noise2(d / ZONE + 3, 0.5) +
             0.35 * top +
-            0.25 * noise.noise2(r.d / 11 + 7, y0 / 4),
+            0.25 * noise.noise2(d / 11 + 7, y0 / 4),
         );
-        const rust = smoothstep(-0.1, 0.4, noise.noise2(r.d / ZONE + 17, 2.5));
+        const rust = smoothstep(-0.1, 0.4, noise.noise2(d / ZONE + 17, 2.5));
         const base =
-          r.look === 'limestone'
-            ? LIMESTONE
-            : r.look === 'dark'
-              ? DARK
-              : SCHIST;
+          look === 'limestone' ? LIMESTONE : look === 'dark' ? DARK : SCHIST;
         // (limestone and shale weather less warm than the schist)
-        const tw = r.look === 'schist' ? warm : warm * 0.25;
+        const tw = look === 'schist' ? warm : warm * 0.25;
+        const clean = smoothstep(0.25, 0.95, out01);
         for (let c = 0; c < 3; c++) {
           const tint = OCHRE[c] + (RUST[c] - OCHRE[c]) * rust;
           const face =
             shade * (base[c] + (tint * (base[c] / SCHIST[c]) - base[c]) * tw);
-          // (a pale limestone or a dark shale face ends in its own tone, not the schist ground's grey)
-          const ground = r.look === 'schist' ? GROUND_ROCK[c] : base[c] * 0.9;
-          col.push(ground + (face - ground) * end);
+          const earth = Math.min(EARTHY[c], base[c] * 0.9);
+          col.push(earth + (face - earth) * clean);
         }
-        uv.push(r.d / TILE, (arc[k] + r.d * 0.05) / TILE);
+        uv.push(d / TILE, (arc[k] + d * 0.05) / TILE);
       }
       if (i > 0) {
         const a = (i - 1) * ROWS;
@@ -286,7 +322,7 @@ export function* rockCutMeshJob(
           else idx.push(a + k, a + k + 1, b + k, b + k, a + k + 1, b + k + 1);
         }
       }
-    });
+    }
     const geo = new BufferGeometry();
     geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
     geo.setAttribute('color', new Float32BufferAttribute(col, 3));

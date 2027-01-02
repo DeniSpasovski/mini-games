@@ -5,7 +5,10 @@ import { vodnoMap } from '../../src/games/rally/maps/vodno/map';
 import { rockFaceColliders } from '../../src/games/rally/world/cut-wall-colliders';
 import { newRoadQuery } from '../../src/games/rally/world/road';
 import { rockCutSection } from '../../src/games/rally/world/rock-cut-section';
-import { rockCutMeshJob } from '../../src/games/rally/world/rock-cut-mesh';
+import {
+  ROWS,
+  rockCutMeshJob,
+} from '../../src/games/rally/world/rock-cut-mesh';
 import { World } from '../../src/games/rally/world/world';
 
 describe('Vodno rock cuts', () => {
@@ -27,6 +30,40 @@ describe('Vodno rock cuts', () => {
           expect(Math.abs(q.distance) - q.halfWidth).toBeGreaterThan(edge);
       }
     }
+  });
+
+  test('the drawn ground (1 m triangles) never pokes through the middle of a face, and both its ends are under it', () => {
+    const job = rockCutMeshJob(world, () => new MeshStandardMaterial());
+    let r = job.next();
+    while (!r.done) r = job.next();
+    const ground = (x: number, z: number) => {
+      const [x0, z0] = [Math.floor(x), Math.floor(z)];
+      const [u, v] = [x - x0, z - z0];
+      const h = (i: number, j: number) => world.gen.height(x0 + i, z0 + j);
+      return (
+        (h(0, 0) * (1 - u) + h(1, 0) * u) * (1 - v) +
+        (h(0, 1) * (1 - u) + h(1, 1) * u) * v
+      );
+    };
+    let faces = 0;
+    for (const m of (r.value?.children ?? []) as Mesh[]) {
+      if (m.name !== 'rock-cut') continue;
+      const p = (m.geometry as BufferGeometry).attributes.position;
+      const columns = p.count / ROWS;
+      // (a piece of a longer face goes on in the next)
+      if (columns > 220) continue;
+      faces++;
+      const over = (i: number, k: number) => {
+        const n = i * ROWS + k;
+        return p.getY(n) - ground(p.getX(n), p.getZ(n));
+      };
+      for (let k = 0; k < ROWS; k++)
+        for (const i of [0, columns - 1]) expect(over(i, k)).toBeLessThan(0);
+      for (let i = 16; i < columns - 16; i++)
+        for (let k = 2; k < ROWS - 5; k++)
+          expect(over(i, k), `column ${i} row ${k}`).toBeGreaterThan(0);
+    }
+    expect(faces).toBeGreaterThan(8);
   });
 
   test('the rock faces are solid: boxes from their foot back, beside the road, never on it', () => {
