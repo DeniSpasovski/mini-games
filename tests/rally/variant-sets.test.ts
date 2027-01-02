@@ -15,6 +15,7 @@ import {
   getVariantSet,
   hasAsset,
 } from '../../src/games/rally/assets/library';
+import { InstanceStreamer } from '../../src/games/rally/world/instance-streamer';
 import * as grass from '../../src/games/rally/engine/grass' with {
   rstest: 'importActual',
 };
@@ -49,6 +50,18 @@ describe('variant sets', () => {
   test('several assets use them', () => {
     const used = sets.filter(([id, lod]) => getVariantSet(id, lod));
     expect(used.length).toBeGreaterThan(10);
+  });
+
+  test('an instance past the last variant wraps round, never draws nothing', () => {
+    // (a map prop with no variant carries its number in the list: Glasbach's tents were not drawn)
+    const at = { x: 0, y: 0, z: 0, rotY: 0, scale: 1, tiltX: 0, tiltZ: 0 };
+    const streamer = Object.create(InstanceStreamer.prototype);
+    streamer.keysOf = () => [];
+    streamer.owner = {};
+    for (const variant of [2, 13, 119])
+      expect(streamer.dataOf({ ...at, asset: 'gazebo', variant }).variant).toBe(
+        variant % 13,
+      );
   });
 
   test('a set keeps no second copy of its variants, but a plant’s', () => {

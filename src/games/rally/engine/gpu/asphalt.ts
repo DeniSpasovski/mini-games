@@ -21,6 +21,7 @@ import {
   normalize,
   normalViewGeometry,
   positionView,
+  positionViewDirection,
   positionWorld,
   pow,
   smoothstep,
@@ -204,6 +205,32 @@ export function brokenGround(g: Footing, base: V3): V3 {
   ) as unknown as V3;
 }
 
+/**
+ * Dry asphalt towards a low sun: seen this flat only the worn tops of its stones show, and they shine. 0 = matte .. 1,
+ * none under a high sun, with the sun behind, with the headlights on or in the wet (wet.ts has that gloss).
+ */
+export function lowSunGloss(flat: V3): F {
+  const v = normalize(positionViewDirection).toVar() as unknown as V3;
+  const away = cameraViewMatrix.mul(vec4(ws.sunDir, 0)).xyz;
+  // (both laid on the road: how far the camera looks along the sun's way)
+  const level = (d: unknown) =>
+    normalize((d as V3).sub(flat.mul(dot(flat, d as V3))).add(1e-5));
+  return inv(smoothstep(0.03, 0.34, dot(flat, v)))
+    .mul(smoothstep(0.35, 0.95, dot(level(v), level(away)).negate()))
+    .mul(smoothstep(0, 0.06, ws.sunDir.y))
+    .mul(inv(smoothstep(0.3, 0.68, ws.sunDir.y)))
+    .mul(inv(min(1, ws.wet.x.mul(4))))
+    .mul(inv(step(1e-4, max(ws.head.x, max(ws.head.y, ws.head.z)))))
+    .toVar() as unknown as F;
+}
+/**
+ * What it does: the sun's own broad highlight so many times stronger (a smoother road would only draw it together, out of
+ * sight but for a sun right ahead), a little more in the polished wheel paths, which are smoother too.
+ */
+export const SHEEN = 3.5;
+const POLISH = 0.5;
+const SMOOTHER = 0.12;
+
 export function asphalt(node: NodeMaterial, d: AsphaltData): void {
   plainColour(node);
   const tile = texture(d.map);
@@ -306,13 +333,25 @@ export function asphalt(node: NodeMaterial, d: AsphaltData): void {
     const flat = normalize(normalViewGeometry).toVar() as unknown as V3;
     const rough = fine.a.toVar();
     const normal = mapped(flat, t, fine.xyz.mul(2).sub(1) as unknown as V3);
+    const gloss = lowSunGloss(flat);
+    /** (the stones' sides are hidden behind their tops too) */
+    const level = (n: V3) =>
+      normalize(mix(n, flat, gloss.mul(0.5))) as unknown as V3;
     if (!d.wear) {
       diffuseColor.rgb.assign(c);
-      return { colour: vec3(1) as unknown as V3, rough: rough as F, normal };
+      return {
+        colour: vec3(1) as unknown as V3,
+        rough: rough as F,
+        shine: gloss.mul(SHEEN).add(1) as unknown as F,
+        normal: level(normal),
+      };
     }
     const w = wear(d.wear, c as unknown as V3 & Settable, p, at.y as F);
     diffuseColor.rgb.assign(c);
     const wet = ws.wet.x;
+    rough.mulAssign(inv(gloss.mul(w.path).mul(SMOOTHER)));
+    // (earth and leaves on it stay dull)
+    const clean = inv(max(max(w.cover, w.broken), w.litter));
     diffuseColor.rgb.mulAssign(inv(wet.mul(w.litter).mul(0.45)));
     rough.assign(
       mix(
@@ -325,9 +364,18 @@ export function asphalt(node: NodeMaterial, d: AsphaltData): void {
     return {
       colour: vec3(1) as unknown as V3,
       rough: rough as unknown as F,
+      shine: gloss
+        .mul(SHEEN)
+        .mul(w.path.mul(POLISH).add(1))
+        .mul(clean)
+        .add(1) as unknown as F,
       // (dust and leaves fill the grain)
       normal: normalize(
-        mix(normal, flat, min(1, w.cover.mul(0.75).add(w.litter.mul(0.8)))),
+        mix(
+          level(normal),
+          flat,
+          min(1, w.cover.mul(0.75).add(w.litter.mul(0.8))),
+        ),
       ) as unknown as V3,
     };
   });
@@ -384,7 +432,10 @@ function wear(
   c: V3 & Settable,
   p: V2,
   along: F,
-): Record<'cover' | 'thick' | 'rubber' | 'broken' | 'litter', F & Settable> {
+): Record<
+  'cover' | 'thick' | 'rubber' | 'broken' | 'litter' | 'path',
+  F & Settable
+> {
   /** Metres left of the centre, half width, driven line. */
   const a = attribute('rwA', 'vec3').toVarying('vRwA').toVar();
   /** Earth on the left, on the right, rubber, mud. */
@@ -405,6 +456,8 @@ function wear(
     rubber: zero(),
     broken: zero(),
     litter: zero(),
+    /** 1 along the wheel paths. */
+    path: zero(),
   };
   const inFrom = (side: number) =>
     half.sub(side ? lat.negate() : lat) as unknown as F;
@@ -606,7 +659,8 @@ function wear(
   // Leaves under the crowns: blown to the edges and a little along the centre, the wheel paths swept clear.
   const side = abs(lat).toVar();
   const lane = side.sub(half.mul(0.42)).toVar();
-  const path = min(abs(lane.sub(0.8)), abs(lane.add(0.8)));
+  const path = min(abs(lane.sub(0.8)), abs(lane.add(0.8))).toVar();
+  out.path.assign(inv(smoothstep(0.15, 0.6, path)));
   // (none against an edge another paving carries on from: verge byte 1, thinning in again over the bytes after it,
   // LITTER_FADE in world/road-mesh.ts)
   const byte = lat.greaterThan(0).select(verge.x, verge.y).mul(255).toVar();

@@ -2,7 +2,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   Group,
-  LineBasicMaterial,
   LineSegments,
   Mesh,
   MeshStandardMaterial,
@@ -13,6 +12,7 @@ import { GROUND_MEAN, GROUND_SCAN } from '../engine/ground-textures';
 import { imageTexture } from '../engine/image-texture';
 import { getTexture } from '../engine/textures';
 import { addWorldUniforms } from '../engine/world-shading';
+import { cableMaterial } from './cable-material';
 import { newPathQuery } from './real-data';
 import {
   BALLAST_H,
@@ -360,10 +360,7 @@ function catenaryWires(
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(out), 3));
   g.computeBoundingSphere();
-  const lines = new LineSegments(
-    g,
-    new LineBasicMaterial({ color: '#3a3a36' }),
-  );
+  const lines = new LineSegments(g, cableMaterial('#3a3a36'));
   lines.matrixAutoUpdate = false;
   lines.name = 'catenary';
   return lines;

@@ -164,7 +164,7 @@ import { CameraRig } from './camera-rig';
 import { createParticles, type Particles } from './dust';
 import { emitSandBurst, emitSandKick } from './sand-burst';
 import { GravelStones } from './gravel-stones';
-import { nearestZones, Rain, RAIN_DROPS, roofZones } from './rain';
+import { nearestZones, Rain, RAIN_DROPS } from './rain';
 import { LampReflections } from './lamp-reflections';
 import { CROWN_DRY, sprayShare, weatherLook, weatherParam } from '../weather';
 import { TyreDust } from './tyre-dust';
@@ -783,7 +783,7 @@ export class RallyGame {
     this.scene.add(this.terrain.group);
     // Far land beyond the streamed terrain (real maps): a backdrop drawn behind everything, ~2 draws.
     if (map.horizon) {
-      const horizon = new Horizon(this.world, map.horizon);
+      const horizon = new Horizon(this.world, map.horizon, q.name === 'high');
       horizon.setCutoff(q.viewDistance);
       this.scene.add(horizon.group);
       this.horizonGroup = horizon.group;
@@ -1079,7 +1079,7 @@ export class RallyGame {
     const streetLamps = lights.day ? 0 : this.env.lightNeed;
     setLampGlow(streetLamps);
     // (the structures' bounce glow is daylight only)
-    setStructureNight(this.env.lightNeed);
+    setStructureNight(this.env.lightNeed, this.env.weatherLook);
     if (streetLamps >= LIGHTS_MIN_NEED) {
       // Street lamps: light pools on the ground under the lamps (the lens glow is the `lamp_lens` material).
       this.scene.add(
@@ -1127,9 +1127,11 @@ export class RallyGame {
     const rainRate = this.env.weatherLook.rain;
     // Tunnels and the ground under bridge decks stay dry; a tunnel is dark inside. In dry weather only the zones that
     // shade (a road-network map's bores): no zone for the shader to loop over where nothing would change.
-    const roofs = roofZones(this.world);
+    const { zones } = this.world.roofs;
     this.roofs =
-      this.env.weatherLook.wet > 0 ? roofs : roofs.filter((z) => !!z.shade);
+      this.env.weatherLook.wet > 0
+        ? [...zones]
+        : zones.filter((z) => !!z.shade);
     if (rainRate > 0) {
       this.rain = new Rain(RAIN_DROPS[q.name], rainRate, new Color());
       this.scene.add(this.rain.mesh);
@@ -2880,7 +2882,13 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
 
     // --- car model + camera -------------------------------------------------------------
     this.model.updateFromVehicle(v, alpha);
-    this.contactShadow.update(this.model.root);
+    // (a fog layer hides the sun until the road climbs out of it; in a gap of the clouds it is back)
+    const sunny = this.env.weatherLook.sun * this.env.sunThrough;
+    const at = this.model.root.position;
+    this.contactShadow.update(
+      this.model.root,
+      (1 - sunny) * (1 - sunGapAt(at.x, at.z)),
+    );
     this.updateCarDirt();
     // In reverse gear the throttle key brakes (see Vehicle.resolvePedals), so that is the brake lamp's pedal.
     const reversing = v.drivetrain.gear === -1;
@@ -3473,8 +3481,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
     const p = new Vector3();
     // A wet road throws spray instead of dust (`weather.ts`).
     const wet = this.env.weatherLook.wet;
-    const dry = 1 - 0.95 * wet;
-    if (wet > 0) this.emitVeil(wet, quality, dt);
+    if (wet > 0) this.emitVeil(wet * (1 - v.wheels[2].roofed), quality, dt);
     for (let i = 0; i < 4; i++) {
       const w = v.wheels[i];
       if (!w.contact) {
@@ -3482,10 +3489,12 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
         continue;
       }
       this.emitSplash(w, i, quality, dt, p);
-      if (wet > 0) this.emitSpray(i, wet, quality, dt);
+      // (no water under a roof)
+      if (wet > 0 && w.roofed < 1)
+        this.emitSpray(i, wet * (1 - w.roofed), quality, dt);
       if (w.surface.dust <= 0) continue;
       const rate =
-        dry *
+        (1 - 0.95 * wet * (1 - w.roofed)) *
         w.surface.dust *
         (w.contactSpeed * 1.6 + w.slideSpeed * 5) *
         quality *
@@ -3580,7 +3589,7 @@ ${TYRES[this.opts.tyre].name} tyres on ${wrong}... hold on!`,
           0.9 + Math.random() * 0.8,
           15 + Math.random() * 10,
           this.dustColor,
-          (0.1 + Math.random() * 0.06) * dry,
+          (0.1 + Math.random() * 0.06) * (1 - 0.95 * wet),
         );
       }
     }

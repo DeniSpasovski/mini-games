@@ -844,7 +844,7 @@ export const HEMLOCK = conifer({
     kind: 'needles',
     spriteSize: 1.1,
     leaf: 'pine',
-    palette: ['#2e3d2f', '#334431', '#2b3a2d', '#32432f'],
+    palette: ['#384a39', '#3e523c', '#354637', '#3d5139'],
   },
   scale: [0.9, 1.25],
   maxSprites: 520,
@@ -894,7 +894,7 @@ export const SPRUCE = conifer({
     spriteSize: 1.0,
     leaf: 'pine',
     // A deep, slightly bluish dark green: darker than the beech beside it, greener than the hemlock.
-    palette: ['#2b3f2a', '#30472d', '#273a27', '#344a30'],
+    palette: ['#334a32', '#395335', '#2e442e', '#3d5639'],
   },
   scale: [0.9, 1.2],
   maxSprites: 700,

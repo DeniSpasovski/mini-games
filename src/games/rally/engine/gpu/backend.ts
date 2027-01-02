@@ -77,6 +77,7 @@ import { renderDepth, shadowTwin, twinKey, twinOf } from './depth';
 import { GroundOcclusion } from './ground-ao';
 import { isScreen, outputKey, shareScreen } from './output';
 import { PlantBlades } from './blades';
+import { SkyClouds } from './clouds';
 import { GpuDepthOfField, GpuPostFx } from './post';
 import { useCarMap } from './car-shadow';
 import { turningShadow } from './sun-shadow';
@@ -413,6 +414,9 @@ export async function settled(renderer: unknown): Promise<void> {
 /** The GPU time of the frames drawn between its `begin` and `end` (null where the graphics card has no clock to read). */
 export const gpuClock = (renderer: unknown): GPUTimer =>
   new GPUTimer(renderer as WebGPURenderer);
+
+/** The clouds with a body (engine/environment.ts). */
+export const skyClouds = (): SkyClouds => new SkyClouds();
 
 export const plantBlades = (
   ...args: ConstructorParameters<typeof PlantBlades>

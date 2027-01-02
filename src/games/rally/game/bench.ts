@@ -178,6 +178,7 @@ function partsOf(game: RallyGame): [string, (on: boolean) => void][] {
       off('no contact shade, rays', 'contact', 'rays', 'shade'),
       off('no bounce light', 'bounce'),
       off('no auto exposure', 'autoexp'),
+      off('no lifted shade', 'local'),
     );
   }
   const scale = game.drawnScale;

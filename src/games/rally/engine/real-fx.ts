@@ -22,6 +22,8 @@ export const REAL_EFFECTS = [
   'bounce',
   /** Less of the sky's light where things stand close: ditches, grass roots, the inside of a crown. */
   'shade',
+  /** Large dark regions brought up before the tone curve, the contrast inside each left as it is. */
+  'local',
   /** Dust in the trees' shadows stays dark, in the sun it glows. */
   'dustlight',
 ] as const;

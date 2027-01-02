@@ -3,8 +3,10 @@ import {
   isNightHour,
   lightNeed,
   moonAt,
+  NIGHT,
   NIGHT_FROM,
   NIGHT_UNTIL,
+  nightGround,
 } from '../../src/games/rally/engine/night';
 import { sunAt } from '../../src/games/rally/engine/environment';
 
@@ -32,6 +34,17 @@ describe('night hours', () => {
       expect(az).toBeLessThan(last);
       last = az;
     }
+  });
+
+  test('a dark night gives open ground its least light, and trees no more than it', () => {
+    const dark = nightGround(0.02);
+    expect(0.02 + dark.missing).toBeCloseTo(NIGHT.floor, 6);
+    expect(dark.leafShare).toBeCloseTo(NIGHT.floor * NIGHT.leafFill, 6);
+    // (the leaves' fill is an irradiance of 0.06 pi by day)
+    expect(dark.leafShare * 0.06 * Math.PI).toBeLessThan(NIGHT.floor);
+    // A bright moon needs no help, and no leaf gets more than a day's fill.
+    expect(nightGround(0.3).missing).toBe(0);
+    expect(nightGround(9).leafShare).toBe(1);
   });
 
   test('sunAt is unchanged for daylight hours', () => {

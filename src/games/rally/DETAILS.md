@@ -245,7 +245,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   - Sun and sky: the sun's colour and strength by hour; a 64 x 48 sky-view table drawn by the dome and the env map (no sun
     disc in the env map). Its blue is corrected toward photos (`SKY_HUE`). Plants keep half their colour (`V2.plants`).
   - Structure bounce: the v2 concrete, Jerseys and steel (`world/v2/mesh.ts`) carry a daytime bounce glow (emissive) and extra
-    sky light; both fade with `Environment.lightNeed` (`setStructureNight`), else walls stay a flat pale grey at night.
+    sky light; both fade with `Environment.lightNeed` (`setStructureNight`), else walls stay a flat pale grey at night; clouds and rain take the bounce glow too.
   - Sky light: the env scene as a `SkyProbe` (SH9, `engine/sky-probe.ts`) for every material (Lambert trees, crops, far forest and horizon take
     no IBL); the env map gives reflections only. At 1.5x the physical sky and 40 % toward grey (`V2.envDiffuse`,
     `V2.fillGrey`): it stands in for light bounced off sunlit ground and leaves, else shade is near black; the exposure meters against it. Trial `?light=2` (`LIGHT_2`): hazy summer; the perf panel's "Light" sliders or `?knobs=gain:1.1,mieScale:2` change these (`setLightKnob`). Occluded like the per-map light's fill: the ground keeps its terrain / forest-floor
@@ -283,7 +283,8 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     shading's terms on every `setWet`, so it holds on every stage).
 - **Night** (`engine/night.ts`, `?tod=<hours>` from 19:30 to 04:30 on any map; not in the studio): the moon is the directional light
   (dim, blue, `moonAt`), the sky a dark dome with a town glow, moon and stars (`NightSky`), fog dark, tone mapping AgX at a fixed
-  exposure; the env map and the tree ambient (`setTreeSky`) are rebuilt from the night sky. The car's lights fade in with the dark
+  exposure; the env map and the tree ambient (`setTreeSky`) are rebuilt from the night sky. Open ground gets at least `NIGHT.floor`, and the trees' fixed
+  fills shrink with it (`setTreeFill`), so a bank outside the beam is as dark as the trees on it (`?nightfill=0`). The car's lights fade in with the dark
   (`lightNeed` from the sun height: off by day, ~0.6 at the 17:30 evening, 1 at night; scales lamps, beam, cones and dust glow):
   `CarModel.setLamps(level)` and `game/headlights.ts` (`CarDef.headlights`: strength, colour and beam shape per car) add a low-beam
   spot (one per lamp in rain / fog), a wide spill spot and two soft beam cones; dust, spray and haze glow inside the beam
@@ -298,7 +299,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
   **Ambient occlusion** (default off). Bloom: the whole picture, no threshold, mixed back at a few percent, worked on an HDR
   estimate of the finished picture: off, the image is unchanged. AO: GTAO from the depth at half resolution (three's r187 pass, `engine/three-gtao/`: r188 dropped it for WebGL).
   Test: `?bloom=<mix>` (0 = off), `?ao=0|1`; console `__rally.post.set({ day: 0.04, ao: true })`. WebGPU on High (`real-fx.ts`, `gpu/post-real.ts`; `?real=0` off): linear day,
-  auto exposure (the car's own paint left out, `?meter=0`), the car's sharp shadow (a map of its own, `gpu/car-shadow.ts`, `?carshadow=0`; the sun's map leaves the car out; `useCarMap` says before the first shader if it is read: one texture more, never on a card with only 16), contact shadow, rays, bounce, lit dust, sky shade (by day, less sky light in ditches, grass roots and crowns; `?shade=0`); TAA in place of MSAA also builds the full size from a lower scale and smooths the sun shadow, whose samples turn every frame.
+  auto exposure (the car's own paint left out, `?meter=0`), the car's sharp shadow (a map of its own, `gpu/car-shadow.ts`, `?carshadow=0`; the sun's map leaves the car out; `useCarMap` says before the first shader if it is read: one texture more, never on a card with only 16), contact shadow, rays, bounce, lit dust, sky shade (by day, less sky light in ditches, grass roots and crowns; `?shade=0`), dark regions brought up before the tone curve, the contrast inside them and sunlit ground left alone (`RealPasses.balance` / `lift`, a guided filter; `?local=0`); TAA in place of MSAA also builds the full size from a lower scale and smooths the sun shadow, whose samples turn every frame.
 - **Ground occlusion (medium, high):** `engine/ground-ao.ts`, height-field AO: every few metres the shadow casters in a
   64 m box round the car are drawn from straight above and below (tops and undersides) over the ground (non-instanced
   `RALLY_GROUND` meshes), and a pass works out the sky each point of the ground sees past them (3 m reach). Every lit
@@ -317,6 +318,11 @@ Per-map settings live in `MapDef.environment`; everything has a default.
 - **Sun glare (medium, high, by day):** `engine/sun-glare.ts`, a veiling glow round the sun and faint lens ghosts, as much
   as the world leaves of the sun in view (occlusion queries on probe quads at the sun, eased: it flickers through a
   crown); weaker under clouds (`cloudCoverage`). Drawn only while the sun is near the view. `?glare=0` / `__rally.glare.enabled`.
+- **Clouds (WebGPU, High; `?clouds=0` the flat ones WebGL, Medium and the env map keep):** `engine/gpu/clouds.ts`, heaps with a flat base and a domed
+  top in a layer over the land (`cloud-map.ts` says where: `cloudCoverage` is the share of the land under cloud). A compute pass marches them into
+  a picture of the whole sky, a strip a frame (`STRIPS`), which then fades in (`FADE`); the dome looks it up where each cloud stands by now, so they
+  drift with their shadows and the car drives along under them. The picture holds shares of sun and sky light, the dome gives
+  them the hour's. The env map keeps the flat clouds: the light on the ground must not change with the look. Tune: console `__clouds` (dev).
 - **Sky / tone mapping:** drifting clouds (`cloudCoverage`; `cloudSpeed` moves them and their shadows, 1 = ~17 km/h); ACES, or `toneMapping: 'agx' | 'neutral'` per map.
   `skyBrightness` dims the visible dome only (deeper blue; the env map keeps the full sky, so the world's light is unchanged).
   `fogColor: 'sky'` takes the hue of the sky just above the horizon (a tiny half-float cube of the env scene) at the
@@ -364,7 +370,7 @@ Per-map settings live in `MapDef.environment`; everything has a default.
     roughness beyond it. Rule: the near detail must not shift the mean, or a band shows where it fades - the roughness mean stays the flat one, the
     albedo makes up the light a tilted relief facet loses (`/ dot( normal, nonPerturbedNormal )`) and the fade starts early (`RELIEF_FADE`). Dry
     gravel keeps half its specular (`GRAVEL_SPEC`, road and verge): the full grazing sheen turned the far road grey against the brown near road. Rebake: `python3 -I scripts/ground/bake.py sources/rally/polyhaven` (scans in `<id>/`, see its `DETAILS.md`).
-- **Weather** (`weather.ts` `WEATHER_LOOKS`): a look over the map's environment (`weatherEnv`), a water film (`setWet`; WebGPU `gpu/wet.ts`: plants soak less than soil, water runs down walls and trunks; beads on the car, `CarModel.setWet`), puddles (`puddles.ts`: one seeded field for the shader and the wheels), falling rain (`game/rain.ts`, none under `roofZones`), lens drops (`post-fx.ts`, High) and, on WebGPU High, the wet road's mirror traced in the last frame (`gpu/wet-mirror.ts`). Fog is a layer with a top, lit from all round inside (`scatterFog`). Physics: `PHYSICS.md` "Wet grip".
+- **Weather** (`weather.ts` `WEATHER_LOOKS`): a look over the map's environment (`weatherEnv`), a water film (`setWet`; WebGPU `gpu/wet.ts`: plants soak less than soil, water runs down walls and trunks; beads on the car, `CarModel.setWet`), puddles (`puddles.ts`: one seeded field for the shader and the wheels), falling rain (`game/rain.ts`; under `world/roofs.ts` none, and dry grip), lens drops (`post-fx.ts`, High) and, on WebGPU High, the wet road's mirror traced in the last frame (`gpu/wet-mirror.ts`). Fog is a layer with a top, lit from all round inside (`scatterFog`). Physics: `PHYSICS.md` "Wet grip".
 - **Effects:** dust, haze and water splash (`game/dust.ts`; sprites fade into the ground or water under them, `floor`), gravel spray as tumbling stones
   (`game/gravel-stones.ts`), splash off wheels in water (`rally-game.ts` `emitSplash`; puddles `emitPuddle`), on a wet road mist off each tread and a veil in the wake (`emitSpray`, `emitVeil`), drops smeared by the shutter (`setShutter`, WebGPU), tyre marks (`game/tyre-marks.ts`) and a contact shadow under the car.
 - **Car lamps** (`CarModel.setBrake(level, reversing)`, `part-materials.ts` `lamp()`, `cars/shared/lamp-halo.ts`): with the lights off a lamp is dark (by day
@@ -441,6 +447,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   crown colour (`setForest`, `canopyTone`) and match the map's own forests through the far forest's canopy map. A far river (`HorizonDef.rivers`,
   `scripts/realmap/rivers.py` after horizon.py) is one flat ribbon over the finest grid (`riverGeometry`; Vodno: the Vardar). `skyline` (`SkylineBuilding`)
   adds the city's tall buildings beyond the baked area (Vodno; one draw, `skylineGeometry`).
+  WebGPU on High adds fields and towns on the open land (`lived` in `engine/gpu/backdrop.ts`, `?valley=0` off).
 - **Cable cars** (`aerialways`): a gondola line from a polyline - pylons on its vertices (`pylonsAtVertices`) or evenly spaced (taller
   where the slope asks), two ropes in a sag parabola, cabins running the loop (`world/aerialway.ts` pure layout + `cabinPose`, test;
   `aerialway-mesh.ts` one instanced mesh moved when drawn; asset `gondola_pylon`).
@@ -505,7 +512,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   add the plough's lands (5 cm ridges ~14 m apart along the strips) and a +10 cm balk along parcel edges; meadow covers
   add tussocky hummocks 1.5 - 3 m across (about +-6 cm). Added before the roads are carved (stage line unchanged), flat on pads and near channels.
 - **Cuts** (Vodno): `rockCuts.stretches` (rock faces only there, `RockLook` tone, own `foot` (or [along, foot] points), `maxFace`,
-  `mouth` = how close it runs to a side road; `walls` = low retaining walls); `earthCuts` (a steep dug bank where the land rises; `cover` / `covers` = `bare` | `scrub` | `grass`, the
+  `mouth` = how close it runs to a side road; `walls` = low retaining walls; the carve eases out over `ROCK_END` past a stretch's ends, and the face, laid on the
+  drawn 1 m ground, dips under the bank there); `earthCuts` (a steep dug bank where the land rises; `cover` / `covers` = `bare` | `scrub` | `grass`, the
   scatter roots on a covered face; `exclude` takes an optional side); `cutWalls.weathered` (cast panels, streaks, moss; `fence: false` = nothing on top).
 - **Verges**: `gravelVerges` (grit painted and driven as gravel), `softVerges` (a grass or leaf-litter verge), `litter` (a leaf-litter
   band at the edge, weighted by the canopy). `MapDef.openGround`: outlines the scatter plants no trees, bushes or rocks on.
@@ -522,7 +530,8 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   (`world/culvert-water.ts`): a muddy ribbon through each pipe and down the gully, lowered by the weather in the shader (none when dry).
   A side road, trail or railway that fills in a ditch gets a plain pipe (`world/ditch-pipes.ts`).
 - **Ground depth** (opt-in, `GroundTint.depth` 0..1, Rattler): hummocks (~3 m), tussocks (~0.9 m) and clumps (~0.3 m) in the
-  soft ground (grass, litter, soil) from three `tMacro` reads (a blob is 1 / (4 x scale) m): a bump added to the relief, darker
+  soft ground (grass, litter, soil) from three `tMacro` reads (a blob is 1 / (4 x scale) m, turned and swayed in WebGPU, `loose`, or the noise's tile
+  shows as a weave): a bump added to the relief, darker
   hollows, and where the tussocks part the sward thins over old litter and a little soil (our own scans, no recolour); soil
   patch edges break up the same way (`terrain-material.ts` `uDepth`). Pair it with a low `terrain.layers` hummock layer (1 m
   grid, physics follows it) and floor scatter near the road (limbs, root flares, logs, stumps, green weeds). Scatter
@@ -595,7 +604,7 @@ eagerly: they use `route.json` too); `tests/rally/map-registry.test.ts` checks t
   - The asphalts (near, WebGPU: plus a scan's stones, `grain`) are baked images: `engine/asphalt/<id>.<size>.{color,normal,rough}.webp` from `scripts/asphalt/bake.mjs` (`gen.js` tiles in headless
     Chromium; committed, rerun after changing it). High loads the 1024 px set, Medium / Low their own 512 px set.
     `engine/road-surface.ts` loads them (the play page preloads the map's sets) and `getRoadMaterial` puts them on the road: colour + a normal map with the
-    roughness packed in its alpha + a tone shader (blotches and streaks that never repeat). A
+    roughness packed in its alpha + a tone shader (blotches and streaks that never repeat). Dry, it shines a little towards a low sun (WebGPU, `lowSunGloss`). A
     new asphalt id = a `gen.js` preset, `ROAD_SURFACE_LEN` (same `len` as `texLength`; a test checks) and a rebake.
   - Rally-worn tarmac (`world/road-wear.ts`, the stage road's `WEAR_TEX` tarmacs): per-sample masks in the `rwA` / `rwB` vertex attributes,
     drawn by the asphalt shader - a light film of earth on the inside of some hairpins (under ~40 m radius, not on decks, kerbed
@@ -697,7 +706,7 @@ maps run the per-feature rules above). Plan + research: local `sources/rally/ROA
 - **network** (`v2/network.ts`): sections (a side facing a parallel road gets a median, no parking / sidewalk), right of way (`separate`), stage merges, junctions, crossings, profiles, banking, walls
 - **junctions** (`v2/junction.ts`): arms cut back at their kerb corners + kerb returns, one polygon per node, clusters (divided roads) as a union outline, sidewalk corners
 - **islands** (`v2/islands.ts`): roads 2.5: the spaces lanes enclose (`NetworkDef.islands`): gaps between pavements on a raster, their paved fill and kerbed islands (straight kerbs, round noses, planted when big). See "Roads 2.5" below
-- **mouths** (`v2/mouths.ts`): a side road meeting the stage road across it (a T) ends at its edge: gravel flared round two arcs onto the edge, running in under it (`mesh-ways.ts` `mouthSurface`), its profile eased onto the edge (`Network.mouthLandings`); an asphalt side road only on an `atGrade` country road, in its own asphalt (`pavedMouth`); each corner rounds off as far as the map measured it (`NetworkDef.mouthCorners`, aerial photos)
+- **mouths** (`v2/mouths.ts`): a side road meeting the stage road across it (a T) ends at its edge: gravel flared round two arcs onto the edge, running in under it (`mesh-ways.ts` `mouthSurface`), its profile eased onto the edge (`Network.mouthLandings`); an asphalt side road only on an `atGrade` country road, in its own asphalt (`pavedMouth`); each corner rounds off as far as the map measured it (`NetworkDef.mouthCorners`, aerial photos; its `bank` stops the asphalt at the foot of a bank)
 - **field** (`v2/field.ts`): `ground` (terrain conform: sections own the ground, the lower one wins, daylight slopes / walls) and `top` (the physics surface)
 - **meshes** (`v2/mesh*.ts`): `mesh.ts` runs one module per stage (`mesh-base`, `-ways`, `-paint`, `-junctions`, `-street-space`, `-walls`, `-decks`, `-tunnels`, `-barriers`): sections with a body, kerbs, sidewalks, junction paving, paint, walls, decks, tunnels, barriers; `integration-tests/rally/road-geometry.test.ts` checks the result (hole ratchet, budgets)
 - **dressing** (`v2/dressing.ts`): lamps, street trees, parked cars, signals (instances) and the colliders of barriers, parapets, walls, piers
@@ -873,12 +882,12 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
 - **Parkway look** (drive videos): lamps on the right verge only (`lampSide`, `lampOff`), a concrete barrier at the foot of
   cut walls (`cutBarrier`, `barrierPlan`; a free Jersey run end turns down into the ground, `JERSEY_END`), a steel
   ceiling in tunnels (dark soffit, rusty-black stringers every `STRINGER_EVERY` m, a row of boxy lamps along each side; in a
-  hall deep rusty side girders on built-up off-white columns behind the barrier, `hallColumns`) (the map's `tunnels` girder depth per tunnel sets the real clearance, `TUNNEL_GIRDER_DEFAULT` elsewhere; portal plates name the widest street carried, `portalPlates`), dark inside (`tunnelRoofs` -> world-shading `wsRoofAt`: no sun and `TUNNEL_SHADE` less sky light past `PORTAL_LIGHT` m, the zones game/rain.ts `roofZones` also keeps dry), turn arrows in each lane before a street's ends from OSM `turn:lanes` (`turnArrows`, `arrowGlyph`), a median barrier that stays up along a ramp's painted gore and opens only at the taper, a double solid lane line in winding runs of curves tighter than
+  hall deep rusty side girders on built-up off-white columns behind the barrier, `hallColumns`) (the map's `tunnels` girder depth per tunnel sets the real clearance, `TUNNEL_GIRDER_DEFAULT` elsewhere; portal plates name the widest street carried, `portalPlates`), dark inside (`tunnelRoofs` -> world-shading `wsRoofAt`: no sun and `TUNNEL_SHADE` less sky light past `PORTAL_LIGHT` m, the zones `roofZones` also keeps dry), turn arrows in each lane before a street's ends from OSM `turn:lanes` (`turnArrows`, `arrowGlyph`), a median barrier that stays up along a ramp's painted gore and opens only at the taper, a double solid lane line in winding runs of curves tighter than
   `solidLaneRadius` (`solidLaneRuns`; a lone short bend keeps its dashes, `SOLID_MIN`; the other carriageway follows the stage road's curves), wall / fence style per stage stretch
   (`network.wallStyles`: concrete / stone wall, railing / chain-link / none on its rim, outer barrier jersey / guard rail /
   none; where the wall is the edge, `cutBarrier` none, a concrete apron runs from the pavement to its face, `wallAprons`),
   graded grass banks in place of cut walls by edge stretch (`network.banks`), no cut wall drawn where a landmark builds the front itself (`network.ownWalls`; collision and terrain stay, the landmark's `meshSink` hides the step), ground fences that run on behind an exit
-  ramp's foot (`roadFences` `ramps`), a street deck's facing by OSM way id (`network.deckStyles`: `steel` = painted plate girders, `paintedSteel`,
+  ramp's foot (`roadFences` `ramps`), a stone wall along a raised sidewalk's back (`sidewalkWalls`), a street deck's facing by OSM way id (`network.deckStyles`: `steel` = painted plate girders, `paintedSteel`,
   girders under a higher slab, masonry abutments; with `paint` / `parapet: 'concrete'` / `piers: 'bents'` a modern viaduct:
   its own paint, concrete parapets, cross frames, round columns under cap beams), stone arches under street decks
   (`network.deckArches`: per opening its two fascias, the roads under it, crown / springing depth, stone tint, clearance
@@ -1227,8 +1236,8 @@ On a forest stage the CPU side of a frame is mostly draw submission (three.js + 
 - Trees: how they are drawn, their levels, fades and shadows: the tree spec ([ProceduralTrees](../../../.claude/reference/trees/ProceduralTrees.md),
   [Drawing](../../../.claude/reference/trees/Drawing.md), [Performance](../../../.claude/reference/trees/Performance.md)). Measure with the tree
   overlay (`F6`) and `?treebench=1`.
-- Past `forestDistance` the far forest takes over (`world/far-forest.ts`: far tree impostors to `FAR_REACH`, WebGPU `FAR_REACH_COMPUTE`, then the
-  canopy shell). Its canopy map comes from the generated scatter chunks, elsewhere the tree rules (`estimate`); a map
+- Past `forestDistance` the far forest takes over (`world/far-forest.ts`: far tree impostors to `FAR_REACH`, WebGPU `FAR_REACH_COMPUTE`, on High to
+  the end of the drawn ground (`?farwoods=0` off), so ridges meet the sky with trees; then the canopy shell). Its canopy map comes from the generated scatter chunks, elsewhere the tree rules (`estimate`); a map
   with a real canopy raster (`landcover.canopy`) raises it to the real canopy share and stand height (`realCanopy`), as
   the scatter's woods are thinner than the real ones. The far trees ramp from the scatter's cover to it (`FAR_RAMP`).
 - A map can end its trees sooner (`MapDef.forestDistance`, under the quality's): a flat closed forest (Rattler, 250 m),

@@ -14,6 +14,7 @@ import {
   markingLines,
   trimsEnd,
 } from './street-markings';
+import { upNormals } from './surface-normals';
 
 /**
  * Paint of the modelled streets (street-markings.ts) as thin quads laid over the road ribbon, merged per 256 m tile and
@@ -250,9 +251,10 @@ export class MarkingBuilder {
           'position',
           new BufferAttribute(new Float32Array(acc.pos), 3),
         );
-        const nor = new Float32Array(acc.pos.length);
-        for (let i = 1; i < nor.length; i += 3) nor[i] = 1;
-        g.setAttribute('normal', new BufferAttribute(nor, 3));
+        g.setAttribute(
+          'normal',
+          new BufferAttribute(upNormals(acc.pos, acc.idx), 3),
+        );
         g.setAttribute(
           'color',
           new BufferAttribute(new Float32Array(acc.col), 3),

@@ -10,6 +10,7 @@ import {
 import { countryWear } from '../engine/paving';
 import { getTexture } from '../engine/textures';
 import type { RoadMarking } from '../maps/shared/types';
+import { upNormals } from './surface-normals';
 import type { World } from './world';
 
 /**
@@ -230,9 +231,10 @@ function paintMesh(
     new BufferAttribute(new Float32Array(paint.pos), 3),
   );
   g.setAttribute('uv', new BufferAttribute(new Float32Array(paint.uv), 2));
-  const n = new Float32Array(paint.pos.length);
-  for (let i = 1; i < n.length; i += 3) n[i] = 1;
-  g.setAttribute('normal', new BufferAttribute(n, 3));
+  g.setAttribute(
+    'normal',
+    new BufferAttribute(upNormals(paint.pos, paint.idx), 3),
+  );
   g.setIndex(paint.idx);
   g.computeBoundingSphere();
   const m = new Mesh(

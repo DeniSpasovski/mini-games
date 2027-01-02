@@ -92,12 +92,13 @@ const SILL: Pt[] = [
   [0.6, 0.304],
   [0.9, 0.302],
 ];
-/** Front lip top ([|x|, y] front): the ends with their slots, only the lower edge between them. */
+/** Front lip top ([|x|, y] front): up to the panel gap over the lip piece, and over the slots at its ends. */
 const LIP_F: Pt[] = [
-  [0, 0.211],
-  [0.3, 0.212],
-  [0.45, 0.22],
-  [0.58, 0.238],
+  [0, 0.219],
+  [0.2, 0.22],
+  [0.36, 0.231],
+  [0.5, 0.234],
+  [0.62, 0.236],
   [0.66, 0.242],
   [1.05, 0.242],
 ];

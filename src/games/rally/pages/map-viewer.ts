@@ -61,7 +61,7 @@ import {
   setForest,
   type DryZone,
 } from '../engine/world-shading';
-import { nearestZones, roofZones } from '../game/rain';
+import { nearestZones } from '../game/rain';
 import { Horizon } from '../world/horizon';
 import { TerrainRenderer } from '../world/terrain-renderer';
 import { RENDER_MARGIN, World } from '../world/world';
@@ -229,7 +229,7 @@ void loadMap(state.map).then(async (map) => {
   scene.add(terrain.group);
   let horizon: Horizon | undefined;
   if (map.horizon) {
-    horizon = new Horizon(world, map.horizon);
+    horizon = new Horizon(world, map.horizon, quality.name === 'high');
     horizon.setCutoff(viewDistance);
     scene.add(horizon.group);
   }
@@ -1070,7 +1070,7 @@ void loadMap(state.map).then(async (map) => {
   // Sorted at its first step: by then the opening view (overview, `along`, a camera link) is set.
   const fill = scatterFill(controls.target);
   // The roofed zones nearest the camera (tunnels dark inside, as in the game), looked up again after a few metres.
-  const roofs = roofZones(world);
+  const roofs = world.roofs.zones;
   const nearRoofs: DryZone[] = [];
   const roofAt = new Vector3(Infinity, 0, Infinity);
   const roofsNear = (force = false) => {

@@ -28,7 +28,6 @@ import {
   vec4,
 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import { gradientNoise } from '../../../../shared/gpu/hooks';
 import { noise, type Footing } from './ground';
 import { ORIGIN } from './sward';
 import type { F, V2, V3, V4 } from './world';
@@ -140,10 +139,10 @@ export function turf(
       .toVar();
     If(shown.greaterThan(0), () => {
       const toCam = cameraPosition.sub(positionWorld).div(away).toVar();
-      // Bigger cells further out (dithered between the steps), and a blade never thinner than about a pixel.
-      const level = floor(
-        clamp(log2(away.div(9)).add(gradientNoise()), 0, 3),
-      ).toVar();
+      // Bigger cells further out, and a blade never thinner than about a pixel. The steps run through the grass patch by
+      // patch of ground: mixed pixel by pixel (a dither that stands still on the screen) it looked woven.
+      const turn = clamp(noise(p, 0.9, 0.19).sub(0.5).mul(2.4).add(0.5), 0, 1);
+      const level = floor(clamp(log2(away.div(9)).add(turn), 0, 3)).toVar();
       const cell = exp2(level).mul(apart).toVar() as unknown as F;
       const pixel = min(length(g.dx), length(g.dy));
       const half = clamp(
@@ -161,12 +160,13 @@ export function turf(
       // The first blade met: x how high on it (0 root .. 1 tip), y its shade. -1: the ray reached the soil.
       const hit = vec2(-1, 0).toVar();
       const soil = float(0).toVar();
+      const fray = max(tufts, 0.6).mul(3).toVar();
       Loop(24, () => {
         const r = four(walk.cell as unknown as V2).toVar();
         // Tufts: the blades of a patch of 4 x 4 cells share a height, and stand or are missing together.
         const own = four(
-          // (their borders frayed where bare ground shows between, or the gaps line up in rows)
-          floor(walk.cell.add(r.xy.sub(0.5).mul(tufts).mul(3)).mul(0.25)).add(
+          // (their borders frayed, or the squares and the gaps between them line up in rows)
+          floor(walk.cell.add(r.xy.sub(0.5).mul(fray)).mul(0.25)).add(
             7919,
           ) as unknown as V2,
         ).toVar();

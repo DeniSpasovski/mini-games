@@ -18,6 +18,7 @@ import type { Landmark } from '../../../world/landmarks';
 import { addLean, type ScatterInstance } from '../../../world/scatter';
 import type { World } from '../../../world/world';
 import { newRoadQuery } from '../../../world/road';
+import { landNormal } from '../../../world/surface-normals';
 import { STAGE_EDGE } from '../../../world/road-slab';
 import { Local } from '../../ajvatovci/hilltop/build/shapes';
 import { Bucket, subdivide } from '../../ajvatovci/start-row/build/kit';
@@ -1213,7 +1214,7 @@ function pulloffStone(
       const wx = p.x + l.site.x;
       const wz = p.y + l.site.z;
       pos.push(p.x, ground(wx, wz) + 0.03, p.y);
-      nor.push(0, 1, 0);
+      nor.push(...landNormal(ground, wx, wz));
       tuv.push(wx / tu, wz / tv);
       c.copy(GRIT).lerp(
         DUST,

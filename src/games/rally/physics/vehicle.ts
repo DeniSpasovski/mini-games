@@ -134,6 +134,10 @@ export interface WheelState {
   surface: SurfaceDef;
   /** Puddle water under the tyre (m, puddles.ts; 0 = none): drag, and hydroplaning at speed. */
   puddle: number;
+  /** Under a roof 0..1 (`GroundProvider.roofed`, on a wet day): the road is dry there. */
+  roofed: number;
+  /** Grip on a road half in the dry against its `surface` (1 = all of it wet or all dry). */
+  roofGrip: number;
   /**
    * Tyre temperatures (°C): tread surface (fast), core (slow, the HUD's fill) and the blend grip follows (`gripTemp`),
    * and the grip factor it gives on the current surface (1 without a climate).
@@ -233,6 +237,8 @@ export class Vehicle {
   private tyreSurfaces:
     [Record<SurfaceId, SurfaceDef>, Record<SurfaceId, SurfaceDef>] | null =
     null;
+  /** The same on dry ground, for the road under a roof on a wet day (`roofUnder`). */
+  private drySurfaces: typeof this.tyreSurfaces = null;
   /** Rolling radius the gearbox sees (driven axle, fitted tyre): ground speed -> wheel speed for the drivetrain. */
   private drivenR = 0;
   /** Air + sun at the car's height: tyre temperatures run only with a climate AND a tyre (`setClimate`). */
@@ -322,6 +328,13 @@ export class Vehicle {
           carSurfaces(this.def, tyre, 'rear', this.wet),
         ]
       : null;
+    this.drySurfaces =
+      tyre && this.wet > 0
+        ? [
+            carSurfaces(this.def, tyre, 'front'),
+            carSurfaces(this.def, tyre, 'rear'),
+          ]
+        : null;
     // Each size rolls on its own radius: the hubs stay put in the body, so a taller tyre lifts its end of the car.
     for (const w of this.wheels)
       w.radius = axleRadius(this.def, tyre, w.isFront ? 'front' : 'rear');
@@ -481,6 +494,8 @@ export class Vehicle {
         temp: 20,
         tempGrip: 1,
         puddle: 0,
+        roofed: 0,
+        roofGrip: 1,
         ...brakeFields(
           brakeKit(d.brakes, d.gravelBrakes, this.tyre)[
             isFront ? 'front' : 'rear'
@@ -920,12 +935,31 @@ export class Vehicle {
         this.sandAt(w.contactPoint.x, w.contactPoint.z)
           ? 'gravel_loose'
           : s.surface.id;
-      w.surface = this.tyreSurfaces
-        ? this.tyreSurfaces[w.isFront ? 0 : 1][id]
-        : SURFACES[id];
+      w.surface = this.surfaceUnder(w, id);
       // Bump stop when the wheel would have to go past full compression.
       w.bumpStop = Math.max(0, w.radius - t);
     }
+  }
+
+  /** The surface a wheel grips on: the fitted tyre's on the wet road, on the dry one under a roof. */
+  private surfaceUnder(w: WheelState, id: SurfaceId): SurfaceDef {
+    w.roofed = this.roofUnder(w);
+    w.roofGrip = 1;
+    if (!this.tyreSurfaces) return SURFACES[id];
+    const axle = w.isFront ? 0 : 1;
+    const wet = this.tyreSurfaces[axle][id];
+    if (!(w.roofed > 0) || !this.drySurfaces) return wet;
+    const dry = this.drySurfaces[axle][id];
+    const s = w.roofed < 0.5 ? wet : dry;
+    w.roofGrip = (wet.mu + (dry.mu - wet.mu) * w.roofed) / s.mu;
+    return s;
+  }
+
+  /** How far a wheel stands under a roof on a wet day, 0..1 (a replay asks too). */
+  roofUnder(w: WheelState): number {
+    if (!(this.wet > 0)) return 0;
+    const p = w.contactPoint;
+    return this.ground.roofed?.(p.x, p.y, p.z) ?? 0;
   }
 
   private wheelPass(
@@ -964,7 +998,8 @@ export class Vehicle {
     ti.load = Math.min(w.load, w.nominalLoad * 3.5);
     ti.nominalLoad = w.nominalLoad;
     w.tempGrip = this.tempGripOf(w, w.surface);
-    ti.grip = w.axle.grip * w.tempGrip * this.puddleGrip(w, Math.abs(vx));
+    ti.grip =
+      w.axle.grip * w.tempGrip * w.roofGrip * this.puddleGrip(w, Math.abs(vx));
     ti.surface = w.surface;
 
     // Semi-implicit wheel spin: linearise Fx around the current omega so stiff
@@ -1023,7 +1058,7 @@ export class Vehicle {
       h.nominalLoad = w.nominalLoad;
       h.surface = w.surface;
       // A wet road's film (a few mm) cools like shallow water.
-      h.water = Math.max(this.waterDepth, this.wet * 0.03);
+      h.water = Math.max(this.waterDepth, this.wet * (1 - w.roofed) * 0.03);
       w.temp = stepTemp(h, c, dt);
       w.surfaceTemp = h.surfaceTemp;
       w.coreTemp = h.coreTemp;
@@ -1071,9 +1106,10 @@ export class Vehicle {
     const paved = WET[w.surface.id].soft
       ? undefined
       : Math.hypot(n.x, n.z) / Math.max(n.y, 0.1);
+    // (none under a roof)
+    const wet = this.wet * (1 - this.roofUnder(w));
     return (
-      this.ground.puddle?.(x, z, this.wet, paved) ??
-      puddleDepth(x, z, this.wet, paved)
+      this.ground.puddle?.(x, z, wet, paved) ?? puddleDepth(x, z, wet, paved)
     );
   }
 

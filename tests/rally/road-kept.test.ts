@@ -23,6 +23,7 @@ import { inPolygon, pointAt } from '../../src/games/rally/world/v2/alignment';
 import { stageEdges } from '../../src/games/rally/world/v2/mesh';
 import { mudTracksOf } from '../../src/games/rally/world/v2/mud-tracks';
 import { turnsOf } from '../../src/games/rally/world/v2/turn-tracks';
+import { newRoadQuery } from '../../src/games/rally/world/road';
 import { World } from '../../src/games/rally/world/world';
 
 const sample = (): GroundSample => ({
@@ -406,6 +407,26 @@ describe('petralica keeps its v1 drive on the road network', () => {
   const v1 = new World(v1Map, v1Map.stages[0]);
   const v2 = new World(moved, moved.stages[0]);
   keepsDrive(petralicaMap, v1, v2);
+
+  // (a track's baked line starts at the verge: cut there, its asphalt ended short of the road or beside it)
+  test('every asphalt side road opens onto the stage road in a mouth', () => {
+    const net = v2.gen.net!;
+    const mouths = new Set(net.junctions.map((j) => j.mouth?.way.id));
+    const q = newRoadQuery();
+    const beside = net.ways.filter(
+      (w) =>
+        !w.stage &&
+        w.kind !== 'trunk' &&
+        [0, w.al.n - 1].some((i) => {
+          v2.road.query(w.al.x[i], w.al.z[i], q);
+          return q.found && q.distance < 12 && q.along > 20;
+        }),
+    );
+    expect(beside.length).toBeGreaterThan(14);
+    expect(beside.filter((w) => !mouths.has(w.id)).map((w) => w.id)).toEqual(
+      [],
+    );
+  });
 
   // the yards by the road in Ginovci are fenced at the verge, as they are there (5.2 m off its middle)
   test('no village fence or parked car stands on the stage road or its verge', () => {

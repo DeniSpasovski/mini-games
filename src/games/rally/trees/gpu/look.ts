@@ -9,8 +9,8 @@ const value = (tuned: number, plain: number) => ({
 
 /**
  * How the WebGPU trees' leaves are coloured, matched on photos and onboard video of the stages in summer: the tone curve
- * and the map's grade push dark greens far past what a camera shows. Only green changes, in the leaf's own shader (no
- * extra pass). Read every frame: a value changed from the console (`__treeLook`, dev builds) shows at once.
+ * and the map's grade push dark greens far past what a camera shows. Green changes, and the blue in autumn's reds and
+ * browns, in the leaf's own shader (no extra pass). Read every frame: a value changed from the console (`__treeLook`, dev builds) shows at once.
  * The other plants have `V2.plants` (engine/environment.ts).
  */
 export const treeLook = {
@@ -30,6 +30,11 @@ export const treeLook = {
   /** Light through the leaves against the sun, and their shine. */
   through: value(0.7, 0.45),
   shine: value(0.01, 0.01),
+  /**
+   * The most blue a red or brown leaf keeps, x its green (a dry oak leaf's is 0.59, less what the sky's light adds):
+   * with more, autumn leaves in the sun were pink. `?dryleaf=0`: no limit.
+   */
+  dryBlue: value(urlParam('dryleaf') === '0' ? 8 : 0.5, 8),
   /** The needles' colour: their drawn and photographed atlases are bluer than a leaf, and went grey-teal. */
   needle: { value: new Vector3(...(off ? [1, 1, 1] : [1.05, 1, 0.55])) },
 };

@@ -41,7 +41,14 @@ import {
   vec3,
   vertexColor,
 } from 'three/tsl';
-import { asphaltEdge, grain, grainFooting, grainNear } from './asphalt';
+import {
+  asphaltEdge,
+  grain,
+  grainFooting,
+  grainNear,
+  lowSunGloss,
+  SHEEN,
+} from './asphalt';
 import {
   camDistance,
   footing,
@@ -624,9 +631,14 @@ export function paving(
       float(1) as unknown as F,
     );
     colour.rgb.assign(mix(colour.rgb, l.colour, l.cover));
+    const gloss =
+      d.asphalt && lowSunGloss(normalize(normalViewGeometry) as unknown as V3);
     return {
       colour: vec3(1) as unknown as V3,
       rough: mix(ground, 0.96, l.cover) as unknown as F,
+      shine: gloss
+        ? (gloss.mul(SHEEN).mul(float(1).sub(l.cover)).add(1) as unknown as F)
+        : undefined,
     };
   });
 }
@@ -725,6 +737,15 @@ export function ballast(
     const stone = texture(d.scan).sample(t.div(d.size)).rgb;
     colour.rgb.mulAssign(
       mix(luma(stone as unknown as V3).div(d.mean), 1, sleeper),
+    );
+  });
+}
+
+/** Overhead cables (world/cable-material.ts): thinner than their one-pixel line from `full` m on. */
+export function cable(node: NodeMaterial, d: { full: number }): void {
+  after(node, 'setupDiffuseColor', () => {
+    (colour.a as Assignable<F>).mulAssign(
+      min(float(d.full).div(camDistance()), 1),
     );
   });
 }

@@ -96,6 +96,8 @@ const SHORT_APRON = new Map([[714581565, 11]]);
 const MIN_PAVED = 8;
 /** A dirt gap shorter than this (m) between two paved stretches stays paved (a lane leaving the apron and back). */
 const MIN_DIRT = 20;
+/** The baked paths start at the stage road's verge, up to this far (m) from its middle, where the network's roads join it. */
+const STAGE_TRIM = 14;
 
 /** The stage road's segments: from (ax, az), (dx, dz) long, `along` metres from the road's start. */
 const LEGS = (() => {
@@ -297,11 +299,25 @@ export function pavedNetwork(net: NetworkData, paved: Paved[]): NetworkData {
     if (!ways.has(way)) return [e];
     const runs: [number, number][] = [];
     let open: [number, number] | undefined;
-    for (const [x, z, s] of samples(e.pts, 2)) {
+    const all = samples(e.pts, 2);
+    for (const [x, z, s] of all) {
       if (!covered(way, x, z)) open = undefined;
       else if (open) open[1] = s;
       else runs.push((open = [s, s]));
     }
+    // (a road on the stage runs on to its node there: cut at the verge it had no mouth, bare dirt or a broken edge between)
+    const onStage = (id: number) =>
+      (nodes.find((n) => n[0] === id)?.[4] ?? -1) >= 0;
+    const length = all[all.length - 1][2];
+    /** `e` stays within the stage's verge from `from` to `to` m along it. */
+    const trimmed = (from: number, to: number) =>
+      all.every(
+        ([x, z, s]) => s < from || s > to || nearStage(x, z).off < STAGE_TRIM,
+      );
+    const [first, last] = [runs[0], runs[runs.length - 1]];
+    if (first && onStage(e.nodes[0]) && trimmed(0, first[0])) first[0] = 0;
+    if (last && onStage(e.nodes[1]) && trimmed(last[1], length))
+      last[1] = length;
     return runs
       .filter(([a, b]) => b - a >= MIN_PAVED)
       .map(([a, b], k) => cut(e, k ? `${e.id}~${k}` : e.id, a, b, node));

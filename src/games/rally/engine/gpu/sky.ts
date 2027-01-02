@@ -47,6 +47,7 @@ import {
   renderGroup,
 } from 'three/tsl';
 import { SKY_LUT_H, SKY_LUT_W } from '../atmosphere';
+import type { SkyClouds } from './clouds';
 import { skyDeck, type F, type V2, type V3, type V4 } from './world';
 
 /**
@@ -165,6 +166,8 @@ const view = new Vector3();
 export function skyMaterial(src: ShaderMaterial): NodeMaterial {
   const u = src.uniforms as Record<string, IUniform>;
   const v2 = !!src.defines && 'SKY_V2' in src.defines;
+  // (daylight only: the studio keeps the flat ones)
+  const heaps = v2 ? ((u.skyClouds?.value ?? null) as SkyClouds | null) : null;
   const num = (k: string): F =>
     uniform(0)
       .setGroup(renderGroup)
@@ -368,8 +371,13 @@ export function skyMaterial(src: ShaderMaterial): NodeMaterial {
     }
     const out = vec3(base).toVar('skyColor');
 
-    // --- clouds: a slab between two shells, four steps through it ---
-    If(dir.y.greaterThan(0).and(coverage.greaterThan(0)), () => {
+    // --- clouds: with a body (clouds.ts), or a slab between two shells, four steps through it ---
+    if (heaps)
+      If(dir.y.greaterThan(0), () => {
+        out.assign(heaps.over(out, inscatter, dir, sunE, ambient));
+      });
+    const flat = (heaps ? () => null : If) as typeof If;
+    flat(dir.y.greaterThan(0).and(coverage.greaterThan(0)), () => {
       const elevation = mix(1, 0.1, elevationK).toVar();
       const thick = mix(0.45, 1, smoothstep(0.02, 0.2, dir.y)).mul(0.26);
       const y2 = dir.y.mul(dir.y).toVar();
@@ -702,7 +710,8 @@ export function skyMaterial(src: ShaderMaterial): NodeMaterial {
             .mul(max(dir.y, 0).mul(0.5).add(0.5))
             .mul(deckClouds(dir as unknown as V3, time))
             .mul(mix(1, bank, smoothstep(0.03, 0.25, dir.y)))
-            .mul(open.mul(float(1).sub(open)).mul(0.6).add(1)),
+            // (the thin cloud left in a gap is lit through)
+            .mul(open.mul(0.7).add(1)),
           overcast.a.mul(float(1).sub(open)),
         ),
       );

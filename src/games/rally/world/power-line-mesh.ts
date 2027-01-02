@@ -1,16 +1,11 @@
-import {
-  BufferAttribute,
-  BufferGeometry,
-  Group,
-  LineBasicMaterial,
-  LineSegments,
-} from 'three';
+import { BufferAttribute, BufferGeometry, Group, LineSegments } from 'three';
 import {
   POLE_H,
   POLE_WIRES,
   PYLON_H,
   PYLON_WIRES,
 } from '../assets/builders/power';
+import { cableMaterial } from './cable-material';
 import type { PowerSupport } from './power-lines';
 import type { World } from './world';
 
@@ -68,7 +63,7 @@ export function* powerLineMeshJob(
   }
   const group = new Group();
   group.name = 'power-lines';
-  const mat = new LineBasicMaterial({ color: '#2b2d30' });
+  const mat = cableMaterial('#2b2d30');
   for (const arr of byLine.values()) {
     if (!arr.length) continue;
     const g = new BufferGeometry();
