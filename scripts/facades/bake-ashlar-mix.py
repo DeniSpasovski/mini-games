@@ -1,5 +1,5 @@
-"""Bake the Kew Gardens cut's stone wall (engine/facades/ashlar_mix.webp): small squared stones of many browns, greys and
-rust laid at random heights with thin dark joints, as the 1930s parkway walls are.
+"""Bake the Kew Gardens cut's stone wall (engine/facades/ashlar_mix.webp): long flat blocks, mostly yellow
+tan with some grey and orange ones, in broken courses with thin joints, as the 1930s parkway walls are.
 
 usage: python3 scripts/facades/bake-ashlar-mix.py [out file] [preview.png]
 
@@ -24,13 +24,13 @@ FACES = [
     (292, 310, 380, 364), (396, 312, 480, 362), (46, 380, 158, 446), (174, 384, 254, 446), (284, 384, 340, 442),
     (360, 384, 500, 444),
 ]
-# The stones' tones (sRGB) and how often each comes.
+# The stones' tones (sRGB) and how often each comes: mostly yellow tan, some grey, a few orange ones.
 TONES = [
-    ((126, 104, 76), 7), ((112, 96, 74), 7), ((140, 112, 74), 5), ((104, 98, 88), 6), ((88, 86, 82), 4),
-    ((128, 120, 104), 3), ((124, 82, 54), 3), ((74, 66, 58), 3), ((150, 128, 92), 2),
+    ((158, 131, 97), 10), ((148, 124, 94), 9), ((170, 145, 110), 6), ((162, 127, 88), 5), ((143, 128, 105), 5),
+    ((162, 120, 86), 3), ((134, 121, 103), 2), ((116, 98, 78), 2), ((180, 156, 116), 2), ((146, 104, 76), 0.5),
 ]
-MEAN = np.array([112, 97, 78], float)
-JOINT = np.array([58, 51, 43], float)
+MEAN = np.array([152, 127, 96], float)
+JOINT = np.array([92, 79, 64], float)
 
 
 def split(rng, total, lo, hi):
@@ -45,22 +45,26 @@ def split(rng, total, lo, hi):
 
 
 def layout(rng):
-    """Stones as (x, y, w, h) in cells on the repeating grid: broken courses, each block one stone or a few fitted in."""
+    """Stones as (x, y, w, h) in cells on the repeating grid: broken courses of long flat blocks, tall ones among them."""
     out = []
     y = 0
-    for h in split(rng, N, 4, 8):
+    for h in split(rng, N, 3, 6):
         x = int(rng.integers(0, N))
-        for w in split(rng, N, 5, 11):
-            cuts = [(0, 0, w, h)]
-            if h >= 5 and rng.random() < 0.85:
-                a = int(rng.integers(2, h - 1))
-                cuts = [(0, 0, w, a), (0, a, w, h - a)]
-            for cx, cy, cw, ch in cuts:
-                if cw >= 7 or (cw >= 6 and ch <= 3 and rng.random() < 0.6):
-                    b = int(rng.integers(3, cw - 2))
-                    out += [(x + cx, y + cy, b, ch), (x + cx + b, y + cy, cw - b, ch)]
-                else:
+        for w in split(rng, N, 6, 13):
+            rows = [h]
+            if h >= 4 or rng.random() < 0.25:
+                a = int(rng.integers(1 if rng.random() < 0.3 else 2, h - 1)) if h > 3 else 1
+                rows = [a, h - a]
+            cy = 0
+            for ch in rows:
+                lo = 3 if ch < 3 else 4
+                n = 2 if w >= 2 * lo and (w > 8 or rng.random() < 0.6) else 1
+                cuts = split(rng, w, lo, w - lo) if n == 2 else [w]
+                cx = 0
+                for cw in cuts:
                     out.append((x + cx, y + cy, cw, ch))
+                    cx += cw
+                cy += ch
             x += w
         y += h
     return out
@@ -96,20 +100,22 @@ def main():
             face = face.transpose(Image.FLIP_LEFT_RIGHT)
         a = np.asarray(face, float)
         tone = np.array(TONES[rng.choice(len(TONES), p=weights / weights.sum())][0], float)
-        tone = (MEAN + (tone - MEAN) * 0.62) * rng.uniform(0.88, 1.12)
+        tone = (MEAN + (tone - MEAN) * 0.75) * rng.uniform(0.9, 1.1)
+        # (the scan gives the grain, the tone most of the colour)
+        a = a * 0.45 + a.mean(2, keepdims=True) * 0.55
         mean = a.reshape(-1, 3).mean(0)
-        a = tone + (a * (tone / mean) - tone) * 1.15
+        a = tone + (a * (tone / mean) - tone) * 0.85
         # the edge: a thin joint, rounded corners, a lit upper and a shaded lower arris
         yy, xx = np.mgrid[0:ph, 0:pw].astype(float)
-        g = 1.1
+        g = 0.7
         dl = xx - g - wave(rng, ph, 1.2)[:, None]
         dr = pw - 1 - xx - g - wave(rng, ph, 1.2)[:, None]
         dt = yy - g - wave(rng, pw, 1.2)[None, :]
         db = ph - 1 - yy - g - wave(rng, pw, 1.2)[None, :]
         dx, dy = np.minimum(dl, dr), np.minimum(dt, db)
-        d = np.where((dx < 5) & (dy < 5), 5 - np.hypot(5 - dx, 5 - dy), np.minimum(dx, dy))
+        d = np.where((dx < 3) & (dy < 3), 3 - np.hypot(3 - dx, 3 - dy), np.minimum(dx, dy))
         m = np.clip(d, 0, 1)[..., None]
-        light = 1 + 0.16 * np.clip(1 - dt / 4, 0, 1) - 0.3 * np.clip(1 - db / 5, 0, 1) - 0.1 * np.clip(1 - dx / 4, 0, 1)
+        light = 1 + 0.1 * np.clip(1 - dt / 3, 0, 1) - 0.24 * np.clip(1 - db / 3, 0, 1) - 0.06 * np.clip(1 - dx / 3, 0, 1)
         a = a * light[..., None]
         iy, ix = (y * CELL + np.arange(ph)) % SZ, (x * CELL + np.arange(pw)) % SZ
         at = np.ix_(iy, ix)

@@ -865,7 +865,7 @@ Rules the solver keeps (each one replaces v1 per-site fixes):
   (`UNDERPASS_*`), and no cut wall stands taller than a road passing above it (`WALL_UNDER_ROAD`, `WALL_FENCE_CLEAR`).
 - **Village masonry** (`NetworkDef.masonry`, Glasbach): cut / fill walls of the stone look take rubble, large rough
   blocks or old concrete (`MASONRY` in `mesh-base.ts`), one per OSM way (`mix` by weight, `ways` pins one), with separate top
-  stones and moss at the foot; bridges keep the ashlar. `stone: 'mixed'` (Jackie): small dirty stones, concrete coping
+  stones and moss at the foot; bridges keep the ashlar. `stone: 'mixed'` (Jackie): dirty yellow blocks, concrete coping
   (`mixedStone`, WebGPU `stained stone`: keep both alike).
 - **Bare earth** behind a parkway's kerb (`vergeStrip`, `mesh-ways.ts`) and on held shoulders (`shoulderDirt`): the ground scans (`vergeDirtMaterial`,
   WebGPU `verge` in `gpu/props.ts`: keep both alike), ends ragged over `VERGE_END`, run on behind a guard rail (`vergeEnds`).

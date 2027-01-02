@@ -866,18 +866,19 @@ function window_(o: Out, st: BlockStyle, w: Win, m: Matrix4, r: number): void {
   o.face('paint', s0, y0, s0 + f, y1, z, fc, m);
   o.face('paint', s1 - f, y0, s1, y1, z, fc, m);
   const ym = (y0 + y1) / 2;
-  o.face('paint', s0, ym - 0.035, s1, ym + 0.035, z, fc, m);
-  if (s1 - s0 > 1.1)
-    o.face(
-      'paint',
-      (s0 + s1) / 2 - 0.03,
-      y0,
-      (s0 + s1) / 2 + 0.03,
-      y1,
-      z,
-      fc,
-      m,
-    );
+  const sc = (s0 + s1) / 2;
+  const bar = st.panes ? 0.06 : 0.03;
+  if (st.panes)
+    for (const [i, a, b] of [
+      [0, s0, sc],
+      [1, sc, s1],
+    ]) {
+      // (the right one mostly pale)
+      const k = Math.floor(((r * (7 + 6 * i)) % 1) * (st.panes.length - i));
+      o.face('paint', a, y0, b, y1, d + 0.02, st.panes[k], m);
+    }
+  else o.face('paint', s0, ym - 0.035, s1, ym + 0.035, z, fc, m);
+  if (s1 - s0 > 1.1) o.face('paint', sc - bar, y0, sc + bar, y1, z, fc, m);
   // Stone sill and lintel.
   if (st.sill)
     o.ledge(

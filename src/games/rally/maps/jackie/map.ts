@@ -300,8 +300,8 @@ export const jackieMap: MapDef = {
     falls: falls.falls,
     // (and the other carriageway's height over ours: 0.2-0.5 m higher past the start, 230-700 m)
     fallHeights: falls.heights,
-    // the parkway's stone: small mixed stones, sooty and streaked, under a concrete coping (openly licensed photos of the
-    // Kew Gardens cut)
+    // the parkway's stone: long flat blocks, mostly yellow tan, sooty and streaked, under a concrete coping (street
+    // pictures of the Kew Gardens cut in sun and shade)
     stone: 'mixed',
     // retaining wall look per stretch (drive videos, our lane): stone + picket railing by default (the 1930s parkway,
     // Kew Gardens); chain-link on the stone cuts through the cemeteries (2:05-2:25); board-formed concrete walls with

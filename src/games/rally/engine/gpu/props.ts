@@ -451,12 +451,12 @@ export function stainedStone(node: NodeMaterial, d: { joint: number }): void {
       spots(q.mul(vec2(3, 0.5)).add(9)),
     );
     const dirt = clamp(
-      run.mul(0.85).add(soot.mul(0.55)).add(seep.mul(0.6)),
+      run.mul(0.7).add(soot.mul(0.4)).add(seep.mul(0.6)),
       0,
       1,
     );
     colour.rgb.mulAssign(mix(vec3(1), vec3(0.44, 0.435, 0.43), dirt));
-    colour.rgb.assign(mix(colour.rgb, vec3(0.3, 0.28, 0.25), lime.mul(0.3)));
+    colour.rgb.assign(mix(colour.rgb, vec3(0.5, 0.47, 0.43), lime.mul(0.4)));
     colour.rgb.mulAssign(inv(joint.mul(0.75)));
   });
 }

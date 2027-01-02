@@ -91,6 +91,8 @@ export interface BlockStyle {
   cupola?: { x: number; z: number; color: string; roof: string };
   /** Window frame width (m, default 0.055). */
   frameWidth?: number;
+  /** Sliding windows, two panes side by side: what each pane shows (sky, blinds), one picked per pane. */
+  panes?: string[];
   /** A strip of lighter brick `h` m high over each row of windows. */
   stripe?: { h: number; color: string };
   /** Blank wall over the top row of windows (m, default 0.5). */
@@ -250,7 +252,8 @@ const STRIPED: Partial<BlockStyle> = {
   ground: 9.3,
   floor: 2.62,
   win: { w: 1.6, h: 1.25, sill: 0.35, bay: 3.1 },
-  frameWidth: 0.11,
+  frameWidth: 0.15,
+  panes: ['#6b7278', '#7c8387', '#596168', '#3d444b'],
   ac: 0,
   front: undefined,
 };

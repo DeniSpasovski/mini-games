@@ -587,8 +587,8 @@ export interface NetworkDef {
    */
   medianFences?: { from: number; to: number }[];
   /**
-   * 'mixed': the map's stone walls, bridge faces and tunnel fronts are small mixed stones, sooty and streaked, the walls
-   * under a concrete coping.
+   * 'mixed': the map's stone walls, bridge faces and tunnel fronts are long flat blocks, mostly yellow tan, sooty and
+   * streaked; the walls stand on a course of big pale blocks, under a concrete coping.
    */
   stone?: 'mixed';
   /**

@@ -106,9 +106,13 @@ const mossNoise = new Noise2D(2741);
 type FacePoint = { x: number; z: number; bot: number; top: number };
 
 /** The stained stone walls' coping: a concrete course this high (m) along the top of the face. */
-const MIXED_COPE_H = 0.4;
+const MIXED_COPE_H = 0.3;
 const MIXED_COPE: RGB = [0.72, 0.67, 0.58];
-/** ... the soot under it: how deep it reaches (m). */
+/** ... the big pale blocks at their foot: this high over the road, this proud of the face (m). */
+const MIXED_FOOT_H = 0.5;
+const MIXED_FOOT_OUT = 0.05;
+const MIXED_FOOT: RGB = [0.74, 0.7, 0.64];
+/** ... the soot under the coping: how deep it reaches (m). */
 const SOOT_H = 1.6;
 
 /** A stained stone wall's face: sooty under the coping in stretches, splashed dark at the foot (vertex colours). */
@@ -985,6 +989,8 @@ export function walls(
         const face: { x: number; z: number; bot: number; top: number }[] = [];
         const inner: { x: number; z: number; bot: number; top: number }[] = [];
         const rear: { x: number; z: number; bot: number; top: number }[] = [];
+        // (dirty stone: the course of big blocks at the foot of a cut wall)
+        const footing: FacePoint[] = [];
         const cap: Row[] = [];
         // (per row: brought up to the street over it, `streetOver`)
         const raised: boolean[] = [];
@@ -1145,6 +1151,13 @@ export function walls(
                   top = Math.min(top, deck - WALL_UNDER_STREET);
               }
             face.push({ x, z, bot: E - 0.3, top });
+            const [fx, fz] = lat(fr, tWall + v - sg * MIXED_FOOT_OUT);
+            footing.push({
+              x: fx,
+              z: fz,
+              bot: E - 0.3,
+              top: Math.min(E + MIXED_FOOT_H, top - MIXED_COPE_H),
+            });
             // the back of the coping drops to the land it holds (a lane wall is a thin body in the gap)
             const back = w.wallLane[side][kk] ? LANE_WALL_W : WALL_BACK;
             const [rx, rz] = lat(fr, tWall + v + sg * back);
@@ -1269,8 +1282,11 @@ export function walls(
             style.coping ?? WALL_COPING,
             village === 'aged' ? COPE : COPE_STONE,
           );
-        } else if (mixed) sootyFace(b, face, color);
-        else b.wall(face, color);
+        } else if (mixed) {
+          sootyFace(b, face, color);
+          if (footing.length > 1 && !wingRun && !w.wallLane[side][i0])
+            p.conc.wall(footing, MIXED_FOOT);
+        } else b.wall(face, color);
         if (inner.length) b.wall(inner, color);
         // (a cut wall's cap - not a wing's, nor a lane wall's - over a street or sidewalk behind it is that pavement)
         const ledge = kind === WALL_CUT && !w.wallLane[side][i0] && !wingRun;
