@@ -26,7 +26,9 @@ UI look and rules: [STYLEGUIDE.md](STYLEGUIDE.md).
 
 - Real-world stages with bridges, junctions, buildings, power lines and city streets (see maps below); seeded procedural
   vegetation (L-system trees per species with photo leaves and seasons, layered forest stands, patchy meadow grass), rocks and props through one instanced asset library, streamed terrain with LODs.
-- Five tyres (tarmac and gravel in soft and hard, plus mixed) with a tread pattern per compound, printed sidewall lettering and
+- Weather per run: overcast, before and after the rain, light and heavy rain, fog. Wet roads mirror the car, puddles
+  splash and pull at it, and best times are kept per weather.
+- Six tyres (tarmac and gravel in soft and hard, mixed, and a wet tarmac tyre for the rain) with a tread pattern per compound, printed sidewall lettering and
   dust that builds up over a run; tyre sizes and class per car, suspension and gearing set-ups, with a live 3D set-up screen.
 - Tyre and brake temperature per stage weather (Ajvatovci a hot June morning, Petralica a cool September afternoon): cold tyres
   and pads grip less, hot discs fade; HUD marks for both.
@@ -35,6 +37,8 @@ UI look and rules: [STYLEGUIDE.md](STYLEGUIDE.md).
 - Photo mode, from the pause menu or a replay: a free camera with depth of field.
 - Stage timer with sectors, time penalties for cutting, missing a split / finish line (+10 s at the finish) and knocking over marker posts, top-10 times per stage (stored locally).
   Tool pages (map viewer, car viewer, asset debugger) on the dev server.
+
+![Heavy rain on Vodno](screenshots/rain.jpg)
 
 ## Stages
 

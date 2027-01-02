@@ -2356,7 +2356,10 @@ const WET_PHYSICAL = /* glsl */ `
 				vec3 wsPv = wsPuddles > 0.5 ? wsLowWater( wsPw.xz, wsWetAmt ) : vec3( 0.0 );
 				#define WS_LEVEL_WATER
 			#else
-				vec3 wsPv = wsPuddles > 0.5 ? wsPuddle( wsPw.xz, wsWetAmt ) : vec3( 0.0 );
+				// (a paved road's slope: water runs off it; gravel holds it in its holes)
+				vec3 wsFw = ( vec4( wsFaceN, 0.0 ) * viewMatrix ).xyz;
+				float wsSlope = wsGloss < 0.3 ? length( wsFw.xz ) / max( wsFw.y, 0.1 ) : 0.0;
+				vec3 wsPv = wsPuddles > 0.5 ? wsPuddle( wsPw.xz, wsWetAmt, wsSlope ) : vec3( 0.0 );
 			#endif
 			wsPd = wsPv.x * wsUp;
 			wsPdDeep = wsPv.y * wsUp;

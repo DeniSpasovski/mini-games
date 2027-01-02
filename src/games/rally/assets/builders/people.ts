@@ -54,7 +54,9 @@ import {
 } from './people-cast';
 import type { AssetBuilder } from '../types';
 import { buildTyre, rimLip } from '../../cars/shared/tyre-mesh';
-import { WHEEL_RIM } from '../../engine/people-cast.data';
+import { wheelRim } from './wheel-rim';
+import { helmet } from './crew-helmet';
+import { plainCrew, type CrewLivery } from '../../cars/shared/livery';
 import { EVENT_COLOR, TEAMS } from './teams';
 
 /**
@@ -465,6 +467,8 @@ export interface Outfit {
   model: BodyModel;
   /** Hand-flag cloth for the plain `wave` pose: [main, lower band] (never a national flag). */
   flag?: [string, string];
+  /** Paint of the helmet held in the hand: the crew helmet of the cars, in the team's colours. */
+  helmet?: CrewLivery;
   shoes: string;
   legs: string;
   torso: string;
@@ -1048,42 +1052,26 @@ function camera(
   return out;
 }
 
-/** An open-face rally helmet: white shell open over the face, peak, dark lining and chin strap. */
-function helmet(at: Vector3, hi: boolean): BufferGeometry[] {
-  const R = 0.135;
-  // The face opening: a slice of the front left out below the brow.
-  const shell = (
-    from: number,
-    span: number,
-    top: number,
-    drop: number,
-  ): BufferGeometry => {
-    const g = new SphereGeometry(R, 16, 8, from, span, top, drop);
-    g.scale(0.96, 1, 1.08);
-    g.translate(at.x, at.y, at.z);
-    return tag(paint(g, '#eceef0'), SKIN);
-  };
-  // (Far off, a whole ball: the open shell at a few facets reads as a scrap.)
-  if (!hi) {
-    const ball = new SphereGeometry(R, 8, 5);
+/**
+ * The crew's full-face helmet (crew-helmet.ts, as in the cars) carried in a hand, turned to face a little outwards. Far
+ * off, a ball in the shell's colour.
+ */
+function heldHelmet(
+  at: Vector3,
+  livery: CrewLivery,
+  hi: boolean,
+  near: boolean,
+): BufferGeometry[] {
+  if (!hi && !near) {
+    const ball = new SphereGeometry(0.14, 8, 5);
     ball.translate(at.x, at.y, at.z);
-    return [tag(paint(ball, '#eceef0'), SKIN)];
+    return [tag(paint(ball, livery.second), SKIN)];
   }
-  // Sphere angles run from -X round through +Z (the front, at PI / 2).
-  const out = [
-    shell(0, Math.PI * 2, 0, 1.15),
-    shell(Math.PI * 0.82, Math.PI * 1.36, 1.15, 1.25),
-  ];
-  const lining = new SphereGeometry(R * 0.93, 12, 8);
-  lining.translate(at.x, at.y, at.z);
-  out.push(
-    tag(paint(lining, '#1d1f23'), SKIN),
-    tag(
-      block(0.19, 0.012, 0.07, at.clone().add(v(0, 0.06, 0.13)), '#1c1d21'),
-      SKIN,
-    ),
+  // (the lighter mesh, also close up: nobody is inside it, and every team's driver carries one)
+  const { shell, trim } = helmet(livery, false);
+  return [shell, trim].map((g) =>
+    propPart(g.rotateY(-0.5).translate(at.x, at.y, at.z)),
   );
-  return out;
 }
 
 /** The rally wheel the crew carries: a car's rim (its own mesh) in a gravel tyre, 15 in. */
@@ -1091,35 +1079,11 @@ const WHEEL = { radius: 0.324, width: 0.205, aspect: 65, rim: 15 };
 
 let rimMesh: BufferGeometry | undefined;
 
-function rim(): BufferGeometry {
-  if (rimMesh) return rimMesh;
-  const view = (b: Uint8Array): [ArrayBufferLike, number, number] => [
-    b.buffer,
-    b.byteOffset,
-    b.byteLength,
-  ];
-  const [pb, po, pn] = view(WHEEL_RIM.position);
-  const [nb, no, nn] = view(WHEEL_RIM.normal);
-  const [ib, io, inn] = view(WHEEL_RIM.index);
-  const g = new BufferGeometry();
-  g.setAttribute(
-    'position',
-    new BufferAttribute(new Float32Array(pb, po, pn / 4).slice(), 3),
-  );
-  g.setAttribute(
-    'normal',
-    new BufferAttribute(
-      Float32Array.from(new Int8Array(nb, no, nn), (n) => n / 127),
-      3,
-    ),
-  );
-  g.setIndex(new BufferAttribute(new Uint16Array(ib, io, inn / 2), 1));
-  g.scale(WHEEL.width, WHEEL.radius, WHEEL.radius);
-  return (rimMesh = g);
-}
+const rim = (): BufferGeometry =>
+  (rimMesh ??= wheelRim(WHEEL.width, WHEEL.radius));
 
-/** Plain cell and the colour of a part of the wheel, and no uv of its own. */
-function wheelPart(g: BufferGeometry, color?: string): BufferGeometry {
+/** Plain cell and the colour of a part of something held (a wheel, a helmet), and no uv of its own. */
+function propPart(g: BufferGeometry, color?: string): BufferGeometry {
   const part = g.index ? g.toNonIndexed() : g;
   part.setAttribute(
     'uv',
@@ -1205,7 +1169,7 @@ function wheel(at: Vector3, level: 0 | 1 | 2): BufferGeometry[] {
       lod: 'low',
       fit: rimLip(rim(), hw) ?? undefined,
     });
-    out = [wheelPart(rim().clone(), '#c9c9c2'), wheelPart(tyre, '#1b1b1d')];
+    out = [propPart(rim().clone(), '#c9c9c2'), propPart(tyre, '#1b1b1d')];
     // The gravel tread: two staggered rows of blocks and one along each shoulder.
     const blocks = 30;
     for (const [x, w, h, shift] of [
@@ -1219,7 +1183,7 @@ function wheel(at: Vector3, level: 0 | 1 | 2): BufferGeometry[] {
           ((i + shift) / blocks) * Math.PI * 2,
         );
         out.push(
-          wheelPart(
+          propPart(
             block(
               w,
               h,
@@ -1334,6 +1298,7 @@ function propParts(
   /** The mid and near figures, and where their soles stand. */
   near = false,
   foot = -0.93,
+  paintOfHelmet = plainCrew('#c8321e'),
 ): BufferGeometry[] {
   const out: BufferGeometry[] = [];
   const rot = (x: number, y: number, z: number): Vector3 =>
@@ -1402,8 +1367,15 @@ function propParts(
         ),
       );
   } else if (prop === 'helmet') {
-    // Hung from the fingers by its top edge, clear of the thigh.
-    out.push(...helmet(hr.clone().add(v(-0.03, -0.135, 0.02)), hi));
+    // Hung from the fingers, clear of the thigh.
+    out.push(
+      ...heldHelmet(
+        hr.clone().add(v(-0.045, -0.15, 0.02)),
+        paintOfHelmet,
+        hi,
+        near,
+      ),
+    );
   } else if (prop === 'video') {
     const at = videoAt(S, R);
     out.push(tag(block(0.13, 0.17, 0.34, at, '#2c2e34', R), SKIN));
@@ -1842,6 +1814,7 @@ function castFigure(
         o.flag,
         true,
         body.boundingBox!.min.y,
+        o.helmet,
       )
     : [];
   const built = finishBody(props, posed, o.scale, body);
@@ -2054,6 +2027,7 @@ function teamFigure(
     legs,
     hatColor: cap,
     shortSleeves: wear.shortSleeves,
+    helmet: plainCrew(t.base),
   };
   const trim = cloth(t.accent2);
   const paint = [base, legs, trim, cloth(wear.collar ?? cap)].join();
